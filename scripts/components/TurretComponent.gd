@@ -23,7 +23,9 @@ var _use_instanced: bool = true
 var _node_turrets: Dictionary = {}
 ## Sibling MovementController, resolved lazily. Null for buildings/immobile.
 var _mc: MovementController = null
-var _mc_resolved: bool = false
+## Sibling PowerComponent, null when the entity needs no power.
+var _power: PowerComponent = null
+var _siblings_resolved: bool = false
 ## socket id -> physics frame combat last aimed it, so the default move/idle
 ## pass does not step the same socket twice in one tick.
 var _aimed_frame: Dictionary = {}
@@ -66,6 +68,8 @@ func _build_node_turrets() -> void:
         box.size = socket.placeholder_size
         mesh_instance.mesh = box
         mesh_instance.name = "Socket_%s" % socket.id
+        # Placement previews never process, so the rest pose is set here.
+        mesh_instance.transform = _local_socket_transform(socket, 0.0)
         add_child(mesh_instance)
         _node_turrets[socket.id] = mesh_instance
 
@@ -98,9 +102,12 @@ func _sync_visibility() -> void:
 
 ## Continuously faces the current order target: the movement destination while
 ## moving, else the rest orientation (chassis forward). Sockets combat aimed
-## this tick are skipped, so attack aim always wins.
+## this tick are skipped, so attack aim always wins. Powered down, combat keeps
+## its target without aiming at it, so the sockets hold still until power returns.
 func _advance_default_aim(delta: float) -> void:
-    _resolve_movement()
+    _resolve_siblings()
+    if _power and not _power.is_online:
+        return
     var frame := Engine.get_physics_frames()
     for socket in get_sockets():
         if socket == null or socket.id.is_empty() or not socket.yaw_free:
@@ -113,13 +120,14 @@ func _advance_default_aim(delta: float) -> void:
             realign(socket.id, delta)
 
 
-func _resolve_movement() -> void:
-    if _mc_resolved:
+func _resolve_siblings() -> void:
+    if _siblings_resolved:
         return
-    _mc_resolved = true
+    _siblings_resolved = true
     var parent := get_parent()
     if parent:
         _mc = parent.get_node_or_null("MovementController") as MovementController
+        _power = parent.get_node_or_null("PowerComponent") as PowerComponent
 
 
 func has_sockets() -> bool:
