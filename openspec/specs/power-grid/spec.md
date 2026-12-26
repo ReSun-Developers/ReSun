@@ -32,7 +32,7 @@ The system SHALL provide a `PowerGrid` autoload singleton that maintains a regis
 - **THEN** PowerGrid's sums are unchanged
 
 #### Scenario: Unfolding structure
-- **WHEN** a unit deploys into a structure with a `DEPLOY` clip and `power = 100`
+- **WHEN** a unit deploys into a structure with `power = 100`
 - **THEN** the owner's `output` increases by 100 when the structure is unfolded
 
 ### Requirement: Low power state

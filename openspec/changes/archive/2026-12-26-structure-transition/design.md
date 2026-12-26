@@ -4,7 +4,12 @@
 
 `DeployComponent` swaps entities in a deferred call, and `BuildingManager.sell_building` frees the node in the same call. `ArtComponent` can already hide the body behind a clip for `BUILDUP`, but that clip is only a picture: the structure works from the first frame, and the end is the end of the `AnimationPlayer`.
 
-Requirements that shaped the design: nothing changes without a clip; the length must not depend on the frame rate or on loading, because multiplayer (#506, #507) needs the same result on every machine; and counts and refunds must happen once.
+Requirements that shaped the design:
+
+- A building that is placed from the sidebar is usable at once. The clip is only a picture there.
+- A deployed structure is usable when its clip ends, or after 0.5 s without a clip.
+- The length must not depend on the frame rate or on loading, because multiplayer (#506, #507) needs the same result on every machine.
+- Counts and refunds must happen once.
 
 ## What Tiberian Sun does
 
@@ -12,11 +17,12 @@ The TS source is not public. Three kinds of evidence were used. ModEnc documents
 
 | Question | Evidence | Here |
 |---|---|---|
-| What plays on a deploy | The structure's build-up (ModEnc, `DeploysInto`, TS) | `DEPLOY` clip, forward |
+| What plays on a deploy | The structure's build-up (ModEnc, `DeploysInto`, TS) | `BUILDUP` clip, forward |
 | What plays on an undeploy | The build-up in reverse, at full length (ModEnc, `UndeploysInto`, TS) | same clip, backward |
 | What plays on a sale | The build-up in reverse. ModEnc says it is shorter than for an undeploy, but not by how much. RA cuts it for the construction yard only | same clip, backward, **full length (our choice)** |
-| How long | `BuildupTime` minutes, whatever the frame count (ModEnc). TS value .06 | `GlobalRules.buildup_time`, 108 ticks |
-| When a new structure works | Mixed. RA adds power drain and storage and recalculates the build options at the end (`Grand_Opening`), but adds power output and marks the type as owned at the start. OpenRA gates neither power nor prerequisites | tech, storage, power, radar and production at the end **(our choice, as #438 asks)** |
+| How long | `BuildupTime` minutes, whatever the frame count (ModEnc). TS value .06 | the length of the clip; 0.5 s for a deploy without one **(product decision)** |
+| When a placed building works | RA: at the end of the build-up (`Grand_Opening`) | at once **(product decision)** |
+| When a new structure works | Mixed. RA adds power drain and storage and recalculates the build options at the end (`Grand_Opening`), but adds power output and marks the type as owned at the start. OpenRA gates neither power nor prerequisites | tech, storage, power, radar and production for a deploy at the end **(our choice, as #438 asks)** |
 | When a sale pays | RA `Mission_Deconstruction` and OpenRA `Sell`: at the end of the animation | at the end |
 | When power and tech go | RA: when the structure leaves the map, after the animation | at the end |
 | Can it be hit | OpenRA: the target types have no build condition. RA: an undeployed yard gives an MCV only if `Strength > 0` | yes; destroyed means no refund and no unit |
@@ -32,15 +38,23 @@ ModEnc describes a TS bug: a move order given before the sale completes yields b
 
 ## Decisions
 
-### D1 — A component that exists only with a clip
+### D1 — A component that only some structures carry
 
-`StructureTransitionComponent` is attached when the art lists a `DEPLOY` clip. Every check is "does this entity have the component", so a structure without the clip takes the old code path. It is on the structure and not in `DeployComponent`, because any structure can be sold and a deploy target need not have an `undeploys_into`.
+`StructureTransitionComponent` is attached when the art lists a `BUILDUP` clip. That is one look at the clip list, and walls and pavement stay free of it. A structure without a clip gets the component only when it is deployed, from `EntityFactory.spawn`. It is on the structure and not in `DeployComponent`, because any structure can be sold and a deploy target need not have an `undeploys_into`.
+
+Because a deployed structure keeps the component, "has the component" does not mean "has a clip". `StructureTransitionComponent.fold_up(entity, on_closed)` hides that: it calls `on_closed` at once without a usable clip, and at the end of the clip otherwise. A sale and an undeploy both go through it.
 
 Alternative: state in `BuildingManager`. Rejected, because the lifetime is the entity's: when the world goes away, the component goes with it.
 
-### D2 — Logic ticks from the rules, not the clip
+### D2 — The length of the clip, read from the resource
 
-The length is `buildup_time` × 60 × 30, rounded. `buildup_time` was in `GlobalRules` with the TS value but had no reader. The clip is stretched to fit, as in TS, so `speed_scale` has no effect on it. Clip length was rejected as a source: it is known only after the GLB is loaded, and that moment differs per machine.
+The length is the animation's length divided by `speed_scale`, rounded to whole ticks. The clip is not stretched. `GlobalRules.buildup_time` has no reader, as before this change.
+
+The danger of a clip length is that it is known only after the GLB is loaded, and that moment differs per machine. So the length does not come from the clip on display. `ArtComponent.clip_seconds` reads it from the resource, with a synchronous load if needed, before the transition starts, and keeps it per path and animation name. A headless machine gets the same number.
+
+A clip that cannot play counts as no clip, for the timing and for the picture. Missing files still log the existing `ArtComponent` warning; a structure that lists no clip logs nothing.
+
+The 0.5 s is `GlobalRules.clipless_deploy_time`, in seconds.
 
 The component counts `MatchClock.tick` instead of using `MatchClock.schedule()`. `MatchClock.reset()` drops all deadlines, and a dropped deadline would leave a structure folding up for ever. Both have the same accuracy.
 
@@ -56,17 +70,19 @@ Opening is the reverse. The structure enters the registry at once, because the r
 
 `PowerGrid`, `RadarSystem` and `FactoryComponent` register on tree entry. `EntityFactory.spawn` therefore gets the key `opening`, and those three connect to `opened` instead of registering. Registering and taking it back would make the sidebar and the radar flicker.
 
-### D5 — What BUILDUP and DEPLOY share
+### D5 — One clip for four actions
 
-Shared: one clip covers the body and all other clips, state changes do not show them early, and blackouts do not pause it (`ArtComponent._cover`). Door and one-shot clips are now hidden under both; before, a door stayed visible during the buildup.
+Placement, deploy, undeploy and sale all play the `BUILDUP` clip, as TS does. A separate `DEPLOY` clip would be a second file with the same animation. The role stays in the enum, unused.
 
-Not shared: `BUILDUP` stays a picture without a logic length, and it is not a fallback for a missing `DEPLOY`. In TS both are the same animation, but a fallback would change deploys of any structure that only has a buildup.
+The clip covers the body and all other clips, state changes do not show them early, and blackouts do not pause it (`ArtComponent._cover`). Door and one-shot clips are now hidden under it too; before, a door stayed visible during the buildup.
 
-If a structure is sold while its buildup plays, the fold-up takes over.
+A placed building is usable at once, so it can be sold or undeployed while its buildup plays. The fold-up takes over: it starts from the complete pose and lasts the full length. Starting from the current pose would make the length depend on the render time, or leave an empty lot waiting for the refund. The end of the buildup normally shows the body again; the fold-up cancels that, or the body would flash up at the end of the sale.
+
+A structure that unfolds after a deploy cannot be sold until it is usable.
 
 ### D6 — Late models
 
-`ArtComponent` starts the clip at the elapsed share of the transition. If the model arrives after the end, it shows the body. If the clip model is missing, the body stays visible and the timing is unchanged.
+`ArtComponent` starts the clip at the elapsed share of the transition. If the model arrives after the end, it shows the body. Without a usable clip the body, the turrets and the other clips are visible all the time.
 
 ### D7 — Fog
 
@@ -74,14 +90,16 @@ A ghost keeps its body when its structure starts to fold up unseen. Hiding it wo
 
 ## Risks / Trade-offs
 
-- A sale now takes 3.6 s once art has the clip, and the credits come at the end. That is the TS behaviour, but a change for players of this build.
+- A sale takes as long as the clip once art has one, and the credits come at the end. The artist who makes the clip therefore sets a gameplay time.
+- A clip that is replaced by a longer one changes the timing. All machines in a match need the same files, as for every other resource.
+- The first deploy or sale of a type may load its clip synchronously. `ArtComponent` already loads clips that way when the model appears, so the file is normally in the cache.
 - A factory that is folding up keeps its production queue until the end. A unit completed in that time waits, and is refunded with the queue when the factory goes.
-- Vision works while a structure unfolds, so a deploying MCV does not go blind for 3.6 s. The MCV had vision before.
+- Vision works while a structure unfolds, so a deploying MCV does not go blind. The MCV had vision before.
 
 ## Verified in the engine
 
-- Real frames, headless: an undeploy, a deploy and a sale each took 108 ticks with a clip and completed at once without one.
-- Rendered: a clip made in Blender 5.2.1 unfolded and folded up at the right share of the time. The first export showed only one part moving. Blender's *Split Animation by Object* writes one animation per object and the engine plays one. The clip must be exported as a scene with that option off.
+- Real frames, headless, with a 2 s clip: an undeploy, a deploy and a sale each took 60 ticks. Without a clip the deploy took 15 ticks and the sale completed at once.
+- Rendered: a clip made in Blender 5.2.1 played on placement, unfolded on a deploy and folded up on a sale at the right share of the time. The first export showed only one part moving. Blender's *Split Animation by Object* writes one animation per object and the engine plays one. The clip must be exported as a scene with that option off.
 
 ## Sources
 

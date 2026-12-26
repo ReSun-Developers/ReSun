@@ -32,7 +32,7 @@ FactoryComponent SHALL add itself to the `"factories"` group on `_ready()`. A fa
 - **THEN** ProductionManager SHALL filter by `produces` containing "infantry" and matching `player_id`
 
 #### Scenario: Factory folds up
-- **WHEN** a player has two matching factories and sells one that has a `DEPLOY` clip
+- **WHEN** a player has two matching factories and sells one that has a `BUILDUP` clip
 - **THEN** a completed unit leaves from the other factory
 
 ### Requirement: FactoryComponent orchestrates exit process

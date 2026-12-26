@@ -120,7 +120,7 @@ Every building that enters the world — runtime-placed, map-loaded, or deployed
 - **THEN** it is removed from the building registry and its owner's prerequisite counts
 
 #### Scenario: Unfolding building registers
-- **WHEN** a unit deploys into a building with a `DEPLOY` clip
+- **WHEN** a unit deploys into a building
 - **THEN** the building is in the registry and wired to death cleanup at once, and counts for prerequisites when it is unfolded
 
 ### Requirement: Building placement
@@ -166,7 +166,7 @@ Every building that enters the world — runtime-placed, map-loaded, or deployed
 - **THEN** `_is_cell_free()` returns false
 
 ### Requirement: Building sell
-`sell_building(building_node)` SHALL refund, to the building's owning player, the building's cost multiplied by `refund_percent` from the active `GlobalRules` (default 0.5), credited as free credits with the active resource category; SHALL unregister the building from `PrerequisiteSystem` for that owner and remove its registry entry; SHALL deselect the building; SHALL emit `building_sold`; and SHALL free the node. Occupancy cells SHALL be unregistered by the building's world-exit lifecycle. Selling SHALL be refused unless the acting player owns the building. A building with a `DEPLOY` clip SHALL fold up first: `sell_building` SHALL return true when the sale is accepted, and all of the above except the ownership check SHALL happen when it is folded up. `sell_building` SHALL return false while the building unfolds or folds up, and the sell cursor SHALL show it as blocked. A pre-placed building owned by a real player SHALL be sellable by that owner.
+`sell_building(building_node)` SHALL refund, to the building's owning player, the building's cost multiplied by `refund_percent` from the active `GlobalRules` (default 0.5), credited as free credits with the active resource category; SHALL unregister the building from `PrerequisiteSystem` for that owner and remove its registry entry; SHALL deselect the building; SHALL emit `building_sold`; and SHALL free the node. Occupancy cells SHALL be unregistered by the building's world-exit lifecycle. Selling SHALL be refused unless the acting player owns the building. A building with a usable `BUILDUP` clip SHALL fold up first; without one the sale SHALL commit at once. `sell_building` SHALL return true when the sale is accepted, and all of the above except the ownership check SHALL happen when the building is folded up. `sell_building` SHALL return false while the building unfolds or folds up, and the sell cursor SHALL show it as blocked. A pre-placed building owned by a real player SHALL be sellable by that owner.
 
 #### Scenario: Sell building
 - **WHEN** `sell_building(building)` is called by its owner on a placed building whose cost is 100, with active rules `refund_percent = 0.5`
@@ -189,13 +189,17 @@ Every building that enters the world — runtime-placed, map-loaded, or deployed
 - **WHEN** `sell_building(node)` is called on a node not in the buildings list
 - **THEN** returns false
 
-#### Scenario: Building with a DEPLOY clip
-- **WHEN** a building with a `DEPLOY` clip and cost 100 is sold
+#### Scenario: Building with a BUILDUP clip
+- **WHEN** a building with a `BUILDUP` clip and cost 100 is sold
 - **THEN** the balance is unchanged while it folds up, and 50 credits are added once when it is folded up
 
 #### Scenario: Second sale
 - **WHEN** `sell_building` is called again while the building folds up
 - **THEN** it returns false and the refund is paid once
+
+#### Scenario: Sale during the placement buildup
+- **WHEN** a building is sold while its placement buildup plays
+- **THEN** the sale is accepted, and commits after the full length of the clip
 
 ### Requirement: Building repair
 `repair_building(building_node)` SHALL heal the building by 8 HP (capped at max health). Returns false if already at full health.

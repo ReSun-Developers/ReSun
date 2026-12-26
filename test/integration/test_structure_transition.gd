@@ -796,6 +796,22 @@ func test_sale_takes_over_from_the_placement_buildup() -> void:
     _teardown()
 
 
+func test_late_model_starts_the_placement_buildup() -> void:
+    _setup()
+    var body: PackedScene = BatchLoader._cache[BODY]
+    BatchLoader._cache.erase(BODY)
+    BatchLoader._in_flight[BODY] = true
+    var yard := _place_yard()
+    BatchLoader._in_flight.erase(BODY)
+    BatchLoader._cache[BODY] = body
+    (yard.get_node("ArtComponent") as ArtComponent)._on_batch_model_loaded(BODY)
+    TestHelper.assert_true(_shown(yard, "Unfolding"), "the buildup starts with the model")
+    TestHelper.assert_true(not _shown(yard, "Body"), "in place of the body")
+    _clip_player(yard).advance(CLIP_SECONDS + 0.1)
+    TestHelper.assert_true(_shown(yard, "Body"), "which follows it")
+    _teardown()
+
+
 func test_undeploy_takes_over_from_the_placement_buildup() -> void:
     _setup()
     var yard := _place_yard()

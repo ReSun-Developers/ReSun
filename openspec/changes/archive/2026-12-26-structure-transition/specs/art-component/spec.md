@@ -2,11 +2,11 @@
 
 ### Requirement: Structure transition clip
 
-`ArtComponent` SHALL show the `DEPLOY` clip in place of the base model and all other clips during a structure transition: forward while the structure unfolds, backward while it folds up. The clip SHALL be stretched to the length of the transition; its `speed_scale` SHALL have no effect. A model that finishes loading during the transition SHALL start the clip at the elapsed share. When the structure is unfolded, the base model and the other clips SHALL appear. When it is folded up, the base model SHALL NOT appear again. If the clip model cannot be loaded, the base model SHALL stay visible.
+`ArtComponent` SHALL show the `BUILDUP` clip in place of the base model and all other clips during a structure transition: forward while the structure unfolds, backward while it folds up. The clip SHALL play at its own `speed_scale`, because the transition lasts as long as the clip. A model that finishes loading during the transition SHALL start the clip at the elapsed share. When the structure is unfolded, the base model and the other clips SHALL appear. When it is folded up, the base model SHALL NOT appear again. If the structure has no usable `BUILDUP` clip, the base model, its turrets and the other clips SHALL stay visible while it unfolds.
 
 #### Scenario: Unfold
-- **WHEN** a structure has a 2 s `DEPLOY` clip and is deployed with a transition of 3.6 s
-- **THEN** the clip is at its middle after 1.8 s, and the base model appears after 3.6 s
+- **WHEN** a structure with a 2 s `BUILDUP` clip is deployed
+- **THEN** the clip is at its middle after 1 s, and the base model appears after 2 s
 
 #### Scenario: Fold up
 - **WHEN** the structure is sold
@@ -18,13 +18,17 @@
 
 #### Scenario: Sale during the buildup
 - **WHEN** a structure is sold while its `BUILDUP` clip plays
-- **THEN** the `DEPLOY` clip replaces the buildup, and the base model does not appear
+- **THEN** the clip plays backward from its last frame for its full length, and the base model does not appear when it ends
+
+#### Scenario: Deploy without a clip
+- **WHEN** a structure without a `BUILDUP` clip is deployed
+- **THEN** it shows its normal look from the first frame
 
 ## MODIFIED Requirements
 
 ### Requirement: Per-animation power gating
 
-On `PowerComponent.power_state_changed(false)`, `ArtComponent` SHALL pause every clip whose entry has `requires_power = true`, regardless of role except a playing `BUILDUP` or `DEPLOY` clip, and SHALL leave clips with `requires_power = false` playing. On `power_state_changed(true)`, paused `ACTIVE` clips SHALL resume from their preserved playhead; paused one-shot clips SHALL NOT auto-resume and SHALL wait for their next trigger. A `BUILDUP` or `DEPLOY` clip SHALL keep playing, because it stands in for the hidden structure. Clips whose entity has no `PowerComponent` SHALL play unaffected.
+On `PowerComponent.power_state_changed(false)`, `ArtComponent` SHALL pause every clip whose entry has `requires_power = true`, regardless of role except a playing `BUILDUP` clip, and SHALL leave clips with `requires_power = false` playing. On `power_state_changed(true)`, paused `ACTIVE` clips SHALL resume from their preserved playhead; paused one-shot clips SHALL NOT auto-resume and SHALL wait for their next trigger. A `BUILDUP` clip SHALL keep playing, because it stands in for the hidden structure. Clips whose entity has no `PowerComponent` SHALL play unaffected.
 
 #### Scenario: Power-required clip pauses
 - **WHEN** a structure whose `ActiveAnimData` has `requires_power = true` goes offline
@@ -51,12 +55,12 @@ On `PowerComponent.power_state_changed(false)`, `ArtComponent` SHALL pause every
 - **THEN** the clip keeps playing and the structure is revealed when it finishes
 
 #### Scenario: Blackout during a structure transition
-- **WHEN** a structure goes offline while its `DEPLOY` clip plays
+- **WHEN** a structure goes offline while it folds up
 - **THEN** the clip keeps playing
 
 ### Requirement: One-shot lifecycle clips
 
-`ArtComponent` SHALL play role-tagged one-shot clips from sibling signals: a `DOOR` clip plays forward on the factory exit-started trigger and backward on the exit-completed trigger, holding its first frame while idle; a `PRODUCTION` clip plays while a factory is producing/exiting; a `BUILDUP` clip plays once when a building is placed, with the base model and all other clips hidden until it finishes and revealed when it completes. A health or power change during buildup SHALL NOT show the base model or another clip early. Buildup SHALL NOT play for map-load starting bases or deployed structures that did not go through placement.
+`ArtComponent` SHALL play role-tagged one-shot clips from sibling signals: a `DOOR` clip plays forward on the factory exit-started trigger and backward on the exit-completed trigger, holding its first frame while idle; a `PRODUCTION` clip plays while a factory is producing/exiting; a `BUILDUP` clip plays once when a building is placed, with the base model and all other clips hidden until it finishes and revealed when it completes. A health or power change during buildup SHALL NOT show the base model or another clip early. On placement the clip SHALL be only a visual: the building is usable from the moment it is placed. A building without a `BUILDUP` clip SHALL just appear, without a warning. Buildup SHALL NOT play for map-load starting bases. A deploy, undeploy or sale plays the same clip as a structure transition.
 
 #### Scenario: Door opens then closes
 - **WHEN** a factory begins a unit exit and later reports the exit completed
@@ -73,6 +77,10 @@ On `PowerComponent.power_state_changed(false)`, `ArtComponent` SHALL pause every
 #### Scenario: Buildup reveal on completion
 - **WHEN** a building is placed with a `BUILDUP` clip
 - **THEN** the base model and ACTIVE clips are hidden while the buildup plays and become visible when it finishes
+
+#### Scenario: Placed building is usable at once
+- **WHEN** a building with a `BUILDUP` clip is placed
+- **THEN** its tech, power, radar and production count before the clip has finished
 
 #### Scenario: Map-load base skips buildup
 - **WHEN** a starting-base building is created by the map loader rather than placed

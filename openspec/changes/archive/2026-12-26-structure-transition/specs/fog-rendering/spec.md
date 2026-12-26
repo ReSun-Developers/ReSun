@@ -26,4 +26,4 @@ A structure's fog ghost SHALL keep the damaged state and the power state it had 
 
 #### Scenario: Folding up under fog
 - **WHEN** a ghosted enemy structure starts to fold up for an undeploy
-- **THEN** the ghost still shows the body, and the `DEPLOY` clip appears on reveal
+- **THEN** the ghost still shows the body, and the `BUILDUP` clip appears on reveal

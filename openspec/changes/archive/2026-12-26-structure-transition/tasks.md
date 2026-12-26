@@ -13,7 +13,8 @@
 - [x] 3.1 `StructureTransitionComponent` and the `opening` spawn key
 - [x] 3.2 Sale and undeploy commit at the end of the transition
 - [x] 3.3 Tech, power, radar and production wait for `opened`; no fire and no unit release in between
-- [x] 3.4 `ArtComponent` plays the DEPLOY clip and shares the cover logic with BUILDUP
+- [x] 3.4 `ArtComponent` plays the BUILDUP clip in both directions
+- [x] 3.5 Clip length from the resource, and `GlobalRules.clipless_deploy_time` for a deploy without a clip
 
 ## 4. Checks
 
