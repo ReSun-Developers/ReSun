@@ -160,7 +160,7 @@ CombatComponent SHALL connect to `MovementController.arrived` signal on first at
 
 #### Scenario: Unit moves toward target
 - **WHEN** target is out of range and MC is idle, or the current move was just superseded by a fresh attack order
-- **THEN** CombatComponent SHALL compute a stop position at `weapon.attack_range * CELL_SIZE` distance from the target's effective target point, on the attacker's side of that point, and call `mc.set_target_position(stop_pos)`
+- **THEN** CombatComponent SHALL compute a stop position at `weapon.attack_range * CELL_SIZE` distance from the target's effective target point, on the attacker's side of that point, and call `mc.approach(stop_pos)`
 
 #### Scenario: Attacker stops at range from the nearest wall, not the center
 - **WHEN** the target is a large building and the attacker approaches from outside its footprint
@@ -182,6 +182,10 @@ CombatComponent SHALL connect to `MovementController.arrived` signal on first at
 - **WHEN** the computed stop position is relocated to the nearest passable cell and that relocation pushes it outside `attack_range * CELL_SIZE` of the effective target point
 - **THEN** CombatComponent SHALL pull the stop position back inside the range circle around the effective target point, or back off as a failed path if that is impossible
 
+#### Scenario: The attacker's own cell is not a stop
+- **WHEN** an out-of-range ground attacker's stop position falls in the cell it already stands on
+- **THEN** CombatComponent SHALL pick a stop closer to the target, or back off as a failed path if that is impossible
+
 ### Requirement: Player move cancels attack
 CombatComponent SHALL clear its attack target and stop attacking when the player issues a move command. Combat-initiated moves (closing distance to target) SHALL NOT clear the attack target.
 
@@ -190,7 +194,7 @@ CombatComponent SHALL clear its attack target and stop attacking when the player
 - **THEN** CombatComponent SHALL clear `_target`, set `_attack_active = false`, and stop firing
 
 #### Scenario: Combat move preserves attack
-- **WHEN** CombatComponent issues a move to close distance to target (sets `_combat_move = true` before calling `mc.set_target_position()`)
+- **WHEN** CombatComponent issues a move to close distance to target (sets `_combat_move = true` before calling `mc.approach()`)
 - **THEN** MovementController emits `movement_started`, CombatComponent SHALL detect `_combat_move`, skip clearing attack state, and continue attacking after arrival
 
 ### Requirement: Attack cancels player move
@@ -213,11 +217,15 @@ Issuing an attack order SHALL cancel a ground unit's in-progress player move and
 - **THEN** the in-flight move SHALL be cancelled via `cancel_move_retain_vertical()` and the jumpjet SHALL attack from its air zone (no change to existing airborne behavior)
 
 ### Requirement: movement_started signal on MovementController
-MovementController SHALL emit `signal movement_started` at the beginning of `set_target_position()`, before any pathfinding or movement begins.
+MovementController SHALL emit `signal movement_started` at the beginning of each public move intent (`move_to`, `player_move`, `exit_move`, `approach`, `board`), before any pathfinding or movement begins. The private re-target SHALL NOT emit it.
 
 #### Scenario: Signal emitted on move
-- **WHEN** `set_target_position()` is called with a valid position
+- **WHEN** a public move intent is called with a valid position
 - **THEN** `movement_started` SHALL be emitted before movement begins
+
+#### Scenario: Signal suppressed on re-target
+- **WHEN** the controller re-targets itself internally
+- **THEN** `movement_started` SHALL NOT be emitted
 
 ### Requirement: is_moving getter on MovementController
 MovementController SHALL expose `func is_moving() -> bool` that returns `true` when `_state != State.IDLE`.

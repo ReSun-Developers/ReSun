@@ -303,7 +303,7 @@ The entity gate SHALL apply to hover preview and entity selection. With both cov
 - **THEN** it behaves as a null target, falling through to the move path
 
 ### Requirement: Bounded player-order gating
-`OrderSystem` SHALL restrict player-issued orders to targets inside the visible (inset) playable bounds as defined by `BoundsSystem`. The visible bounds SHALL be enforced via the playable-diamond cell test (`BoundsSystem.is_in_play_area`) for entity targets and the world-space clamp (`BoundsSystem.clamp_to_visible_diamond`) for ground positions. This gate SHALL apply to `get_cursor()` and `get_orders()` resolution only, and SHALL NEVER restrict movement, targeting, or behavior that is not issued by the human player through `OrderSystem`: AI-driven movement, the harvester auto-cycle, dock/exit navigation, combat pursuit, and any future map-trigger movement that calls `MovementController.set_target_position` or `SelectionManager.request_move` directly SHALL remain fully functional inside and outside the visible bounds.
+`OrderSystem` SHALL restrict player-issued orders to targets inside the visible (inset) playable bounds as defined by `BoundsSystem`. The visible bounds SHALL be enforced via the playable-diamond cell test (`BoundsSystem.is_in_play_area`) for entity targets and the world-space clamp (`BoundsSystem.clamp_to_visible_diamond`) for ground positions. This gate SHALL apply to `get_cursor()` and `get_orders()` resolution only, and SHALL NEVER restrict movement, targeting, or behavior that is not issued by the human player through `OrderSystem`: AI-driven movement, the harvester auto-cycle, dock/exit navigation, combat pursuit, and any future map-trigger movement that calls a MovementController move intent (`move_to` / `exit_move` / `approach` / `board`) or `SelectionManager.request_move` directly SHALL remain fully functional inside and outside the visible bounds.
 
 #### Scenario: Ground move outside visible bounds clamps to edge
 - **WHEN** the player selects a movable unit and right-clicks empty ground outside the visible bounds
@@ -472,3 +472,16 @@ When a click resolves no entity target and `OrderResult.MOD_FORCE_ATTACK` is hel
 #### Scenario: Mixed selection — armed fire, unarmed hold
 - **WHEN** a local selection mixing armed and unarmed units Ctrl+clicks empty ground
 - **THEN** the armed units SHALL each receive an ATTACK order and the unarmed units SHALL receive no order at all — they neither fire nor move
+
+### Requirement: Non-selectable entities stay order targets
+
+`EntityData.is_selectable = false` SHALL only prevent selection. `MouseHandler` SHALL keep a revealed non-selectable entity under the cursor as the order target for both the cursor and the click, so attack and dock orders and their cursors work as they do for a selectable entity. The entity SHALL show no hover highlight and no tooltip. When the selection produces no order for it, a click SHALL act on the ground under it instead of being swallowed, matching the MOVE cursor. This holds with the select modifier too, because there is nothing to select.
+
+#### Scenario: Armed selection over a non-selectable enemy
+- **WHEN** an armed local unit is selected and the cursor hovers, then clicks, a revealed enemy with `is_selectable = false`
+- **THEN** the cursor SHALL be ATTACK and the click SHALL issue the attack
+- **AND** the enemy SHALL be neither highlighted nor selected
+
+#### Scenario: Movable selection over a non-selectable friendly
+- **WHEN** a movable local unit is selected and the player clicks a friendly entity with `is_selectable = false` that produces no order
+- **THEN** the cursor SHALL be MOVE and the click SHALL issue a move to the ground under the cursor

@@ -716,30 +716,31 @@ func _move_toward_target(force: bool = false) -> void:
         # A chase stop can land inside a building footprint when the enemy hugs
         # a wall: relocate to the nearest passable cell so the destination is
         # never blocked before the move is even issued.
-        stop_pos = CellUtil.cell_to_world(
-            mc.find_nearest_free_cell(CellUtil.world_to_cell(stop_pos))
-        )
+        var own_cell := CellUtil.world_to_cell(entity.global_position)
+        var stop_cell := mc.find_nearest_free_cell(CellUtil.world_to_cell(stop_pos))
+        stop_pos = CellUtil.cell_to_world(stop_cell)
         # Relocation can push the stop beyond weapon range (short-range units).
         # Pull it back inside the range circle so the attacker fires on arrival
         # instead of idling out of range and re-planning forever. If it still
         # cannot be kept in range and passable, back off like a failed path.
+        # The attacker is out of range where it stands, so its own cell is never
+        # a useful stop either.
         var re_to_target := target_pos - stop_pos
         var re_dist := Vector3(re_to_target.x, 0.0, re_to_target.z).length()
-        if re_dist > range_world + 0.01:
+        if re_dist > range_world + 0.01 or stop_cell == own_cell:
             var approach := Vector3(to_target.x, 0.0, to_target.z).normalized()
             var inner := maxf(range_world - CellUtil.CELL_SIZE, range_world * 0.5)
             stop_pos = target_pos - approach * inner
-            stop_pos = CellUtil.cell_to_world(
-                mc.find_nearest_free_cell(CellUtil.world_to_cell(stop_pos))
-            )
+            stop_cell = mc.find_nearest_free_cell(CellUtil.world_to_cell(stop_pos))
+            stop_pos = CellUtil.cell_to_world(stop_cell)
             var re2 := Vector3(target_pos.x - stop_pos.x, 0.0, target_pos.z - stop_pos.z).length()
-            if re2 > range_world + 0.01:
+            if re2 > range_world + 0.01 or stop_cell == own_cell:
                 _chase_retry_after = _now() + CHASE_RETRY_BACKOFF
                 return
     _combat_move = true
     _chase_leg_enemy_cell = CellUtil.world_to_cell(_engagement_pos())
     _last_chase_replan_time = _now()
-    mc.set_target_position(stop_pos, false, true)
+    mc.approach(stop_pos)
 
 
 ## World-space positions of airborne jumpjets within the 3x3 cells around the
