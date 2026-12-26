@@ -145,7 +145,7 @@ implementation.
 ### Linting
 
 ```bash
-pip install gdtoolkit
+pip install gdtoolkit==4.5.0
 gdlint scripts/**/*.gd test/**/*.gd
 gdformat --check scripts/**/*.gd test/**/*.gd
 ```
