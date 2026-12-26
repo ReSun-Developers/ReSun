@@ -51,6 +51,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
     if Engine.is_editor_hint():
         return
+    _release_current_docker()
     _clear_queue("host freed")
 
 
@@ -212,6 +213,19 @@ func leave_dock(docker: Node) -> void:
         var idx := queue.find(docker)
         if idx >= 0:
             queue.remove_at(idx)
+
+
+## Drop the current docker and give the dock cell back, for a host that leaves the
+## world. While a docker vacates, the slot is empty but the cell is still held.
+func _release_current_docker() -> void:
+    var docker := current_docker
+    if (docker or _awaiting_vacate) and SpatialHash.instance:
+        SpatialHash.instance.release_cell(_dock_cell)
+    current_docker = null
+    _awaiting_vacate = false
+    _vacating_docker = null
+    if is_instance_valid(docker) and docker.has_method("on_dock_cancelled"):
+        docker.on_dock_cancelled()
 
 
 ## Purge the queue and notify each client.

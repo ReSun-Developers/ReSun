@@ -178,6 +178,7 @@ signal dock_timeout(docker: Node)      # current docker evicted for taking too l
 - Auto-evicts a `current_docker` that doesn't complete within `stale_timeout` (emits `dock_timeout`, then `leave_dock`). The client resets the timer on arrival and at unload start, so a long approach isn't mistaken for a stuck docker.
 - Reads foundation from FoundationComponent sibling (no duplicate `foundation` export).
 - Reserve/release dock cell in SpatialHash on dock/undock.
+- When the building leaves the world, releases the current docker, the queue and the dock cell; clients carry on by themselves on their next tick.
 
 ### DockClientComponent (on units — harvesters, future service depot clients)
 Handles dock-finding, reservation-before-movement, and occupancy-aware host selection. New component split from old DockComponent.

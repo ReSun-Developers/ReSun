@@ -17,6 +17,8 @@ var _target_host: Node3D = null
 var _dock_id: String = ""
 var _mc: MovementController = null
 var _retry_cooldown: float = 0.0
+## The host left the world; `dock_cancelled` follows on the next tick.
+var _host_lost: bool = false
 
 const DOCK_CELL_RETRY_COOLDOWN: float = 1.0
 
@@ -59,6 +61,12 @@ func get_state() -> int:
 
 
 func _process(delta: float) -> void:
+    if _host_lost:
+        _host_lost = false
+        if _mc:
+            _mc.stop()
+        dock_cancelled.emit()
+
     if _retry_cooldown > 0.0:
         _retry_cooldown -= delta
         if _retry_cooldown <= 0.0:
@@ -117,6 +125,7 @@ func seek_dock(parent: Node3D, specific_host: Node3D = null) -> bool:
     if _state != State.IDLE or _retry_cooldown > 0.0:
         return false
 
+    _host_lost = false
     _disconnect_host_signal()
 
     if specific_host:
@@ -273,7 +282,7 @@ func find_nearest_host(parent: Node3D, exclude: Node3D = null) -> Node3D:
     # MCV-deployed buildings all register here) instead of a single Buildings
     # node, which map-loaded buildings never join.
     for child in get_tree().get_nodes_in_group("entities"):
-        if child == exclude:
+        if child == exclude or child.is_queued_for_deletion():
             continue
         var dock := child.get_node_or_null("DockHostComponent") as DockHostComponent
         if not dock:
@@ -319,6 +328,7 @@ func _reset() -> void:
     _reserved_host = null
     _queued_host = null
     _retry_cooldown = 0.0
+    _host_lost = false
     _state = State.IDLE
 
 
@@ -329,7 +339,9 @@ func on_dock_undocked(docker: Node) -> void:
     dock_undocked.emit(docker)
 
 
-## Called by host when queue is purged (e.g. host building destroyed).
-## Does NOT emit signals — safe to call during teardown.
+## Called by the host when it leaves the world (sold, destroyed, match unloaded).
+## Only resets: `dock_cancelled` waits for the next `_process`, which never comes
+## when this client is leaving the world too. An order given before then wins.
 func on_dock_cancelled() -> void:
     _reset()
+    _host_lost = true

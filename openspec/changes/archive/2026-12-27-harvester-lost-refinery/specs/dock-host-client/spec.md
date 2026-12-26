@@ -1,0 +1,24 @@
+## ADDED Requirements
+
+### Requirement: Clients are released when their host leaves the world
+When a `DockHostComponent` leaves the scene tree (its building is sold, destroyed or unloaded), it SHALL release its current docker and every queued docker, and SHALL release its dock cell reservation. A released `DockClientComponent` SHALL be `IDLE` at once, SHALL stop moving, and SHALL emit `dock_cancelled` on its next `_process`. It SHALL NOT emit during the removal itself, so a client that is unloaded together with its host starts nothing. An order given between the loss and that tick SHALL take precedence. `find_nearest_host()` SHALL skip a host whose building is queued for deletion.
+
+#### Scenario: Host lost in any dock state
+- **WHEN** the host leaves the world while its client is `MOVING`, `ROTATING`, `UNLOADING` or `QUEUED`
+- **THEN** the client is `IDLE` and emits `dock_cancelled` on its next tick
+
+#### Scenario: Match is unloaded
+- **WHEN** the world that contains both the host and the client is removed, in either order
+- **THEN** no `dock_cancelled` is emitted and no move is issued
+
+#### Scenario: Order right after the loss
+- **WHEN** the player orders the harvester to another refinery before its next tick
+- **THEN** it drives to the ordered refinery, even if a third one is nearer
+
+#### Scenario: Dock cell is freed
+- **WHEN** the host leaves the world while a client approaches, or while the dock waits for a client to vacate
+- **THEN** the dock cell is no longer reserved
+
+#### Scenario: Dying host is not offered
+- **WHEN** a sold refinery is still in the tree at the end of its last frame and another refinery is in range
+- **THEN** `find_nearest_host()` returns the other refinery
