@@ -1,0 +1,69 @@
+## ADDED Requirements
+
+### Requirement: Body clips of instanced units
+An instanced unit whose `ArtData` lists body clips SHALL play them on its MultiMesh instance. Skinned meshes, meshes animated as nodes, and spinning parts inside the body SHALL all follow the source animation. Units without body clips SHALL render through the static path, with custom data beyond the owner colour left at 0. A model that lacks a listed animation SHALL log a warning and play the clips it has.
+
+#### Scenario: Poses match the source
+- **WHEN** a clip of a model with skinned and rigid parts is baked
+- **THEN** its vertices, posed at any time of the clip, match the engine's own playback of that animation
+
+#### Scenario: Fast rotor
+- **WHEN** a clip spins a rotor by 60 degrees between two of its keys
+- **THEN** the rotor keeps its size and turns in the right direction
+
+#### Scenario: Unit without clips
+- **WHEN** a unit without body clips is registered
+- **THEN** it uses the same mesh, material and custom data as before
+
+### Requirement: Gameplay state selects the clip
+A unit SHALL play `IDLE` while it stands and `MOVE` while it drives, walks or turns, both looping. `FIRE` SHALL play once per shot and then return to the looping clip. A unit in motion SHALL ignore `FIRE`. `DIE` SHALL play once and be final. Without a move clip the unit SHALL keep idling, and without an idle clip it SHALL show its rest pose. Animation SHALL NOT influence the simulation, and SHALL pause with it.
+
+#### Scenario: Walk and stop
+- **WHEN** a unit starts moving and later stops, for any reason
+- **THEN** it shows `MOVE` and then `IDLE`
+
+#### Scenario: Fire once
+- **WHEN** a standing unit fires
+- **THEN** `FIRE` plays to its end once and the unit returns to `IDLE`
+
+#### Scenario: Model loads during a move
+- **WHEN** a unit's model finishes loading while the unit is already moving
+- **THEN** it shows `MOVE`
+
+#### Scenario: Squad out of step
+- **WHEN** several units start to walk on the same tick
+- **THEN** they are at different points of the walk cycle
+
+#### Scenario: Match clock restarts
+- **WHEN** the match clock is reset while units exist
+- **THEN** their clips continue
+
+### Requirement: Fog ghosts hold their pose
+A unit frozen as a fog ghost SHALL keep the pose it had when it entered fog, also after it is destroyed there. When it is seen again it SHALL show its current clip.
+
+#### Scenario: Frozen and revealed
+- **WHEN** a walking enemy enters fog and is later revealed
+- **THEN** its ghost shows one unchanging pose, and the revealed unit shows its current clip
+
+#### Scenario: Destroyed in fog
+- **WHEN** a unit is destroyed while it is a fog ghost
+- **THEN** the ghost keeps its pose and no death animation plays
+
+### Requirement: Corpses
+A ground unit that dies in view and has a `DIE` clip SHALL leave its instance behind until the clip has played and 90 more ticks have passed. The entity itself SHALL be removed exactly as without a clip. The number of corpses SHALL be limited to 128, and a corpse SHALL give up its slot when a living unit needs it. Units removed alive, killed out of sight, or killed in the air SHALL leave no corpse.
+
+#### Scenario: Death in view
+- **WHEN** a visible soldier with a `DIE` clip is killed
+- **THEN** its cell, selection and kill credit are handled at once, and its instance plays `DIE`, lies still and disappears
+
+#### Scenario: Too many corpses
+- **WHEN** a corpse would exceed the limit
+- **THEN** the oldest corpse disappears
+
+#### Scenario: Full bucket
+- **WHEN** a unit needs a slot in a full bucket that holds a corpse
+- **THEN** the corpse disappears and the unit gets the slot
+
+#### Scenario: Unit loads into a transport
+- **WHEN** a unit is removed without dying
+- **THEN** no corpse remains

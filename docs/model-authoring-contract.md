@@ -12,7 +12,7 @@ colour, and instance it. Checked with Blender 5.2.1 and Redot 26.2.
 | Front | Blender **+Y**. Export turns it into -Z, the engine's forward. A model facing Blender's Front view (-Y) drives backwards. |
 | Pivot | World origin at ground centre: centre of the footprint, Z = 0 where it touches the ground. |
 | Transforms | Apply rotation and scale before export. |
-| Meshes | One mesh object, one material slot. Parts that must be separate objects share that one material. |
+| Meshes | One mesh object, one material slot. Parts that must be separate objects (moving parts of a unit, for example) share that one material. |
 | UVs | One UV map. No mapping nodes, no vertex colours. |
 
 Unit parts become one draw call only if they share one material resource and have the same vertex data (UV
@@ -32,6 +32,43 @@ A turret that yaws is its own GLB:
 - Its origin is the yaw axis at the turret ring, and its barrel points to Blender +Y.
 - Set the GLB path in `SocketData.model_path`, and the mounting point on the body in `SocketData.pivot`.
 - The pivot is in engine axes: Blender `(x, y, z)` becomes `(x, z, -y)`.
+
+## Unit animation
+
+A unit's body can be animated with a skeleton, by animating objects, or both. The engine samples the
+animations when the model is first used and plays them on the GPU, so thousands of units can move. This
+section is for units only; structure clips are separate GLBs.
+
+| Clip | Plays | Notes |
+|---|---|---|
+| `idle` | looping, while the unit stands | |
+| `move` | looping, while it moves or turns | |
+| `fire` | once per shot | Only while standing. Keep it shorter than the weapon's reload time. |
+| `die` | once | Must end on the ground. The body then lies there for 3 seconds. Aircraft that die in the air do not play it. |
+
+All clips are optional. Without `move` the unit keeps idling, and without `die` it disappears at once.
+
+In Blender:
+
+- Make one NLA track per clip and name the **track** `idle`, `move`, `fire` or `die`. If several objects
+  move, give each of them a track with the same name; the exporter joins them into one clip.
+- In the exporter choose **Animation → Animation mode → NLA Tracks**.
+- A looping clip ends on the pose it starts with. The last key is part of the loop, so do not leave it out.
+- Key a spinning part (rotor, fan) in every clip of the unit, or it stops when the clip changes. It must
+  complete whole turns in a loop, with linear interpolation, and turn less than 180 degrees per frame.
+- At most 4 bones per vertex; the engine keeps the 4 strongest. For machines, give each part one bone, or
+  make it its own object.
+- Only position, rotation and scale are read. Shape keys and material animation are ignored.
+- Keep the hull still where a turret is mounted. The turret does not follow the hull's animation. Or model
+  the gun into the body.
+- Walk in place. The engine moves the unit; it does not adapt the length of a step to its speed.
+
+In the unit's `ArtData`, add one `AnimClipData` per clip to `animations`: set `role` to `IDLE`, `MOVE`,
+`FIRE` or `DIE` and leave `model_path` empty. `clip_name` is only needed if the animation has another name
+than the role, and `speed_scale` changes the speed.
+
+Animated units always use the team-colour shader, also without a mask, so their material must be opaque and
+follow the rules below. Each clip change blends over about 0.13 seconds.
 
 ## Material
 
