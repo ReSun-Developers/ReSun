@@ -675,6 +675,33 @@ func test_other_clips_and_turrets_stay_hidden_while_folding_up() -> void:
     _teardown()
 
 
+## No physics tick runs here: a frame can be drawn before the next one.
+func test_turret_follows_the_transition_at_once() -> void:
+    _setup()
+    var yard := _ef.create_entity(YARD) as Node3D
+    var data: EntityData = _ef.get_entity_data(YARD).duplicate()
+    data.art_data = data.art_data.duplicate()
+    var socket := SocketData.new()
+    socket.id = "main"
+    socket.placeholder_size = Vector3.ONE
+    data.art_data.sockets = [socket] as Array[SocketData]
+    var turret := TurretComponent.new()
+    yard.add_child(turret)
+    turret.configure(data)
+    # The order of EntityFactory.spawn: configure, start to unfold, enter the tree.
+    StructureTransitionComponent.of(yard).begin_opening()
+    _root.add_child(yard)
+    TestHelper.assert_true(_shown(yard, "Unfolding"), "the yard unfolds")
+    TestHelper.assert_true(not _shown(yard, "Socket_main"), "without its turret")
+    _tick(TICKS)
+    TestHelper.assert_true(_shown(yard, "Body"), "the yard is unfolded")
+    TestHelper.assert_true(_shown(yard, "Socket_main"), "and its turret appears with the body")
+    StructureTransitionComponent.of(yard).begin_closing()
+    TestHelper.assert_true(_shown(yard, "Unfolding"), "the yard folds up")
+    TestHelper.assert_true(not _shown(yard, "Socket_main"), "and its turret goes with the body")
+    _teardown()
+
+
 func test_production_clip_waits_for_the_buildup() -> void:
     _setup()
     var paths := _add_clips(

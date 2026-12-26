@@ -40,6 +40,10 @@ func configure(data: EntityData) -> void:
     _use_instanced = StatsComponent.is_unit_type(etype)
     if not _use_instanced:
         _build_node_turrets()
+        # Not left to the next physics tick: a frame can be drawn before it.
+        var transition := StructureTransitionComponent.of(_entity)
+        if transition and not transition.phase_changed.is_connected(_sync_visibility):
+            transition.phase_changed.connect(_sync_visibility)
     # CombatComponent (priority 0) aims first, then the default move/idle pass
     # here, then UnitMeshRenderer (100) syncs instances.
     process_physics_priority = 50
@@ -65,20 +69,28 @@ func _physics_process(delta: float) -> void:
     _advance_default_aim(delta)
     if _use_instanced or _node_turrets.is_empty():
         return
-    var entity_visible := (
-        is_instance_valid(_entity)
-        and _entity.visible
-        and not StructureTransitionComponent.is_active_on(_entity)
-    )
+    _sync_visibility()
     for socket_id in _node_turrets:
         var mesh_instance: MeshInstance3D = _node_turrets[socket_id]
         var socket := _get_socket(socket_id)
         if not is_instance_valid(mesh_instance) or socket == null:
             continue
         mesh_instance.transform = _local_socket_transform(socket, get_yaw(socket_id))
-        # ponytail: follows entity visibility; structure fog-ghost reparenting
-        # (GhostDepot) for building turrets is deferred with #245.
-        mesh_instance.visible = entity_visible
+
+
+## Node turrets are hidden with the entity and while a structure unfolds or folds
+## up.
+## ponytail: follows entity visibility; structure fog-ghost reparenting
+## (GhostDepot) for building turrets is deferred with #245.
+func _sync_visibility() -> void:
+    var turrets_visible := (
+        is_instance_valid(_entity)
+        and _entity.visible
+        and not StructureTransitionComponent.is_active_on(_entity)
+    )
+    for mesh_instance: MeshInstance3D in _node_turrets.values():
+        if is_instance_valid(mesh_instance):
+            mesh_instance.visible = turrets_visible
 
 
 ## Continuously faces the current order target: the movement destination while
