@@ -190,6 +190,20 @@ func _add_clips(art: ArtData, roles: Dictionary) -> Array[String]:
     return paths
 
 
+## Attaches a turret by hand, so the test does not depend on the factory (#549).
+func _add_turret(yard: Node3D) -> TurretComponent:
+    var data: EntityData = _ef.get_entity_data(YARD).duplicate()
+    data.art_data = data.art_data.duplicate()
+    var socket := SocketData.new()
+    socket.id = "main"
+    socket.placeholder_size = Vector3.ONE
+    data.art_data.sockets = [socket] as Array[SocketData]
+    var turret := TurretComponent.new()
+    yard.add_child(turret)
+    turret.configure(data)
+    return turret
+
+
 func _deploy(entity: Node3D) -> DeployComponent:
     return entity.get_node("DeployComponent") as DeployComponent
 
@@ -881,15 +895,7 @@ func test_other_clips_and_turrets_stay_hidden_while_folding_up() -> void:
 func test_turret_follows_the_transition_at_once() -> void:
     _setup()
     var yard := _ef.create_entity(YARD) as Node3D
-    var data: EntityData = _ef.get_entity_data(YARD).duplicate()
-    data.art_data = data.art_data.duplicate()
-    var socket := SocketData.new()
-    socket.id = "main"
-    socket.placeholder_size = Vector3.ONE
-    data.art_data.sockets = [socket] as Array[SocketData]
-    var turret := TurretComponent.new()
-    yard.add_child(turret)
-    turret.configure(data)
+    _add_turret(yard)
     # The order of EntityFactory.spawn: configure, start to unfold, enter the tree.
     StructureTransitionComponent.of(yard).begin_opening()
     _root.add_child(yard)
@@ -902,6 +908,40 @@ func test_turret_follows_the_transition_at_once() -> void:
     TestHelper.assert_true(_shown(yard, "Unfolding"), "the yard folds up")
     TestHelper.assert_true(not _shown(yard, "Socket_main"), "and its turret goes with the body")
     _teardown()
+
+
+## Also without a physics tick in between. The turret works meanwhile.
+func test_turret_is_hidden_during_the_placement_buildup() -> void:
+    _setup()
+    var yard := _spawn_yard()
+    var turret := _add_turret(yard)
+    TestHelper.assert_true(_shown(yard, "Socket_main"), "a complete yard shows its turret")
+    (yard.get_node("ArtComponent") as ArtComponent).play_buildup()
+    TestHelper.assert_true(_shown(yard, "Unfolding"), "the buildup plays")
+    TestHelper.assert_true(not _shown(yard, "Socket_main"), "without the turret on top")
+    turret._physics_process(0.1)
+    TestHelper.assert_true(not _shown(yard, "Socket_main"), "a physics tick keeps it hidden")
+    _clip_player(yard).advance(CLIP_SECONDS + 0.1)
+    TestHelper.assert_true(_shown(yard, "Body"), "the buildup is over")
+    TestHelper.assert_true(_shown(yard, "Socket_main"), "the turret returns with the body")
+
+    (yard.get_node("ArtComponent") as ArtComponent).play_buildup()
+    _bm.sell_building(yard)
+    TestHelper.assert_true(not _shown(yard, "Socket_main"), "a sale keeps it hidden")
+    _clip_player(yard).advance(CLIP_SECONDS + 0.1)
+    TestHelper.assert_true(not _shown(yard, "Socket_main"), "until the yard is gone")
+    _teardown()
+
+
+func test_placed_structure_does_not_wait_for_a_clip_that_never_ends() -> void:
+    for speed: float in [0.0, -1.0]:
+        _setup()
+        _ef.get_entity_data(YARD).art_data.animations[0].speed_scale = speed
+        var yard := _place_yard()
+        _clip_player(yard).advance(CLIP_SECONDS + 0.1)
+        TestHelper.assert_true(_shown(yard, "Body"), "speed %s: the yard shows" % speed)
+        TestHelper.assert_true(not _shown(yard, "Unfolding"), "speed %s: not the clip" % speed)
+        _teardown()
 
 
 func test_production_clip_waits_for_the_buildup() -> void:

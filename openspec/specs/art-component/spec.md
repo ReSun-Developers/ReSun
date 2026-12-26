@@ -115,7 +115,7 @@ On `PowerComponent.power_state_changed(false)`, `ArtComponent` SHALL pause every
 
 ### Requirement: One-shot lifecycle clips
 
-`ArtComponent` SHALL play role-tagged one-shot clips from sibling signals: a `DOOR` clip plays forward on the factory exit-started trigger and backward on the exit-completed trigger, holding its first frame while idle; a `PRODUCTION` clip plays while a factory is producing/exiting; a `BUILDUP` clip plays once when a building is placed, with the base model and all other clips hidden until it finishes and revealed when it completes. A health or power change during buildup SHALL NOT show the base model or another clip early. On placement the clip SHALL be only a visual: the building is usable from the moment it is placed. A building without a `BUILDUP` clip SHALL just appear, without a warning. Buildup SHALL NOT play for map-load starting bases. A deploy, undeploy or sale plays the same clip as a structure transition.
+`ArtComponent` SHALL play role-tagged one-shot clips from sibling signals: a `DOOR` clip plays forward on the factory exit-started trigger and backward on the exit-completed trigger, holding its first frame while idle; a `PRODUCTION` clip plays while a factory is producing/exiting; a `BUILDUP` clip plays once when a building is placed, with the base model, its turrets and all other clips hidden until it finishes and revealed when it completes. A health or power change during buildup SHALL NOT show the base model or another clip early. On placement the clip SHALL be only a visual: the building is usable from the moment it is placed. A building without a `BUILDUP` clip SHALL just appear, without a warning. A clip whose `speed_scale` is 0 or less SHALL NOT hide the building, because it would never finish. Buildup SHALL NOT play for map-load starting bases. A deploy, undeploy or sale plays the same clip as a structure transition.
 
 #### Scenario: Door opens then closes
 - **WHEN** a factory begins a unit exit and later reports the exit completed
@@ -191,7 +191,7 @@ While a structure is offline, `ArtComponent` SHALL turn off every `Light3D` and 
 
 ### Requirement: Structure transition clip
 
-`ArtComponent` SHALL show the `BUILDUP` clip in place of the base model and all other clips during a structure transition: forward while the structure unfolds, backward while it folds up. The clip SHALL play at its own `speed_scale`, because the transition lasts as long as the clip. A model that finishes loading during the transition SHALL start the clip at the elapsed share. When the structure is unfolded, the base model and the other clips SHALL appear. When it is folded up, the base model SHALL NOT appear again. If the structure has no usable `BUILDUP` clip, the base model, its turrets and the other clips SHALL stay visible while it unfolds.
+`ArtComponent` SHALL show the `BUILDUP` clip in place of the base model, its turrets and all other clips during a structure transition: forward while the structure unfolds, backward while it folds up. The clip SHALL play at its own `speed_scale`, because the transition lasts as long as the clip. A model that finishes loading during the transition SHALL start the clip at the elapsed share. When the structure is unfolded, the base model and the other clips SHALL appear. When it is folded up, the base model SHALL NOT appear again. If the structure has no usable `BUILDUP` clip, the base model, its turrets and the other clips SHALL stay visible while it unfolds.
 
 #### Scenario: Unfold
 - **WHEN** a structure with a 2 s `BUILDUP` clip is deployed

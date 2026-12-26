@@ -92,7 +92,7 @@ A ghost keeps its body when its structure starts to fold up unseen. Hiding it wo
 
 - A sale takes as long as the clip once art has one, and the credits come at the end. The artist who makes the clip therefore sets a gameplay time.
 - A clip that is replaced by a longer one changes the timing. All machines in a match need the same files, as for every other resource.
-- The first deploy or sale of a type may load its clip synchronously. `ArtComponent` already loads clips that way when the model appears, so the file is normally in the cache.
+- The first deploy or sale of a type reads its clip synchronously. The engine keeps a scene file only while something holds it, so this can be a second load after the one in `ArtComponent`. It happens once per clip and session, and took 7 to 12 ms in a windowed run for models of 0.2 to 1.4 MB.
 - A factory that is folding up keeps its production queue until the end. A unit completed in that time waits, and is refunded with the queue when the factory goes.
 - Vision works while a structure unfolds, so a deploying MCV does not go blind. The MCV had vision before.
 

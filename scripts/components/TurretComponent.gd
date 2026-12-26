@@ -10,6 +10,8 @@ const DEFAULT_ANGLE_THRESHOLD: float = 5.0
 
 var _entity: Node3D = null
 var _art_data: ArtData = null
+## Sibling that knows whether a clip stands in for the structure. Structures only.
+var _art: ArtComponent = null
 var _rotation_speed: float = 180.0
 var _angle_threshold: float = DEFAULT_ANGLE_THRESHOLD
 ## socket id (String) -> yaw in radians, relative to the socket's rest orientation.
@@ -44,6 +46,9 @@ func configure(data: EntityData) -> void:
         var transition := StructureTransitionComponent.of(_entity)
         if transition and not transition.phase_changed.is_connected(_sync_visibility):
             transition.phase_changed.connect(_sync_visibility)
+        _art = _entity.get_node_or_null("ArtComponent") as ArtComponent
+        if _art and not _art.cover_changed.is_connected(_sync_visibility):
+            _art.cover_changed.connect(_sync_visibility)
     # CombatComponent (priority 0) aims first, then the default move/idle pass
     # here, then UnitMeshRenderer (100) syncs instances.
     process_physics_priority = 50
@@ -78,16 +83,13 @@ func _physics_process(delta: float) -> void:
         mesh_instance.transform = _local_socket_transform(socket, get_yaw(socket_id))
 
 
-## Node turrets are hidden with the entity and while a clip shows the structure
-## unfolding or folding up.
+## Node turrets are hidden with the entity and while a clip stands in for the
+## structure: a placement, a deploy, an undeploy or a sale.
 ## ponytail: follows entity visibility; structure fog-ghost reparenting
 ## (GhostDepot) for building turrets is deferred with #245.
 func _sync_visibility() -> void:
-    var transition := StructureTransitionComponent.of(_entity)
     var turrets_visible := (
-        is_instance_valid(_entity)
-        and _entity.visible
-        and not (transition and transition.shows_clip())
+        is_instance_valid(_entity) and _entity.visible and not (_art and _art.is_covered())
     )
     for mesh_instance: MeshInstance3D in _node_turrets.values():
         if is_instance_valid(mesh_instance):

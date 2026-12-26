@@ -6,6 +6,8 @@ class_name ArtComponent extends Node3D
 signal model_loaded
 ## Emitted when a BUILDUP clip finishes and the normal art is revealed.
 signal buildup_finished
+## Emitted when the BUILDUP clip takes the place of the structure or gives it back.
+signal cover_changed
 
 @export var art_data: ArtData = null
 
@@ -777,7 +779,8 @@ func _maybe_start_buildup() -> void:
     _cover_with(record)
     var player: AnimationPlayer = record.get("player")
     var anim_name: String = record.get("anim_name", "")
-    if player != null and not anim_name.is_empty():
+    # Without forward speed the clip never finishes and would hide the structure.
+    if player != null and not anim_name.is_empty() and player.speed_scale > 0.0:
         if not player.animation_finished.is_connected(_on_buildup_finished):
             player.animation_finished.connect(_on_buildup_finished, CONNECT_ONE_SHOT)
         player.play(anim_name)
@@ -806,6 +809,13 @@ func _cover_with(record: Dictionary) -> void:
     refresh_visual()
     for clip in _clips:
         _apply_clip_state(clip)
+    cover_changed.emit()
+
+
+## True while the BUILDUP clip stands in for the structure, including the time in
+## which the clip of a transition still loads.
+func is_covered() -> bool:
+    return not _cover.is_empty() or (_transition != null and _transition.shows_clip())
 
 
 # --- Structure transition ----------------------------------------------------
