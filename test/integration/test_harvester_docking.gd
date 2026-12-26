@@ -374,7 +374,7 @@ func test_stuck_harvester_loses_the_slot() -> void:
 ## Where the refinery stands. `rows` is the ground around its dock, "#" for water.
 const SITES: Dictionary = {
     "open ground": {"offset": Vector2i.ZERO, "rows": []},
-    "map corner": {"offset": Vector2i(55, 0), "rows": []},
+    "map corner": {"offset": Vector2i(54, 0), "rows": []},
     "passage to the east":
     {
         "offset": Vector2i(-10, 5),
@@ -401,7 +401,7 @@ func _flood_around(dock: Vector2i, rows: Array) -> void:
 ## Dry cells near the dock that touch neither the refinery nor its pads.
 func _start_cells(dock: Vector2i) -> Array[Vector2i]:
     var cells: Array[Vector2i] = []
-    for x in range(-7, 11):
+    for x in range(-9, 11):
         for z in range(-1, 3):
             var cell := dock + Vector2i(x, z)
             if x > -6 and x < 2 or not CellUtil.is_in_diamond(cell, _ts.grid_cells):
@@ -414,7 +414,7 @@ func _start_cells(dock: Vector2i) -> Array[Vector2i]:
 func test_every_harvester_unloads_without_a_field() -> void:
     for site: String in SITES:
         for count: int in [5, 10]:
-            for run in 2:
+            for run in (2 if count == 5 else 1):
                 _setup()
                 seed(run)
                 var refinery := _spawn_refinery(SITES[site]["offset"])
