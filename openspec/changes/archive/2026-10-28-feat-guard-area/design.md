@@ -99,16 +99,22 @@ undeployable) never enter the stance.
 
 `GuardComponent` activates the stance at move start and clears it on:
 
-- `movement_started` whose destination is not the anchor (within the leash radius) —
-  a player move. The stance's own return move uses `internal = true`, which emits no
-  `movement_started`, and the initial approach move started before the stance existed.
+- any player move: `SelectionManager._execute_move()` either sets or clears the stance.
+- `movement_started` whose destination is outside the leash — orders that do not go
+  through `SelectionManager` (boarding, an attack chase). The stance's own return move
+  uses `internal = true`, which emits no `movement_started`.
+- a player attack: an engagement that does not hold ground. The guard's own
+  engagements always do, so `CombatComponent.is_holding_ground()` tells them apart.
+- leaving the tree: a passenger unloaded elsewhere must not walk to its old anchor.
 - `pathfinding_failed` while idle — an unreachable return anchor clears the stance
   instead of retrying every tick.
 - `MouseHandler.apply_selection_hotkey(stop)` calling `clear_guard_area()` alongside
   `mc.stop()` and `combat.clear_target()`.
 
-No `arrived` bookkeeping is needed: the leash decision is just `is_moving()`, the
-distance to the anchor, and `is_engaged()`.
+A return move can also succeed and still end outside the leash, because
+`MovementController` relocates a blocked destination by up to 4 cells. One flag records
+that a return was issued; if the unit is idle outside the leash with the flag set, it
+adopts its position as the anchor instead of asking again every tick.
 
 ### Decision: reuse the existing GUARD cursor
 
@@ -117,9 +123,6 @@ the order. `CURSOR_PRIORITY` is unused by the resolver, so it is left untouched.
 
 ## Risks / Trade-offs
 
-- [A ground force-fire (no movement) does not clear the stance] → After the
-  engagement clears, the unit resumes guarding its anchor. This matches the stance's
-  purpose; a player move still clears it. Documented in the spec.
 - [An unreachable anchor abandons the stance] → `pathfinding_failed` clears it rather
   than retrying forever; the unit keeps its existing idle guard behavior.
 - [MouseHandler merge conflict with #514] → The MouseHandler change is confined to

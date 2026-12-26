@@ -423,10 +423,16 @@ func _execute_move(select_comp: SelectComponent, position: Vector3, target_level
         mc.set_target_position(
             position, false, false, false, _cost_cache, _terrain, true, false, target_level
         )
-    if _guard_area_pending and is_instance_valid(mc):
-        var guard := parent.get_node_or_null("GuardComponent") as GuardComponent
-        if guard:
-            guard.set_guard_area(mc.get_target_position(), target_level)
+    var guard := parent.get_node_or_null("GuardComponent") as GuardComponent
+    if guard and is_instance_valid(mc):
+        if _guard_area_pending:
+            if mc.is_moving():
+                guard.set_guard_area(mc.get_target_position(), target_level)
+            else:
+                # No path: guard here, not at the end of whatever it walked last.
+                guard.set_guard_area((parent as Node3D).global_position, mc._surface_level)
+        else:
+            guard.clear_guard_area()
     var harvest := parent.get_node_or_null("HarvestComponent") as HarvestComponent
     if harvest:
         harvest.cancel_harvest(true)
