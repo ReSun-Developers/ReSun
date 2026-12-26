@@ -5,10 +5,9 @@ enum State { IDLE, MOVING, ROTATING, UNLOADING, QUEUED }
 ## Entity IDs this unit is allowed to dock with (e.g. ["GDI_REFINERY"]). Empty = any.
 @export_group("Dock Client")
 @export var can_dock_with: PackedStringArray = []
-## Extra distance penalty squared added per queued docker when ranking dock hosts.
+## Cells added to a host's distance per docker that uses it or waits there. Only
+## ranks the hosts: a busy one is still found when there is no better one.
 @export var occupancy_penalty: float = 10.0
-## Search radius in cells when finding the nearest compatible dock host.
-@export var search_radius_cells: int = 20
 
 var _state: int = State.IDLE
 var _reserved_host: Node3D = null
@@ -17,8 +16,11 @@ var _target_host: Node3D = null
 var _dock_id: String = ""
 var _mc: MovementController = null
 var _retry_cooldown: float = 0.0
-## The host left the world; `dock_cancelled` follows on the next tick.
+## The host left the world or cannot be reached; `dock_cancelled` follows on the next tick.
 var _host_lost: bool = false
+## Hosts that turned out to have no way to them, by instance id. The value is the
+## terrain generation it was seen in: a repaired bridge makes the entry void.
+var _cut_off_hosts: Dictionary = {}
 
 const DOCK_CELL_RETRY_COOLDOWN: float = 1.0
 
@@ -128,6 +130,7 @@ func seek_dock(parent: Node3D, specific_host: Node3D = null) -> bool:
     _disconnect_host_signal()
 
     if specific_host:
+        _cut_off_hosts.erase(specific_host.get_instance_id())
         if _try_bind_host(specific_host):
             _target_host = specific_host
             _state = State.MOVING
@@ -211,11 +214,27 @@ func _on_arrived(_position: Vector3) -> void:
 
 func _on_pathfinding_failed() -> void:
     if _state == State.MOVING:
+        if _is_target_cut_off():
+            _cut_off_hosts[_target_host.get_instance_id()] = (
+                TerrainSystem.height_snapshot_generation
+            )
+            cancel()
+            _host_lost = true
+            return
         # Dock cell temporarily occupied — retry after cooldown.
         _retry_cooldown = DOCK_CELL_RETRY_COOLDOWN
     elif _state == State.QUEUED:
         # Stay queued — wait cell is just a convenience. Host will promote us.
         pass
+
+
+## True when the terrain itself leaves no way to the target's dock. Costs a path
+## search, so it is asked only after a move has failed.
+func _is_target_cut_off() -> bool:
+    if not _mc or not is_instance_valid(_target_host):
+        return false
+    var dock := _target_host.get_node_or_null("DockHostComponent") as DockHostComponent
+    return dock != null and not _mc.has_terrain_path_to(dock.get_dock_world_position())
 
 
 func _cancel_dock() -> void:
@@ -282,29 +301,26 @@ func cancel() -> void:
 func find_nearest_host(parent: Node3D, exclude: Node3D = null) -> Node3D:
     var parent_cell := CellUtil.world_to_cell(parent.global_position)
     var nearest: Node3D = null
-    var nearest_dist := float(search_radius_cells * search_radius_cells)
+    var nearest_cost := INF
 
-    # Scan the whole scene via the entities group (map-loaded, player-built, and
-    # MCV-deployed buildings all register here) instead of a single Buildings
-    # node, which map-loaded buildings never join.
-    for child in get_tree().get_nodes_in_group("entities"):
-        if child == exclude:
+    for dock: DockHostComponent in get_tree().get_nodes_in_group(DockHostComponent.GROUP):
+        var host := dock.get_parent() as Node3D
+        if host == null or host == exclude or not host.is_in_group("entities"):
             continue
-        var dock := child.get_node_or_null("DockHostComponent") as DockHostComponent
-        if not dock or not dock.is_open():
+        if not dock.is_open():
             continue
         if not can_dock_with.is_empty() and dock.get_entity_id() not in can_dock_with:
             continue
-        if not DockHostComponent.owners_match(parent, child):
+        if not DockHostComponent.owners_match(parent, host):
             continue
-        var dock_cell := CellUtil.world_to_cell(CellUtil.cell_to_world(dock._dock_cell))
-        var raw_dist := Vector2(parent_cell - dock_cell).length_squared()
-        var queue_size: int = dock.get_effective_queue_size()
-        var penalty := queue_size * occupancy_penalty * occupancy_penalty
-        var dist := raw_dist + penalty
-        if dist < nearest_dist:
-            nearest_dist = dist
-            nearest = child
+        var cut_off_in: int = _cut_off_hosts.get(host.get_instance_id(), -1)
+        if cut_off_in == TerrainSystem.height_snapshot_generation:
+            continue
+        var distance := Vector2(parent_cell - dock._dock_cell).length()
+        var cost := distance + dock.get_effective_queue_size() * occupancy_penalty
+        if cost < nearest_cost:
+            nearest_cost = cost
+            nearest = host
 
     return nearest
 

@@ -15,6 +15,9 @@ class_name DockHostComponent extends Node
 ## mainly bounds the approach — raise it above the worst-case travel time.
 @export var stale_timeout: float = 5.0
 
+## Every dock host in the tree, so that a client need not scan all entities.
+const GROUP: StringName = &"dock_hosts"
+
 var queue: Array[Node] = []
 var current_docker: Node = null
 var _entity_data: EntityData = null
@@ -43,6 +46,7 @@ signal dock_timeout(docker: Node)
 func _ready() -> void:
     if Engine.is_editor_hint():
         return
+    add_to_group(GROUP)
     _compute_dock_cell()
     var transition := StructureTransitionComponent.of(get_parent())
     if transition:
@@ -125,11 +129,10 @@ func get_queue_size() -> int:
     return queue.size()
 
 
-## Effective wait: 0 if slot is free, queue.size()+1 if occupied (always penalize busy docks).
+## Dockers ahead of a newcomer: the current one and the queue. While the dock is
+## vacated there is only the queue.
 func get_effective_queue_size() -> int:
-    if current_docker == null:
-        return 0
-    return queue.size() + 1
+    return queue.size() + (1 if current_docker else 0)
 
 
 ## Owner id for an entity root or one of its components (-1 when unset).

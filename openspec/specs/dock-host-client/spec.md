@@ -36,7 +36,7 @@ Dock interaction SHALL be handled by HarvestComponent's `get_order_for_target()`
 - **THEN** `request_dock()` SHALL return `false`
 
 ### Requirement: Dock client discovers hosts across the whole scene
-`DockClientComponent.find_nearest_host()` SHALL locate compatible dock hosts by scanning the `entities` group (via `get_tree().get_nodes_in_group("entities")`) rather than restricting the search to a `Buildings` child node of the current scene. The existing filters SHALL remain: the host must have a `DockHostComponent`, its entity id must match `can_dock_with` (when non-empty), and candidates SHALL be ranked by cell distance plus the occupancy penalty (`queue_size * occupancy_penalty^2`). In addition, a candidate SHALL be skipped when its building owner does not exactly match the seeking entity's owner, or when either side has an unset owner id (`< 0` or missing `StatsComponent`).
+`DockClientComponent.find_nearest_host()` SHALL consider every `DockHostComponent` in the scene whose building is in the `entities` group, at any distance and wherever it sits in the tree. Dock hosts register in the `dock_hosts` group, so the cost of a search does not depend on the number of other entities. The host's entity id must match `can_dock_with` (when non-empty). Candidates SHALL be ranked by their distance in cells plus `occupancy_penalty` cells for each docker that uses the host or waits there. The penalty SHALL only rank: it never excludes a host. In addition, a candidate SHALL be skipped when its building owner does not exactly match the seeking entity's owner, or when either side has an unset owner id (`< 0` or missing `StatsComponent`).
 
 #### Scenario: Map-loaded refinery is discoverable
 - **WHEN** a refinery with DockHostComponent is a child of the map root (not under a `Buildings` node)
@@ -65,12 +65,24 @@ Dock interaction SHALL be handled by HarvestComponent's `get_order_for_target()`
 - **THEN** `find_nearest_host()` SHALL skip it and consider only same-owner hosts
 
 #### Scenario: Only foreign hosts exist
-- **WHEN** every dock-compatible building within search radius belongs to other players
+- **WHEN** every dock-compatible building belongs to other players
 - **THEN** `find_nearest_host()` SHALL return null and the caller SHALL receive the existing failure path (`seek_dock` emits `dock_slot_failed`)
 
 #### Scenario: Ownerless client finds nothing
 - **WHEN** the seeking entity has no valid owner id
 - **THEN** `find_nearest_host()` SHALL return null regardless of available hosts
+
+#### Scenario: Far away
+- **WHEN** a full harvester is 60 cells from the only refinery
+- **THEN** it SHALL drive there and unload
+
+#### Scenario: Only a busy host
+- **WHEN** the only refinery has one harvester docked and three waiting
+- **THEN** `find_nearest_host()` SHALL return it, and a fifth harvester lines up there
+
+#### Scenario: Busy near, free a little farther
+- **WHEN** one harvester uses a refinery and a free one is 6 cells farther away
+- **THEN** the free one SHALL be returned, whether the busy one is 8 or 40 cells away; at 14 cells farther the busy one SHALL be returned
 
 ### Requirement: Active unload is never evicted
 The dock host's `stale_timeout` SHALL bound only the approach and rotation phase of a dock sequence. While the current docker is actively unloading, the host SHALL NOT evict it for exceeding `stale_timeout`. The docker SHALL deposit its entire accepted cargo before the dock releases it; release SHALL occur only when cargo is empty, the cargo is rejected, or the docker is no longer valid.
@@ -158,3 +170,18 @@ A dock host SHALL be closed from the moment its building starts to fold up for a
 #### Scenario: Sold without a clip
 - **WHEN** a refinery without a `BUILDUP` clip is sold
 - **THEN** its host is open until the sale, which commits at once, and its harvester is released when the building is gone
+
+### Requirement: Hosts that cannot be reached are skipped
+When a client's move to its host finds no path, the client SHALL check whether the terrain alone, without units and buildings, leaves a way to the dock. If there is none, it SHALL give the slot back, emit `dock_cancelled` on its next tick, and remember the host as cut off. `find_nearest_host()` SHALL skip a host that is cut off for this client until the terrain changes (`TerrainSystem.height_snapshot_generation`, which a destroyed or repaired bridge also advances) or an order names that host. A way that only units or buildings block SHALL NOT count as cut off.
+
+#### Scenario: Nearest refinery across a river
+- **WHEN** the nearest refinery is behind a river without a bridge and another one can be reached
+- **THEN** the harvester turns round at the bank and unloads at the other one, and the next search returns that one at once
+
+#### Scenario: The way opens
+- **WHEN** a bridge makes the way to a cut off refinery passable
+- **THEN** `find_nearest_host()` considers it again
+
+#### Scenario: Boxed in by units
+- **WHEN** idle units surround the harvester, so that its move finds no path
+- **THEN** it keeps its slot and tries again

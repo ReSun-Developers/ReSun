@@ -963,6 +963,25 @@ func _collect_cells_along(from: Vector3, to: Vector3, out: Array[Vector2i], cap:
             return
 
 
+## True when the terrain lets the unit walk to `target`; units and buildings are
+## ignored. A search that hits its limit ends on the way, so this goes on from there
+## like the unit would, until it arrives or gets no closer. Costs whole searches.
+func has_terrain_path_to(target: Vector3) -> bool:
+    var target_cell := CellUtil.world_to_cell(target)
+    var from := _parent.global_position
+    var level := _surface_level
+    while CellUtil.world_to_cell(from) != target_cell:
+        var leg: Dictionary = Pathfinder.find_path_detailed(
+            from, target, {}, _locomotor_data, true, null, null, level
+        )
+        var path: PackedVector3Array = leg["path"]
+        if path.is_empty():
+            return false
+        from = path[path.size() - 1]
+        level = leg["levels"][path.size() - 1]
+    return true
+
+
 ## Straight-line move to a nearby world point without pathfinding. Used for a
 ## short reposition inside the unit's current cell (e.g. deploy centring), where
 ## a pathfinder query from and to the same cell yields no path. Emits
