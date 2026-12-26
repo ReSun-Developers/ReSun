@@ -293,8 +293,8 @@ func place_building(building_type: EntityData, origin_cell: Vector2i) -> bool:
 
     building_placed.emit(building, building_type)
 
-    # Play the placement buildup, if authored. Map-load and deploy-created
-    # structures never reach place_building, so they skip buildup.
+    # Play the placement buildup, if authored. It is only a visual: the building
+    # is paid for and usable already.
     var art := building.get_node_or_null("ArtComponent") as ArtComponent
     if art:
         art.play_buildup()
@@ -518,7 +518,7 @@ func _get_camera_3d() -> Camera3D:
     return root.find_child("Camera3D", true, false) as Camera3D
 
 
-## Sells a building. One with a DEPLOY clip folds up first and stays a normal,
+## Sells a building. One with a BUILDUP clip folds up first and stays a normal,
 ## destructible structure until then; the sale commits when it is folded up.
 ## Returns false when the sale is refused.
 func sell_building(building_node: Node3D) -> bool:
@@ -535,14 +535,7 @@ func sell_building(building_node: Node3D) -> bool:
     # sell order generator.
     if owner_id < 0 or owner_id != PlayerManager.get_local_player_id():
         return false
-    var transition := StructureTransitionComponent.of(building_node)
-    if transition:
-        if not transition.begin_closing():
-            return false
-        transition.closed.connect(_commit_sale.bind(building_node), CONNECT_ONE_SHOT)
-        return true
-    _commit_sale(building_node)
-    return true
+    return StructureTransitionComponent.fold_up(building_node, _commit_sale.bind(building_node))
 
 
 func _commit_sale(building_node: Node3D) -> void:

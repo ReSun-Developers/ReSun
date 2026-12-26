@@ -96,7 +96,7 @@ var _logged_unreachable: Node3D = null
 ## fire while retaining the current target for seamless power restoration.
 var _power_component: PowerComponent = null
 var _power_resolved: bool = false
-## Resolved with the PowerComponent; null unless the art has a DEPLOY clip.
+## Resolved with the PowerComponent; null on structures that never unfold.
 var _transition: StructureTransitionComponent = null
 ## Sibling TurretComponent, resolved once. Non-null only for entities whose art
 ## declares sockets; it owns the per-socket yaw used for aim and rendering.

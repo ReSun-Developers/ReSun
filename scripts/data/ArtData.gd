@@ -204,11 +204,12 @@ func validate() -> PackedStringArray:
     return errors
 
 
-func has_clip(role: AnimClipData.Role) -> bool:
+## Returns the first clip with a model for `role`, or null.
+func first_clip(role: AnimClipData.Role) -> AnimClipData:
     for anim in animations:
         if anim and anim.role == role and not anim.model_path.is_empty():
-            return true
-    return false
+            return anim
+    return null
 
 
 ## Returns the socket with the given id, or null.

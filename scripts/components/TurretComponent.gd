@@ -78,15 +78,16 @@ func _physics_process(delta: float) -> void:
         mesh_instance.transform = _local_socket_transform(socket, get_yaw(socket_id))
 
 
-## Node turrets are hidden with the entity and while a structure unfolds or folds
-## up.
+## Node turrets are hidden with the entity and while a clip shows the structure
+## unfolding or folding up.
 ## ponytail: follows entity visibility; structure fog-ghost reparenting
 ## (GhostDepot) for building turrets is deferred with #245.
 func _sync_visibility() -> void:
+    var transition := StructureTransitionComponent.of(_entity)
     var turrets_visible := (
         is_instance_valid(_entity)
         and _entity.visible
-        and not StructureTransitionComponent.is_active_on(_entity)
+        and not (transition and transition.shows_clip())
     )
     for mesh_instance: MeshInstance3D in _node_turrets.values():
         if is_instance_valid(mesh_instance):

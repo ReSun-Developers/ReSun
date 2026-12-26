@@ -548,14 +548,11 @@ func execute_undeploy(source_entity: Node3D, move_target: Vector3 = Vector3.ZERO
 
 
 ## Swaps the structure for its unit, after it has folded up when its art has a
-## DEPLOY clip. Until then it stays a normal, destructible structure.
+## BUILDUP clip. Until then it stays a normal, destructible structure.
 func _complete_undeploy(source_entity: Node3D) -> void:
-    var transition := StructureTransitionComponent.of(source_entity)
-    if transition == null:
-        _commit_undeploy(source_entity)
-    elif transition.begin_closing():
-        transition.closed.connect(_commit_undeploy.bind(source_entity), CONNECT_ONE_SHOT)
-    else:
+    if not StructureTransitionComponent.fold_up(
+        source_entity, _commit_undeploy.bind(source_entity)
+    ):
         # Sold while it was turning: the sale wins.
         _state = DeployState.IDLE
         _has_pending_move = false

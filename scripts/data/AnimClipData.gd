@@ -5,10 +5,11 @@ class_name AnimClipData extends Resource
 ## Behavior is driven by `role`: ACTIVE entries loop and are power-gated and
 ## damaged-swapped; the other roles are one-shot lifecycle clips.
 ##
-## A DEPLOY clip shows the structure unfolding, from packed to complete. It plays
-## forward when the structure is deployed and backward before a sale or undeploy.
-## The clip is stretched to `GlobalRules.buildup_time`, so `speed_scale` has no
-## effect on it.
+## A BUILDUP clip shows the structure unfolding, from packed to complete. It plays
+## forward when the structure is placed or deployed, and backward before a sale or
+## undeploy. A placed structure works from its first frame; for the others the
+## length of the clip, divided by `speed_scale`, is the time the action takes.
+## Structures without one (walls, pavement) just appear. DEPLOY is not used.
 ##
 ## Only one animation of the GLB is played. In Blender, export the scene with
 ## "Split Animation by Object" off, or only one part will move.

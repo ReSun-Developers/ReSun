@@ -262,7 +262,7 @@ func create_entity(entity_id: String, overrides: Dictionary = {}) -> Node3D:
 ##   parent    : Node      — defaults to the match world's entity container
 ##   detached  : bool      — render-only; excluded from registries and events
 ##   overrides : Dictionary — passed to `create_entity`
-##   opening   : bool      — a structure with a DEPLOY clip unfolds first
+##   opening   : bool      — deployed: the structure is usable once it has unfolded
 func spawn(entity_id: String, placement: Dictionary = {}) -> Node3D:
     var overrides: Dictionary = placement.get("overrides", {})
     var detached: bool = placement.get("detached", false)
@@ -282,9 +282,9 @@ func spawn(entity_id: String, placement: Dictionary = {}) -> Node3D:
             stats.player_id = player_id
 
     if placement.get("opening", false):
-        var transition := StructureTransitionComponent.of(entity)
-        if transition:
-            transition.begin_opening()
+        if StructureTransitionComponent.of(entity) == null:
+            _attach_structure_transition(entity)
+        StructureTransitionComponent.of(entity).begin_opening()
 
     entity.position = placement.get("world_pos", Vector3.ZERO)
 
@@ -691,8 +691,11 @@ func _add_deploy_component(entity: Node3D, data: EntityData) -> void:
 func _add_structure_transition_component(entity: Node3D, data: EntityData) -> void:
     if data.entity_type != EntityData.EntityType.BUILDING or data.art_data == null:
         return
-    if not data.art_data.has_clip(AnimClipData.Role.DEPLOY):
-        return
+    if data.art_data.first_clip(AnimClipData.Role.BUILDUP):
+        _attach_structure_transition(entity)
+
+
+func _attach_structure_transition(entity: Node3D) -> void:
     var component := Node.new()
     component.name = StructureTransitionComponent.COMPONENT_NAME
     component.set_script(STRUCTURE_TRANSITION_COMPONENT_SCRIPT)

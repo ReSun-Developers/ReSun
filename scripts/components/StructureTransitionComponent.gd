@@ -1,12 +1,14 @@
 class_name StructureTransitionComponent extends Node
 
 ## The time a structure needs to unfold after a deploy, or to fold up before a
-## sale or undeploy. Attached only to structures whose art has a DEPLOY clip;
-## without this component those actions complete at once.
+## sale or undeploy. Both last as long as the BUILDUP clip of its art. Without a
+## usable clip a deploy takes `GlobalRules.clipless_deploy_time`, and a sale or
+## undeploy completes at once.
 ##
-## The length is a number of logic ticks from `GlobalRules.buildup_time`, never
-## the length of the clip, so it depends on neither the frame rate nor on which
-## models have finished loading. ArtComponent fits the clip to it.
+## Attached to structures whose art lists a BUILDUP clip, and to any other
+## structure only when it is deployed. The length is measured from the resource
+## and counted in logic ticks, so it depends on neither the frame rate nor on
+## which models have finished loading.
 
 signal phase_changed
 ## The structure is complete: tech, power, radar and production start now.
@@ -20,6 +22,8 @@ const COMPONENT_NAME: String = "StructureTransitionComponent"
 
 var phase: Phase = Phase.IDLE
 
+var _art_data: ArtData = null
+var _shows_clip: bool = false
 var _duration: int = 1
 var _elapsed: int = 0
 
@@ -47,30 +51,42 @@ static func opening_of(entity: Node) -> StructureTransitionComponent:
     return transition if transition != null and transition.phase == Phase.OPENING else null
 
 
-## Whole logic ticks for the active game's build-up time (authored in minutes).
-static func duration_ticks() -> int:
-    var rules := GlobalRules.get_current()
-    var minutes: float = rules.buildup_time if rules else 0.06
-    return maxi(roundi(minutes * 60.0 * MatchClock.TICKS_PER_SECOND), 1)
+## Folds `entity` up, then calls `on_closed`: at once when it has no usable clip,
+## else when the clip has played backward. Returns false, and never calls it,
+## while another transition runs.
+static func fold_up(entity: Node, on_closed: Callable) -> bool:
+    if is_active_on(entity):
+        return false
+    var transition := of(entity)
+    var ticks := transition._clip_ticks() if transition else 0
+    if ticks == 0:
+        on_closed.call()
+        return true
+    transition._shows_clip = true
+    transition.closed.connect(on_closed, CONNECT_ONE_SHOT)
+    transition._begin(Phase.CLOSING, ticks)
+    return true
+
+
+func configure(data: EntityData) -> void:
+    _art_data = data.art_data
 
 
 ## Must run before the entity enters the tree, so that no system counts it as
 ## complete. `EntityFactory.spawn` does this for the `opening` placement key.
 func begin_opening() -> void:
-    _begin(Phase.OPENING)
+    var ticks := _clip_ticks()
+    _shows_clip = ticks > 0
+    _begin(
+        Phase.OPENING,
+        ticks if _shows_clip else _to_ticks(GlobalRules.get_current().clipless_deploy_time)
+    )
 
 
-## Returns false when a transition already runs. The phase stays CLOSING after
-## `closed`, because the structure is on its way out of the world.
-func begin_closing() -> bool:
-    if phase != Phase.IDLE:
-        return false
-    _begin(Phase.CLOSING)
-    return true
-
-
-func duration_seconds() -> float:
-    return _duration * MatchClock.SECONDS_PER_TICK
+## True while the BUILDUP clip stands in for the structure. A deploy without a
+## clip shows the structure itself.
+func shows_clip() -> bool:
+    return phase != Phase.IDLE and _shows_clip
 
 
 ## Share of the transition that has passed, 0 to 1.
@@ -78,9 +94,22 @@ func progress() -> float:
     return float(_elapsed) / float(_duration)
 
 
-func _begin(new_phase: Phase) -> void:
+## Length of the BUILDUP clip in whole ticks, or 0 without a usable one.
+func _clip_ticks() -> int:
+    if _art_data == null:
+        return 0
+    var clip := _art_data.first_clip(AnimClipData.Role.BUILDUP)
+    var seconds := ArtComponent.clip_seconds(_art_data, clip) if clip else 0.0
+    return _to_ticks(seconds) if seconds > 0.0 else 0
+
+
+static func _to_ticks(seconds: float) -> int:
+    return maxi(roundi(seconds * MatchClock.TICKS_PER_SECOND), 1)
+
+
+func _begin(new_phase: Phase, ticks: int) -> void:
     phase = new_phase
-    _duration = duration_ticks()
+    _duration = ticks
     _elapsed = 0
     MatchClock.tick.connect(_on_tick)
     phase_changed.emit()

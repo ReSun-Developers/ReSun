@@ -33,11 +33,13 @@ var _shows_damaged: bool = false
 ##  damaged_anim_name}
 var _clips: Array[Dictionary] = []
 var _clips_built: bool = false
+## Clip lengths in seconds by "path::clip name", for the whole session.
+static var _clip_lengths: Dictionary = {}
 var _health: HealthComponent = null
 var _is_damaged: bool = false
 var _power_online: bool = true
 var _buildup_requested: bool = false
-## Record of the clip shown in place of the whole structure (BUILDUP or DEPLOY),
+## Record of the BUILDUP clip while it is shown in place of the whole structure,
 ## or {} while the structure shows itself.
 var _cover: Dictionary = {}
 var _transition: StructureTransitionComponent = null
@@ -493,9 +495,34 @@ func _instantiate_clip(entry: AnimClipData, raw_path: String) -> Dictionary:
     return {"entry": entry, "node": node, "player": player}
 
 
+## Playing time of a clip in seconds, or 0.0 when it cannot play (no such model or
+## animation). Read from the resource, so it is the same on every machine,
+## whether or not the clip is shown there.
+static func clip_seconds(art: ArtData, entry: AnimClipData) -> float:
+    if entry.speed_scale <= 0.0:
+        return 0.0
+    var path := art.resolve_art_path(entry.model_path, TerrainCatalog.get_active_theater_id())
+    var key := "%s::%s" % [path, entry.clip_name]
+    if not _clip_lengths.has(key):
+        _clip_lengths[key] = _measure_clip(path, entry.clip_name)
+    return _clip_lengths[key] / entry.speed_scale
+
+
+static func _measure_clip(path: String, clip_name: String) -> float:
+    var scene := _load_clip_scene(path)
+    if scene == null:
+        return 0.0
+    var node := scene.instantiate()
+    var player := _find_animation_player(node) if node is Node3D else null
+    var anim_name := _resolve_clip_name(player, clip_name) if player else ""
+    var length := player.get_animation(anim_name).length if not anim_name.is_empty() else 0.0
+    node.free()
+    return length
+
+
 ## Cached first, then a synchronous load — clip GLBs are small and resolve at
 ## model-finalize time, not per frame.
-func _load_clip_scene(path: String) -> PackedScene:
+static func _load_clip_scene(path: String) -> PackedScene:
     var cached := BatchLoader.get_scene(path)
     if cached != null:
         return cached
@@ -504,7 +531,7 @@ func _load_clip_scene(path: String) -> PackedScene:
     return load(path) as PackedScene
 
 
-func _find_animation_player(node: Node) -> AnimationPlayer:
+static func _find_animation_player(node: Node) -> AnimationPlayer:
     if node is AnimationPlayer:
         return node as AnimationPlayer
     for child in node.get_children():
@@ -557,7 +584,7 @@ func _isolate_player_library(player: AnimationPlayer) -> void:
         player.add_animation_library(lib_name, library.duplicate(true) as AnimationLibrary)
 
 
-func _resolve_clip_name(player: AnimationPlayer, clip_name: String) -> String:
+static func _resolve_clip_name(player: AnimationPlayer, clip_name: String) -> String:
     if not clip_name.is_empty():
         return clip_name if player.has_animation(clip_name) else ""
     var list := player.get_animation_list()
@@ -733,8 +760,9 @@ func _play_role_once(role: AnimClipData.Role) -> void:
 
 
 ## Plays the BUILDUP clip once, hiding the base model and ACTIVE clips until it
-## finishes. Called by BuildingManager on placement; map-load and deploy-created
-## structures never call it, so they skip buildup.
+## finishes. Called by BuildingManager on placement, where the structure is usable
+## at once and the clip is only a visual. Map-loaded structures never call it, and
+## a deploy plays the clip through its StructureTransitionComponent.
 func play_buildup() -> void:
     _buildup_requested = true
     _maybe_start_buildup()
@@ -780,38 +808,37 @@ func _cover_with(record: Dictionary) -> void:
         _apply_clip_state(clip)
 
 
-# --- Structure transition (DEPLOY) -------------------------------------------
+# --- Structure transition ----------------------------------------------------
 
 
 func _is_closing() -> bool:
     return _transition != null and _transition.phase == StructureTransitionComponent.Phase.CLOSING
 
 
-## Shows the DEPLOY clip while the structure unfolds or folds up. Starts at the
+## Shows the BUILDUP clip while the structure unfolds or folds up. Starts at the
 ## elapsed share of the transition, because the models may finish loading late.
 func _sync_transition() -> void:
     if _transition == null or not _clips_built:
         return
-    var record := _first_role(AnimClipData.Role.DEPLOY)
-    if record.is_empty():
-        return
-    if _transition.phase == StructureTransitionComponent.Phase.IDLE:
-        if is_same(_cover, record):
+    if not _transition.shows_clip():
+        # The placement buildup is no transition and ends by itself.
+        if not _buildup_requested and not _cover.is_empty():
             _cover_with({})
         return
-    # A sale can interrupt the placement buildup.
-    var buildup_player: AnimationPlayer = _cover.get("player")
-    if buildup_player != null:
-        buildup_player.stop()
-    _buildup_requested = false
-    _cover_with(record)
+    var record := _first_role(AnimClipData.Role.BUILDUP)
     var player: AnimationPlayer = record.get("player")
-    var anim_name: String = record.get("anim_name", "")
-    if player == null or anim_name.is_empty():
+    if player == null:
         return
+    # A sale can interrupt the placement buildup, which plays the same clip. Its
+    # end must not show the structure again.
+    _buildup_requested = false
+    if player.animation_finished.is_connected(_on_buildup_finished):
+        player.animation_finished.disconnect(_on_buildup_finished)
+    player.stop()
+    _cover_with(record)
+    var anim_name: String = record.get("anim_name", "")
     var length := player.get_animation(anim_name).length
     var position := _transition.progress() * length
-    player.speed_scale = length / _transition.duration_seconds()
     if _is_closing():
         player.play_backwards(anim_name)
         position = length - position

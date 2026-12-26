@@ -42,6 +42,9 @@ const TS_SPEED_FACTOR: float = 2.56
 @export_group("Income and Production")
 @export var build_speed: float = 0.4
 @export var buildup_time: float = 0.06
+## Seconds until a deployed structure without a BUILDUP clip is usable. With one,
+## the length of the clip counts.
+@export var clipless_deploy_time: float = 0.5
 ## Minutes between crystal timer ticks (randomized ±60s).
 @export var growth_rate: float = 5.0
 ## Whether resource crystals grow denser over time.
