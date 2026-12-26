@@ -323,3 +323,11 @@ EntityData SHALL expose a `pip_color: Color` export (default white) with a `##` 
 
 - **WHEN** a developer reads the `EntityData.speed` declaration
 - **THEN** the comment describes it as leptons per frame (TS `Speed`), not cells per tick
+
+### Requirement: ArtData damaged base model path
+
+`ArtData` SHALL expose `damaged_model_path: String` (default `""`), the model that replaces `model_path` at low health. It applies to structures only.
+
+#### Scenario: Default
+- **WHEN** an `ArtData` is created with no fields set
+- **THEN** `damaged_model_path` is empty and the body never changes with health
