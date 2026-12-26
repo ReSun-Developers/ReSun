@@ -55,7 +55,8 @@ class_name ArtData extends Resource
 ## Animations
 @export_group("Animations")
 ## Timed/animated clips attached to this entity: looping ACTIVE entries plus
-## one-shot lifecycle roles (door, production, buildup, ...).
+## one-shot lifecycle roles (door, production, buildup, ...). Units use the body
+## roles (idle, move, fire, die) for animations inside their own model.
 @export var animations: Array[AnimClipData] = []
 ## Infantry sequence name (e.g., "E1Sequence") — references [SequenceName] in art.ini
 ## which defines frame ranges for Ready, Walk, FireUp, Die, etc.
@@ -191,7 +192,14 @@ func validate() -> PackedStringArray:
     if id.is_empty():
         errors.append("ArtData: id is empty")
     for anim in animations:
-        if anim and anim.model_path.is_empty():
+        if anim == null:
+            continue
+        if anim.is_body_clip():
+            if not anim.model_path.is_empty():
+                errors.append("%s: body clip must not set model_path" % id)
+            if anim.speed_scale <= 0.0:
+                errors.append("%s: body clip needs a positive speed_scale" % id)
+        elif anim.model_path.is_empty():
             errors.append("%s: animation entry has empty model_path" % id)
     var seen_sockets: Dictionary = {}
     for socket in sockets:
@@ -202,6 +210,13 @@ func validate() -> PackedStringArray:
             errors.append("%s: duplicate socket id %s" % [id, socket.id])
         seen_sockets[socket.id] = true
     return errors
+
+
+## The idle, move, fire and die clips inside the unit's own model.
+func body_clips() -> Array[AnimClipData]:
+    return animations.filter(
+        func(clip: AnimClipData) -> bool: return clip != null and clip.is_body_clip()
+    )
 
 
 ## Returns the socket with the given id, or null.

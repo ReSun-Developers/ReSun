@@ -1,0 +1,79 @@
+class_name UnitClipSet extends RefCounted
+
+## The body clips of one unit model, as sampled by PoseBaker, and the playback
+## state of its instances. An instance's whole state is the yzw of its MultiMesh
+## custom data (layout in TeamColor.gdshaderinc), so a playing clip costs nothing
+## on the CPU. The maths here mirrors UnitPose.gdshaderinc.
+
+## How long a new clip takes to replace the previous pose.
+const BLEND_TICKS: float = 4.0
+
+## Start tick that is never reached: the instance holds its blend-from pose.
+const _NEVER: float = 1.0e9
+
+var texture: ImageTexture = null
+## Uniform `pose_clips`, indexed by `role - IDLE`.
+var _table := PackedVector4Array()
+var _authored: Array[AnimClipData.Role] = []
+
+
+func _init(image: Image, table: PackedVector4Array, authored: Array[AnimClipData.Role]) -> void:
+    texture = ImageTexture.create_from_image(image)
+    _table = table
+    _authored = authored
+
+
+func has_clip(role: AnimClipData.Role) -> bool:
+    return role in _authored
+
+
+## Whole ticks until a one-shot clip has played to its end.
+func duration_ticks(role: AnimClipData.Role) -> int:
+    var clip := _clip(role)
+    # The rate is stored as a 32-bit float; do not let its error add a tick.
+    return ceili(absf(clip.y) / clip.z - 0.01)
+
+
+## Custom data for `role` starting at `now`, blending over from the pose that
+## `custom` shows then. `phase` (0..1) offsets a looping clip.
+func start(custom: Color, role: AnimClipData.Role, phase: float, now: float) -> Color:
+    var index := float(role - AnimClipData.Role.IDLE)
+    return Color(custom.r, now, index + minf(phase, 0.99), row_at(custom, now))
+
+
+## As `start()`, but already past the blend. For instances that just appeared.
+func start_settled(custom: Color, role: AnimClipData.Role, phase: float, now: float) -> Color:
+    return start(custom, role, phase, now - BLEND_TICKS)
+
+
+## Custom data that holds the pose `custom` shows at `now`.
+func freeze(custom: Color, now: float) -> Color:
+    return Color(custom.r, _NEVER, custom.b, row_at(custom, now))
+
+
+## The pose texture row an instance shows at `now`. Halfway through a blend that
+## is the row of whichever pose weighs more.
+func row_at(custom: Color, now: float) -> float:
+    var clip := _table[int(custom.b)]
+    if now - custom.g < clip.w * 0.5:
+        return custom.a
+    var span := absf(clip.y)
+    var row := (now - custom.g) * clip.z
+    if clip.y > 0.0:
+        row = fmod(row + fmod(custom.b, 1.0) * span, span)
+    return clip.x + minf(row, span)
+
+
+## `material` made to play these clips.
+func animate_material(material: Material) -> Material:
+    var animated := TeamColor.animated_material(material)
+    if animated == null:
+        push_warning("UnitClipSet: '%s' cannot animate" % material.resource_name)
+        return material
+    animated.set_shader_parameter("pose_texture", texture)
+    animated.set_shader_parameter("pose_clips", _table)
+    return animated
+
+
+func _clip(role: AnimClipData.Role) -> Vector4:
+    return _table[role - AnimClipData.Role.IDLE]

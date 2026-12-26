@@ -445,13 +445,21 @@ func test_overlay_resync_is_linear_and_gives_up_after_cap():
     _teardown()
 
 
+## Leaves a unit on its node tree, as moving into a full region does. The slot
+## must be given back, or its bucket outlives every test after this one.
+func _drop_slot(unit: Node3D) -> void:
+    var entry: Dictionary = _renderer._registry[unit]
+    _renderer._release_slot(entry["model_path"], entry["region"], entry["slot"])
+    entry["slot"] = -1
+
+
 func test_fallback_unit_frozen_in_fog():
     _setup()
     var cell := Vector2i(40, 40)
     var unit := _make_unit_with_player(CellUtil.cell_to_world(cell), 1)
     TestHelper.assert_true(_register(unit), "unit registered")
     var model := unit.get_node("ModelRoot") as Node3D
-    _renderer._registry[unit]["slot"] = -1
+    _drop_slot(unit)
     _enter_fog(cell)
     _renderer._physics_process(0.0)
     TestHelper.assert_true(_depot().has_ghost(unit), "fallback unit ghosted in fog")
@@ -468,7 +476,7 @@ func test_fallback_unit_hidden_in_shroud():
     var cell := Vector2i(40, 40)
     var unit := _make_unit_with_player(CellUtil.cell_to_world(cell), 1)
     TestHelper.assert_true(_register(unit), "unit registered")
-    _renderer._registry[unit]["slot"] = -1
+    _drop_slot(unit)
     _renderer._physics_process(0.0)
     var model := unit.get_node("ModelRoot") as Node3D
     TestHelper.assert_true(not model.visible, "fallback unit model hidden in shroud")

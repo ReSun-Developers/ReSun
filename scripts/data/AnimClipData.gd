@@ -4,6 +4,10 @@ class_name AnimClipData extends Resource
 ## plays. Mirrors the art.ini ActiveAnim / DoorAnim / ProductionAnim family.
 ## Behavior is driven by `role`: ACTIVE entries loop and are power-gated and
 ## damaged-swapped; the other roles are one-shot lifecycle clips.
+##
+## IDLE, MOVE, FIRE and DIE are body clips: animations inside a unit's own model,
+## played on the GPU by UnitMeshRenderer. They use only `role`, `clip_name` and
+## `speed_scale`; IDLE and MOVE loop, FIRE and DIE play once.
 
 enum Role {
     ACTIVE,
@@ -17,16 +21,23 @@ enum Role {
     CHARGE,
     POWER_UP,
     GATE,
+    IDLE,
+    MOVE,
+    FIRE,
+    DIE,
 }
+
+const BODY_ROLES: Array[Role] = [Role.IDLE, Role.MOVE, Role.FIRE, Role.DIE]
 
 @export_group("Identity")
 ## How this clip is driven by the animation engine.
 @export var role: Role = Role.ACTIVE
 
 @export_group("Model")
-## GLB scene for this clip (one file per animation).
+## GLB scene for this clip (one file per animation). Leave empty for body clips.
 @export var model_path: String = ""
-## Animation to play inside the GLB; empty plays the player's first animation.
+## Animation to play inside the GLB. Empty plays the player's first animation, or
+## for a body clip the one named after its role ("idle", "move", "fire", "die").
 @export var clip_name: String = ""
 ## Damaged-variant GLB shown in place of this clip at low health (ACTIVE only).
 @export var damaged_model_path: String = ""
@@ -40,3 +51,14 @@ enum Role {
 @export var offset: Vector3 = Vector3.ZERO
 ## Whether the owning structure must be online for this clip to run.
 @export var requires_power: bool = true
+
+
+func is_body_clip() -> bool:
+    return role in BODY_ROLES
+
+
+## Name of a body clip's animation inside the unit's model.
+func body_animation_name() -> StringName:
+    if not clip_name.is_empty():
+        return StringName(clip_name)
+    return StringName((Role.find_key(role) as String).to_lower())

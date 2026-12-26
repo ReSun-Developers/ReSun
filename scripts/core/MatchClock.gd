@@ -105,6 +105,11 @@ func get_deadline_frame(key: String) -> int:
     return int(_deadlines.get(key, -1))
 
 
+## Progress towards the next tick, 0..1. For visuals that interpolate between ticks.
+func get_tick_fraction() -> float:
+    return _accumulator / SECONDS_PER_TICK
+
+
 ## Sets or clears paused state. While paused the clock does not advance. Any
 ## partial accumulator is preserved so resume continues where it left off.
 func set_paused(value: bool) -> void:

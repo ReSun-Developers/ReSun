@@ -5,26 +5,44 @@ extends Node
 ## instance per unit, swap-remove slot lifecycle, visible_instance_count, and a
 ## custom_aabb per region so frustum culling still works. Instance transforms
 ## are synced every physics frame from the entity's world transform.
+##
+## Units with body clips are animated by the vertex shader. This node only writes
+## an instance's custom data when its clip changes; see UnitClipSet.
 
 const REGION_SIZE: float = 32.0
 const MAX_INSTANCES_PER_REGION: int = 512
 const HIDDEN_POSITION := Vector3(-9999.0, -9999.0, -9999.0)
+
+## A unit with a DIE clip leaves its instance behind: it plays the clip, then lies
+## there for this many ticks. Purely visual; the entity itself is gone at once.
+const CORPSE_LINGER_TICKS: int = 90
+## Beyond this many corpses the oldest one disappears.
+const MAX_CORPSES: int = 128
 
 const _FOG_VISIBLE: int = 0
 const _FOG_GHOST: int = 1
 const _FOG_HIDDEN: int = 2
 
 ## entity_root(Node3D) -> entry
-## entry: {model_path, model_root, region, slot, offset, is_remappable}
+## entry: {model_path, mesh, model_root, region, slot, offset, ...}; `model_path`
+## is the bake key. `custom` is the live custom data. While the unit is in fog its
+## slot holds a frozen copy, and `custom_stale` marks that the two differ. Units
+## with body clips also have {clips, clip, base_clip, clip_end, phase}.
 var _registry: Dictionary = {}
 ## region_key(Vector2i) -> {model_path -> bucket}
 ## bucket: {mmi, multimesh, active_count, custom}. `custom` is the per-slot
-## instance custom data as last written; the layout is in TeamColor.gdshader.
+## instance custom data as last written; the layout is in TeamColor.gdshaderinc.
 var _buckets: Dictionary = {}
 var _active_count: int = 0
 ## instance_id -> {model_path, region, slot, cell} — frozen MultiMesh ghosts of
-## units destroyed in fog, released when their cell leaves fog.
+## units destroyed in fog, released when their cell leaves fog. Corpses are kept
+## here too; they have an `expires` tick instead and ignore fog.
 var _tombstones: Dictionary = {}
+## Logic ticks seen so far: the time base of all body clips. Unlike
+## MatchClock.frame it never jumps back when a match starts.
+var _ticks: int = 0
+## Tick -> instance ids of units whose one-shot clip ends, or corpses that expire.
+var _due: Dictionary[int, PackedInt64Array] = {}
 var ghost_depot: GhostDepot = null
 
 
@@ -33,13 +51,23 @@ func _ready() -> void:
     # transforms reflect the current physics step rather than the previous one.
     process_physics_priority = 100
     set_physics_process(false)
+    # After MatchClock, and only once there is a unit that animates.
+    process_priority = 100
+    set_process(false)
     if Engine.is_editor_hint():
         return
+    MatchClock.tick.connect(_on_tick)
     ghost_depot = GhostDepot.new()
     ghost_depot.name = "GhostDepot"
     add_child(ghost_depot)
     ShroudSystem.state_changed.connect(_reconcile)
     TerrainSystem.grid_initialized.connect(_on_grid_reinit)
+
+
+func _process(_delta: float) -> void:
+    RenderingServer.global_shader_parameter_set(
+        &"unit_anim_ticks", _ticks + MatchClock.get_tick_fraction()
+    )
 
 
 ## Registers a unit whose model_root (GLB instance) is a child of the entity's
@@ -49,6 +77,7 @@ func _ready() -> void:
 ## Empty model_path registers a node-tree entity (placeholder art, no baked
 ## mesh): it gets slot -1 and the fog/ghost logic drives the GLB tree directly.
 ## `team_color` is the encoded owner colour (see TeamColor) for body and sockets.
+## `clips` are the unit's body clips; without any the unit is static.
 func register(
     entity_root: Node3D,
     model_path: String,
@@ -57,6 +86,7 @@ func register(
     is_remappable: bool,
     sockets: Array = [],
     team_color: float = TeamColor.NONE,
+    clips: Array[AnimClipData] = [],
 ) -> bool:
     if Engine.is_editor_hint():
         return false
@@ -71,21 +101,31 @@ func register(
     var region := _region_key(entity_root.global_position)
     var slot: int = -1
     var custom := Color(team_color, 0.0, 0.0, 0.0)
+    var mesh: ArrayMesh = null
+    var clip_set: UnitClipSet = null
+    # Units ordered at the same moment must not move in lockstep.
+    var phase := float(hash(entity_root.get_instance_id()) % 100) / 100.0
     if not model_path.is_empty():
-        var mesh: ArrayMesh = _ensure_mesh(model_path, is_remappable)
-        if mesh == null:
+        # ModelBaker caches the bake internally.
+        var bake := ModelBaker.bake_model(model_path, is_remappable, clips)
+        if bake.is_empty():
             return false
+        mesh = bake["mesh"]
+        clip_set = bake["clip_set"]
+        model_path = ModelBaker.bake_key(model_path, clips)
+        if clip_set:
+            custom = clip_set.start_settled(custom, AnimClipData.Role.IDLE, phase, _ticks)
         slot = _alloc_slot(model_path, region, mesh, custom)
         if slot < 0:
             push_warning("UnitMeshRenderer: region %s full for %s" % [region, model_path])
             return false
     _registry[entity_root] = {
         "model_path": model_path,
+        "mesh": mesh,
         "model_root": model_root,
         "region": region,
         "slot": slot,
         "offset": model_offset,
-        "is_remappable": is_remappable,
         "hidden": false,
         "fogged": false,
         "ghost_invalid": false,
@@ -96,6 +136,20 @@ func register(
         "turret": entity_root.get_node_or_null("TurretComponent") as TurretComponent,
         "sockets": _alloc_sockets(sockets, region, custom),
     }
+    if clip_set:
+        (
+            _registry[entity_root]
+            . merge(
+                {
+                    "clips": clip_set,
+                    "clip": AnimClipData.Role.IDLE,
+                    "base_clip": AnimClipData.Role.IDLE,
+                    "clip_end": 0,
+                    "phase": phase,
+                }
+            )
+        )
+        set_process(true)
     model_root.visible = slot < 0
     _active_count += 1
     set_physics_process(true)
@@ -134,21 +188,32 @@ func _alloc_sockets(sockets: Array, region: Vector2i, custom: Color) -> Array:
 func unregister(entity_root: Node3D, force: bool = false) -> void:
     if not _registry.has(entity_root):
         return
-    var entry: Dictionary = _registry[entity_root]
+    # Erased last: releasing one slot can move another slot of the same unit.
+    _give_up_slots(entity_root, _registry[entity_root], force)
     _registry.erase(entity_root)
-    var slot: int = entry["slot"]
+    if _active_count <= 0:
+        set_physics_process(false)
+
+
+func _give_up_slots(entity_root: Node3D, entry: Dictionary, force: bool) -> void:
     var fogged: bool = entry["fogged"]
     var socket_entries: Array = entry.get("sockets", [])
     if not force and fogged and not _tombstone_still_fogged(entry):
         # The cell left fog while frozen: release the slot normally, no ghost.
         fogged = false
+    if not force and _leaves_corpse(entry):
+        _add_corpse(entity_root.get_instance_id(), entry)
+        _release_sockets(socket_entries)
+        return
     if not force and fogged:
-        if slot >= 0:
-            # A unit destroyed in fog keeps its frozen instance as a tombstone.
+        if entry["slot"] >= 0:
+            # A unit destroyed in fog keeps its frozen instance as a tombstone. It
+            # already has one if it boarded a transport in fog earlier.
+            _release_tombstone(entity_root.get_instance_id())
             _tombstones[entity_root.get_instance_id()] = {
                 "model_path": entry["model_path"],
                 "region": entry["region"],
-                "slot": slot,
+                "slot": entry["slot"],
                 "cell": entry["cell"],
                 "sockets": socket_entries,
             }
@@ -158,10 +223,7 @@ func unregister(entity_root: Node3D, force: bool = false) -> void:
             ghost_depot.mark_dead(entity_root)
     _active_count -= 1
     _release_sockets(socket_entries)
-    if slot >= 0:
-        _release_slot(entry["model_path"], entry["region"], slot)
-    if _active_count <= 0:
-        set_physics_process(false)
+    _release_slot(entry["model_path"], entry["region"], entry["slot"])
 
 
 ## Recolours a registered unit after an owner change. A unit in fog keeps its
@@ -175,6 +237,105 @@ func set_team_color(entity_root: Node3D, team_color: float) -> void:
         entry["custom_stale"] = true
     else:
         _write_entry_custom(entry)
+
+
+## Tells a unit's body which clip its gameplay state calls for. IDLE and MOVE
+## last until the next call. FIRE plays once from the start and returns to IDLE;
+## a unit on the move ignores it, because its legs would freeze. DIE is final. Does
+## nothing for a unit without body clips.
+func play_clip(entity_root: Node3D, role: AnimClipData.Role) -> void:
+    var entry: Dictionary = _registry.get(entity_root, {})
+    if not entry.has("clips") or entry["clip"] == AnimClipData.Role.DIE:
+        return
+    var clips: UnitClipSet = entry["clips"]
+    match role:
+        AnimClipData.Role.IDLE, AnimClipData.Role.MOVE:
+            if entry["base_clip"] == role:
+                return
+            entry["base_clip"] = role
+        AnimClipData.Role.FIRE:
+            if entry["base_clip"] == AnimClipData.Role.MOVE or not clips.has_clip(role):
+                return
+        AnimClipData.Role.DIE:
+            if not clips.has_clip(role):
+                return
+    _start_clip(entity_root.get_instance_id(), entry, role)
+
+
+func _start_clip(id: int, entry: Dictionary, role: AnimClipData.Role) -> void:
+    var clips: UnitClipSet = entry["clips"]
+    entry["clip"] = role
+    entry["custom"] = clips.start(entry["custom"], role, entry["phase"], _ticks)
+    if role == AnimClipData.Role.FIRE:
+        entry["clip_end"] = _ticks + clips.duration_ticks(role)
+        _call_at(entry["clip_end"], id)
+    if entry["fogged"]:
+        entry["custom_stale"] = true
+    elif entry["slot"] >= 0:
+        _write_custom(
+            _buckets[entry["region"]][entry["model_path"]], entry["slot"], entry["custom"]
+        )
+
+
+func _call_at(tick: int, id: int) -> void:
+    var ids: PackedInt64Array = _due.get(tick, PackedInt64Array())
+    ids.append(id)
+    _due[tick] = ids
+
+
+func _on_tick(_frame: int) -> void:
+    _ticks += 1
+    if not _due.has(_ticks):
+        return
+    var ids := _due[_ticks]
+    _due.erase(_ticks)
+    for id in ids:
+        if _tombstones.get(id, {}).get("expires", 0) == _ticks:
+            _release_tombstone(id)
+            continue
+        var entry: Dictionary = _registry.get(instance_from_id(id), {})
+        if entry.get("clip_end", 0) == _ticks and entry["clip"] == AnimClipData.Role.FIRE:
+            _start_clip(id, entry, entry["base_clip"])
+
+
+## Only a death the local player can see leaves a corpse.
+func _leaves_corpse(entry: Dictionary) -> bool:
+    return (
+        entry.get("clip", -1) == AnimClipData.Role.DIE
+        and entry["slot"] >= 0
+        and not entry["fogged"]
+        and not entry["hidden"]
+        and not entry["ghost_invalid"]
+    )
+
+
+func _add_corpse(id: int, entry: Dictionary) -> void:
+    _release_tombstone(id)
+    var corpses := _tombstones.keys().filter(
+        func(key: int) -> bool: return _tombstones[key].has("expires")
+    )
+    if corpses.size() >= MAX_CORPSES:
+        _release_tombstone(corpses[0])
+    var clips: UnitClipSet = entry["clips"]
+    var expires := _ticks + clips.duration_ticks(AnimClipData.Role.DIE) + CORPSE_LINGER_TICKS
+    _tombstones[id] = {
+        "model_path": entry["model_path"],
+        "region": entry["region"],
+        "slot": entry["slot"],
+        "expires": expires,
+    }
+    _call_at(expires, id)
+
+
+## Frees the slot of the oldest corpse in a bucket, so that corpses never keep a
+## living unit from getting one.
+func _evict_corpse(model_path: String, region: Vector2i) -> bool:
+    for key: int in _tombstones:
+        var t: Dictionary = _tombstones[key]
+        if t.has("expires") and t["model_path"] == model_path and t["region"] == region:
+            _release_tombstone(key)
+            return true
+    return false
 
 
 func _release_sockets(socket_entries: Array) -> void:
@@ -191,14 +352,6 @@ func _can_register(entity_root: Node3D) -> bool:
             return false
         node = node.get_parent()
     return true
-
-
-func _ensure_mesh(model_path: String, is_remappable: bool) -> ArrayMesh:
-    # ModelBaker caches the baked mesh per path internally.
-    var result := ModelBaker.bake_model(model_path, is_remappable)
-    if result.is_empty():
-        return null
-    return result.get("mesh") as ArrayMesh
 
 
 func _region_key(pos: Vector3) -> Vector2i:
@@ -242,10 +395,11 @@ func _get_multimesh(model_path: String, region: Vector2i) -> MultiMesh:
 
 func _alloc_slot(model_path: String, region: Vector2i, mesh: ArrayMesh, custom: Color) -> int:
     var bucket := _ensure_bucket(model_path, region, mesh)
+    if bucket["active_count"] >= MAX_INSTANCES_PER_REGION:
+        if not _evict_corpse(model_path, region):
+            return -1
     var multimesh: MultiMesh = bucket["multimesh"]
     var count: int = bucket["active_count"]
-    if count >= MAX_INSTANCES_PER_REGION:
-        return -1
     bucket["active_count"] = count + 1
     multimesh.visible_instance_count = count + 1
     _write_custom(bucket, count, custom)
@@ -403,6 +557,7 @@ func _physics_process(_delta: float) -> void:
                     )
                 else:
                     _freeze_fallback(entity_node, model_root)
+                _freeze_pose(entry)
                 _freeze_sockets(entry, entity_node)
                 # ponytail: a ghost frozen in a region bucket whose key differs
                 # from its frozen position may frustum-cull late; negligible, and
@@ -426,11 +581,8 @@ func _physics_process(_delta: float) -> void:
             _migrate_sockets(entry, region)
             entry["region"] = region
             if entry["slot"] >= 0:
-                var migrated_mesh: ArrayMesh = _ensure_mesh(
-                    entry["model_path"], entry["is_remappable"]
-                )
                 entry["slot"] = _alloc_slot(
-                    entry["model_path"], region, migrated_mesh, entry["custom"]
+                    entry["model_path"], region, entry["mesh"], entry["custom"]
                 )
                 if entry["slot"] < 0:
                     push_warning(
@@ -468,6 +620,20 @@ func _freeze_sockets(entry: Dictionary, entity_node: Node3D) -> void:
         if mm == null or socket["slot"] < 0:
             continue
         mm.set_instance_transform(socket["slot"], _socket_world(entity_node, socket, turret))
+
+
+## Stops an animated body in its current pose. Its live state keeps running in
+## `custom` and is written back when the unit is visible again.
+func _freeze_pose(entry: Dictionary) -> void:
+    if not entry.has("clips") or entry["slot"] < 0:
+        return
+    var clips: UnitClipSet = entry["clips"]
+    entry["custom_stale"] = true
+    _write_custom(
+        _buckets[entry["region"]][entry["model_path"]],
+        entry["slot"],
+        clips.freeze(entry["custom"], _ticks)
+    )
 
 
 ## Moves every socket instance from its old region into the new one.
@@ -615,6 +781,8 @@ func _reconcile(_dirty: PackedInt32Array) -> void:
         _invalidate_ghost(entity, entry, model_root, multimesh)
     for key in _tombstones.keys():
         var t: Dictionary = _tombstones[key]
+        if t.has("expires"):
+            continue
         var cell: Vector2i = t["cell"]
         if ShroudSystem.is_cell_visible_to_local(cell):
             _release_tombstone(key)
@@ -626,10 +794,10 @@ func _release_tombstone(key: int) -> void:
     if not _tombstones.has(key):
         return
     var t: Dictionary = _tombstones[key]
-    _tombstones.erase(key)
     _active_count -= 1
     _release_slot(t["model_path"], t["region"], t["slot"])
     _release_sockets(t.get("sockets", []))
+    _tombstones.erase(key)
     if _active_count <= 0:
         set_physics_process(false)
 

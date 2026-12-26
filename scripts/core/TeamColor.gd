@@ -4,9 +4,10 @@ class_name TeamColor
 ## and the node-tree application. Units pass the encoded value through MultiMesh
 ## custom data, everything else through an instance shader uniform, so one
 ## material per model serves every owner. The mask format is documented in
-## docs/model-authoring-contract.md, the encoding in TeamColor.gdshader.
+## docs/model-authoring-contract.md, the encoding in TeamColor.gdshaderinc.
 
 const SHADER: Shader = preload("res://shaders/entities/TeamColor.gdshader")
+const ANIMATED_SHADER: Shader = preload("res://shaders/entities/AnimatedTeamColor.gdshader")
 
 ## Encoded value that leaves a model untinted.
 const NONE: float = 0.0
@@ -53,6 +54,28 @@ static func shared_material(material: Material) -> Material:
             return material
         _shared[source] = _convert(source)
     return _shared[source]
+
+
+## A new material that looks like `material` and can also play body clips. Unlike
+## shared_material() it converts materials without a mask too, because only this
+## shader reads poses. Null when the material cannot be converted.
+static func animated_material(material: Material) -> ShaderMaterial:
+    var shared := shared_material(material) as ShaderMaterial
+    var animated: ShaderMaterial = null
+    if shared != null and shared.shader == SHADER:
+        animated = shared.duplicate() as ShaderMaterial
+    elif material == null or material is BaseMaterial3D:
+        var source := material as BaseMaterial3D
+        if source == null:
+            source = StandardMaterial3D.new()
+        elif source.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+            push_warning("TeamColor: '%s' renders opaque when animated" % source.resource_name)
+        animated = _convert(source)
+        # Alpha means "team mask" in this shader, and there is none here.
+        animated.set_shader_parameter("base_color", Color(source.albedo_color, 1.0))
+    if animated != null:
+        animated.shader = ANIMATED_SHADER
+    return animated
 
 
 ## Plain white, fully masked: a placeholder box shows the owner colour itself.

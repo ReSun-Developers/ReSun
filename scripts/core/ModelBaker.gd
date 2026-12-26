@@ -35,10 +35,14 @@ static var _bake_cache: Dictionary = {}
 ## Loads, bakes, and caches a model by path. Returns `{}` on failure and the
 ## same Dictionary on cache hits regardless of the `is_remappable` flag of a
 ## later call (the mesh itself is identical; the flag only fills
-## `remappable_surfaces` on first bake).
-static func bake_model(model_path: String, is_remappable: bool) -> Dictionary:
-    if _bake_cache.has(model_path):
-        return _bake_cache[model_path]
+## `remappable_surfaces` on first bake). Body clips are part of the bake, so
+## another set of clips is another cache entry.
+static func bake_model(
+    model_path: String, is_remappable: bool, clips: Array[AnimClipData] = []
+) -> Dictionary:
+    var key := bake_key(model_path, clips)
+    if _bake_cache.has(key):
+        return _bake_cache[key]
     if not ResourceLoader.exists(model_path):
         push_warning("ModelBaker: model not found: %s" % model_path)
         return {}
@@ -50,47 +54,68 @@ static func bake_model(model_path: String, is_remappable: bool) -> Dictionary:
     if instance == null:
         push_warning("ModelBaker: scene root is not Node3D: %s" % model_path)
         return {}
-    var result := bake_merged_mesh(instance, is_remappable)
+    var result := bake_merged_mesh(instance, is_remappable, clips)
     instance.free()
-    _bake_cache[model_path] = result
+    _bake_cache[key] = result
     return result
 
 
+## Identifies a baked mesh: the model path, plus the body clips when there are any.
+static func bake_key(model_path: String, clips: Array[AnimClipData] = []) -> String:
+    var key := model_path
+    for clip in clips:
+        key += "|%d:%s:%s" % [clip.role, clip.body_animation_name(), clip.speed_scale]
+    return key
+
+
 ## Bakes an already-instantiated model root. Returns
-## `{"mesh": ArrayMesh, "remappable_surfaces": PackedInt32Array}`. Vertices are
-## relative to `model_root`'s origin (its own transform is NOT baked in — the
-## caller composes it as the per-instance model offset).
-static func bake_merged_mesh(model_root: Node3D, is_remappable: bool) -> Dictionary:
+## `{"mesh": ArrayMesh, "remappable_surfaces": PackedInt32Array, "clip_set":
+## UnitClipSet}`; the clip set is null for a model that does not animate. Vertices
+## are relative to `model_root`'s origin (its own transform is NOT baked in — the
+## caller composes it as the per-instance model offset). Baking clips poses the
+## given nodes.
+static func bake_merged_mesh(
+    model_root: Node3D, is_remappable: bool, clips: Array[AnimClipData] = []
+) -> Dictionary:
     var sources := ImporterMesh.new()
+    var poses := PoseBaker.create(model_root, clips)
     if model_root is MeshInstance3D:
-        _collect_mesh_instance(model_root as MeshInstance3D, Transform3D.IDENTITY, sources)
+        _collect_mesh_instance(model_root as MeshInstance3D, Transform3D.IDENTITY, sources, poses)
     for child in model_root.get_children():
-        _collect_meshes(child, Transform3D.IDENTITY, sources)
+        _collect_meshes(child, Transform3D.IDENTITY, sources, poses)
     # LODs are generated per source surface: every part then drops detail at its
     # own error, which gives a merged surface finer steps than decimating it whole.
-    # The split angle is unused by the engine; the last argument is for skins.
-    sources.generate_lods(LOD_NORMAL_MERGE_ANGLE, 0.0, [])
+    # The split angle is unused by the engine.
+    var clip_set: UnitClipSet = poses.bake() if poses else null
+    sources.generate_lods(
+        LOD_NORMAL_MERGE_ANGLE, 0.0, Array(poses.stress_pose()) if clip_set else []
+    )
     var mesh := ArrayMesh.new()
     for group: PackedInt32Array in _group_sources(sources):
         _append_merged_surface(mesh, sources, group)
+    if clip_set:
+        for s in mesh.get_surface_count():
+            mesh.surface_set_material(s, clip_set.animate_material(mesh.surface_get_material(s)))
     var remappable := PackedInt32Array()
     if is_remappable:
         remappable = PackedInt32Array(range(mesh.get_surface_count()))
-    return {"mesh": mesh, "remappable_surfaces": remappable}
+    return {"mesh": mesh, "remappable_surfaces": remappable, "clip_set": clip_set}
 
 
-static func _collect_meshes(node: Node, parent_xform: Transform3D, sources: ImporterMesh) -> void:
+static func _collect_meshes(
+    node: Node, parent_xform: Transform3D, sources: ImporterMesh, poses: PoseBaker
+) -> void:
     var xform := parent_xform
     if node is Node3D:
         xform = parent_xform * (node as Node3D).transform
     if node is MeshInstance3D:
-        _collect_mesh_instance(node as MeshInstance3D, xform, sources)
+        _collect_mesh_instance(node as MeshInstance3D, xform, sources, poses)
     for child in node.get_children():
-        _collect_meshes(child, xform, sources)
+        _collect_meshes(child, xform, sources, poses)
 
 
 static func _collect_mesh_instance(
-    mi: MeshInstance3D, xform: Transform3D, sources: ImporterMesh
+    mi: MeshInstance3D, xform: Transform3D, sources: ImporterMesh, poses: PoseBaker
 ) -> void:
     var src := mi.mesh
     if src == null:
@@ -109,9 +134,12 @@ static func _collect_mesh_instance(
             flags = (src as ArrayMesh).surface_get_format(s) & _FORMAT_FLAGS_MASK
         _transform_arrays(arrays, xform, primitive)
         # The surface name only serves as a merge key: bone indices of different
-        # skins or skeletons mean different bones.
+        # skins or skeletons mean different bones. Posed surfaces share one palette.
         var rig := ""
-        if arrays[Mesh.ARRAY_BONES] != null:
+        if poses:
+            poses.bind_surface(arrays, mi, xform)
+            flags &= ~Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
+        elif arrays[Mesh.ARRAY_BONES] != null:
             rig = str([mi.skin, mi.get_node_or_null(mi.skeleton) as Skeleton3D])
         # Converted before grouping: surfaces merge by the material they end up with.
         var material := TeamColor.shared_material(mi.get_active_material(s))
