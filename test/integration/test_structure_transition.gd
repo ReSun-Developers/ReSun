@@ -140,20 +140,16 @@ func _spawn_yard(origin := ORIGIN, player_id := -1, extra: Dictionary = {}) -> N
     return _ef.spawn(YARD, placement) as Node3D
 
 
+func _spawn_mcv() -> Node3D:
+    var cell := ORIGIN + Vector2i(1, 1)
+    var placement := {"world_pos": CellUtil.cell_to_world(cell), "player_id": _pid, "parent": _root}
+    return _ef.spawn(MCV, placement) as Node3D
+
+
 ## Deploys an MCV onto ORIGIN through the deferred half of the deploy order and
 ## returns the structure.
 func _deploy_yard(health_ratio := 1.0, selected := false) -> Node3D:
-    var mcv := (
-        _ef.spawn(
-            MCV,
-            {
-                "world_pos": CellUtil.cell_to_world(ORIGIN + Vector2i(1, 1)),
-                "player_id": _pid,
-                "parent": _root
-            }
-        )
-        as Node3D
-    )
+    var mcv := _spawn_mcv()
     var health := mcv.get_node("HealthComponent") as HealthComponent
     health.current_health = int(health.max_health * health_ratio)
     if selected:
@@ -165,6 +161,23 @@ func _deploy_yard(health_ratio := 1.0, selected := false) -> Node3D:
     TestHelper.assert_true(mcv.is_queued_for_deletion(), "the MCV is replaced")
     mcv.free()
     return _bm.get_building_at_cell(ORIGIN)
+
+
+## Runs the deferred half of the undeploy order.
+func _swap_yard(yard: Node3D) -> void:
+    var deploy := _deploy(yard)
+    deploy._do_undeploy(
+        yard, yard.global_position, _ef.get_entity_data(MCV), deploy._snapshot_entity(yard)
+    )
+
+
+func _spawned(id: String) -> Array[Node3D]:
+    var found: Array[Node3D] = []
+    for node: Node in World.spawn_container(World.Bucket.ENTITIES).get_children():
+        var stats := node.get_node_or_null("StatsComponent") as StatsComponent
+        if stats and stats.id == id and not node.is_queued_for_deletion():
+            found.append(node)
+    return found
 
 
 ## Places a yard on ORIGIN the way the sidebar does.
@@ -248,13 +261,17 @@ func _clip_height(entity: Node3D) -> float:
 
 
 func _arm_exists_trigger() -> String:
+    return _arm_trigger({"id": 32, "params": [YARD]})
+
+
+func _arm_trigger(event: Dictionary) -> String:
     var house := TriggerEngine.house_for_player(_pid)
     var trigger := {
-        "id": "exists",
+        "id": "watch",
         "owner": house,
         "enabled": true,
         "tags": [{"id": "tag", "persistence": 2, "attach": "general"}],
-        "events": [{"id": 32, "params": [YARD]}],
+        "events": [event],
         "actions": [{"id": 11, "params": ["x"]}],
     }
     TestHelper.assert_true(TriggerEngine.arm([trigger]), "the trigger is armed")
@@ -368,18 +385,13 @@ func test_undeploy_swaps_when_folded_up() -> void:
     _health(yard).take_damage(600)
 
     _tick(1)
+    _swap_yard(yard)
     TestHelper.assert_eq(_tech(), 0, "the yard no longer counts")
     TestHelper.assert_eq(_alive(house), 0, "nor for triggers")
+    TestHelper.assert_eq(PowerGrid.get_output(_pid), 0, "nor for power")
     TestHelper.assert_eq(_balance(), 0, "an undeploy pays no refund")
-
-    var data: EntityData = _ef.get_entity_data(MCV)
-    deploy._do_undeploy(yard, yard.global_position, data, deploy._snapshot_entity(yard))
     TestHelper.assert_true(yard.is_queued_for_deletion(), "the yard leaves the world")
-    var mcvs: Array[Node3D] = []
-    for node: Node in World.spawn_container(World.Bucket.ENTITIES).get_children():
-        var stats := node.get_node_or_null("StatsComponent") as StatsComponent
-        if stats and stats.id == MCV:
-            mcvs.append(node)
+    var mcvs := _spawned(MCV)
     TestHelper.assert_eq(mcvs.size(), 1, "one MCV takes its place")
     if mcvs.size() == 1:
         TestHelper.assert_true(
@@ -403,6 +415,68 @@ func test_destroyed_during_undeploy_leaves_no_unit() -> void:
         deploy._state == DeployComponent.DeployState.TRANSFORMING, "the swap was pending"
     )
     TestHelper.assert_true(_bm._find_building_index(yard) < 0, "it is out of the registry")
+    _teardown()
+
+
+## The swap runs at the end of the frame, so the yard can still die before it.
+func test_destroyed_in_the_frame_of_the_swap_leaves_no_unit() -> void:
+    for with_clip: bool in [true, false]:
+        for dies: bool in [false, true]:
+            var label := "clip %s, dies %s" % [with_clip, dies]
+            _setup(with_clip)
+            var house := _arm_trigger({"id": 48, "params": []})
+            var yard := _spawn_yard()
+            TriggerEngine.notify_built(house, YARD, yard)
+            var lost: Array = []
+            var on_lost := func(node: Node3D, _data: EntityData) -> void: lost.append(node)
+            var texts: Array = []
+            var on_text := func(text: String) -> void: texts.append(text)
+            _bm.building_destroyed.connect(on_lost)
+            TriggerEngine.text_requested.connect(on_text)
+            _deploy(yard).execute_undeploy(yard, CellUtil.cell_to_world(Vector2i(35, 38)))
+            if with_clip:
+                _tick(TICKS)
+            if dies:
+                _health(yard).kill()
+            _swap_yard(yard)
+            _tick(1)
+            _bm.building_destroyed.disconnect(on_lost)
+            TriggerEngine.text_requested.disconnect(on_text)
+            TestHelper.assert_eq(_spawned(MCV).size(), 0 if dies else 1, "%s: MCVs" % label)
+            TestHelper.assert_true(yard.is_queued_for_deletion(), "%s: the yard is gone" % label)
+            TestHelper.assert_eq(_tech(), 0, "%s: so is its tech" % label)
+            TestHelper.assert_eq(_alive(house), 0, "%s: triggers drop it once" % label)
+            TestHelper.assert_eq(lost.size(), 1 if dies else 0, "%s: destroyed or not" % label)
+            TestHelper.assert_eq(texts, ["x"] if dies else [], "%s: for triggers too" % label)
+            _teardown()
+
+
+func test_sale_in_the_frame_of_the_swap_wins() -> void:
+    _setup(false)
+    var yard := _spawn_yard()
+    _deploy(yard).execute_undeploy(yard, Vector3(9, 0, 9))
+    TestHelper.assert_true(_bm.sell_building(yard), "the yard is sold before the swap")
+    _swap_yard(yard)
+    TestHelper.assert_eq(_balance(), REFUND, "the refund is paid")
+    TestHelper.assert_eq(_spawned(MCV).size(), 0, "and no MCV appears")
+    TestHelper.assert_eq(_tech(), 0, "the tech is removed once")
+    _teardown()
+
+
+## A match change detaches the old world before the end of the frame.
+func test_world_removed_in_the_frame_of_the_swap_leaves_nothing() -> void:
+    _setup(false)
+    var yard := _spawn_yard()
+    var mcv := _spawn_mcv()
+    var yard_deploy := _deploy(yard)
+    var yard_snap := yard_deploy._snapshot_entity(yard)
+    var mcv_snap := _deploy(mcv)._snapshot_entity(mcv)
+    var position := yard.global_position
+    _root.get_parent().remove_child(_root)
+    yard_deploy._do_undeploy(yard, position, _ef.get_entity_data(MCV), yard_snap)
+    _deploy(mcv)._do_deploy(mcv, Vector2i(30, 30), _ef.get_entity_data(YARD), mcv_snap)
+    TestHelper.assert_eq(_spawned(MCV).size(), 0, "no MCV reaches the next match")
+    TestHelper.assert_eq(_spawned(YARD).size(), 0, "and no yard")
     _teardown()
 
 
@@ -474,6 +548,20 @@ func test_destroyed_while_unfolding_keeps_the_other_yard() -> void:
     TestHelper.assert_eq(PowerGrid.get_output(_pid), 100, "and its power")
     TestHelper.assert_eq(_bm.get_all_buildings().size(), 1, "one yard is registered")
     _teardown()
+
+
+func test_mcv_destroyed_in_the_frame_of_the_swap_leaves_no_yard() -> void:
+    for with_clip: bool in [true, false]:
+        _setup(with_clip)
+        var mcv := _spawn_mcv()
+        var deploy := _deploy(mcv)
+        var snap := deploy._snapshot_entity(mcv)
+        _health(mcv).kill()
+        TestHelper.assert_true(mcv.is_queued_for_deletion(), "the MCV is destroyed")
+        deploy._do_deploy(mcv, ORIGIN, _ef.get_entity_data(YARD), snap)
+        TestHelper.assert_eq(_spawned(YARD).size(), 0, "clip %s: no yard appears" % with_clip)
+        TestHelper.assert_true(not _footprint_reserved(), "and no cell is reserved")
+        _teardown()
 
 
 func test_unfolding_structure_holds_fire() -> void:
@@ -690,7 +778,9 @@ func test_sale_and_undeploy_without_a_clip_are_instant() -> void:
     _setup(false)
     var yard := _spawn_yard()
     TestHelper.assert_true(_deploy(yard).execute_undeploy(yard), "it packs up")
+    _swap_yard(yard)
     TestHelper.assert_eq(_tech(), 0, "and stops counting at once")
+    TestHelper.assert_eq(_spawned(MCV).size(), 1, "with an MCV in its place")
     yard.free()
     yard = _spawn_yard()
     TestHelper.assert_true(_bm.sell_building(yard), "a yard is sold")
@@ -837,6 +927,7 @@ func test_undeploy_takes_over_from_the_placement_buildup() -> void:
     _tick(TICKS - 1)
     TestHelper.assert_eq(_tech(), 1, "it counts until it is folded up")
     _tick(1)
+    _swap_yard(yard)
     TestHelper.assert_eq(_tech(), 0, "and not after")
     _teardown()
 
@@ -1028,6 +1119,7 @@ func _check_folding_up_under_fog(eye: Vector2i, radius: int) -> void:
     var enemy := 1 if _pid == 0 else 0
     TestHelper.assert_true(PlayerManager.is_enemy(_pid, enemy), "the owner is an enemy")
     var yard := _spawn_yard(ORIGIN, enemy)
+    var yard_id := yard.get_instance_id()
     _stop_looking(_look_from(eye, radius))
     TestHelper.assert_true(depot.has_ghost(yard), "the enemy yard is a fog ghost")
     TestHelper.assert_true(_shown(depot, "Body"), "that shows its body")
@@ -1043,6 +1135,15 @@ func _check_folding_up_under_fog(eye: Vector2i, radius: int) -> void:
     TestHelper.assert_true(not _shown(yard, "Body"), "a look reveals that it packs up")
     TestHelper.assert_true(_shown(yard, "Unfolding"), "with the clip")
     _stop_looking(key)
+    _tick(TICKS)
+    _swap_yard(yard)
+    TestHelper.assert_true(depot._entries.has(yard_id), "the ghost outlives the swap")
+    yard.free()
+    _stop_looking(_look_from(eye, radius))
+    TestHelper.assert_true(not depot._entries.has(yard_id), "until the player looks again")
+    for visual in depot.get_children():
+        if visual.is_queued_for_deletion():
+            visual.free()
     depot.release_all()
     rules.fog_of_war = saved[0]
     rules.shroud_enabled = saved[1]

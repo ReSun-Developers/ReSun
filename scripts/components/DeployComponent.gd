@@ -480,7 +480,7 @@ func _complete_deploy(source_entity: Node3D) -> void:
 func _do_deploy(
     source: Node3D, origin: Vector2i, target_data: EntityData, snap: Dictionary
 ) -> void:
-    if not is_instance_valid(source):
+    if not _is_in_play(source):
         _state = DeployState.IDLE
         return
     var buildings_parent := _get_buildings_parent()
@@ -569,28 +569,29 @@ func _commit_undeploy(source_entity: Node3D) -> void:
     var snap := _snapshot_entity(source_entity)
     var source_position := source_entity.global_position
     _deselect_entity(source_entity)
-    # Remove the building from the registry and its owner's prerequisites before
-    # it transforms away; occupancy is unregistered by FoundationComponent on exit.
-    BuildingManager.unregister_building_entity(source_entity)
     call_deferred("_do_undeploy", source_entity, source_position, target_data, snap)
 
 
-## Execute the deferred undeploy: create target through the seam, apply
-## snapshot, free source.
+## Execute the deferred undeploy: remove source, create target through the seam,
+## apply snapshot, give the pending move order.
 func _do_undeploy(
     source: Node3D,
     source_position: Vector3,
     _target_data: EntityData,
     snap: Dictionary,
 ) -> void:
-    if not is_instance_valid(source):
+    if not _is_in_play(source):
         _state = DeployState.IDLE
         return
+    # Only here, so that a yard destroyed before the swap still dies as a building.
+    BuildingManager.unregister_building_entity(source)
+    # The yard holds its cells until it leaves the tree, and the MCV finds no path
+    # out of them. This runs `_exit_tree` of this component too.
+    source.get_parent().remove_child(source)
+    source.queue_free()
     var parent := _get_buildings_parent()
     if parent == null:
         push_error("[Deploy] no scene root for undeployed entity: %s" % undeploys_into)
-        source.queue_free()
-        _state = DeployState.IDLE
         return
     var target_cell := CellUtil.world_to_cell(source_position) + deploy_cell
     var world_pos := CellUtil.cell_to_world(target_cell)
@@ -608,8 +609,6 @@ func _do_undeploy(
     )
     if not target_entity:
         push_error("[Deploy] Failed to create target entity: %s" % undeploys_into)
-        source.queue_free()
-        _state = DeployState.IDLE
         return
     _apply_snapshot(target_entity, snap)
     # Issue pending move command to the new entity after creation.
@@ -618,8 +617,16 @@ func _do_undeploy(
         if mc:
             mc.move_to(_pending_move_target)
         _has_pending_move = false
-    source.queue_free()
-    _state = DeployState.IDLE
+
+
+## False once `source` has been destroyed, sold or unloaded with its world. A
+## destroyed node stays valid until the end of the frame.
+func _is_in_play(source: Node3D) -> bool:
+    return (
+        is_instance_valid(source)
+        and source.is_inside_tree()
+        and not source.is_queued_for_deletion()
+    )
 
 
 ## --- Snapshot / Apply --------------------------------------------------------
