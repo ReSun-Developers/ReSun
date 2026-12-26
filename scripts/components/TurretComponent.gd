@@ -57,6 +57,8 @@ func _build_node_turrets() -> void:
         box.size = socket.placeholder_size
         mesh_instance.mesh = box
         mesh_instance.name = "Socket_%s" % socket.id
+        # Placement previews never process, so the rest pose is set here.
+        mesh_instance.transform = _local_socket_transform(socket, 0.0)
         add_child(mesh_instance)
         _node_turrets[socket.id] = mesh_instance
 
