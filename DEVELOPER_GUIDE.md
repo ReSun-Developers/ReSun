@@ -10,7 +10,7 @@ the short version in [README.md](README.md). This guide is the detailed one.
 | Redot Engine | 26.2 LTS | Runs the game and the editor |
 | Python 3.x | any recent | Runs gdlint / gdformat |
 | Node.js | 20.19.0+ | Runs the OpenSpec CLI |
-| gdtoolkit | latest (`pip install gdtoolkit`) | Lint + format |
+| gdtoolkit | 4.5.0 (`pip install gdtoolkit==4.5.0`) | Lint + format |
 | OpenSpec CLI | latest (`npm install -g @fission-ai/openspec@latest`) | Spec workflow (required) |
 
 ### About the engine

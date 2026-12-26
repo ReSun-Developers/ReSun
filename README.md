@@ -41,7 +41,7 @@ This project is **not affiliated with or endorsed by EA**.
 1. Install [Redot Engine 26.2 LTS](https://github.com/Redot-Engine/redot-engine/releases) and Python 3.x.
 2. Clone the repo and open `project.godot` in Redot.
 3. Run the tests: `redot --headless -s test/run_tests.gd`
-4. Lint before pushing: `pip install gdtoolkit` then
+4. Lint before pushing: `pip install gdtoolkit==4.5.0` then
    `gdlint scripts/**/*.gd test/**/*.gd` and
    `gdformat --check scripts/**/*.gd test/**/*.gd`
 
