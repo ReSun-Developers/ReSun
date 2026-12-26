@@ -405,6 +405,56 @@ func test_turret_tracks_target_while_chasing():
     target.free()
 
 
+func test_socket_shared_by_two_weapons_steps_once_per_tick():
+    # One socket, no mount groups: both weapons bind to it (two channels).
+    var data := _make_data(_make_art([_make_socket("main")]), [_make_weapon(), _make_weapon()])
+    data.rotation_speed = 180.0
+    var entity := _make_entity(data)
+    var combat := entity.get_node("CombatComponent") as CombatComponent
+    var turret := entity.get_node("TurretComponent") as TurretComponent
+    var target := _make_target()
+    target.position = Vector3(5, 0, 0)
+    combat.set_target(target)
+    combat._physics_process(0.1)
+    TestHelper.assert_eq(combat._channels.size(), 2, "two channels share the socket")
+    (
+        TestHelper
+        . assert_true(
+            is_equal_approx(rad_to_deg(turret.get_yaw("main")), -18.0),
+            "180 deg/s for 0.1 s is 18 degrees, got %.1f" % rad_to_deg(turret.get_yaw("main")),
+        )
+    )
+    entity.free()
+    target.free()
+
+
+func test_sockets_keep_tracking_during_a_stagger_burst():
+    var art := _make_art([_make_socket("l"), _make_socket("r")])
+    var groups: Array[WeaponMountGroupData] = [
+        _make_mount(0, ["l", "r"], WeaponMountGroupData.FireMode.STAGGER, 1.0)
+    ]
+    var entity := _make_entity(_make_data(art, [_make_weapon()], groups))
+    var combat := entity.get_node("CombatComponent") as CombatComponent
+    var turret := entity.get_node("TurretComponent") as TurretComponent
+    var target := _make_target()
+    target.position = Vector3(0, 0, -5)
+    combat.set_target(target)
+    combat._physics_process(0.05)
+    TestHelper.assert_eq(combat._channels[0].burst_index, 1, "burst waits for the second socket")
+    target.position = Vector3(-5, 0, 0)
+    combat._physics_process(0.05)
+    TestHelper.assert_eq(combat._channels[0].burst_index, 1, "burst still open")
+    (
+        TestHelper
+        . assert_true(
+            is_equal_approx(rad_to_deg(turret.get_yaw("r")), 90.0),
+            "waiting socket follows the target, got %.1f" % rad_to_deg(turret.get_yaw("r")),
+        )
+    )
+    entity.free()
+    target.free()
+
+
 func test_turret_faces_movement_destination_without_target():
     var art := _make_art([_make_socket("main")])
     var data := _make_data(art, [_make_weapon()])
