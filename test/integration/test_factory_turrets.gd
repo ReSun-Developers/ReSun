@@ -151,7 +151,7 @@ func test_spawned_structure_turret_aims_and_fires() -> void:
     _setup()
     var tank := _spawn("NOD_DEPLOYED_TICK_TANK", Vector3.ZERO)
     var target := _spawn("GDI_MAMMOTH_MK2", Vector3(10, 0, 0), {"player_id": 1})
-    var mesh := tank.get_node_or_null("TurretComponent/Socket_main") as MeshInstance3D
+    var mesh := tank.find_child("Socket_main", true, false) as MeshInstance3D
     if mesh == null:
         TestHelper.assert_true(false, "spawned structure draws its turret")
         _teardown()
@@ -243,7 +243,7 @@ func test_salvo_ends_when_a_shot_kills_the_target() -> void:
 func test_structure_preview_draws_turret_at_its_socket() -> void:
     _setup()
     var preview := _spawn("NOD_DEPLOYED_TICK_TANK", Vector3.ZERO, {"detached": true})
-    var mesh := preview.get_node_or_null("TurretComponent/Socket_main") as MeshInstance3D
+    var mesh := preview.find_child("Socket_main", true, false) as MeshInstance3D
     TestHelper.assert_true(mesh != null, "preview draws its turret")
     if mesh:
         TestHelper.assert_eq(

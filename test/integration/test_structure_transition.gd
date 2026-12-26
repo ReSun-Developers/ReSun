@@ -203,18 +203,16 @@ func _add_clips(art: ArtData, roles: Dictionary) -> Array[String]:
     return paths
 
 
-## Attaches a turret by hand, so the test does not depend on the factory (#549).
-func _add_turret(yard: Node3D) -> TurretComponent:
-    var data: EntityData = _ef.get_entity_data(YARD).duplicate()
-    data.art_data = data.art_data.duplicate()
+## Gives yards that are created from now on a turret.
+func _add_turret_socket() -> void:
     var socket := SocketData.new()
     socket.id = "main"
     socket.placeholder_size = Vector3.ONE
-    data.art_data.sockets = [socket] as Array[SocketData]
-    var turret := TurretComponent.new()
-    yard.add_child(turret)
-    turret.configure(data)
-    return turret
+    _ef.get_entity_data(YARD).art_data.sockets = [socket] as Array[SocketData]
+
+
+func _turret(yard: Node3D) -> TurretComponent:
+    return yard.get_node("TurretComponent") as TurretComponent
 
 
 func _deploy(entity: Node3D) -> DeployComponent:
@@ -732,16 +730,8 @@ func test_placed_structure_without_a_clip_just_appears() -> void:
 
 func test_deploy_without_a_clip_takes_half_a_second() -> void:
     _setup(false)
+    _add_turret_socket()
     var yard := _deploy_yard()
-    var socket := SocketData.new()
-    socket.id = "main"
-    socket.placeholder_size = Vector3.ONE
-    var data: EntityData = _ef.get_entity_data(YARD)
-    data.art_data.sockets = [socket] as Array[SocketData]
-    var turret := TurretComponent.new()
-    yard.add_child(turret)
-    turret.configure(data)
-    turret._physics_process(0.1)
     TestHelper.assert_true(_shown(yard, "Body"), "it stands there in its normal look")
     TestHelper.assert_true(_shown(yard, "Socket_main"), "with its turret")
     _tick(CLIPLESS_TICKS - 1)
@@ -955,20 +945,13 @@ func test_other_clips_and_turrets_stay_hidden_while_folding_up() -> void:
     var paths := _add_clips(
         art, {"Door": AnimClipData.Role.DOOR, "UnderDoor": AnimClipData.Role.UNDER_DOOR}
     )
+    _add_turret_socket()
     var yard := _spawn_yard()
-    var socket := SocketData.new()
-    socket.id = "main"
-    socket.placeholder_size = Vector3.ONE
-    art.sockets = [socket]
-    var turret := TurretComponent.new()
-    yard.add_child(turret)
-    turret.configure(_ef.get_entity_data(YARD))
-    turret._physics_process(0.1)
     TestHelper.assert_true(_shown(yard, "Door"), "an idle yard shows its door")
     TestHelper.assert_true(_shown(yard, "Socket_main"), "and its turret")
 
     _bm.sell_building(yard)
-    turret._physics_process(0.1)
+    _turret(yard)._physics_process(0.1)
     TestHelper.assert_true(not _shown(yard, "Door"), "the sale hides the door")
     # A unit that was produced before the sale is still on its way out.
     yard.get_node("ExitComponent").unit_spawned.emit(null)
@@ -985,8 +968,8 @@ func test_other_clips_and_turrets_stay_hidden_while_folding_up() -> void:
 ## No physics tick runs here: a frame can be drawn before the next one.
 func test_turret_follows_the_transition_at_once() -> void:
     _setup()
+    _add_turret_socket()
     var yard := _ef.create_entity(YARD) as Node3D
-    _add_turret(yard)
     # The order of EntityFactory.spawn: configure, start to unfold, enter the tree.
     StructureTransitionComponent.of(yard).begin_opening()
     _root.add_child(yard)
@@ -1004,13 +987,13 @@ func test_turret_follows_the_transition_at_once() -> void:
 ## Also without a physics tick in between. The turret works meanwhile.
 func test_turret_is_hidden_during_the_placement_buildup() -> void:
     _setup()
+    _add_turret_socket()
     var yard := _spawn_yard()
-    var turret := _add_turret(yard)
     TestHelper.assert_true(_shown(yard, "Socket_main"), "a complete yard shows its turret")
     (yard.get_node("ArtComponent") as ArtComponent).play_buildup()
     TestHelper.assert_true(_shown(yard, "Unfolding"), "the buildup plays")
     TestHelper.assert_true(not _shown(yard, "Socket_main"), "without the turret on top")
-    turret._physics_process(0.1)
+    _turret(yard)._physics_process(0.1)
     TestHelper.assert_true(not _shown(yard, "Socket_main"), "a physics tick keeps it hidden")
     _clip_player(yard).advance(CLIP_SECONDS + 0.1)
     TestHelper.assert_true(_shown(yard, "Body"), "the buildup is over")

@@ -21,9 +21,14 @@ class_name SocketData extends Resource
 @export var barrel_length: float = 0.0
 
 @export_group("Visual")
-## Placeholder box size rendered until a real turret model exists
-## (Vector3.ZERO = no placeholder).
+## Size of the box drawn when there is no turret model or it cannot be loaded
+## (Vector3.ZERO = no box).
 @export var placeholder_size: Vector3 = Vector3.ZERO
-## Reserved: turret model path (e.g. "res://.../<unit>tur.glb").
-## Empty = placeholder box.
+## Turret model path (e.g. "res://.../<unit>tur.glb"). Empty = placeholder box.
 @export var model_path: String = ""
+
+
+## Pose of the socket relative to its entity. Only the orientation yaws, so the
+## pivot does not orbit the entity origin.
+func local_transform(yaw: float) -> Transform3D:
+    return Transform3D(Basis(Vector3.UP, yaw) * pivot.basis, pivot.origin)

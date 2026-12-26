@@ -6,8 +6,6 @@ class_name ArtComponent extends Node3D
 signal model_loaded
 ## Emitted when a BUILDUP clip finishes and the normal art is revealed.
 signal buildup_finished
-## Emitted when the BUILDUP clip takes the place of the structure or gives it back.
-signal cover_changed
 
 @export var art_data: ArtData = null
 
@@ -33,6 +31,12 @@ var _model_root: Node3D = null
 var _damaged_root: Node3D = null
 ## Whether the damaged body is the one on display (lags _is_damaged under fog).
 var _shows_damaged: bool = false
+
+## Structures only: socket id -> node of its turret. The nodes are children of the
+## body on display, so a turret shares its visibility, owner colour, power state
+## and fog ghost.
+var _turrets: Dictionary[String, Node3D] = {}
+var _turret_aim: TurretComponent = null
 
 ## Instantiated animation clips. Each record:
 ## {entry: AnimClipData, node, player, anim_name, damaged_node, damaged_player,
@@ -92,7 +96,7 @@ func configure(data: EntityData) -> void:
     # Connect first: _build_clips runs on the synchronous (cache-hit/placeholder)
     # path and must see the real power/damaged state, not the defaults.
     _connect_siblings()
-    _preload_damaged_model()
+    _preload_body_models()
     if art_data and not art_data.model_path.is_empty():
         _try_load_model()
     else:
@@ -133,6 +137,9 @@ func _connect_siblings() -> void:
     _transition = StructureTransitionComponent.of(parent)
     if _transition and not _transition.phase_changed.is_connected(_sync_transition):
         _transition.phase_changed.connect(_sync_transition)
+    _turret_aim = parent.get_node_or_null("TurretComponent") as TurretComponent
+    if _turret_aim and not _turret_aim.yaw_changed.is_connected(_on_turret_yaw_changed):
+        _turret_aim.yaw_changed.connect(_on_turret_yaw_changed)
     _stats = parent.get_node_or_null("StatsComponent") as StatsComponent
     if _is_remappable and not Engine.is_editor_hint():
         if _stats and not _stats.player_id_changed.is_connected(refresh_team_color):
@@ -235,6 +242,7 @@ func _process(_delta: float) -> void:
 func _finalize_model(scene: PackedScene) -> void:
     var instance := _add_body(scene)
     _model_root = instance
+    _add_turrets()
     # Deferred so a consumer connecting right after configure() (cache-hit path) still
     # receives it; the async path is already post-connection but stays uniform this way.
     model_loaded.emit.call_deferred()
@@ -283,19 +291,26 @@ func refresh_visual() -> void:
             body.visible = _cover.is_empty()
         return
     _shows_damaged = _is_damaged and _ensure_damaged_body()
+    _mount_turrets()
     _model_root.visible = _cover.is_empty() and not _shows_damaged
     if is_instance_valid(_damaged_root):
         _damaged_root.visible = _cover.is_empty() and _shows_damaged
     ModelLights.set_powered(get_model_root(), _power_online)
 
 
-## Queued behind the base models so the first swap does not load from disk.
-func _preload_damaged_model() -> void:
+## Queues the damaged body and the turrets, so that they are in the cache of
+## BatchLoader when the structure needs them.
+func _preload_body_models() -> void:
     if art_data == null or _eligible_for_instancing():
         return
-    var path := _resolve_path(art_data.damaged_model_path)
-    if not path.is_empty() and ResourceLoader.exists(path):
-        BatchLoader.preload_path(path)
+    var paths: Array[String] = [art_data.damaged_model_path]
+    for socket in art_data.sockets:
+        if socket:
+            paths.append(socket.model_path)
+    for path in paths:
+        path = _resolve_path(path)
+        if not path.is_empty() and ResourceLoader.exists(path):
+            BatchLoader.preload_path(path)
 
 
 func _ensure_damaged_body() -> bool:
@@ -310,6 +325,69 @@ func _ensure_damaged_body() -> bool:
         return false
     _damaged_root = _add_body(scene)
     return true
+
+
+## Draws every socket on the base body, at rest: a body that lands under fog is
+## frozen like this and must not tell where the turret aims. _mount_turrets()
+## applies the real yaw. Units draw their sockets as instances instead.
+func _add_turrets() -> void:
+    if _turret_aim == null or _eligible_for_instancing():
+        return
+    for socket in _turret_aim.get_sockets():
+        if socket == null or socket.id.is_empty():
+            continue
+        var node := _instantiate_turret(socket)
+        if node == null:
+            continue
+        node.name = "Socket_%s" % socket.id
+        _model_root.add_child(node)
+        _turrets[socket.id] = node
+        _pose_turret(socket.id, 0.0)
+        _apply_team_color(node)
+        ModelLights.cap_ranges(node)
+
+
+## The socket's model under a node that yaws, or its placeholder box when the model
+## cannot be loaded. Null when there is neither.
+func _instantiate_turret(socket: SocketData) -> Node3D:
+    if not socket.model_path.is_empty():
+        var path := _resolve_path(socket.model_path)
+        var scene := _load_clip_scene(path)
+        var model := scene.instantiate() if scene else null
+        if model is Node3D:
+            var node := Node3D.new()
+            node.add_child(model)
+            return node
+        if model:
+            model.free()
+        push_warning("ArtComponent: turret model cannot be used: %s" % path)
+    if socket.placeholder_size == Vector3.ZERO:
+        return null
+    var box := MeshInstance3D.new()
+    box.mesh = _placeholder_socket_mesh(socket.placeholder_size)
+    return box
+
+
+## Puts the turrets on the body on display, at their current yaw.
+func _mount_turrets() -> void:
+    var body := get_model_root()
+    for socket_id in _turrets:
+        if _turrets[socket_id].get_parent() != body:
+            _turrets[socket_id].reparent(body, false)
+        _pose_turret(socket_id, _turret_aim.get_yaw(socket_id))
+
+
+func _on_turret_yaw_changed(socket_id: String) -> void:
+    var body := get_model_root()
+    # A fog ghost keeps the yaw it was last seen with.
+    if _turrets.has(socket_id) and is_instance_valid(body) and body.get_parent() == self:
+        _pose_turret(socket_id, _turret_aim.get_yaw(socket_id))
+
+
+## Sockets are relative to the entity, and a body may have an offset of its own.
+func _pose_turret(socket_id: String, yaw: float) -> void:
+    var to_body := (transform * get_model_root().transform).affine_inverse()
+    _turrets[socket_id].transform = to_body * art_data.get_socket(socket_id).local_transform(yaw)
 
 
 ## A model that finishes loading while its entity is already fogged parents
@@ -333,7 +411,7 @@ func _maybe_freeze_into_depot(instance: Node3D) -> void:
             _entity_root,
             instance,
             self,
-            CellUtil.world_to_cell(_entity_root.global_position),
+            FogRenderer.ghost_anchor(_entity_root),
             false,
         )
     )
@@ -429,7 +507,7 @@ func _on_health_zero() -> void:
 
 
 ## Builds the renderer's socket descriptors: id, bucket key, mesh, and pivot.
-## A socket with a reserved model_path bakes that model once per path; otherwise
+## A socket with a model_path bakes that model once per path; otherwise
 ## it uses a generated placeholder box keyed by size.
 func _collect_sockets() -> Array:
     if art_data == null or art_data.sockets.is_empty():
@@ -514,6 +592,7 @@ func _add_placeholder() -> void:
     instance.owner = get_tree().edited_scene_root if Engine.is_editor_hint() else owner
     _model_root = instance
     _apply_team_color(instance)
+    _add_turrets()
     if Engine.is_editor_hint():
         return
     # Placeholders render through the node tree, not a baked MultiMesh: units
@@ -902,13 +981,6 @@ func _cover_with(record: Dictionary) -> void:
     refresh_visual()
     for clip in _clips:
         _apply_clip_state(clip)
-    cover_changed.emit()
-
-
-## True while the BUILDUP clip stands in for the structure, including the time in
-## which the clip of a transition still loads.
-func is_covered() -> bool:
-    return not _cover.is_empty() or (_transition != null and _transition.shows_clip())
 
 
 # --- Structure transition ----------------------------------------------------

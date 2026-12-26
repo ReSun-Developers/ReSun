@@ -46,6 +46,8 @@ A turret that yaws is its own GLB:
 - Its origin is the yaw axis at the turret ring, and its barrel points to Blender +Y.
 - Set the GLB path in `SocketData.model_path`, and the mounting point on the body in `SocketData.pivot`.
 - The pivot is in engine axes: Blender `(x, y, z)` becomes `(x, z, -y)`.
+- On a structure the same turret also stands on the damaged body, so keep the mounting point there.
+  Emission and lights in the turret follow the power of the structure like those of the body.
 
 ## Unit animation
 
@@ -172,7 +174,7 @@ The per-instance layout is documented in `shaders/entities/TeamColor.gdshaderinc
 
 Every node-tree mesh with this material takes 16 of the 65,536 entries in the engine's instance
 uniform buffer, hidden or not, so 4,096 such meshes can exist at once: structures (a damaged body counts
-separately once it was shown), clips, placeholders,
+separately once it was shown) and their turrets, clips, placeholders,
 and units that did not get an instance. Instanced units take none, because their hidden tree stays
 untinted; each of their MultiMesh buckets takes one. Meshes beyond the limit log an error, show no team
 colour, and may ignore a blackout. This is one more reason for one mesh per model. The limit is the
