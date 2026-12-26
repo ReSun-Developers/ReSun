@@ -1,9 +1,33 @@
 class_name ModelBaker
 
-## Bakes a model's GLB subnode tree into a single multi-surface ArrayMesh so a
-## whole unit renders as one MultiMesh instance. Subnode local transforms are
-## baked into vertex positions; per-surface materials are preserved so future
-## team-color hue-shifts can target specific surfaces.
+## Bakes a model's GLB subnode tree into a single ArrayMesh so a whole unit
+## renders as one MultiMesh instance. Subnode local transforms are baked into the
+## vertices, source surfaces that share a material and vertex format become one
+## surface (one draw call per bucket), and LODs are generated for the result.
+##
+## Vertex order: a baked surface is the concatenation of its source surfaces in
+## depth-first scene order, and each source keeps its own vertex order. LODs only
+## add index buffers, so they never reorder vertices.
+
+## The importer's default "lods/normal_merge_angle".
+const LOD_NORMAL_MERGE_ANGLE: float = 20.0
+
+## Coarsest LOD error to keep, in mesh units: one pixel at the widest zoom
+## (orthographic size 50 at 720p, 50 * 16 / 9 / 1280). The colour pass never needs
+## more. The directional shadow pass ignores the orthographic projection, picks by
+## distance to the camera and takes the last LOD, which must still cast a shadow.
+const LOD_MAX_ERROR: float = 0.07
+
+## A LOD level is kept only when it has at most this share of the previous
+## level's indices.
+const LOD_MAX_INDEX_RATIO: float = 0.9
+
+## Format bits that tell apart surfaces with the same channels but another number
+## of values per vertex: the custom channel types and the 8-weight flag. Redot
+## also misreads custom channels when their type is not passed on.
+const _FORMAT_FLAGS_MASK: int = (
+    (0xFFF << Mesh.ARRAY_FORMAT_CUSTOM_BASE) | Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
+)
 
 static var _bake_cache: Dictionary = {}
 
@@ -37,82 +61,200 @@ static func bake_model(model_path: String, is_remappable: bool) -> Dictionary:
 ## relative to `model_root`'s origin (its own transform is NOT baked in — the
 ## caller composes it as the per-instance model offset).
 static func bake_merged_mesh(model_root: Node3D, is_remappable: bool) -> Dictionary:
-    var mesh := ArrayMesh.new()
-    var remappable := PackedInt32Array()
+    var sources := ImporterMesh.new()
     if model_root is MeshInstance3D:
-        _append_mesh_instance(
-            model_root as MeshInstance3D, Transform3D.IDENTITY, mesh, remappable, is_remappable
-        )
+        _collect_mesh_instance(model_root as MeshInstance3D, Transform3D.IDENTITY, sources)
     for child in model_root.get_children():
-        _append_meshes(child, Transform3D.IDENTITY, mesh, remappable, is_remappable)
+        _collect_meshes(child, Transform3D.IDENTITY, sources)
+    # LODs are generated per source surface: every part then drops detail at its
+    # own error, which gives a merged surface finer steps than decimating it whole.
+    # The split angle is unused by the engine; the last argument is for skins.
+    sources.generate_lods(LOD_NORMAL_MERGE_ANGLE, 0.0, [])
+    var mesh := ArrayMesh.new()
+    for group: PackedInt32Array in _group_sources(sources):
+        _append_merged_surface(mesh, sources, group)
+    var remappable := PackedInt32Array()
+    if is_remappable:
+        remappable = PackedInt32Array(range(mesh.get_surface_count()))
     return {"mesh": mesh, "remappable_surfaces": remappable}
 
 
-static func _append_meshes(
-    node: Node,
-    parent_xform: Transform3D,
-    mesh: ArrayMesh,
-    remappable: PackedInt32Array,
-    is_remappable: bool,
-) -> void:
+static func _collect_meshes(node: Node, parent_xform: Transform3D, sources: ImporterMesh) -> void:
     var xform := parent_xform
     if node is Node3D:
         xform = parent_xform * (node as Node3D).transform
     if node is MeshInstance3D:
-        _append_mesh_instance(node as MeshInstance3D, xform, mesh, remappable, is_remappable)
+        _collect_mesh_instance(node as MeshInstance3D, xform, sources)
     for child in node.get_children():
-        _append_meshes(child, xform, mesh, remappable, is_remappable)
+        _collect_meshes(child, xform, sources)
 
 
-static func _append_mesh_instance(
-    mi: MeshInstance3D,
-    xform: Transform3D,
-    mesh: ArrayMesh,
-    remappable: PackedInt32Array,
-    is_remappable: bool,
+static func _collect_mesh_instance(
+    mi: MeshInstance3D, xform: Transform3D, sources: ImporterMesh
 ) -> void:
-    var src := mi.mesh as Mesh
+    var src := mi.mesh
     if src == null:
         return
-    var basis := xform.basis
     for s in src.get_surface_count():
         var arrays := src.surface_get_arrays(s)
-        var verts: Variant = arrays[Mesh.ARRAY_VERTEX]
-        if not (verts is PackedVector3Array and not (verts as PackedVector3Array).is_empty()):
+        var vertices: Variant = arrays[Mesh.ARRAY_VERTEX]
+        if not (vertices is PackedVector3Array and not vertices.is_empty()):
             continue
-        var v_arr := verts as PackedVector3Array
-        for i in v_arr.size():
-            v_arr[i] = xform * v_arr[i]
-        arrays[Mesh.ARRAY_VERTEX] = v_arr
-
-        var normals: Variant = arrays[Mesh.ARRAY_NORMAL]
-        if normals is PackedVector3Array and not (normals as PackedVector3Array).is_empty():
-            var n_arr := normals as PackedVector3Array
-            for i in n_arr.size():
-                n_arr[i] = (basis * n_arr[i]).normalized()
-            arrays[Mesh.ARRAY_NORMAL] = n_arr
-
-        var tangents: Variant = arrays[Mesh.ARRAY_TANGENT]
-        if tangents is PackedFloat32Array and (tangents as PackedFloat32Array).size() % 4 == 0:
-            var t_arr := tangents as PackedFloat32Array
-            for i in range(0, t_arr.size(), 4):
-                var t_vec := Vector3(t_arr[i], t_arr[i + 1], t_arr[i + 2])
-                t_vec = (basis * t_vec).normalized()
-                t_arr[i] = t_vec.x
-                t_arr[i + 1] = t_vec.y
-                t_arr[i + 2] = t_vec.z
-            arrays[Mesh.ARRAY_TANGENT] = t_arr
-        var new_surface := mesh.get_surface_count()
-        # PrimitiveMesh (BoxMesh etc.) surfaces are always triangles; only
-        # ArrayMesh exposes a per-surface primitive type getter.
+        # PrimitiveMesh (BoxMesh etc.) surfaces are always plain triangles; only
+        # ArrayMesh exposes per-surface primitive type and format getters.
         var primitive := Mesh.PRIMITIVE_TRIANGLES
+        var flags: int = 0
         if src is ArrayMesh:
             primitive = (src as ArrayMesh).surface_get_primitive_type(s)
-        mesh.add_surface_from_arrays(primitive, arrays)
-        var mat := mi.get_active_material(s)
-        if mat == null:
-            mat = src.surface_get_material(s)
-        if mat:
-            mesh.surface_set_material(new_surface, mat)
-        if is_remappable:
-            remappable.append(new_surface)
+            flags = (src as ArrayMesh).surface_get_format(s) & _FORMAT_FLAGS_MASK
+        _transform_arrays(arrays, xform, primitive)
+        # The surface name only serves as a merge key: bone indices of different
+        # skins or skeletons mean different bones.
+        var rig := ""
+        if arrays[Mesh.ARRAY_BONES] != null:
+            rig = str([mi.skin, mi.get_node_or_null(mi.skeleton) as Skeleton3D])
+        sources.add_surface(primitive, arrays, [], {}, mi.get_active_material(s), rig, flags)
+
+
+## Bakes `xform` into one surface's arrays, in place.
+static func _transform_arrays(
+    arrays: Array, xform: Transform3D, primitive: Mesh.PrimitiveType
+) -> void:
+    var basis := xform.basis
+    var mirrored := basis.determinant() < 0.0
+    arrays[Mesh.ARRAY_VERTEX] = xform * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+
+    if arrays[Mesh.ARRAY_NORMAL] is PackedVector3Array:
+        # Normals need the inverse transpose. The cofactor matrix is the same up
+        # to length and the determinant's sign, and is safe for a zero scale.
+        var cofactor := Basis(
+            basis.y.cross(basis.z), basis.z.cross(basis.x), basis.x.cross(basis.y)
+        )
+        var facing := -1.0 if mirrored else 1.0
+        var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+        for i in normals.size():
+            normals[i] = (cofactor * normals[i]).normalized() * facing
+        arrays[Mesh.ARRAY_NORMAL] = normals
+
+    if arrays[Mesh.ARRAY_TANGENT] is PackedFloat32Array:
+        var tangents: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT]
+        for i in range(0, tangents.size(), 4):
+            var tangent := Vector3(tangents[i], tangents[i + 1], tangents[i + 2])
+            tangent = (basis * tangent).normalized()
+            tangents[i] = tangent.x
+            tangents[i + 1] = tangent.y
+            tangents[i + 2] = tangent.z
+            if mirrored:
+                tangents[i + 3] = -tangents[i + 3]
+        arrays[Mesh.ARRAY_TANGENT] = tangents
+
+    if primitive != Mesh.PRIMITIVE_TRIANGLES:
+        return
+    # LOD generation and merging both need an index array.
+    if arrays[Mesh.ARRAY_INDEX] == null:
+        arrays[Mesh.ARRAY_INDEX] = PackedInt32Array(
+            range((arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+        )
+    if mirrored:
+        # A mirroring transform turns front faces into back faces. Reversing the
+        # whole list flips the winding of every triangle.
+        var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+        indices.reverse()
+        arrays[Mesh.ARRAY_INDEX] = indices
+
+
+## Groups source surfaces that can share one draw call: same material, vertex
+## channels, formats and rig. Only triangle lists can be concatenated safely.
+static func _group_sources(sources: ImporterMesh) -> Array:
+    var groups: Dictionary = {}
+    for s in sources.get_surface_count():
+        var arrays := sources.get_surface_arrays(s)
+        var channels: int = 0
+        for channel in Mesh.ARRAY_INDEX:
+            if arrays[channel] != null:
+                channels |= 1 << channel
+        var key: Array = [
+            sources.get_surface_material(s),
+            channels,
+            sources.get_surface_format(s),
+            sources.get_surface_name(s),
+        ]
+        if sources.get_surface_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
+            key.append(s)
+        var group: PackedInt32Array = groups.get(key, PackedInt32Array())
+        group.append(s)
+        groups[key] = group
+    return groups.values()
+
+
+static func _append_merged_surface(
+    mesh: ArrayMesh, sources: ImporterMesh, group: PackedInt32Array
+) -> void:
+    var first := group[0]
+    var merged := sources.get_surface_arrays(first)
+    # One Array per source: [index buffer, LOD 1 buffer, ...], with matching errors.
+    var levels: Array[Array] = []
+    var errors: Array[PackedFloat32Array] = []
+    if sources.get_surface_primitive_type(first) == Mesh.PRIMITIVE_TRIANGLES:
+        var vertex_count: int = 0
+        var indices := PackedInt32Array()
+        for s in group:
+            var arrays := sources.get_surface_arrays(s)
+            var source_levels: Array = [_offset_indices(arrays[Mesh.ARRAY_INDEX], vertex_count)]
+            var source_errors := PackedFloat32Array([0.0])
+            for lod in sources.get_surface_lod_count(s):
+                if sources.get_surface_lod_size(s, lod) > LOD_MAX_ERROR:
+                    break
+                source_levels.append(
+                    _offset_indices(sources.get_surface_lod_indices(s, lod), vertex_count)
+                )
+                source_errors.append(sources.get_surface_lod_size(s, lod))
+            levels.append(source_levels)
+            errors.append(source_errors)
+            indices.append_array(source_levels[0])
+            vertex_count += arrays[Mesh.ARRAY_VERTEX].size()
+            if s != first:
+                for channel in Mesh.ARRAY_INDEX:
+                    if arrays[channel] != null:
+                        merged[channel].append_array(arrays[channel])
+        merged[Mesh.ARRAY_INDEX] = indices
+    var surface := mesh.get_surface_count()
+    mesh.add_surface_from_arrays(
+        sources.get_surface_primitive_type(first),
+        merged,
+        [],
+        _merge_lods(levels, errors),
+        sources.get_surface_format(first)
+    )
+    mesh.surface_set_material(surface, sources.get_surface_material(first))
+
+
+static func _offset_indices(indices: PackedInt32Array, offset: int) -> PackedInt32Array:
+    if offset > 0:
+        for i in indices.size():
+            indices[i] += offset
+    return indices
+
+
+## Combines per-source LODs into `{error: indices}` for the merged surface. At
+## each error, every source uses its coarsest level within that error, which is
+## what the engine would pick if the sources were still separate surfaces.
+static func _merge_lods(levels: Array[Array], errors: Array[PackedFloat32Array]) -> Dictionary:
+    var thresholds: Dictionary = {}
+    var last_size: int = 0
+    for i in levels.size():
+        last_size += levels[i][0].size()
+        for error in errors[i]:
+            thresholds[error] = true
+    thresholds.erase(0.0)
+    var sorted_thresholds := thresholds.keys()
+    sorted_thresholds.sort()
+    var lods: Dictionary = {}
+    for threshold: float in sorted_thresholds:
+        var indices := PackedInt32Array()
+        for i in levels.size():
+            indices.append_array(levels[i][errors[i].bsearch(threshold, false) - 1])
+        if indices.size() <= last_size * LOD_MAX_INDEX_RATIO:
+            lods[threshold] = indices
+            last_size = indices.size()
+    return lods
