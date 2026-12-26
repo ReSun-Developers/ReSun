@@ -42,7 +42,7 @@ jobs:
           python-version: '3.x'
 
       - name: Install gdtoolkit
-        run: pip install gdtoolkit
+        run: pip install gdtoolkit==4.5.0
 
       - name: Lint GDScript
         run: gdlint scripts/**/*.gd test/**/*.gd

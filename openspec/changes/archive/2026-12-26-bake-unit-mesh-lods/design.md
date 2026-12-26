@@ -35,7 +35,7 @@ If #486 raises the pixel threshold, this limit must grow with it, or colour LODs
 
 ### D4: Merge key
 
-Material (by identity), present vertex channels, custom channel formats, the 8-weight flag. A skinned surface therefore never merges with a rigid one, and bones and weights pass through. Only triangle lists merge; other primitives keep their own surface. Materials that are equal but separate resources do not merge, which is why the current buggy stays at 10 surfaces.
+Material (by identity), present vertex channels, custom channel formats, the 8-weight flag, and for skinned surfaces the skin and skeleton. A skinned surface therefore never merges with a rigid one or with one of another rig, and bones and weights pass through. Meshes that Blender exports from one armature share one skin, so they still merge. Only triangle lists merge; other primitives keep their own surface. Materials that are equal but separate resources do not merge, which is why the current buggy stays at 10 surfaces.
 
 Vertex order is the source surfaces in depth-first scene order, each in its own order. LODs only add index buffers.
 
@@ -47,4 +47,3 @@ Normals use the cofactor matrix (inverse transpose up to length, no division, sa
 
 - [Baking is slower] About 3 ms more per model, once. 30 unit types add about 0.1 s in total.
 - [LOD changes are visible as a pop on zoom] The error is at most one pixel at the moment of the change.
-- [Surfaces with different skins but the same material merge] Bone indices then refer to different skins. No skinned unit exists yet; #542 must decide how to handle it.

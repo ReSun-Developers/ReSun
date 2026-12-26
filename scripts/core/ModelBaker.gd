@@ -22,8 +22,9 @@ const LOD_MAX_ERROR: float = 0.07
 ## level's indices.
 const LOD_MAX_INDEX_RATIO: float = 0.9
 
-## Format bits that surface arrays cannot express by themselves: the custom
-## channel types and the 8-weight flag. Without them Redot misreads the arrays.
+## Format bits that tell apart surfaces with the same channels but another number
+## of values per vertex: the custom channel types and the 8-weight flag. Redot
+## also misreads custom channels when their type is not passed on.
 const _FORMAT_FLAGS_MASK: int = (
     (0xFFF << Mesh.ARRAY_FORMAT_CUSTOM_BASE) | Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
 )
@@ -130,12 +131,17 @@ static func _collect_mesh_instance(
             primitive = (src as ArrayMesh).surface_get_primitive_type(s)
             flags = (src as ArrayMesh).surface_get_format(s) & _FORMAT_FLAGS_MASK
         _transform_arrays(arrays, xform, primitive)
+        # The surface name only serves as a merge key: bone indices of different
+        # skins or skeletons mean different bones. Posed surfaces share one palette.
+        var rig := ""
         if poses:
             poses.bind_surface(arrays, mi, xform)
             flags &= ~Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
+        elif arrays[Mesh.ARRAY_BONES] != null:
+            rig = str([mi.skin, mi.get_node_or_null(mi.skeleton) as Skeleton3D])
         # Converted before grouping: surfaces merge by the material they end up with.
         var material := TeamColor.shared_material(mi.get_active_material(s))
-        sources.add_surface(primitive, arrays, [], {}, material, "", flags)
+        sources.add_surface(primitive, arrays, [], {}, material, rig, flags)
 
 
 ## Bakes `xform` into one surface's arrays, in place.
@@ -185,8 +191,8 @@ static func _transform_arrays(
         arrays[Mesh.ARRAY_INDEX] = indices
 
 
-## Groups source surfaces that can share one draw call: same material, same
-## vertex channels and formats. Only triangle lists can be concatenated safely.
+## Groups source surfaces that can share one draw call: same material, vertex
+## channels, formats and rig. Only triangle lists can be concatenated safely.
 static func _group_sources(sources: ImporterMesh) -> Array:
     var groups: Dictionary = {}
     for s in sources.get_surface_count():
@@ -195,7 +201,12 @@ static func _group_sources(sources: ImporterMesh) -> Array:
         for channel in Mesh.ARRAY_INDEX:
             if arrays[channel] != null:
                 channels |= 1 << channel
-        var key: Array = [sources.get_surface_material(s), channels, sources.get_surface_format(s)]
+        var key: Array = [
+            sources.get_surface_material(s),
+            channels,
+            sources.get_surface_format(s),
+            sources.get_surface_name(s),
+        ]
         if sources.get_surface_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
             key.append(s)
         var group: PackedInt32Array = groups.get(key, PackedInt32Array())

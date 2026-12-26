@@ -152,7 +152,7 @@ Every region bucket SHALL carry four floats of custom data per instance. The fir
 - **THEN** the tombstone keeps the destroyed unit's colour
 
 ### Requirement: Model baking with merged surfaces
-The system SHALL bake each unit or socket model's GLB subnodes into a single `ArrayMesh` at first use, transforming subnode vertex positions, normals and tangents by the subnode's transform relative to the model root. Triangle surfaces that share a material and a vertex format SHALL become one surface, without losing vertices or any vertex channel. Surfaces that differ in material or vertex format SHALL stay separate. Baked results SHALL be cached per model path.
+The system SHALL bake each unit or socket model's GLB subnodes into a single `ArrayMesh` at first use, transforming subnode vertex positions, normals and tangents by the subnode's transform relative to the model root. Triangle surfaces that share a material and a vertex format SHALL become one surface, without losing vertices or any vertex channel. Surfaces that differ in material or vertex format, and skinned surfaces that differ in skin or skeleton, SHALL stay separate. Baked results SHALL be cached per model path.
 
 #### Scenario: Shared material merges
 - **WHEN** a model with several subnodes that use one material and the same vertex format is baked
@@ -165,6 +165,10 @@ The system SHALL bake each unit or socket model's GLB subnodes into a single `Ar
 #### Scenario: Skinned and rigid surfaces stay separate
 - **WHEN** a model has a surface with bone indices and weights and another without, both with the same material
 - **THEN** they are separate surfaces, and the skinned one keeps its bone indices and weights
+
+#### Scenario: Different skins stay separate
+- **WHEN** two skinned surfaces use the same material but another skin or skeleton
+- **THEN** they are separate surfaces, because their bone indices refer to different bones
 
 #### Scenario: Mirrored or stretched subnode
 - **WHEN** a subnode has a mirroring or non-uniform scale
