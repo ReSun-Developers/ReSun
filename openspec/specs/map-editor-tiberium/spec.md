@@ -24,7 +24,15 @@ The editor SHALL paint the active game's primary harvestable resource entity on 
 
 #### Scenario: Paint brush on single cell
 - **WHEN** Paint Resource is active and the player clicks a cell
-- **THEN** the game's primary resource entity is created at the cell center with health equal to `strength%` of that entity's `strength` and its own `resource_type_id`
+- **THEN** the game's primary resource entity is created at the cell center with its own `resource_type_id`, current health equal to `strength%` of that entity's `strength`, unchanged maximum health, and therefore `strength%` of its bale capacity
+
+#### Scenario: Zero strength
+- **WHEN** Paint Resource is active, Strength = 0, and the player clicks an empty cell
+- **THEN** no entity is created
+
+#### Scenario: Stroke paints a cell once
+- **WHEN** the player holds the button and the brush passes over the same cell several times
+- **THEN** Strength is applied to that cell once, and again only with a new click
 
 #### Scenario: Paint brush radius
 - **WHEN** Paint Resource is active and Radius = 3
@@ -40,7 +48,19 @@ The editor SHALL paint the active game's primary harvestable resource entity on 
 
 #### Scenario: No primary resource registered
 - **WHEN** the active game registers no candidate resource entity
-- **THEN** the tool logs a warning and leaves the tracked painted entities unchanged
+- **THEN** the tool logs one warning per stroke and leaves the tracked painted entities unchanged
+
+### Requirement: Painted resource amount survives save and load
+
+The editor SHALL save the remaining amount of a painted or partly erased resource entity as `current_health` in its map entry and SHALL NOT write that amount to the `strength` override, which sets the maximum health. Map entries saved earlier with a `strength` or `resource_type_id` override SHALL load with the same id, type, health, and amount as before.
+
+#### Scenario: Partial crystal round trip
+- **WHEN** a crystal is painted at 40% strength, the map is saved, and the map is loaded again
+- **THEN** the crystal has the same id, resource type, current and maximum health, and 40% of its bale capacity
+
+#### Scenario: Older map entry
+- **WHEN** a map holds a crystal entry with `strength: 150` and `resource_type_id: "tiberium_green"`
+- **THEN** it loads as a full crystal of that type with 150 of 150 health
 
 ### Requirement: Erase tool
 The editor SHALL reduce Tiberium amount on cells via click+drag, using Strength and Radius.

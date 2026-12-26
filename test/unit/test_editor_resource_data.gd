@@ -15,10 +15,66 @@ var _saved_rules: GlobalRules = null
 
 class FakeEditor:
     extends Node3D
+
+    enum Tool { NONE, PAINT_RESOURCE, ERASE, PLACE_ENTITY }
+
     var _painted_entities: Dictionary = {}
+    var _active_tool: int = Tool.PAINT_RESOURCE
+    var _hovered_cell: Vector2i = Vector2i(5, 5)
+    var _player_start_tool: Node = null
 
     func _cell_world_pos(cell: Vector2i) -> Vector3:
         return Vector3(float(cell.x), 0.0, float(cell.y))
+
+    func _cell_origin_world_pos(cell: Vector2i, _footprint: Vector2i) -> Vector3:
+        return _cell_world_pos(cell)
+
+
+class FakeStartTool:
+    extends Node
+
+    func load_data(_data: Array) -> void:
+        pass
+
+    func save_data() -> Array:
+        return []
+
+
+class WarningCounter:
+    extends Logger
+
+    var count: int = 0
+
+    func _log_error(
+        _function: String,
+        _file: String,
+        _line: int,
+        code: String,
+        rationale: String,
+        _editor_notify: bool,
+        _error_type: int,
+        _script_backtraces: Array[ScriptBacktrace]
+    ) -> void:
+        if (code + rationale).contains("no primary resource"):
+            count += 1
+
+
+func _press(painter: Node, pressed: bool) -> void:
+    var event := InputEventMouseButton.new()
+    event.button_index = MOUSE_BUTTON_LEFT
+    event.pressed = pressed
+    painter.handle_input(event)
+
+
+func _drag_over(painter: Node, editor: Node3D, cell: Vector2i) -> void:
+    editor._hovered_cell = cell
+    painter.handle_input(InputEventMouseMotion.new())
+
+
+func _amount_ratio(editor: Node3D, key: String) -> float:
+    var node := editor._painted_entities.get(key, {}).get("node") as Node3D
+    var res := node.get_node_or_null("ResourceComponent") as ResourceComponent if node else null
+    return res.get_amount() / res.get_max_amount() if res else -1.0
 
 
 func _register(
@@ -105,7 +161,7 @@ func test_paint_uses_registered_crystal_id_type_and_strength() -> void:
     var saved := _SAVE_LOAD.build_entity_entry(entry.get("data", {}))
     TestHelper.assert_eq(saved.get("id", ""), CRYSTAL_ID, "saved entry keeps the resolved id")
     TestHelper.assert_eq(
-        int(saved.get("strength", 0)), 210, "saved entry keeps the painted strength"
+        int(saved.get("current_health", 0)), 210, "saved entry keeps the painted health"
     )
     TestHelper.assert_true(
         not saved.has("resource_type_id"), "saved entry drops the redundant type override"
@@ -381,4 +437,197 @@ func test_real_ts_catalog_resolves_canonical_pair() -> void:
     TestHelper.assert_eq(tree.id if tree else "", "TIBERIUM_TREE", "TS primary tree")
     TestHelper.assert_true(crystal != null, "TS registers a primary resource entity")
     TestHelper.assert_eq(crystal.id if crystal else "", "TIBERIUM_RIPARIUS", "TS primary crystal")
+    GameContext.select_game("")
+    TestHelper.assert_true(
+        EntityFactory.get_primary_resource_entity() == null, "unloading the game drops the result"
+    )
+    TestHelper.restore_game_context(GameContext, snap)
+
+
+func test_strength_sets_and_adds_partial_amount() -> void:
+    _setup()
+    var editor := FakeEditor.new()
+    var painter := _make_painter(editor)
+    painter.set_strength(30.0)
+    for expected: float in [0.3, 0.6, 0.9, 1.0, 1.0]:
+        _press(painter, true)
+        _press(painter, false)
+        TestHelper.assert_true(
+            absf(_amount_ratio(editor, "5,5") - expected) < 0.005,
+            "amount %f after another 30%% click" % expected
+        )
+    var node := editor._painted_entities["5,5"].get("node") as Node3D
+    var hp := node.get_node("HealthComponent") as HealthComponent
+    TestHelper.assert_eq(hp.max_health, 420, "painting never lowers the crystal's full strength")
+    painter.free()
+    editor.free()
+    _teardown()
+
+
+func test_zero_strength_paints_nothing() -> void:
+    _setup()
+    var editor := FakeEditor.new()
+    var painter := _make_painter(editor)
+    painter.set_strength(0.0)
+    _press(painter, true)
+    TestHelper.assert_eq(editor._painted_entities.size(), 0, "0% strength creates no crystal")
+    painter.set_strength(10.0)
+    _press(painter, true)
+    TestHelper.assert_eq(editor._painted_entities.size(), 1, "same click paints at 10%")
+    painter.free()
+    editor.free()
+    _teardown()
+
+
+func test_stroke_paints_each_cell_once() -> void:
+    _setup()
+    var editor := FakeEditor.new()
+    var painter := _make_painter(editor)
+    painter.set_strength(30.0)
+    painter.set_radius(2.0)
+    _press(painter, true)
+    for cell: Vector2i in [Vector2i(5, 5), Vector2i(5, 5), Vector2i(6, 5), Vector2i(5, 5)]:
+        _drag_over(painter, editor, cell)
+    _press(painter, false)
+    TestHelper.assert_eq(editor._painted_entities.size(), 12, "stroke covers a 4x3 block")
+    for key: String in editor._painted_entities:
+        TestHelper.assert_true(
+            absf(_amount_ratio(editor, key) - 0.3) < 0.005, "cell %s got one 30%% dose" % key
+        )
+    painter.free()
+    editor.free()
+    _teardown()
+
+
+func test_stroke_without_candidate_warns_once() -> void:
+    _setup()
+    EntityFactory.get_global_rules().primary_resource_category = "missing_category"
+    var editor := FakeEditor.new()
+    var painter := _make_painter(editor)
+    painter.set_radius(3.0)
+    var counter := WarningCounter.new()
+    OS.add_logger(counter)
+    _press(painter, true)
+    for x in range(6, 16):
+        _drag_over(painter, editor, Vector2i(x, 5))
+    _press(painter, false)
+    OS.remove_logger(counter)
+    TestHelper.assert_eq(counter.count, 1, "one warning for the whole stroke")
+    TestHelper.assert_eq(editor._painted_entities.size(), 0, "nothing painted")
+    EntityFactory.get_global_rules().primary_resource_category = CATEGORY
+    _press(painter, true)
+    TestHelper.assert_eq(editor._painted_entities.size(), 25, "same stroke paints once resolvable")
+    painter.free()
+    editor.free()
+    _teardown()
+
+
+func test_spawner_with_unknown_crystal_is_skipped() -> void:
+    _setup()
+    # Sorts before TREE_ID, but its crystal is not registered.
+    _register("TEST_A_BROKEN_TREE", "", 0, "test_ore_tree", true, "TEST_NOT_REGISTERED")
+    TestHelper.assert_eq(
+        EntityFactory.get_primary_resource_tree_entity().id, TREE_ID, "next valid spawner wins"
+    )
+    EntityFactory._entity_cache.erase(TREE_ID)
+    TestHelper.assert_true(
+        EntityFactory.get_primary_resource_tree_entity() == null, "broken spawner is no candidate"
+    )
+    TestHelper.assert_eq(
+        EntityFactory.get_primary_resource_entity().id, CRYSTAL_ID, "crystal falls back to id order"
+    )
+    EntityFactory._entity_cache.erase("TEST_A_BROKEN_TREE")
+    _teardown()
+
+
+## Id, type, health and amount of every tracked resource crystal, by cell.
+func _crystal_state(editor: Node3D) -> Dictionary:
+    var out: Dictionary = {}
+    for key: String in editor._painted_entities:
+        var node := editor._painted_entities[key].get("node") as Node3D
+        var res := node.get_node_or_null("ResourceComponent") as ResourceComponent
+        if res == null:
+            continue
+        var hp := node.get_node("HealthComponent") as HealthComponent
+        out[key] = [
+            editor._painted_entities[key]["data"]["id"],
+            res.resource_type_id,
+            hp.current_health,
+            hp.max_health,
+            "%.1f" % res.get_amount(),
+        ]
+    return out
+
+
+## Repo map saved before data-resolved painting: loads unchanged, and painted,
+## topped-up, erased and overlay crystals survive save + reload.
+func test_repo_map_round_trip_keeps_crystals() -> void:
+    var snap := TestHelper.snapshot_game_context(GameContext)
+    GameContext.select_game("ts")
+    TerrainSystem.clear()
+    TerrainSystem.init_grid(50, 50)
+    var editor := FakeEditor.new()
+    editor._player_start_tool = FakeStartTool.new()
+    editor.add_child(editor._player_start_tool)
+    (Engine.get_main_loop() as SceneTree).root.add_child(editor)
+    var painter := _make_painter(editor)
+    var placer := _make_placer(editor)
+    var save_load: Node = _SAVE_LOAD.new()
+    save_load.editor = editor
+    save_load._on_load_file_selected("res://games/ts/assets/test_map01.json")
+    var before := _crystal_state(editor)
+    TestHelper.assert_eq(before.size(), 290, "map has its 290 crystals")
+    for key: String in before:
+        if before[key] != ["TIBERIUM_RIPARIUS", "tiberium_green", 150, 150, "11.0"]:
+            TestHelper.fail("legacy crystal %s changed: %s" % [key, before[key]])
+            break
+
+    var free_cells: Array[Vector2i] = []
+    for key: String in TerrainSystem.get_all_cells():
+        if not editor._painted_entities.has(key) and free_cells.size() < 3:
+            free_cells.append(
+                Vector2i(key.get_slice(",", 0).to_int(), key.get_slice(",", 1).to_int())
+            )
+    var keys: Array[String] = []
+    for cell in free_cells:
+        keys.append("%d,%d" % [cell.x, cell.y])
+    painter.set_strength(40.0)
+    painter._paint_resource_cell(free_cells[0], keys[0])
+    painter._paint_resource_cell(free_cells[1], keys[1])
+    painter._paint_resource_cell(free_cells[1], keys[1])
+    placer._selected_entity_id = "TIBERIUM_BLUE_01"
+    placer._place_entity_on_cell(free_cells[2])
+    painter._erase_resource_cell(free_cells[2], keys[2])
+    var legacy_key: String = before.keys()[0]
+    painter._erase_resource_cell(Vector2i.ZERO, legacy_key)
+
+    var painted := _crystal_state(editor)
+    TestHelper.assert_eq(
+        painted.get(keys[0]), ["TIBERIUM_RIPARIUS", "tiberium_green", 120, 300, "4.4"], "40% paint"
+    )
+    TestHelper.assert_eq(
+        painted.get(keys[1]), ["TIBERIUM_RIPARIUS", "tiberium_green", 240, 300, "8.8"], "2x 40%"
+    )
+    TestHelper.assert_eq(
+        painted.get(keys[2]), ["TIBERIUM_BLUE_01", "tiberium_blue", 240, 400, "6.6"], "overlay -40%"
+    )
+    TestHelper.assert_eq(
+        painted.get(legacy_key),
+        ["TIBERIUM_RIPARIUS", "tiberium_green", 90, 150, "6.6"],
+        "legacy crystal -40%"
+    )
+    var path := "user://test_editor_resource_round_trip.json"
+    save_load._on_save_file_selected(path)
+    save_load._on_load_file_selected(path)
+    var reloaded := _crystal_state(editor)
+    TestHelper.assert_eq(reloaded.size(), 293, "reload keeps every crystal")
+    for key: String in painted:
+        if reloaded.get(key) != painted[key]:
+            TestHelper.fail("%s: saved %s, loaded %s" % [key, painted[key], reloaded.get(key)])
+
+    DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+    for tool: Node in [painter, placer, save_load, editor]:
+        tool.free()
+    TerrainSystem.clear()
+    TerrainSystem.init_grid(50, 50)
     TestHelper.restore_game_context(GameContext, snap)
