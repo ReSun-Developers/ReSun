@@ -288,6 +288,89 @@ func test_skinned_surfaces_keep_bones_and_do_not_merge_with_rigid_ones():
     )
 
 
+func test_surfaces_of_different_skins_stay_separate():
+    # A bone index only has a meaning together with its skin and skeleton.
+    var material := StandardMaterial3D.new()
+    var skinned := _triangle(
+        {
+            Mesh.ARRAY_BONES: PackedInt32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]),
+            Mesh.ARRAY_WEIGHTS: PackedFloat32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]),
+        }
+    )
+    var skins: Array[Skin] = [Skin.new(), Skin.new()]
+    for case: Array in [
+        # [skin and skeleton of the first mesh, of the second mesh, surfaces, label]
+        [Vector2i(0, 0), Vector2i(0, 0), 1, "one skin and skeleton merges"],
+        [Vector2i(0, 0), Vector2i(1, 0), 2, "two skins stay apart"],
+        [Vector2i(0, 0), Vector2i(0, 1), 2, "one skin on two skeletons stays apart"],
+    ]:
+        var root := Node3D.new()
+        var skeletons: Array[Skeleton3D] = [Skeleton3D.new(), Skeleton3D.new()]
+        for skeleton in skeletons:
+            root.add_child(skeleton)
+        for rig: Vector2i in [case[0], case[1]]:
+            var mi := _instance(skinned, material)
+            mi.skin = skins[rig.x]
+            skeletons[rig.y].add_child(mi)
+        var mesh: ArrayMesh = ModelBaker.bake_merged_mesh(root, false).get("mesh")
+        root.free()
+        TestHelper.assert_eq(mesh.get_surface_count(), case[2], case[3])
+
+
+func test_surfaces_with_different_vertex_formats_stay_separate():
+    var coloured := _triangle(
+        {Mesh.ARRAY_COLOR: PackedColorArray([Color.RED, Color.GREEN, Color.BLUE])}
+    )
+    _assert_kept_apart(coloured, _triangle({}), Mesh.ARRAY_COLOR, "vertex colours")
+    var two := _triangle(
+        {Mesh.ARRAY_CUSTOM0: PackedFloat32Array([1, 2, 3, 4, 5, 6])},
+        Mesh.ARRAY_CUSTOM_RG_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+    )
+    var three := _triangle(
+        {Mesh.ARRAY_CUSTOM0: PackedFloat32Array([1, 2, 3, 4, 5, 6, 7, 8, 9])},
+        Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+    )
+    _assert_kept_apart(two, three, Mesh.ARRAY_CUSTOM0, "custom channel")
+    var weights: Array[ArrayMesh] = []
+    for per_vertex: int in [4, 8]:
+        var bones := PackedInt32Array()
+        var influence := PackedFloat32Array()
+        for i in 3 * per_vertex:
+            bones.append(i)
+            influence.append(1.0 if i % per_vertex == 0 else 0.0)
+        var flags := Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if per_vertex == 8 else 0
+        weights.append(_triangle({Mesh.ARRAY_BONES: bones, Mesh.ARRAY_WEIGHTS: influence}, flags))
+    _assert_kept_apart(weights[0], weights[1], Mesh.ARRAY_BONES, "bone weights")
+
+
+func _assert_kept_apart(first: ArrayMesh, second: ArrayMesh, channel: int, label: String) -> void:
+    var mesh := _bake([_instance(first, null), _instance(second, null)])
+    TestHelper.assert_eq(mesh.get_surface_count(), 2, "%s: two surfaces" % label)
+    if mesh.get_surface_count() != 2:
+        return
+    for s: int in 2:
+        TestHelper.assert_eq(
+            mesh.surface_get_arrays(s)[channel],
+            [first, second][s].surface_get_arrays(0)[channel],
+            "%s: values of surface %d kept" % [label, s]
+        )
+
+
+func test_line_surfaces_keep_their_primitive_and_stay_separate():
+    var arrays: Array = []
+    arrays.resize(Mesh.ARRAY_MAX)
+    arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, Vector3.UP])
+    var strip := ArrayMesh.new()
+    strip.add_surface_from_arrays(Mesh.PRIMITIVE_LINE_STRIP, arrays)
+    var mesh := _bake([_instance(strip, null), _instance(strip, null)])
+    TestHelper.assert_eq(mesh.get_surface_count(), 2, "line strips are not joined")
+    for s in mesh.get_surface_count():
+        TestHelper.assert_eq(
+            mesh.surface_get_primitive_type(s), Mesh.PRIMITIVE_LINE_STRIP, "still a line strip"
+        )
+        TestHelper.assert_eq(mesh.surface_get_array_len(s), 3, "all points kept")
+
+
 func test_custom_channel_format_survives():
     # The glTF importer stores a third UV set as a float CUSTOM0 channel.
     var uv3 := PackedFloat32Array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6])
@@ -351,6 +434,34 @@ func test_merged_surface_lods_cover_every_source():
         for index: int in lod[1]:
             sides[signf(verts[index].x)] = true
         TestHelper.assert_eq(sides.size(), 2, "both spheres are present in every LOD")
+
+
+func test_merged_lods_match_the_lods_of_separate_parts():
+    # Two equal parts must step down together, at the errors the engine gives one
+    # part. Coarser levels than a pixel at the widest zoom are cut off.
+    var material := StandardMaterial3D.new()
+    var sphere := SphereMesh.new()
+    var part := ImporterMesh.new()
+    part.add_surface(Mesh.PRIMITIVE_TRIANGLES, sphere.surface_get_arrays(0))
+    part.generate_lods(20.0, 0.0, [])
+    var expected := PackedInt32Array()
+    var errors := PackedFloat32Array()
+    for lod in part.get_surface_lod_count(0):
+        if part.get_surface_lod_size(0, lod) < 50.0 / 720.0:
+            expected.append(part.get_surface_lod_indices(0, lod).size() * 2)
+            errors.append(part.get_surface_lod_size(0, lod))
+    var lods := _lods(_bake([_instance(sphere, material), _instance(sphere, material)]), 0)
+    var got := PackedInt32Array()
+    for lod: Array in lods:
+        got.append(lod[1].size())
+    TestHelper.assert_true(expected.size() > 1, "one sphere has several LODs")
+    TestHelper.assert_eq(got, expected, "each merged LOD is that LOD of both parts")
+    if got.size() == expected.size():
+        for i in lods.size():
+            # Rounding in the baked normals shifts the engine's error a little.
+            TestHelper.assert_true(
+                absf(lods[i][0] / errors[i] - 1.0) < 0.15, "LOD %d keeps its error" % i
+            )
 
 
 func test_coarsest_lod_stays_within_a_pixel_at_the_widest_zoom():
@@ -440,6 +551,19 @@ func test_unindexed_triangles_merge_with_indexed_ones():
         mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX],
         PackedInt32Array([0, 1, 2, 3, 4, 5]),
         "missing indices are filled in"
+    )
+
+
+func test_root_transform_is_left_to_the_caller():
+    var root := MeshInstance3D.new()
+    root.mesh = _triangle({})
+    root.position = Vector3(7.0, 0.0, 0.0)
+    var mesh: ArrayMesh = ModelBaker.bake_merged_mesh(root, false).get("mesh")
+    root.free()
+    TestHelper.assert_eq(
+        mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX],
+        PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, Vector3.UP]),
+        "vertices stay relative to the root"
     )
 
 
