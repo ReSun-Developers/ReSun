@@ -856,6 +856,15 @@ func test_corpses_are_capped():
     _kill(_make_unit(Vector3(5, 0, 5), 0, clips))
     TestHelper.assert_eq(_corpse_count(), UnitMeshRenderer.MAX_CORPSES, "stays at the cap")
     TestHelper.assert_true(not _renderer._tombstones.has(oldest), "the oldest one went")
+    var bucket: Dictionary = _renderer._buckets[Vector2i(0, 0)].values()[0]
+    var slots: Dictionary = {}
+    for corpse: Dictionary in _renderer._tombstones.values():
+        slots[corpse["slot"]] = true
+        TestHelper.assert_true(corpse["slot"] < bucket["active_count"], "corpse is drawn")
+    TestHelper.assert_eq(slots.size(), UnitMeshRenderer.MAX_CORPSES, "each in its own slot")
+    var living := _make_unit(Vector3(5, 0, 5), 0, clips)
+    _advance(TICKS["die"] + UnitMeshRenderer.CORPSE_LINGER_TICKS + 1)
+    TestHelper.assert_eq(_renderer._registry[living]["slot"], 0, "the living unit remains")
     _teardown()
     _finish()
 
@@ -970,6 +979,48 @@ func test_model_that_loads_during_a_move_starts_walking():
     movement.move_to_point(soldier.global_position + Vector3(1.5, 0.0, 0.0))
     art._register_with_renderer(art.get_model_root())
     TestHelper.assert_eq(_shown_clip(soldier), MOVE, "picks up the current state")
+    _teardown()
+    _finish()
+
+
+## A transport takes its passenger out of the tree and puts it back later.
+func test_unit_is_drawn_again_after_leaving_a_transport():
+    _setup()
+    var soldier := _spawn_soldier(Vector2i(20, 20))
+    _container.remove_child(soldier)
+    TestHelper.assert_eq(_renderer._active_count, 0, "no instance while aboard")
+    _container.add_child(soldier)
+    TestHelper.assert_true(_renderer._registry.has(soldier), "registered again")
+    TestHelper.assert_eq(_shown_clip(soldier), IDLE, "stands")
+    var movement := soldier.get_node("MovementController") as MovementController
+    movement.move_to_point(soldier.global_position + Vector3(1.5, 0.0, 0.0))
+    TestHelper.assert_eq(_shown_clip(soldier), MOVE, "walks")
+    (soldier.get_node("HealthComponent") as HealthComponent).kill()
+    soldier.free()
+    TestHelper.assert_eq(_corpse_count(), 1, "and dies like any other")
+    _teardown()
+    _finish()
+
+
+## It boards out of sight, which leaves a ghost, and is destroyed after unloading.
+func test_second_ghost_of_a_unit_replaces_the_first():
+    _setup()
+    var sighting := _enemy_in_sight()
+    var enemy: Node3D = sighting[0]
+    var model := enemy.get_child(0) as Node3D
+    _hide_cell(sighting[1])
+    _renderer.unregister(enemy)
+    TestHelper.assert_eq(_renderer._tombstones.size(), 1, "ghost of the boarded unit")
+    _renderer.register(
+        enemy, SCENE_PATH, model, Transform3D.IDENTITY, false, [], 2.0, _clips()
+    )
+    _renderer._physics_process(0.0)
+    TestHelper.assert_true(_renderer._registry[enemy]["fogged"], "back, still in fog")
+    _kill(enemy)
+    TestHelper.assert_eq(_renderer._tombstones.size(), 1, "one ghost per unit")
+    TestHelper.assert_eq(_renderer._active_count, 1, "the first one's slot is free")
+    _renderer.sweep_ghosts()
+    TestHelper.assert_true(_renderer._buckets.is_empty(), "nothing left behind")
     _teardown()
     _finish()
 

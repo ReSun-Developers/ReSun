@@ -579,6 +579,31 @@ func test_twin_socket_compaction_keeps_indices():
     _finish()
 
 
+## Two sockets of one unit in the same bucket, with another unit's socket between
+## them: releasing the first moves the second.
+func test_removing_a_twin_socket_unit_keeps_other_sockets():
+    _setup()
+    var units: Array[Node3D] = []
+    for socket_count in [1, 1, 1, 2, 1]:
+        var unit := _make_unit(Vector3(5, 0, 5))
+        var sockets: Array = []
+        for i in socket_count:
+            sockets.append(_socket_desc("", Transform3D()))
+        TestHelper.assert_true(_register_with_sockets(unit, sockets), "unit registers")
+        units.append(unit)
+    for i in [2, 4, 0]:
+        _renderer.unregister(units[i])
+    var twins: Array = _renderer._registry[units[3]]["sockets"]
+    TestHelper.assert_eq([twins[0]["slot"], twins[1]["slot"]], [0, 2], "twins are apart")
+    TestHelper.assert_eq(_renderer._registry[units[1]]["sockets"][0]["slot"], 1, "with one between")
+    _renderer.unregister(units[3])
+    TestHelper.assert_eq(
+        _renderer._registry[units[1]]["sockets"][0]["slot"], 0, "the last socket has the only slot"
+    )
+    _teardown()
+    _finish()
+
+
 func test_units_with_the_same_socket_model_share_one_bake():
     _setup()
     var socket := SocketData.new()

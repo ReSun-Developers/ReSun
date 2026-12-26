@@ -188,9 +188,14 @@ func _alloc_sockets(sockets: Array, region: Vector2i, custom: Color) -> Array:
 func unregister(entity_root: Node3D, force: bool = false) -> void:
     if not _registry.has(entity_root):
         return
-    var entry: Dictionary = _registry[entity_root]
+    # Erased last: releasing one slot can move another slot of the same unit.
+    _give_up_slots(entity_root, _registry[entity_root], force)
     _registry.erase(entity_root)
-    var slot: int = entry["slot"]
+    if _active_count <= 0:
+        set_physics_process(false)
+
+
+func _give_up_slots(entity_root: Node3D, entry: Dictionary, force: bool) -> void:
     var fogged: bool = entry["fogged"]
     var socket_entries: Array = entry.get("sockets", [])
     if not force and fogged and not _tombstone_still_fogged(entry):
@@ -201,12 +206,14 @@ func unregister(entity_root: Node3D, force: bool = false) -> void:
         _release_sockets(socket_entries)
         return
     if not force and fogged:
-        if slot >= 0:
-            # A unit destroyed in fog keeps its frozen instance as a tombstone.
+        if entry["slot"] >= 0:
+            # A unit destroyed in fog keeps its frozen instance as a tombstone. It
+            # already has one if it boarded a transport in fog earlier.
+            _release_tombstone(entity_root.get_instance_id())
             _tombstones[entity_root.get_instance_id()] = {
                 "model_path": entry["model_path"],
                 "region": entry["region"],
-                "slot": slot,
+                "slot": entry["slot"],
                 "cell": entry["cell"],
                 "sockets": socket_entries,
             }
@@ -216,10 +223,7 @@ func unregister(entity_root: Node3D, force: bool = false) -> void:
             ghost_depot.mark_dead(entity_root)
     _active_count -= 1
     _release_sockets(socket_entries)
-    if slot >= 0:
-        _release_slot(entry["model_path"], entry["region"], slot)
-    if _active_count <= 0:
-        set_physics_process(false)
+    _release_slot(entry["model_path"], entry["region"], entry["slot"])
 
 
 ## Recolours a registered unit after an owner change. A unit in fog keeps its
@@ -246,12 +250,9 @@ func play_clip(entity_root: Node3D, role: AnimClipData.Role) -> void:
     var clips: UnitClipSet = entry["clips"]
     match role:
         AnimClipData.Role.IDLE, AnimClipData.Role.MOVE:
-            var firing: bool = entry["clip"] == AnimClipData.Role.FIRE
             if entry["base_clip"] == role:
                 return
             entry["base_clip"] = role
-            if firing and role == AnimClipData.Role.IDLE:
-                return
         AnimClipData.Role.FIRE:
             if entry["base_clip"] == AnimClipData.Role.MOVE or not clips.has_clip(role):
                 return
@@ -309,6 +310,7 @@ func _leaves_corpse(entry: Dictionary) -> bool:
 
 
 func _add_corpse(id: int, entry: Dictionary) -> void:
+    _release_tombstone(id)
     var corpses := _tombstones.keys().filter(
         func(key: int) -> bool: return _tombstones[key].has("expires")
     )
@@ -792,10 +794,10 @@ func _release_tombstone(key: int) -> void:
     if not _tombstones.has(key):
         return
     var t: Dictionary = _tombstones[key]
-    _tombstones.erase(key)
     _active_count -= 1
     _release_slot(t["model_path"], t["region"], t["slot"])
     _release_sockets(t.get("sockets", []))
+    _tombstones.erase(key)
     if _active_count <= 0:
         set_physics_process(false)
 

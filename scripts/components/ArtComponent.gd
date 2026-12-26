@@ -46,6 +46,17 @@ var _buildup_running: bool = false
 var _buildup_record: Dictionary = {}
 
 
+## A unit that comes back into the tree, such as a passenger that leaves its
+## transport, needs a new instance: _exit_tree() gave up the old one. A model that
+## stayed behind as a fog ghost is not a child anymore.
+func _enter_tree() -> void:
+    if not is_node_ready() or not is_instance_valid(_model_root):
+        return
+    if _eligible_for_instancing() and _model_root.get_parent() == self:
+        _instanced = not _resolved_model_path.is_empty()
+        _register_with_renderer(_model_root)
+
+
 func _ready() -> void:
     if Engine.is_editor_hint():
         return
@@ -378,12 +389,13 @@ func _connect_body_clips() -> void:
         return
     var movement := _entity_root.get_node_or_null("MovementController") as MovementController
     if movement:
-        movement.motion_changed.connect(_on_motion_changed)
+        if not movement.motion_changed.is_connected(_on_motion_changed):
+            movement.motion_changed.connect(_on_motion_changed)
         _on_motion_changed(movement.is_in_motion())
     var combat := _entity_root.get_node_or_null("CombatComponent") as CombatComponent
-    if combat:
+    if combat and not combat.weapon_fired.is_connected(_on_weapon_fired):
         combat.weapon_fired.connect(_on_weapon_fired)
-    if _health:
+    if _health and not _health.health_zero.is_connected(_on_health_zero):
         _health.health_zero.connect(_on_health_zero)
 
 

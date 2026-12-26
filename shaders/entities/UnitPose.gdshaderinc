@@ -17,7 +17,8 @@ float unit_pose_row(vec4 custom) {
     if (clip.y > 0.0) {
         row = mod(row + fract(custom.z) * span, span);
     }
-    return clip.x + min(row, span);
+    // After hours of play, mod() can round to just below 0: the previous clip.
+    return clip.x + clamp(row, 0.0, span);
 }
 
 // Adds one pose row, weighted by `amount`. `rows` holds the matrix transposed.
