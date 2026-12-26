@@ -299,8 +299,8 @@ func _register_with_renderer(instance: Node3D) -> void:
 
 
 ## Builds the renderer's socket descriptors: id, bucket key, mesh, and pivot.
-## A socket with a reserved model_path bakes that model; otherwise it uses a
-## generated placeholder box keyed by size.
+## A socket with a reserved model_path bakes that model once per path; otherwise
+## it uses a generated placeholder box keyed by size.
 func _collect_sockets() -> Array:
     if art_data == null or art_data.sockets.is_empty():
         return []
@@ -311,13 +311,7 @@ func _collect_sockets() -> Array:
         var key := socket.model_path
         var mesh: ArrayMesh = null
         if not key.is_empty() and ResourceLoader.exists(key):
-            var scene := load(key) as PackedScene
-            if scene:
-                var root := scene.instantiate() as Node3D
-                if root:
-                    var baked := ModelBaker.bake_merged_mesh(root, _is_remappable)
-                    mesh = baked.get("mesh") as ArrayMesh
-                    root.free()
+            mesh = ModelBaker.bake_model(key, _is_remappable).get("mesh") as ArrayMesh
         if mesh == null:
             if socket.placeholder_size == Vector3.ZERO:
                 continue
