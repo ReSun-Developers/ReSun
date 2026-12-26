@@ -634,7 +634,7 @@ func _apply_snapshot(target: Node3D, snap: Dictionary) -> void:
     # Selection
     if snap["was_selected"]:
         var select := target.get_node_or_null("SelectComponent") as SelectComponent
-        if select:
+        if select and select.is_selectable:
             SelectionManager.add_entity(select)
 
 
