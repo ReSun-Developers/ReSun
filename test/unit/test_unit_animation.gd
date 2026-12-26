@@ -926,7 +926,7 @@ func _walk(movement: MovementController, until_moving: bool) -> bool:
     for i in 600:
         if movement.is_in_motion() == until_moving:
             return true
-        movement._physics_process(1.0 / 60.0)
+        movement.tick(1.0 / 60.0)
     return false
 
 
@@ -944,7 +944,7 @@ func test_soldier_walks_shoots_and_dies():
     TestHelper.assert_true(_walk(movement, false), "arrives")
     TestHelper.assert_eq(_shown_clip(soldier), IDLE, "stands again")
 
-    movement.set_target_position(CellUtil.cell_to_world(Vector2i(24, 20)))
+    movement.move_to(CellUtil.cell_to_world(Vector2i(24, 20)))
     TestHelper.assert_eq(_shown_clip(soldier), MOVE, "walks on an order")
     movement.stop()
     TestHelper.assert_true(_walk(movement, false), "stops")
