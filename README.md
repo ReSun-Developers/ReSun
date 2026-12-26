@@ -41,7 +41,7 @@ This project is **not affiliated with or endorsed by EA**.
 1. Install [Redot Engine 26.2 LTS](https://github.com/Redot-Engine/redot-engine/releases) and Python 3.x.
 2. Clone the repo and open `project.godot` in Redot.
 3. Run the tests: `redot --headless -s test/run_tests.gd`
-4. Lint before pushing: `pip install gdtoolkit` then
+4. Lint before pushing: `pip install gdtoolkit==4.5.0` then
    `gdlint scripts/**/*.gd test/**/*.gd` and
    `gdformat --check scripts/**/*.gd test/**/*.gd`
 
@@ -54,6 +54,9 @@ Full setup, tooling, and workflow details are in the
 
 ### CI
 
-GitHub Actions runs lint, format check, the OpenSpec archive check, and tests
-on every push and PR. See `.github/workflows/test.yml`.
+GitHub Actions runs lint, format check, the OpenSpec archive check, and the
+test suite. The test job only runs when gameplay inputs change (`*.gd`,
+`*.tscn`, `*.tres`, `assets/`, `games/`, `shaders/`, `test/`,
+`project.godot`, or the workflow itself); docs-only changes skip it. It also
+runs when change detection fails. See `.github/workflows/test.yml`.
 
