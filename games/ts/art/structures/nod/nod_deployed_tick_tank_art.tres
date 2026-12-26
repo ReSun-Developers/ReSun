@@ -14,5 +14,5 @@ placeholder_size = Vector3(0.5, 0.3, 0.9)
 script = ExtResource("1_script")
 id = "NOD_DEPLOYED_TICK_TANK"
 is_remappable = true
-placeholder_size = Vector3(2.0, 1.0, 2.0)
+placeholder_size = Vector3(2.0, 0.5, 2.0)
 sockets = [SubResource("Socket_main")]

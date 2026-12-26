@@ -374,7 +374,7 @@ func _add_guard_component(entity: Node3D, data: EntityData) -> void:
 
 func _add_turret_component(entity: Node3D, data: EntityData) -> void:
     if data.art_data and not data.art_data.sockets.is_empty():
-        var component := Node.new()
+        var component := Node3D.new()
         component.name = "TurretComponent"
         component.set_script(TURRET_COMPONENT_SCRIPT)
         entity.add_child(component)
