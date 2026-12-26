@@ -414,7 +414,7 @@ func _start_cells(dock: Vector2i) -> Array[Vector2i]:
 func test_every_harvester_unloads_without_a_field() -> void:
     for site: String in SITES:
         for count: int in [5, 10]:
-            for run in (2 if count == 5 else 1):
+            for run in 2 if count == 5 else 1:
                 _setup()
                 seed(run)
                 var refinery := _spawn_refinery(SITES[site]["offset"])
