@@ -95,6 +95,17 @@ The factory SHALL add components based on these rules:
 - **WHEN** EntityData has `entity_type = VEHICLE`, `INFANTRY`, or `AIRCRAFT` and `foundation = Vector2i(1, 1)`
 - **THEN** the created entity has no FoundationComponent
 
+### Requirement: Component scripts match their node type
+Every component script that `EntityFactory` attaches SHALL sit on a node whose class is, or inherits from, the native type the script extends. The factory SHALL attach a configured `TurretComponent` when the entity's `ArtData` declares at least one socket.
+
+#### Scenario: Whole catalogue
+- **WHEN** each registered entity is created
+- **THEN** every scripted component node inherits from its script's native base type
+
+#### Scenario: Unit with sockets
+- **WHEN** `EntityFactory.spawn("GDI_MAMMOTH_MK2")` is called
+- **THEN** the entity's `TurretComponent` reports a yaw for each of its five sockets
+
 ### Requirement: Component wiring
 The factory SHALL wire component references programmatically after instantiation. HitboxComponent and SelectComponent SHALL receive a reference to HealthComponent.
 
@@ -259,14 +270,3 @@ On each damaging hit, `EntityFactory` SHALL resolve the hit's warhead from the `
 #### Scenario: Detached unit is excluded from gameplay and rendering systems
 - **WHEN** a detached unit is spawned
 - **THEN** guard acquisition, free-unit spawning, fog rendering, and the unit multimesh renderer treat it as absent, and occupancy is not registered
-
-### Requirement: Component scripts match their node type
-Every component script that `EntityFactory` attaches SHALL sit on a node whose class is, or inherits from, the native type the script extends. The factory SHALL attach a configured `TurretComponent` when the entity's `ArtData` declares at least one socket.
-
-#### Scenario: Whole catalogue
-- **WHEN** each registered entity is created
-- **THEN** every scripted component node inherits from its script's native base type
-
-#### Scenario: Unit with sockets
-- **WHEN** `EntityFactory.spawn("GDI_MAMMOTH_MK2")` is called
-- **THEN** the entity's `TurretComponent` reports a yaw for each of its five sockets
