@@ -9,6 +9,8 @@ const BASE := "res://__vis_base__.tscn"
 const DAMAGED := "res://__vis_damaged__.tscn"
 const CLIP := "res://__vis_clip__.tscn"
 const ENEMY_CELL := Vector2i(40, 40)
+const RED := Color8(200, 30, 10)
+const BLUE := Color8(10, 40, 220)
 
 ## A glTF document as Blender 5.2 exports it with "Unitless" lighting: point,
 ## spot, a Blender duplicate name, and a point without a custom distance.
@@ -50,6 +52,8 @@ class ScriptErrorCounter:
 
 var _saved_rules: Array = []
 var _container: Node3D = null
+## Whether _structure() builds remappable art.
+var _remappable: bool = false
 
 
 func _emissive_material() -> StandardMaterial3D:
@@ -122,6 +126,7 @@ func _art_data(with_damaged: bool, clips: Array[AnimClipData] = []) -> EntityDat
     data.art_data = ArtData.new()
     data.art_data.id = "TEST_VISUAL"
     data.art_data.model_path = BASE
+    data.art_data.is_remappable = _remappable
     if with_damaged:
         data.art_data.set("damaged_model_path", DAMAGED)
     data.art_data.animations = clips
@@ -713,3 +718,122 @@ func test_partly_scouted_structure_keeps_its_ghost():
         (depot.get_child(0) as Node).is_queued_for_deletion(), "scouting it again clears the ghost"
     )
     _fog_teardown()
+
+
+# --- Team colour (#539) ------------------------------------------------------
+
+
+## Bodies with a team mask and emission, one material each. Players 1 and 2 are
+## both enemies of the local player.
+func _team_setup() -> void:
+    _remappable = true
+    BatchLoader._cache[BASE] = _body_scene("Intact", _masked_material())
+    BatchLoader._cache[DAMAGED] = _body_scene("Damaged", _masked_material())
+    PlayerManager.get_player_data(1).color = RED
+    PlayerManager.get_player_data(2).color = BLUE
+
+
+func _team_teardown() -> void:
+    _remappable = false
+    _uncache()
+    PlayerManager._players.clear()
+    PlayerManager._init_defaults()
+
+
+func _masked_material() -> StandardMaterial3D:
+    var image := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+    image.fill(Color(0.9, 0.9, 0.9, 0.5))
+    var mat := _emissive_material()
+    mat.albedo_texture = ImageTexture.create_from_image(image)
+    return mat
+
+
+## Owner colour on a mesh as RRGGBB, decoded as documented: 1 + 0xRRGGBB.
+func _team_color(scope: Node, node_name: String) -> String:
+    var value: Variant = (_find(scope, node_name) as MeshInstance3D).get_instance_shader_parameter(
+        "team_color"
+    )
+    return "unset" if value == null else "%06x" % (int(value) - 1)
+
+
+## Emission energy the team shader ends up with: the material's, times the gate.
+func _team_glow(scope: Node, node_name: String) -> float:
+    var mesh := _find(scope, node_name) as MeshInstance3D
+    var mat := mesh.get_active_material(0) as ShaderMaterial
+    TestHelper.assert_true(mat != null, "%s has the team material" % node_name)
+    if mat == null:
+        return -1.0
+    var gate: Variant = mesh.get_instance_shader_parameter("emission_scale")
+    var energy: float = mat.get_shader_parameter("emission_energy")
+    return energy * (1.0 if gate == null else float(gate))
+
+
+func test_damaged_body_has_the_owner_colour():
+    _team_setup()
+    var entity := _structure(true)
+    TestHelper.assert_eq(_team_color(entity, "Intact"), "c81e0a", "intact body")
+    _health(entity).current_health = 20
+    _assert_bodies(entity, ["Damaged"], "damaged body is on display")
+    TestHelper.assert_eq(_team_color(entity, "Damaged"), "c81e0a", "damaged body")
+    (entity.get_node("StatsComponent") as StatsComponent).player_id = 2
+    TestHelper.assert_eq(_team_color(entity, "Damaged"), "0a28dc", "owner change, damaged body")
+    _health(entity).current_health = 100
+    _assert_bodies(entity, ["Intact"], "repaired")
+    TestHelper.assert_eq(_team_color(entity, "Intact"), "0a28dc", "owner change, intact body")
+    entity.free()
+    _team_teardown()
+
+
+func test_blackout_keeps_the_owner_colour():
+    _team_setup()
+    var entity := _structure(true)
+    TestHelper.assert_eq(_team_glow(entity, "Intact"), 2.0, "lit while powered")
+    _power(entity).set_online(false)
+    TestHelper.assert_eq(_team_glow(entity, "Intact"), 0.0, "dark in a blackout")
+    TestHelper.assert_eq(_team_color(entity, "Intact"), "c81e0a", "still coloured")
+    # This body does not exist yet, so it is converted during the blackout.
+    _health(entity).current_health = 20
+    TestHelper.assert_eq(_team_glow(entity, "Damaged"), 0.0, "damaged body is dark")
+    TestHelper.assert_eq(_team_color(entity, "Damaged"), "c81e0a", "and coloured")
+    TestHelper.assert_eq(
+        _find(entity, "LIGHT_ALWAYS_lamp").get_instance_shader_parameter("team_color"),
+        _find(entity, "Intact").get_instance_shader_parameter("team_color"),
+        "an exempt lamp is coloured too"
+    )
+    TestHelper.assert_eq(_team_glow(entity, "LIGHT_ALWAYS_lamp"), 2.0, "and stays lit")
+    (entity.get_node("StatsComponent") as StatsComponent).player_id = 2
+    TestHelper.assert_eq(_team_glow(entity, "Damaged"), 0.0, "owner change does not light it")
+    _power(entity).set_online(true)
+    TestHelper.assert_eq(_team_glow(entity, "Damaged"), 2.0, "power brings the light back")
+    TestHelper.assert_eq(_team_color(entity, "Damaged"), "0a28dc", "in the new colour")
+    entity.free()
+    _team_teardown()
+
+
+func test_owner_damage_and_power_changes_stay_secret_until_reveal():
+    _fog_setup()
+    _team_setup()
+    var entity := _enemy_in_sight()
+    var depot := GhostDepot.get_instance()
+    _look_away(_look_at_enemy())
+    TestHelper.assert_true(depot.has_ghost(entity), "the enemy structure is ghosted")
+
+    _health(entity).current_health = 20
+    _power(entity).set_online(false)
+    (entity.get_node("StatsComponent") as StatsComponent).player_id = 2
+    _assert_bodies(depot, ["Intact"], "ghost is still intact")
+    _assert_bodies(entity, [], "no second body shows at the structure")
+    TestHelper.assert_eq(_team_color(depot, "Intact"), "c81e0a", "in the old colour")
+    TestHelper.assert_eq(_team_glow(depot, "Intact"), 2.0, "and lit")
+
+    _look_at_enemy()
+    TestHelper.assert_true(not depot.has_ghost(entity), "released on reveal")
+    _assert_bodies(entity, ["Damaged"], "damage shows")
+    TestHelper.assert_eq(_team_color(entity, "Damaged"), "0a28dc", "new owner shows")
+    TestHelper.assert_eq(_team_glow(entity, "Damaged"), 0.0, "blackout shows")
+
+    _health(entity).current_health = 100
+    TestHelper.assert_eq(_team_color(entity, "Intact"), "0a28dc", "the former ghost body too")
+    TestHelper.assert_eq(_team_glow(entity, "Intact"), 0.0, "and it is dark")
+    _fog_teardown()
+    _team_teardown()

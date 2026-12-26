@@ -116,7 +116,7 @@ func _release_key(key: int) -> void:
         visual.reparent(entry["original_parent"], false)
         visual.transform = entry["local_transform"]
     # The visual is live again; re-apply state that changed while it was frozen
-    # (tiberium harvest stage, structure damage and power).
+    # (tiberium harvest stage, structure damage, power and owner).
     var source: Node3D = entry["source"]
     if is_instance_valid(source):
         var rc := source.get_node_or_null("ResourceComponent") as ResourceComponent
@@ -124,7 +124,9 @@ func _release_key(key: int) -> void:
             rc.refresh_visual()
         var art := source.get_node_or_null("ArtComponent") as ArtComponent
         if art:
+            # First pick the body that belongs on display: it may be created here.
             art.refresh_visual()
+            art.refresh_team_color()
 
 
 ## Shared death capture: an entity removed while its cell is fog keeps its

@@ -3,6 +3,8 @@ class_name StatsComponent extends Node
 
 ## Emitted when the derived rank changes (kill promotion or an assigned rank).
 signal veterancy_changed(level: int)
+## Emitted when the entity gets another owner, including its first one.
+signal player_id_changed
 
 @export_group("Stats")
 @export var id: String = ""
@@ -17,7 +19,12 @@ signal veterancy_changed(level: int)
 ## Veteran rank: 0 = rookie, 1 = veteran, 2 = elite. Derived from experience.
 @export var veteran_level: int = 0
 ## Player who owns this entity instance (-1 = unset).
-@export var player_id: int = -1
+@export var player_id: int = -1:
+    set(value):
+        if value == player_id:
+            return
+        player_id = value
+        player_id_changed.emit()
 ## Whether this entity can crush infantry underfoot.
 @export var crusher: bool = false
 ## Whether this entity can be crushed by larger units.

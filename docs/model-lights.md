@@ -1,5 +1,8 @@
 # Lights in structure models
 
+Extends [`model-authoring-contract.md`](model-authoring-contract.md), which covers geometry, the material,
+textures and the team mask.
+
 Use an emission texture for windows, screens and lamps. Add a real light only where it must
 light the ground or a neighbour, and at most two per structure. Units cannot have lights: only their
 meshes are baked.
@@ -9,7 +12,7 @@ meshes are baked.
 - Connect the texture to Emission Color on the model's one Principled material. Emission
   Strength is kept on import.
 - All emission in the model goes dark when the structure loses power. For a lamp that stays on, make it
-  a separate object whose name starts with `LIGHT_ALWAYS_`.
+  a separate object with the same material whose name starts with `LIGHT_ALWAYS_`.
 - A custom shader must declare `instance uniform float emission_scale = 1.0;` and multiply
   `EMISSION` with it. Imported materials need nothing.
 
