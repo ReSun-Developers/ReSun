@@ -10,9 +10,8 @@ class_name DockHostComponent extends Node
 ## Seconds to wait before promoting the next queued docker after the first.
 ## Delta-accumulated, so it stays frame-rate independent and scales with game speed.
 @export var dock_wait_seconds: float = 0.2
-## Seconds a docked client has to finish the dock sequence before eviction.
-## The client resets this on arrival and again when unloading begins, so this
-## mainly bounds the approach — raise it above the worst-case travel time.
+## Seconds without progress after which the current client loses the slot. Progress
+## is a cell it has not been on during this approach, the arrival, or cargo unloaded.
 @export var stale_timeout: float = 5.0
 
 ## Every dock host in the tree, so that a client need not scan all entities.
@@ -24,14 +23,19 @@ var _entity_data: EntityData = null
 var _dock_cell: Vector2i = Vector2i.ZERO
 ## Seconds accumulated toward the next promotion. Resets to 0 after promoting.
 var _wait_seconds: float = 0.0
-## Seconds since the current docker was docked. Resets on each new docker.
+## Seconds since the current docker last made progress.
 var _stale_timer: float = 0.0
+## Cells the current docker has been on since it got the slot. A unit that is stuck
+## moves to and fro on a few cells; one on a detour keeps finding new ones.
+var _approach_cells: Dictionary = {}
 ## True when the old docker has undocked but the dock cell may still be occupied.
 var _awaiting_vacate: bool = false
 ## Seconds since vacate began. Safety timeout to avoid permanent deadlock.
 var _vacate_timer: float = 0.0
 ## Seconds to wait for the dock cell to clear before promoting anyway.
 const VACATE_TIMEOUT: float = 3.0
+## Cells looked at in the search for a wait cell.
+const WAIT_SEARCH_CELLS: int = 200
 
 ## Emitted when a docker is accepted and begins docking.
 signal docker_docked(docker: Node)
@@ -108,13 +112,78 @@ func is_cell_available(cell: Vector2i) -> bool:
     return not (occ.building or occ.blocked or occ.reserved)
 
 
-func find_wait_cell(max_radius: int = 3) -> Vector2i:
-    return CellUtil.spiral_first_free(
-        _dock_cell,
-        max_radius,
-        func(cell: Vector2i) -> bool:
-            return not is_cell_available(cell) or SpatialHash.instance.is_bib_cell(cell)
-    )
+## Nearest free cell where a unit may wait for the dock or stand after it, or the
+## dock cell itself when there is none. Spreads out from the dock over ground that
+## `locomotor` can drive on, so there is always a way between the two.
+##
+## Waiting units must never close the way to the dock. They keep a cell away from it,
+## from every pad and from anything impassable, so that no passage is plugged, and they
+## use only one colour of the checkerboard: the other colour is connected diagonally.
+## Where there is no such cell, any free one off the pads has to do.
+func find_wait_cell(locomotor: Locomotor = null) -> Vector2i:
+    var fallback := _dock_cell
+    var cells: Array[Vector2i] = [_dock_cell]
+    var seen: Dictionary = {_dock_cell: true}
+    var next := 0
+    while next < cells.size() and next < WAIT_SEARCH_CELLS:
+        var cell := cells[next]
+        next += 1
+        var in_the_open := true
+        for dx in range(-1, 2):
+            for dz in range(-1, 2):
+                var neighbor := cell + Vector2i(dx, dz)
+                if neighbor == cell:
+                    continue
+                if not _can_cross(cell, neighbor, locomotor):
+                    in_the_open = false
+                    continue
+                if neighbor == _dock_cell or _is_pad(neighbor):
+                    in_the_open = false
+                if not seen.has(neighbor):
+                    seen[neighbor] = true
+                    cells.append(neighbor)
+        if _is_pad(cell) or not is_cell_available(cell):
+            continue
+        if in_the_open and (cell.x + cell.y) % 2 == 0:
+            return cell
+        if fallback == _dock_cell:
+            fallback = cell
+    return fallback
+
+
+func _is_pad(cell: Vector2i) -> bool:
+    return SpatialHash.instance != null and SpatialHash.instance.is_bib_cell(cell)
+
+
+func _can_cross(from: Vector2i, to: Vector2i, locomotor: Locomotor) -> bool:
+    if not CellUtil.is_in_diamond(to, TerrainSystem.grid_cells):
+        return false
+    if SpatialHash.instance:
+        if SpatialHash.instance.get_building_cells().has(CellUtil.cell_key(to)):
+            return false
+    return Pathfinder.can_step(from, to, locomotor)
+
+
+## Sends a unit that idles on the dock cell to a wait cell, unless it is an enemy's.
+## True when anybody but `docker` is on the cell, idle or not.
+func clear_dock_cell(docker: Node) -> bool:
+    if not SpatialHash.instance:
+        return false
+    var occupied := false
+    for entry: Dictionary in SpatialHash.instance.get_entries(_dock_cell):
+        var mover := entry["mc"] as MovementController
+        var entity := entry["node"] as Node3D
+        if mover == null or entity == docker.get_parent():
+            continue
+        occupied = true
+        if not mover.is_idle() or DeployComponent.is_entity_transitioning(entity):
+            continue
+        if PlayerManager.is_enemy(resolve_owner_id(self), resolve_owner_id(entity)):
+            continue
+        var cell := find_wait_cell(mover.get_locomotor_data())
+        if cell != _dock_cell:
+            mover.move_to(CellUtil.cell_to_world(cell))
+    return occupied
 
 
 func has_dock_type(type: String) -> bool:
@@ -161,17 +230,35 @@ func request_dock(docker: Node) -> bool:
     if current_docker == docker:
         return true
     if current_docker == null and not _awaiting_vacate:
-        current_docker = docker
-        _stale_timer = 0.0
-        docker_docked.emit(docker)
-        if SpatialHash.instance:
-            SpatialHash.instance.force_reserve(_dock_cell)
+        _accept_docker(docker)
         return true
     if docker in queue:
         return false
     queue.append(docker)
     _wait_seconds = 0.0
     return false
+
+
+func _accept_docker(docker: Node) -> void:
+    current_docker = docker
+    _stale_timer = 0.0
+    _approach_cells.clear()
+    _enters_new_cell()
+    if SpatialHash.instance:
+        SpatialHash.instance.force_reserve(_dock_cell)
+    docker_docked.emit(docker)
+
+
+## True when the current docker is on a cell it has not been on in this approach.
+func _enters_new_cell() -> bool:
+    var entity := current_docker.get_parent() as Node3D
+    if entity == null or not entity.is_inside_tree():
+        return false
+    var cell := CellUtil.world_to_cell(entity.global_position)
+    if _approach_cells.has(cell):
+        return false
+    _approach_cells[cell] = true
+    return true
 
 
 func _process(delta: float) -> void:
@@ -182,9 +269,9 @@ func _process(delta: float) -> void:
             _finish_vacate()
         return
 
-    # Stale client detection — evict if current docker doesn't complete in time.
+    # Stale client detection — evict if the current docker makes no progress.
     if current_docker and stale_timeout > 0.0:
-        _stale_timer += delta
+        _stale_timer = 0.0 if _enters_new_cell() else _stale_timer + delta
         if _stale_timer >= stale_timeout:
             var stale_docker := current_docker
             dock_timeout.emit(stale_docker)
@@ -206,11 +293,7 @@ func _process(delta: float) -> void:
                 docker = candidate
                 break
         if docker:
-            current_docker = docker
-            _stale_timer = 0.0
-            if SpatialHash.instance:
-                SpatialHash.instance.force_reserve(_dock_cell)
-            docker_docked.emit(docker)
+            _accept_docker(docker)
             slot_available.emit()
             if docker.has_method("on_slot_available"):
                 docker.on_slot_available()
@@ -287,11 +370,7 @@ func _finish_vacate() -> void:
             break
 
     if next_docker:
-        current_docker = next_docker
-        _stale_timer = 0.0
-        if SpatialHash.instance:
-            SpatialHash.instance.force_reserve(_dock_cell)
-        docker_docked.emit(current_docker)
+        _accept_docker(next_docker)
         slot_available.emit()
         if current_docker.has_method("on_slot_available"):
             current_docker.on_slot_available()

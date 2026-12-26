@@ -280,30 +280,8 @@ func _change_state(new_state: int) -> void:
         State.HIBERNATE:
             # Wait one interval before the first re-scan (damps pathfind spam).
             _hibernate_timer = HIBERNATE_INTERVAL
-            _unblock_dock_if_needed(entity_parent)
-
-
-## If we're hibernating on a refinery's dock cell (just finished unloading and
-## found nothing to harvest), step off to a free wait cell so we don't block the
-## entrance for other harvesters.
-func _unblock_dock_if_needed(entity_parent: Node3D) -> void:
-    if not dock_client:
-        return
-    var mc := entity_parent.get_node_or_null("MovementController") as MovementController
-    if not mc:
-        return
-    var host := dock_client.find_nearest_host(entity_parent)
-    if not host:
-        return
-    var dock := host.get_node_or_null("DockHostComponent") as DockHostComponent
-    if not dock:
-        return
-    var my_cell := CellUtil.world_to_cell(entity_parent.global_position)
-    if dock._dock_cell != my_cell:
-        return
-    var free_cell := dock.find_wait_cell()
-    if free_cell != my_cell:
-        mc.move_to(CellUtil.cell_to_world(free_cell))
+            if dock_client:
+                dock_client.leave_dock_cell()
 
 
 func _find_nearest_resource(search_from: Vector3) -> Node3D:

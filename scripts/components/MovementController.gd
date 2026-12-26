@@ -239,6 +239,10 @@ func apply_locomotor(data: Locomotor, rules: GlobalRules = null) -> void:
     _organic_path = data.organic_path
 
 
+func get_locomotor_data() -> Locomotor:
+    return _locomotor_data
+
+
 func shares_cell() -> bool:
     return _shares_cell
 

@@ -21,8 +21,11 @@ var _host_lost: bool = false
 ## Hosts that turned out to have no way to them, by instance id. The value is the
 ## terrain generation it was seen in: a repaired bridge makes the entry void.
 var _cut_off_hosts: Dictionary = {}
+## Cell this unit has reserved next to a dock, to wait there or to be out of the way.
+var _wait_cell: Vector2i = NO_CELL
 
 const DOCK_CELL_RETRY_COOLDOWN: float = 1.0
+const NO_CELL: Vector2i = Vector2i.MAX
 
 ## Emitted when no compatible dock host is reachable or all are full.
 signal dock_slot_failed
@@ -121,44 +124,35 @@ func _begin_unload() -> void:
 ## Attempt to begin docking. Returns true when the client engaged (entered
 ## MOVING or QUEUED), false when it could not (client busy, retry cooldown, or
 ## no compatible host found). Callers use the result to schedule a retry rather
-## than assuming the seek succeeded.
+## than assuming the seek succeeded. A specific host is an order: it replaces a
+## dock at another host, and changes nothing when the client already uses this one.
 func seek_dock(parent: Node3D, specific_host: Node3D = null) -> bool:
-    if _state != State.IDLE or _retry_cooldown > 0.0 or _is_closing(specific_host):
+    if _is_closing(specific_host):
+        return false
+    if specific_host:
+        if specific_host == _target_host or specific_host == _queued_host:
+            return true
+        if _state != State.IDLE:
+            cancel()
+    if _state != State.IDLE or _retry_cooldown > 0.0:
         return false
 
     _host_lost = false
     _disconnect_host_signal()
 
-    if specific_host:
-        _cut_off_hosts.erase(specific_host.get_instance_id())
-        if _try_bind_host(specific_host):
-            _target_host = specific_host
-            _state = State.MOVING
-            _move_to_dock(specific_host)
-            return true
-        _queued_host = specific_host
-        _state = State.QUEUED
-        var host_dock := specific_host.get_node_or_null("DockHostComponent") as DockHostComponent
-        if host_dock:
-            _move_to_cell(host_dock.find_wait_cell())
-        return true
-
-    var host := find_nearest_host(parent)
+    var host := specific_host if specific_host else find_nearest_host(parent)
     if not host:
         dock_slot_failed.emit()
         return false
+    _cut_off_hosts.erase(host.get_instance_id())
     if _try_bind_host(host):
         _target_host = host
         _state = State.MOVING
         _move_to_dock(host)
-        return true
-
-    # Host occupied — queue at the nearest.
-    _queued_host = host
-    _state = State.QUEUED
-    var dock := host.get_node_or_null("DockHostComponent") as DockHostComponent
-    if dock:
-        _move_to_cell(dock.find_wait_cell())
+    else:
+        _queued_host = host
+        _state = State.QUEUED
+        _move_to_wait_cell(host.get_node_or_null("DockHostComponent") as DockHostComponent)
     return true
 
 
@@ -178,10 +172,30 @@ func _move_to_dock(host: Node3D) -> void:
     _mc.move_to(target_pos)
 
 
-func _move_to_cell(cell: Vector2i) -> void:
-    if not _mc:
+func _move_to_wait_cell(dock: DockHostComponent) -> void:
+    _release_wait_cell()
+    if not dock or not _mc or not SpatialHash.instance:
         return
+    var cell := dock.find_wait_cell(_mc.get_locomotor_data())
+    if cell == dock._dock_cell or not SpatialHash.instance.reserve_cell(cell):
+        return
+    _wait_cell = cell
     _mc.move_to(CellUtil.cell_to_world(cell))
+
+
+func _release_wait_cell() -> void:
+    if _wait_cell != NO_CELL and SpatialHash.instance:
+        SpatialHash.instance.release_cell(_wait_cell)
+    _wait_cell = NO_CELL
+
+
+## Drives off when this unit has nothing to do and stands on a dock cell.
+func leave_dock_cell() -> void:
+    var cell := CellUtil.world_to_cell((get_parent() as Node3D).global_position)
+    for dock: DockHostComponent in get_tree().get_nodes_in_group(DockHostComponent.GROUP):
+        if dock._dock_cell == cell:
+            _move_to_wait_cell(dock)
+            return
 
 
 func _on_arrived(_position: Vector3) -> void:
@@ -194,7 +208,10 @@ func _on_arrived(_position: Vector3) -> void:
             if dock and _mc:
                 var my_cell := CellUtil.world_to_cell(get_parent().global_position)
                 if my_cell != dock._dock_cell:
-                    _mc.move_to(CellUtil.cell_to_world(dock._dock_cell))
+                    if dock.clear_dock_cell(self):
+                        _retry_cooldown = DOCK_CELL_RETRY_COOLDOWN
+                    else:
+                        _mc.move_to(CellUtil.cell_to_world(dock._dock_cell))
                     return
             # Arrived — restart the host's stale clock so the (variable-length)
             # approach doesn't eat the rotate+unload budget.
@@ -202,14 +219,14 @@ func _on_arrived(_position: Vector3) -> void:
                 dock.reset_stale_timer()
             _state = State.ROTATING
         State.QUEUED:
-            # Scattered — navigate back to wait cell.
-            if is_instance_valid(_queued_host):
-                var dock := _queued_host.get_node_or_null("DockHostComponent") as DockHostComponent
-                if dock:
-                    var wait_cell := dock.find_wait_cell()
-                    var my_cell := CellUtil.world_to_cell(get_parent().global_position)
-                    if my_cell != wait_cell:
-                        _mc.move_to(CellUtil.cell_to_world(wait_cell))
+            # Pushed aside, or somebody else took the cell — find another one.
+            var my_cell := CellUtil.world_to_cell(get_parent().global_position)
+            if my_cell != _wait_cell and is_instance_valid(_queued_host):
+                _move_to_wait_cell(
+                    _queued_host.get_node_or_null("DockHostComponent") as DockHostComponent
+                )
+        State.IDLE:
+            _release_wait_cell()
 
 
 func _on_pathfinding_failed() -> void:
@@ -221,7 +238,11 @@ func _on_pathfinding_failed() -> void:
             cancel()
             _host_lost = true
             return
-        # Dock cell temporarily occupied — retry after cooldown.
+        # Somebody is in the way — retry after cooldown.
+        if is_instance_valid(_target_host):
+            var dock := _target_host.get_node_or_null("DockHostComponent") as DockHostComponent
+            if dock:
+                dock.clear_dock_cell(self)
         _retry_cooldown = DOCK_CELL_RETRY_COOLDOWN
     elif _state == State.QUEUED:
         # Stay queued — wait cell is just a convenience. Host will promote us.
@@ -328,6 +349,7 @@ func find_nearest_host(parent: Node3D, exclude: Node3D = null) -> Node3D:
 func on_slot_available() -> void:
     if _state != State.QUEUED:
         return
+    _release_wait_cell()
     if is_instance_valid(_reserved_host):
         # Already reserved — move to dock.
         _target_host = _reserved_host
@@ -346,6 +368,7 @@ func on_slot_available() -> void:
 
 
 func _reset() -> void:
+    _release_wait_cell()
     _target_host = null
     _reserved_host = null
     _queued_host = null
