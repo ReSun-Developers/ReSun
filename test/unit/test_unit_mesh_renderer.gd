@@ -577,3 +577,31 @@ func test_twin_socket_compaction_keeps_indices():
     TestHelper.assert_eq(int(bucket["active_count"]), 2, "bucket compacted to two")
     _teardown()
     _finish()
+
+
+func test_units_with_the_same_socket_model_share_one_bake():
+    _setup()
+    var socket := SocketData.new()
+    socket.id = "main"
+    socket.model_path = MODEL_PATH
+    var data := EntityData.new()
+    data.entity_type = EntityData.EntityType.VEHICLE
+    data.art_data = ArtData.new()
+    data.art_data.sockets.append(socket)
+    var meshes: Dictionary = {}
+    for i in 3:
+        var entity := Node3D.new()
+        entity.position = Vector3(2.0 + i, 0.0, 2.0)
+        var art := ArtComponent.new()
+        art.name = "ArtComponent"
+        entity.add_child(art)
+        _container.add_child(entity)
+        art.configure(data)
+        art._register_with_renderer(art.get_model_root())
+        TestHelper.assert_true(_renderer._registry.has(entity), "unit %d registered" % i)
+        var sockets: Array = _renderer._registry[entity]["sockets"]
+        TestHelper.assert_eq(sockets.size(), 1, "unit %d has its socket instance" % i)
+        meshes[sockets[0]["mesh"]] = true
+    TestHelper.assert_eq(meshes.size(), 1, "the socket model was baked once for all units")
+    _teardown()
+    _finish()
