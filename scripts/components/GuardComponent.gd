@@ -141,13 +141,10 @@ func _update_guard_area() -> bool:
     if _guard_area_returning:
         # The return ended short (anchor occupied or cut off): guard from here
         # instead of walking at the same obstacle forever.
-        set_guard_area(_parent.global_position, _mc._surface_level)
+        set_guard_area(_parent.global_position, _mc.get_surface_level())
         return false
     _guard_area_returning = true
-    # Internal: a stance-issued move must not read back as a player move.
-    _mc.set_target_position(
-        _guard_area_anchor, false, false, true, null, null, false, false, _guard_area_level
-    )
+    _mc.return_to(_guard_area_anchor, _guard_area_level)
     return true
 
 

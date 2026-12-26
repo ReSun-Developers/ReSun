@@ -81,7 +81,7 @@ is a unit order with the same target/formation pipeline; a generator would dupli
 ### Decision: anchor is the unit's assigned destination, captured when the move runs
 
 `request_guard_area()` sets a batch flag on `SelectionManager`; `_execute_move()`
-reads it after `set_target_position()` and calls
+reads it after `player_move()` and calls
 `GuardComponent.set_guard_area(mc.get_target_position())` for that entity. This makes
 the anchor the slot the unit actually walks to (formation, fallback relocation or a
 failed path's current position), not the shared click point.
@@ -102,7 +102,7 @@ undeployable) never enter the stance.
 - any player move: `SelectionManager._execute_move()` either sets or clears the stance.
 - `movement_started` whose destination is outside the leash — orders that do not go
   through `SelectionManager` (boarding, an attack chase). The stance's own return move
-  uses `internal = true`, which emits no `movement_started`.
+  uses `MovementController.return_to()`, which emits no `movement_started`.
 - a player attack: an engagement that does not hold ground. The guard's own
   engagements always do, so `CombatComponent.is_holding_ground()` tells them apart.
 - leaving the tree: a passenger unloaded elsewhere must not walk to its old anchor.

@@ -77,7 +77,7 @@ When a target is set with `hold_ground = true`, CombatComponent SHALL NOT issue 
 
 #### Scenario: Guard engagement stays put while target in range
 - **WHEN** a hold-ground target remains within weapon range
-- **THEN** CombatComponent SHALL fire (subject to cooldown/facing) and SHALL NOT call `mc.set_target_position` for a chase
+- **THEN** CombatComponent SHALL fire (subject to cooldown/facing) and SHALL NOT call `mc.approach()` for a chase
 
 #### Scenario: Target leaves weapon range disengages without moving
 - **WHEN** a hold-ground target moves beyond longest weapon range

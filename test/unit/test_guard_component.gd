@@ -27,23 +27,11 @@ class _FakeMovement:
     func get_target_position() -> Vector3:
         return requested
 
-    func set_target_position(
-        target: Vector3,
-        _unblock_buildings: bool = false,
-        _keep_zone: bool = false,
-        _internal: bool = false,
-        _cost_cache: Pathfinder.PathCostCache = null,
-        _terrain: Node = null,
-        _bounded: bool = false,
-        _exact_target: bool = false,
-        _end_level: int = 0,
-    ) -> void:
+    func return_to(target: Vector3, end_level: int) -> void:
         requested = target
-        requested_level = _end_level
+        requested_level = end_level
         moving = true
         request_count += 1
-        if not _internal:
-            movement_started.emit()
 
 
 ## Vision fixture: GuardComponent only acquires what the scanning house can see

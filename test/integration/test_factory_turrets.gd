@@ -220,7 +220,7 @@ func test_salvo_ends_when_a_shot_kills_the_target() -> void:
     var combat := mammoth.get_node("CombatComponent") as CombatComponent
     var impacts: Array[Vector3] = []
     var on_impact := func(_type: String, position: Vector3) -> void: impacts.append(position)
-    _ef.impact_played.connect(on_impact)
+    FxSystem.impact_played.connect(on_impact)
     var tough := _spawn(
         "GDI_MAMMOTH_MK2", Vector3(0, 0, -8), {"player_id": 1, "overrides": {"strength": 100000}}
     )
@@ -233,7 +233,7 @@ func test_salvo_ends_when_a_shot_kills_the_target() -> void:
     combat.set_target(weak)
     combat._channels[0].cooldown = 0.0
     _tick(mammoth)
-    _ef.impact_played.disconnect(on_impact)
+    FxSystem.impact_played.disconnect(on_impact)
     TestHelper.assert_true(not combat.is_engaged(), "the first shot kills")
     TestHelper.assert_eq(impacts, [weak.position], "no shot lands on the shooter's own cell")
     TestHelper.assert_true(combat._channels[0].cooldown > 0.0, "the group still rearms")

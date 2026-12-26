@@ -84,13 +84,20 @@ func _tick(frames: int) -> void:
 
 ## Issues what a click with the given modifier keys would. Returns the cursor.
 func _click(
-    units: Array[Node3D], offset: Vector2i, target: Node3D, ctrl: bool, alt: bool
+    units: Array[Node3D],
+    offset: Vector2i,
+    target: Node3D,
+    ctrl: bool,
+    alt: bool,
+    level: int = 0,
 ) -> CursorState.Type:
     _sm.deselect_all()
     for unit in units:
         _sm.add_entity(unit.get_node("SelectComponent") as SelectComponent)
     var pos := target.global_position if target else CellUtil.cell_to_world(CENTER + offset)
     var modifiers := OrderSystem.build_modifiers_for(ctrl, alt, false, false)
+    if target == null:
+        modifiers[OrderResult.MOD_TARGET_LEVEL] = level
     var resolution := OrderSystem.resolve(target, CellUtil.world_to_cell(pos), pos, modifiers)
     OrderSystem.issue(resolution.orders)
     return resolution.cursor
@@ -108,9 +115,19 @@ func _mover(unit: Node3D) -> MovementController:
     return unit.get_node("MovementController") as MovementController
 
 
-## Shoves a unit the way other units do: an internal move, no player order.
-func _shove(unit: Node3D, offset: Vector2i) -> void:
-    _mover(unit).set_target_position(CellUtil.cell_to_world(CENTER + offset), false, false, true)
+## Displaces a unit without an order, like a nudge from another unit does.
+func _shove(unit: Node3D, offset: Vector2i, level: int = 0) -> void:
+    _mover(unit).return_to(CellUtil.cell_to_world(CENTER + offset), level)
+
+
+## Ticks during which the unit was under way.
+func _moving_ticks(unit: Node3D, frames: int) -> int:
+    var moving := 0
+    for i in frames:
+        _tick(1)
+        if _mover(unit).is_moving():
+            moving += 1
+    return moving
 
 
 func _cells_from(unit: Node3D, offset: Vector2i) -> float:
@@ -181,10 +198,8 @@ func test_occupied_anchor_does_not_keep_the_unit_walking() -> void:
         for dz in range(-3, 4):
             _spawn(TITAN, Vector2i(dx, dz))
     _tick(1500)
-    var moves_before := _mover(jumpjet)._path_generation
     var pos_before := jumpjet.global_position
-    _tick(300)
-    var moves := _mover(jumpjet)._path_generation - moves_before
+    var moves := _moving_ticks(jumpjet, 300)
     var drift := jumpjet.global_position.distance_to(pos_before)
     var away := _cells_from(jumpjet, Vector2i(0, 0))
     var stance := _guard(jumpjet).has_guard_area()
@@ -193,6 +208,65 @@ func test_occupied_anchor_does_not_keep_the_unit_walking() -> void:
     TestHelper.assert_eq(moves, 0, "it stops requesting moves")
     TestHelper.assert_true(drift < 0.1, "it stands still")
     TestHelper.assert_true(stance, "it guards from the nearest place it reached")
+
+
+## The nearest free cell to the taken anchor is the one the unit stands on, so the
+## return is an order to its own cell. Vehicles and jumpjets arrive there; for walking
+## infantry it is a move without a path, which ends the stance.
+func test_return_relocated_onto_the_own_cell_settles() -> void:
+    for id in [TITAN, JUMPJET]:
+        _setup()
+        var unit := _spawn(id, Vector2i(-2, 0))
+        _guard_order([unit], Vector2i(0, 0))
+        _tick(200)
+        var before := _guard(unit).has_guard_area()
+        for dx in range(-3, 4):
+            for dz in range(-3, 4):
+                _spawn(TITAN, Vector2i(dx, dz))
+        unit.global_position = CellUtil.cell_to_world(CENTER + Vector2i(-4, -4))
+        _sh.rebuild()
+        _tick(200)
+        var moving := _moving_ticks(unit, 100)
+        var away := _cells_from(unit, Vector2i(-4, -4))
+        var stance := _guard(unit).has_guard_area()
+        _teardown()
+        TestHelper.assert_true(before, "fixture: %s guards" % id)
+        TestHelper.assert_eq(moving, 0, "%s stands still" % id)
+        TestHelper.assert_true(away < 1.0, "%s stays on its cell" % id)
+        TestHelper.assert_true(stance, "%s guards from its cell" % id)
+
+
+## The anchor sits on a bridge deck above water the unit cannot enter.
+func test_displaced_unit_returns_along_the_deck() -> void:
+    _setup()
+    for dz in range(0, 9):
+        for dx in range(-1, 2):
+            _ts.set_land_type(CENTER + Vector2i(dx, dz), "water")
+        _spawn("BRIDGE_HIGH", Vector2i(0, dz))
+    var titan := _spawn(TITAN, Vector2i(0, 1))
+    var cell := CellUtil.world_to_cell(titan.global_position)
+    titan.global_position.y = _ts.get_cell_surface_height(cell, 1)
+    _tick(5)
+    var on_deck := _mover(titan).get_surface_level()
+    _click([titan], Vector2i(0, 2), null, true, true, 1)
+    _tick(300)
+    var stance := _guard(titan).has_guard_area()
+    var orders := [0]
+    _mover(titan).movement_started.connect(func() -> void: orders[0] += 1)
+    _shove(titan, Vector2i(0, 7), 1)
+    _tick(250)
+    var displaced := _cells_from(titan, Vector2i(0, 2))
+    _tick(500)
+    var returned := _cells_from(titan, Vector2i(0, 2))
+    var level := _mover(titan).get_surface_level()
+    var stance_after := _guard(titan).has_guard_area()
+    _teardown()
+    TestHelper.assert_eq(on_deck, 1, "fixture: the unit starts on the deck")
+    TestHelper.assert_true(stance and displaced > 2.0, "fixture: guards, then leaves the leash")
+    TestHelper.assert_true(returned < 0.5, "it returns to its deck cell")
+    TestHelper.assert_eq(level, 1, "on the deck, not below it")
+    TestHelper.assert_eq(orders[0], 0, "a return move is not announced as an order")
+    TestHelper.assert_true(stance_after, "and it still guards")
 
 
 func test_attack_order_in_range_ends_the_stance() -> void:

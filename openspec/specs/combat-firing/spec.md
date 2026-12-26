@@ -90,7 +90,7 @@ CombatComponent SHALL check if the target is within firing range before firing. 
 - **THEN** CombatComponent SHALL NOT fire that tick and the body yaws toward the target instead
 
 ### Requirement: Weapon dispatch and damage
-When firing, CombatComponent SHALL first resolve `weapon.projectile` through the GlobalRules projectile registry. If the id resolves to a `ProjectileData`, CombatComponent SHALL instantiate `Projectile.tscn`, configure it with the projectile data, weapon, shooter, and target, spawn it at the firing mount's muzzle transform, parent it to the match World root, and SHALL NOT apply direct damage. The muzzle transform SHALL be the firing socket's world transform composed with the socket yaw and extended by the socket `barrel_length` for turret-mounted weapons, or the entity transform offset by `WeaponData.fire_offset` for body-mounted weapons (see the `turrets` capability). If the id is empty or unresolvable, CombatComponent SHALL apply damage directly (legacy hitscan): the weapon's base damage multiplied by the warhead armor multiplier for the target's armor type, clamped to GlobalRules `[min_damage, max_damage]`, then call `target.get_node("HealthComponent").take_damage(final_damage, weapon.warhead)`.
+When firing, CombatComponent SHALL first resolve `weapon.projectile` through the GlobalRules projectile registry. If the id resolves to a `ProjectileData`, CombatComponent SHALL instantiate `Projectile.tscn`, configure it with the projectile data, weapon, shooter, target, the ordered ground point, and the shooter's veteran-boosted effective damage, spawn it at the firing mount's muzzle transform, parent it to the match World root, and SHALL NOT apply direct damage. The muzzle transform SHALL be the firing socket's world transform composed with the socket yaw and extended by the socket `barrel_length` for turret-mounted weapons, or the entity transform offset by `WeaponData.fire_offset` for body-mounted weapons (see the `turrets` capability). If the id is empty or unresolvable, CombatComponent SHALL apply the shot through the shared `WeaponDetonation` module with the weapon, shooter, the shooter's veteran-boosted effective damage, the entity target (or null), and the ordered ground point; it SHALL NOT call `HealthComponent.take_damage` itself. The module owns victim resolution, the impact point, warhead armor math and clamping, the cell-overlay pass, and the single impact report (see the `weapon-detonation` capability).
 
 #### Scenario: Resolvable projectile spawns instead of direct damage
 - **WHEN** a weapon with `projectile = "Invisible"` fires at an enemy in range
@@ -106,15 +106,15 @@ When firing, CombatComponent SHALL first resolve `weapon.projectile` through the
 
 #### Scenario: Unresolvable projectile falls back to hitscan
 - **WHEN** a weapon's projectile id does not resolve in the registry (or is empty)
-- **THEN** damage is applied directly with the full legacy math
+- **THEN** the shot is applied through `WeaponDetonation` with the same damage math as projectile arrival
 
 #### Scenario: Fallback damage applied with armor
 - **WHEN** a weapon with `damage = 100` and warhead "SA" fires via the fallback at a target with `armor = "heavy"` (SA multiplier 0.25)
-- **THEN** the target's HealthComponent receives `take_damage(25, "SA")`
+- **THEN** the target takes 25 damage of warhead type "SA"
 
 #### Scenario: Armor-piercing vs heavy
 - **WHEN** a weapon with `damage = 100` and warhead "AP" fires at a target with `armor = "heavy"` (AP multiplier 1.00)
-- **THEN** the target's HealthComponent SHALL receive `take_damage(100, "AP")`
+- **THEN** the target takes 100 damage of warhead type "AP"
 
 #### Scenario: Fallback minimum damage floor
 - **WHEN** the fallback-computed damage would be below `min_damage` (1)
@@ -126,7 +126,7 @@ When firing, CombatComponent SHALL first resolve `weapon.projectile` through the
 
 #### Scenario: Fallback zero-damage armor pairing
 - **WHEN** a warhead's multiplier for the target's armor is 0.0
-- **THEN** the target's HealthComponent receives `take_damage(0, warhead)` and takes no damage
+- **THEN** the target takes no damage
 
 #### Scenario: Fallback unknown warhead or armor
 - **WHEN** the weapon's warhead id or the target's armor id is not in the GlobalRules registries
@@ -134,7 +134,11 @@ When firing, CombatComponent SHALL first resolve `weapon.projectile` through the
 
 #### Scenario: Fallback target has no HealthComponent
 - **WHEN** the target entity has no HealthComponent child
-- **THEN** CombatComponent skips the damage call without error
+- **THEN** the detonation applies no entity damage without error and still resolves the cell overlays
+
+#### Scenario: Veteran boost is passed as typed damage
+- **WHEN** a veteran shooter fires a fallback shot
+- **THEN** the detonation uses the shooter's `get_effective_damage(weapon)` value, not the weapon's base damage
 
 ### Requirement: weapon_fired signal
 CombatComponent SHALL emit `weapon_fired(weapon: WeaponData, target: Node3D)` after each successful weapon dispatch, whether the weapon spawned a projectile or applied fallback hitscan damage. For an entity engagement `target` SHALL be that entity; for a ground engagement `target` SHALL be `null`. Listeners MUST tolerate a null target.
@@ -156,7 +160,7 @@ CombatComponent SHALL connect to `MovementController.arrived` signal on first at
 
 #### Scenario: Unit moves toward target
 - **WHEN** target is out of range and MC is idle, or the current move was just superseded by a fresh attack order
-- **THEN** CombatComponent SHALL compute a stop position at `weapon.attack_range * CELL_SIZE` distance from the target's effective target point, on the attacker's side of that point, and call `mc.set_target_position(stop_pos)`
+- **THEN** CombatComponent SHALL compute a stop position at `weapon.attack_range * CELL_SIZE` distance from the target's effective target point, on the attacker's side of that point, and call `mc.approach(stop_pos)`
 
 #### Scenario: Attacker stops at range from the nearest wall, not the center
 - **WHEN** the target is a large building and the attacker approaches from outside its footprint
@@ -178,6 +182,10 @@ CombatComponent SHALL connect to `MovementController.arrived` signal on first at
 - **WHEN** the computed stop position is relocated to the nearest passable cell and that relocation pushes it outside `attack_range * CELL_SIZE` of the effective target point
 - **THEN** CombatComponent SHALL pull the stop position back inside the range circle around the effective target point, or back off as a failed path if that is impossible
 
+#### Scenario: The attacker's own cell is not a stop
+- **WHEN** an out-of-range ground attacker's stop position falls in the cell it already stands on
+- **THEN** CombatComponent SHALL pick a stop closer to the target, or back off as a failed path if that is impossible
+
 ### Requirement: Player move cancels attack
 CombatComponent SHALL clear its attack target and stop attacking when the player issues a move command. Combat-initiated moves (closing distance to target) SHALL NOT clear the attack target.
 
@@ -186,7 +194,7 @@ CombatComponent SHALL clear its attack target and stop attacking when the player
 - **THEN** CombatComponent SHALL clear `_target`, set `_attack_active = false`, and stop firing
 
 #### Scenario: Combat move preserves attack
-- **WHEN** CombatComponent issues a move to close distance to target (sets `_combat_move = true` before calling `mc.set_target_position()`)
+- **WHEN** CombatComponent issues a move to close distance to target (sets `_combat_move = true` before calling `mc.approach()`)
 - **THEN** MovementController emits `movement_started`, CombatComponent SHALL detect `_combat_move`, skip clearing attack state, and continue attacking after arrival
 
 ### Requirement: Attack cancels player move
@@ -209,11 +217,15 @@ Issuing an attack order SHALL cancel a ground unit's in-progress player move and
 - **THEN** the in-flight move SHALL be cancelled via `cancel_move_retain_vertical()` and the jumpjet SHALL attack from its air zone (no change to existing airborne behavior)
 
 ### Requirement: movement_started signal on MovementController
-MovementController SHALL emit `signal movement_started` at the beginning of `set_target_position()`, before any pathfinding or movement begins.
+MovementController SHALL emit `signal movement_started` at the beginning of each public move intent (`move_to`, `player_move`, `exit_move`, `approach`, `board`), before any pathfinding or movement begins. The private re-target SHALL NOT emit it.
 
 #### Scenario: Signal emitted on move
-- **WHEN** `set_target_position()` is called with a valid position
+- **WHEN** a public move intent is called with a valid position
 - **THEN** `movement_started` SHALL be emitted before movement begins
+
+#### Scenario: Signal suppressed on re-target
+- **WHEN** the controller re-targets itself internally
+- **THEN** `movement_started` SHALL NOT be emitted
 
 ### Requirement: is_moving getter on MovementController
 MovementController SHALL expose `func is_moving() -> bool` that returns `true` when `_state != State.IDLE`.
