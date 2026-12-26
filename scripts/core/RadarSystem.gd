@@ -39,7 +39,11 @@ func _ready() -> void:
 
 func _on_node_added(node: Node) -> void:
     if node is RadarComponent and not _in_map_editor(node):
-        _register(node as RadarComponent)
+        var opening := StructureTransitionComponent.opening_of(node.get_parent())
+        if opening:
+            opening.opened.connect(_register.bind(node), CONNECT_ONE_SHOT)
+        else:
+            _register(node as RadarComponent)
 
 
 func _on_node_removed(node: Node) -> void:

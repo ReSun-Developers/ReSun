@@ -96,6 +96,8 @@ var _logged_unreachable: Node3D = null
 ## fire while retaining the current target for seamless power restoration.
 var _power_component: PowerComponent = null
 var _power_resolved: bool = false
+## Resolved with the PowerComponent; null on structures that never unfold.
+var _transition: StructureTransitionComponent = null
 ## Sibling TurretComponent, resolved once. Non-null only for entities whose art
 ## declares sockets; it owns the per-socket yaw used for aim and rendering.
 var _turret: TurretComponent = null
@@ -352,9 +354,9 @@ func _physics_process(delta: float) -> void:
     if Engine.is_editor_hint():
         return
     _resolve_siblings()
-    if _power_component and not _power_component.is_online:
-        # Powered down: hold fire and freeze the engagement — no acquisition,
-        # no shots, no chase moves. The target is kept so restoration resumes.
+    if _is_on_hold():
+        # Hold fire and freeze the engagement — no acquisition, no shots, no
+        # chase moves. The target is kept, so fire resumes afterwards.
         return
     if not _attack_active:
         return
@@ -388,6 +390,13 @@ func _physics_process(delta: float) -> void:
         _tick_channel(channel, delta, body_aligned, close)
 
 
+## True while the structure is powered down, or unfolds or folds up.
+func _is_on_hold() -> bool:
+    if _power_component and not _power_component.is_online:
+        return true
+    return _transition != null and _transition.phase != StructureTransitionComponent.Phase.IDLE
+
+
 ## Resolves sibling components once, lazily (components attach before tree entry).
 func _resolve_siblings() -> void:
     if _turret_resolved and _power_resolved:
@@ -401,6 +410,7 @@ func _resolve_siblings() -> void:
     if not _power_resolved:
         _power_resolved = true
         _power_component = parent.get_node_or_null("PowerComponent") as PowerComponent
+        _transition = StructureTransitionComponent.of(parent)
 
 
 ## Whether any channel requires the body to face the target.

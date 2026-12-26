@@ -267,6 +267,13 @@ GlobalRules SHALL contain `refinery_unload_rate: float` (bales deposited per sec
 - **WHEN** GlobalRules is loaded with `refinery_unload_rate = 2.0`
 - **THEN** a docking harvester deposits 2 bales per second
 
+### Requirement: Clipless deploy time constant
+GlobalRules SHALL contain `clipless_deploy_time: float`, the seconds until a deployed structure without a usable `BUILDUP` clip is usable. The default SHALL be 0.5.
+
+#### Scenario: Default clipless deploy time
+- **WHEN** GlobalRules is loaded with `clipless_deploy_time = 0.5`
+- **THEN** a deployed structure without a clip is usable after 15 logic ticks
+
 ### Requirement: Homing turn conversion constant
 GlobalRules SHALL contain `homing_turn_per_sec_per_unit: float` converting a projectile's homing turn-rate value into degrees per second. The projectile controller SHALL use it instead of a hardcoded factor.
 
