@@ -15,6 +15,8 @@ shader_type spatial;
 // `team_color` instance uniform with the same encoding instead.
 
 instance uniform float team_color = 0.0;
+// 1 = as authored, 0 = dark. Structures set it to 0 while they have no power.
+instance uniform float emission_scale = 1.0;
 
 uniform vec4 base_color : source_color = vec4(1.0);
 // rgb = base colour, a = 1 - 0.5 * team mask.
@@ -56,5 +58,5 @@ void fragment() {
     METALLIC = orm.b * metallic;
     NORMAL_MAP = texture(normal_texture, UV).rgb;
     NORMAL_MAP_DEPTH = normal_scale;
-    EMISSION = (emission_color.rgb + texture(emission_texture, UV).rgb) * emission_energy;
+    EMISSION = (emission_color.rgb + texture(emission_texture, UV).rgb) * emission_energy * emission_scale;
 }

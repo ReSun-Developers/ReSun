@@ -116,12 +116,14 @@ func _connect_siblings() -> void:
 ## ghost release. A model frozen in the ghost depot is not a child here, so it
 ## keeps its last-known colour until the depot returns it.
 func refresh_team_color() -> void:
-    if not _is_remappable or Engine.is_editor_hint():
-        return
-    var value := _team_color()
-    TeamColor.apply(self, value)
+    _apply_team_color(self)
     if _registered:
-        UnitMeshRenderer.set_team_color(_entity_root, value)
+        UnitMeshRenderer.set_team_color(_entity_root, _team_color())
+
+
+func _apply_team_color(node: Node) -> void:
+    if _is_remappable and not Engine.is_editor_hint():
+        TeamColor.apply(node, _team_color())
 
 
 func _team_color() -> float:
@@ -210,7 +212,7 @@ func _finalize_model(scene: PackedScene) -> void:
             var mat := StandardMaterial3D.new()
             mat.albedo_texture = tex
             _apply_material(instance, mat)
-    refresh_team_color()
+    _apply_team_color(instance)
     # Deferred so a consumer connecting right after configure() (cache-hit path) still
     # receives it; the async path is already post-connection but stays uniform this way.
     model_loaded.emit.call_deferred()
@@ -387,7 +389,7 @@ func _add_placeholder() -> void:
     add_child(instance)
     instance.owner = get_tree().edited_scene_root if Engine.is_editor_hint() else owner
     _model_root = instance
-    refresh_team_color()
+    _apply_team_color(instance)
     if Engine.is_editor_hint():
         return
     # Placeholders render through the node tree, not a baked MultiMesh: units
@@ -457,8 +459,7 @@ func _instantiate_clip(entry: AnimClipData, raw_path: String) -> Dictionary:
     add_child(node)
     node.owner = get_tree().edited_scene_root if Engine.is_editor_hint() else owner
     node.position = entry.offset
-    if _is_remappable and not Engine.is_editor_hint():
-        TeamColor.apply(node, _team_color())
+    _apply_team_color(node)
     var player := _find_animation_player(node)
     return {"entry": entry, "node": node, "player": player}
 

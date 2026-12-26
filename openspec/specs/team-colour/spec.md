@@ -31,6 +31,10 @@ Every visual of an entity with `ArtData.is_remappable` SHALL show the colour of 
 - **WHEN** a remappable entity has no owner
 - **THEN** its masked areas show a neutral grey
 
+#### Scenario: Structure without power
+- **WHEN** a masked model's `emission_scale` instance uniform is 0
+- **THEN** its emission is dark and its owner colour is unchanged
+
 ### Requirement: Owner colour refresh
 An entity SHALL update its colour when its `player_id` changes and when the player roster is rebuilt. A visual frozen as a fog ghost SHALL keep its last-known colour until the ghost is released.
 

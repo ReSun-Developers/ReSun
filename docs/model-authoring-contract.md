@@ -35,6 +35,11 @@ double sided otherwise, and the engine draws front faces only).
 
 Occlusion is only read from the same image as roughness and metallic.
 
+Use emission for windows, screens and lamps. It is not tinted, and it goes dark when a structure loses
+power. Real lights are objects in the structure's GLB. [`model-lights.md`](model-lights.md) (added by
+#541) covers lights, lamps that stay on, and the damaged body. A lamp that stays on is a separate object
+that shares the material, so it is the exception to the one-mesh rule.
+
 ## Team mask
 
 The mask is the alpha channel of the base colour texture, stored as

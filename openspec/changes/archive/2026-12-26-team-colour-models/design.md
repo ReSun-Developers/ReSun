@@ -41,7 +41,7 @@ Custom data is 32 bits per component in Forward+ and 16 in Compatibility [5]. Th
 
 ### D4. Instance uniform for node trees
 
-An instance uniform keeps one material per model. Each instance reserves 16 entries [7] of a buffer of 65,536, so about 4,096 tinted node-tree meshes can exist. Structures and one-mesh models stay far below. The buffer size is a project setting.
+An instance uniform keeps one material per model. The shader also declares `emission_scale`, the instance uniform that structure power gating (#541) sets to 0 in a blackout. Each instance reserves 16 entries [7] of a buffer of 65,536, so about 4,096 tinted node-tree meshes can exist. Structures and one-mesh models stay far below. The buffer size is a project setting.
 
 ### D5. Convert by material, tint by instance
 
