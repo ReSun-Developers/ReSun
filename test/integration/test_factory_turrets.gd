@@ -168,6 +168,78 @@ func test_spawned_structure_turret_aims_and_fires() -> void:
     _teardown()
 
 
+func test_powered_down_structure_holds_its_turret() -> void:
+    _setup()
+    var tank := _spawn("NOD_DEPLOYED_TICK_TANK", Vector3.ZERO, {"overrides": {"powered": true}})
+    var target := _spawn("GDI_MAMMOTH_MK2", Vector3(10, 0, 0), {"player_id": 1})
+    var turret := tank.get_node("TurretComponent") as TurretComponent
+    var combat := tank.get_node("CombatComponent") as CombatComponent
+    var power := tank.get_node("PowerComponent") as PowerComponent
+    power.is_online = true
+    combat.set_target(target)
+    for i in 31:
+        _tick(tank)
+    TestHelper.assert_eq(_muzzles.size(), 1, "aimed and fired while online")
+    power.is_online = false
+    for i in 30:
+        # The runner calls every tick inside one physics frame; forget the last aim.
+        turret._aimed_frame.clear()
+        _tick(tank)
+    TestHelper.assert_true(
+        _faces(turret.get_socket_world_transform("main"), target),
+        "stays on its target, got yaw %.1f" % rad_to_deg(turret.get_yaw("main"))
+    )
+    TestHelper.assert_eq(_muzzles.size(), 1, "and holds fire")
+    power.is_online = true
+    combat.clear_target()
+    for i in 31:
+        turret._aimed_frame.clear()
+        _tick(tank)
+    TestHelper.assert_eq(turret.get_yaw("main"), 0.0, "online without a target it returns to rest")
+    _teardown()
+
+
+func test_salvo_ends_when_a_shot_kills_the_target() -> void:
+    _setup()
+    var weapon := WeaponData.new()
+    weapon.id = "KILLER"
+    weapon.damage = 1000
+    weapon.attack_range = 8.0
+    weapon.rate_of_fire = 60.0
+    weapon.warhead = "AP"
+    # Detonates in the tick it is fired.
+    weapon.projectile = "Invisible"
+    var weapons: Array[WeaponData] = [weapon]
+    var groups: Array[WeaponMountGroupData] = [WeaponMountGroupData.new()]
+    groups[0].socket_ids = PackedStringArray(["rocket_l", "rocket_r"])
+    var mammoth := _spawn(
+        "GDI_MAMMOTH_MK2",
+        Vector3.ZERO,
+        {"overrides": {"weapons": weapons, "weapon_mount_groups": groups}}
+    )
+    var combat := mammoth.get_node("CombatComponent") as CombatComponent
+    var impacts: Array[Vector3] = []
+    var on_impact := func(_type: String, position: Vector3) -> void: impacts.append(position)
+    _ef.impact_played.connect(on_impact)
+    var tough := _spawn(
+        "GDI_MAMMOTH_MK2", Vector3(0, 0, -8), {"player_id": 1, "overrides": {"strength": 100000}}
+    )
+    combat.set_target(tough)
+    _tick(mammoth)
+    TestHelper.assert_eq(impacts.size(), 2, "both sockets hit a target that survives")
+    impacts.clear()
+    var weak := _spawn("GDI_MAMMOTH_MK2", Vector3(0, 0, -10), {"player_id": 1})
+    weak.get_node("HealthComponent").current_health = 1
+    combat.set_target(weak)
+    combat._channels[0].cooldown = 0.0
+    _tick(mammoth)
+    _ef.impact_played.disconnect(on_impact)
+    TestHelper.assert_true(not combat.is_engaged(), "the first shot kills")
+    TestHelper.assert_eq(impacts, [weak.position], "no shot lands on the shooter's own cell")
+    TestHelper.assert_true(combat._channels[0].cooldown > 0.0, "the group still rearms")
+    _teardown()
+
+
 func test_structure_preview_draws_turret_at_its_socket() -> void:
     _setup()
     var preview := _spawn("NOD_DEPLOYED_TICK_TANK", Vector3.ZERO, {"detached": true})

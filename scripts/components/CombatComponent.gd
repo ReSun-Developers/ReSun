@@ -529,6 +529,10 @@ func _fire_channel(channel: FireChannel) -> void:
         return
     for i in channel.socket_ids.size():
         _fire_socket(channel, i)
+        # A shot that kills at once ends the engagement. The next one would have
+        # no target and land on the shooter's own cell.
+        if not _attack_active:
+            break
     channel.cooldown = _rof_seconds(channel.weapon)
 
 
