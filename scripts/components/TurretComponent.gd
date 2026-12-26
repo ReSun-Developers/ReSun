@@ -4,23 +4,22 @@ class_name TurretComponent extends Node3D
 ## single source of truth for turret aim: combat reads alignment and the
 ## renderer reads the world transform from here, so simulation and visuals
 ## cannot drift. It never touches the entity body transform or MovementController.
+## Instanced units draw their sockets through UnitMeshRenderer, structures through
+## ArtComponent.
+
+## Emitted when a socket of a structure has turned. UnitMeshRenderer polls units.
+signal yaw_changed(socket_id: String)
 
 ## Angle tolerance in degrees at which a socket counts as aimed.
 const DEFAULT_ANGLE_THRESHOLD: float = 5.0
 
 var _entity: Node3D = null
 var _art_data: ArtData = null
-## Sibling that knows whether a clip stands in for the structure. Structures only.
-var _art: ArtComponent = null
 var _rotation_speed: float = 180.0
 var _angle_threshold: float = DEFAULT_ANGLE_THRESHOLD
 ## socket id (String) -> yaw in radians, relative to the socket's rest orientation.
 var _yaws: Dictionary = {}
-## Non-instanced entities (buildings) render turrets as node-tree children.
-## Instanced units (INFANTRY/VEHICLE/AIRCRAFT) render through UnitMeshRenderer.
-var _use_instanced: bool = true
-## socket id -> MeshInstance3D, only for the node-tree path.
-var _node_turrets: Dictionary = {}
+var _is_unit: bool = true
 ## Sibling MovementController, resolved lazily. Null for buildings/immobile.
 var _mc: MovementController = null
 ## Sibling PowerComponent, null when the entity needs no power.
@@ -40,64 +39,27 @@ func configure(data: EntityData) -> void:
         for socket in _art_data.sockets:
             if socket and not socket.id.is_empty():
                 _yaws[socket.id] = 0.0
-    var etype := data.entity_type
-    _use_instanced = StatsComponent.is_unit_type(etype)
-    if not _use_instanced:
-        _build_node_turrets()
-        # Not left to the next physics tick: a frame can be drawn before it.
-        var transition := StructureTransitionComponent.of(_entity)
-        if transition and not transition.phase_changed.is_connected(_sync_visibility):
-            transition.phase_changed.connect(_sync_visibility)
-        _art = _entity.get_node_or_null("ArtComponent") as ArtComponent
-        if _art and not _art.cover_changed.is_connected(_sync_visibility):
-            _art.cover_changed.connect(_sync_visibility)
+    _is_unit = StatsComponent.is_unit_type(data.entity_type)
     # CombatComponent (priority 0) aims first, then the default move/idle pass
     # here, then UnitMeshRenderer (100) syncs instances.
     process_physics_priority = 50
     set_physics_process(true)
 
 
-## Builds placeholder child meshes for non-instanced entities. Real turret
-## models are a later change; placeholders match the instanced socket path.
-func _build_node_turrets() -> void:
-    for socket in get_sockets():
-        if socket == null or socket.id.is_empty() or socket.placeholder_size == Vector3.ZERO:
-            continue
-        var mesh_instance := MeshInstance3D.new()
-        var box := BoxMesh.new()
-        box.size = socket.placeholder_size
-        mesh_instance.mesh = box
-        mesh_instance.name = "Socket_%s" % socket.id
-        # Placement previews never process, so the rest pose is set here.
-        mesh_instance.transform = _local_socket_transform(socket, 0.0)
-        add_child(mesh_instance)
-        _node_turrets[socket.id] = mesh_instance
-
-
 func _physics_process(delta: float) -> void:
     _advance_default_aim(delta)
-    if _use_instanced or _node_turrets.is_empty():
-        return
-    _sync_visibility()
-    for socket_id in _node_turrets:
-        var mesh_instance: MeshInstance3D = _node_turrets[socket_id]
-        var socket := _get_socket(socket_id)
-        if not is_instance_valid(mesh_instance) or socket == null:
-            continue
-        mesh_instance.transform = _local_socket_transform(socket, get_yaw(socket_id))
+    if not _is_unit and _is_at_rest():
+        set_physics_process(false)
 
 
-## Node turrets are hidden with the entity and while a clip stands in for the
-## structure: a placement, a deploy, an undeploy or a sale.
-## ponytail: follows entity visibility; structure fog-ghost reparenting
-## (GhostDepot) for building turrets is deferred with #245.
-func _sync_visibility() -> void:
-    var turrets_visible := (
-        is_instance_valid(_entity) and _entity.visible and not (_art and _art.is_covered())
-    )
-    for mesh_instance: MeshInstance3D in _node_turrets.values():
-        if is_instance_valid(mesh_instance):
-            mesh_instance.visible = turrets_visible
+## True when no tick can turn a socket until combat aims again, which wakes this
+## component. Only for a structure: a unit also turns to where it drives.
+func _is_at_rest() -> bool:
+    var frame := Engine.get_physics_frames()
+    for socket_id: String in _yaws:
+        if _yaws[socket_id] != 0.0 or _aimed_frame.get(socket_id, -1) == frame:
+            return false
+    return true
 
 
 ## Continuously faces the current order target: the movement destination while
@@ -153,6 +115,8 @@ func slew(socket_id: String, target_pos: Vector3, delta: float) -> bool:
     if not socket.yaw_free:
         return true
     _aimed_frame[socket_id] = Engine.get_physics_frames()
+    if not _is_unit:
+        set_physics_process(true)
     var desired := _desired_yaw(socket, target_pos)
     if is_nan(desired):
         return true
@@ -174,11 +138,13 @@ func _slew_yaw_to(socket_id: String, desired: float, delta: float) -> bool:
     var current: float = _yaws.get(socket_id, 0.0)
     var step := deg_to_rad(_rotation_speed) * delta
     var tolerance := maxf(step, deg_to_rad(_angle_threshold))
-    if absf(angle_difference(current, desired)) <= tolerance:
-        _yaws[socket_id] = desired
-        return true
-    _yaws[socket_id] = current + signf(angle_difference(current, desired)) * step
-    return false
+    var aligned := absf(angle_difference(current, desired)) <= tolerance
+    var yaw := desired if aligned else current + signf(angle_difference(current, desired)) * step
+    if yaw != current:
+        _yaws[socket_id] = yaw
+        if not _is_unit:
+            yaw_changed.emit(socket_id)
+    return aligned
 
 
 ## World transform of the socket with its current yaw applied. The pivot
@@ -187,8 +153,7 @@ func get_socket_world_transform(socket_id: String) -> Transform3D:
     var socket := _get_socket(socket_id)
     if socket == null or not is_instance_valid(_entity):
         return Transform3D.IDENTITY
-    var local := _local_socket_transform(socket, get_yaw(socket_id))
-    return _entity.global_transform * local
+    return _entity.global_transform * socket.local_transform(get_yaw(socket_id))
 
 
 ## World transform of the socket muzzle: the socket transform extended by
@@ -206,13 +171,6 @@ func _get_socket(socket_id: String) -> SocketData:
     if _art_data == null:
         return null
     return _art_data.get_socket(socket_id)
-
-
-func _local_socket_transform(socket: SocketData, yaw: float) -> Transform3D:
-    # Yaw is applied in entity-local space so the pivot position does not orbit
-    # the entity origin; only the socket's orientation changes.
-    var basis := Basis(Vector3.UP, yaw) * socket.pivot.basis
-    return Transform3D(basis, socket.pivot.origin)
 
 
 ## Desired socket yaw (entity-local radians) that points the socket forward at

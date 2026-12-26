@@ -564,9 +564,11 @@ func test_structure_turret_yaws_and_fires_off_facing():
     var entity := _make_entity(data)
     entity.position = Vector3(50, 0, 50)
     var turret := entity.get_node("TurretComponent") as TurretComponent
-    TestHelper.assert_eq(turret._node_turrets.size(), 1, "building builds a node-tree turret")
-    turret._physics_process(0.0)
-    var mesh_instance: MeshInstance3D = turret._node_turrets["main"]
+    var art_component := ArtComponent.new()
+    entity.add_child(art_component)
+    art_component.configure(data)
+    var mesh_instance := entity.find_child("Socket_main", true, false) as MeshInstance3D
+    TestHelper.assert_true(mesh_instance != null, "building builds a node-tree turret")
     (
         TestHelper
         . assert_true(

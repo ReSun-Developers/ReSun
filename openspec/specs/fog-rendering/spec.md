@@ -258,7 +258,7 @@ The debug menu SHALL provide a dedicated section with a shroud checkbox (checked
 
 ### Requirement: Structure ghosts keep their last seen look
 
-A structure's fog ghost SHALL keep the damaged state and the power state it had when it was last seen. Damage, repair and power changes under fog SHALL NOT change the ghost, and neither SHALL the start of a fold-up. This SHALL also hold when only a part of the foundation was ever explored. When the structure is revealed, it SHALL show its current state.
+A structure's fog ghost SHALL keep its turrets, and SHALL keep the damaged state, the power state and the turret yaw it had when it was last seen. Damage, repair, power changes and aiming under fog SHALL NOT change the ghost, and neither SHALL the start of a fold-up. This SHALL also hold when only a part of the foundation was ever explored. When the structure is revealed, it SHALL show its current state.
 
 #### Scenario: Damage under fog
 - **WHEN** a ghosted enemy structure drops below 50% health
@@ -283,3 +283,15 @@ A structure's fog ghost SHALL keep the damaged state and the power state it had 
 #### Scenario: Folding up under fog
 - **WHEN** a ghosted enemy structure starts to fold up for an undeploy
 - **THEN** the ghost still shows the body, and the `BUILDUP` clip appears on reveal
+
+#### Scenario: Turret aims under fog
+- **WHEN** the turret of a ghosted enemy structure turns to a target
+- **THEN** the ghost's turret keeps its last seen yaw, and the current yaw appears on reveal
+
+#### Scenario: Ghost with a turret is cleared
+- **WHEN** a ghosted enemy structure was destroyed or sold under fog and its cell becomes visible
+- **THEN** the body and the turret are both removed
+
+#### Scenario: Model that loads under fog
+- **WHEN** the body of an enemy structure finishes loading while the structure is already fogged
+- **THEN** the turret of its ghost stands at rest
