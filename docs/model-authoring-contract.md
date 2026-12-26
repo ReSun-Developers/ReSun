@@ -22,7 +22,21 @@ structure each mesh object is drawn separately.
 LODs of a unit are generated from its mesh when the model is first used in a match, not at import. That
 takes about 2 ms per 1,000 triangles (4.5 ms for a 2,240-triangle test tank), and a LOD may differ from the
 full mesh by at most one pixel at the widest zoom. So LODs do not rescue a mesh that is too dense: keep a
-unit near the triangle target for its class, and do not author LODs yourself.
+unit near the recommended triangle count for its class, and do not author LODs yourself.
+
+### Triangle counts
+
+These are recommendations, not limits. A model may go over when the shape needs it.
+
+| Class | Recommended, up to | Time to optimize, from |
+|---|---|---|
+| Infantry | 1,000 | 2,000 |
+| Vehicle or aircraft, turret included | 2,500 | 5,000 |
+| Small structure or defence, turret included | 4,000 | 8,000 |
+| Large structure | 8,000 | 16,000 |
+
+The last column is twice the recommendation. It is a reminder to optimize the model, not a cap: nothing
+rejects a model above it. Count the triangles of the exported GLB. A damaged body counts on its own.
 
 A damaged structure body (`ArtData.damaged_model_path`) is a complete second GLB. All rules here apply to
 it too, team mask included.
