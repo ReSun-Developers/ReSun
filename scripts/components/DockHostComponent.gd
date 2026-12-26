@@ -44,6 +44,9 @@ func _ready() -> void:
     if Engine.is_editor_hint():
         return
     _compute_dock_cell()
+    var transition := StructureTransitionComponent.of(get_parent())
+    if transition:
+        transition.phase_changed.connect(_on_transition_phase_changed)
 
 
 func _exit_tree() -> void:
@@ -51,6 +54,22 @@ func _exit_tree() -> void:
         return
     _release_current_docker()
     _clear_queue("host freed")
+
+
+## A sale or undeploy lets everyone go when the building starts to fold up.
+func _on_transition_phase_changed() -> void:
+    if not is_open():
+        _release_current_docker()
+        _clear_queue("host closing")
+
+
+## False once the building is being sold, undeployed or deleted.
+func is_open() -> bool:
+    var building := get_parent()
+    if building and building.is_queued_for_deletion():
+        return false
+    var transition := StructureTransitionComponent.of(building)
+    return transition == null or transition.phase != StructureTransitionComponent.Phase.CLOSING
 
 
 func configure(data: EntityData) -> void:
@@ -134,7 +153,7 @@ static func owners_match(a: Node, b: Node) -> bool:
 ## Accept a docker into the dock. Returns true if docked immediately, false if queued.
 ## Nobody gets the slot while a docker vacates: _finish_vacate() hands it to the queue.
 func request_dock(docker: Node) -> bool:
-    if not owners_match(self, docker):
+    if not is_open() or not owners_match(self, docker):
         return false
     if current_docker == docker:
         return true

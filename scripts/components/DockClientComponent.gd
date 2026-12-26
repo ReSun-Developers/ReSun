@@ -121,7 +121,7 @@ func _begin_unload() -> void:
 ## no compatible host found). Callers use the result to schedule a retry rather
 ## than assuming the seek succeeded.
 func seek_dock(parent: Node3D, specific_host: Node3D = null) -> bool:
-    if _state != State.IDLE or _retry_cooldown > 0.0:
+    if _state != State.IDLE or _retry_cooldown > 0.0 or _is_closing(specific_host):
         return false
 
     _host_lost = false
@@ -157,6 +157,13 @@ func seek_dock(parent: Node3D, specific_host: Node3D = null) -> bool:
     if dock:
         _move_to_cell(dock.find_wait_cell())
     return true
+
+
+func _is_closing(host: Node3D) -> bool:
+    if host == null:
+        return false
+    var dock := host.get_node_or_null("DockHostComponent") as DockHostComponent
+    return dock != null and not dock.is_open()
 
 
 func _move_to_dock(host: Node3D) -> void:
@@ -281,10 +288,10 @@ func find_nearest_host(parent: Node3D, exclude: Node3D = null) -> Node3D:
     # MCV-deployed buildings all register here) instead of a single Buildings
     # node, which map-loaded buildings never join.
     for child in get_tree().get_nodes_in_group("entities"):
-        if child == exclude or child.is_queued_for_deletion():
+        if child == exclude:
             continue
         var dock := child.get_node_or_null("DockHostComponent") as DockHostComponent
-        if not dock:
+        if not dock or not dock.is_open():
             continue
         if not can_dock_with.is_empty() and dock.get_entity_id() not in can_dock_with:
             continue

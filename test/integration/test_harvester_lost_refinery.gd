@@ -14,6 +14,8 @@ const MOVING: int = DockClientComponent.State.MOVING
 const ROTATING: int = DockClientComponent.State.ROTATING
 const UNLOADING: int = DockClientComponent.State.UNLOADING
 const QUEUED: int = DockClientComponent.State.QUEUED
+const CLIP: String = "res://__refinery_buildup__.tscn"
+const CLIP_SECONDS: float = 4.0
 const PHASES: Array[int] = [MOVING, ROTATING, UNLOADING, QUEUED]
 
 var _ts: Node = null
@@ -35,6 +37,7 @@ func _setup() -> void:
 
 
 func _teardown() -> void:
+    BatchLoader._cache.erase(CLIP)
     for entity in _entities:
         if is_instance_valid(entity):
             _bm.unregister_building_entity(entity)
@@ -364,6 +367,131 @@ func test_queue_survives_the_death_of_a_waiting_harvester() -> void:
     TestHelper.assert_eq(before, 2, "fixture: two harvesters wait")
     TestHelper.assert_eq(after, 1, "a dead harvester leaves the queue")
     TestHelper.assert_true(engaged, "the one behind it heads for the other refinery")
+
+
+## A refinery whose art has a BUILDUP clip, so that it folds up when it is sold.
+func _spawn_folding_refinery(offset: Vector2i) -> Node3D:
+    var animation := Animation.new()
+    animation.length = CLIP_SECONDS
+    var library := AnimationLibrary.new()
+    library.add_animation("unfold", animation)
+    var player := AnimationPlayer.new()
+    player.add_animation_library("", library)
+    var root := Node3D.new()
+    root.add_child(player)
+    player.owner = root
+    var scene := PackedScene.new()
+    scene.pack(root)
+    root.free()
+    BatchLoader._cache[CLIP] = scene
+    var clip := AnimClipData.new()
+    clip.role = AnimClipData.Role.BUILDUP
+    clip.model_path = CLIP
+    var data: EntityData = _ef.get_entity_data(REFINERY)
+    var plain := data.art_data
+    var art := plain.duplicate() as ArtData
+    art.animations = [clip]
+    data.art_data = art
+    var refinery := _spawn(REFINERY, offset)
+    data.art_data = plain
+    return refinery
+
+
+func _is_folding(refinery: Node3D) -> bool:
+    var transition := StructureTransitionComponent.of(refinery)
+    var closing := transition and transition.phase == StructureTransitionComponent.Phase.CLOSING
+    return closing and not refinery.is_queued_for_deletion()
+
+
+func _uses(harvester: Node3D, refinery: Node3D) -> bool:
+    var client := _client(harvester)
+    return client._target_host == refinery or client._queued_host == refinery
+
+
+func test_harvester_is_released_when_the_refinery_starts_to_fold_up() -> void:
+    for phase in PHASES:
+        _setup()
+        var refinery := _spawn_folding_refinery(SITE_A)
+        var other := _spawn(REFINERY, SITE_B)
+        var harvester := _bring_to(phase, refinery)
+        var reached := _client(harvester).get_state() == phase
+        var before := _harvest(harvester).get_cargo()
+        var held: bool = _sh.is_cell_reserved(_host(refinery)._dock_cell)
+        _bm.sell_building(refinery)
+        var state := _client(harvester).get_state()
+        var leaked: bool = _sh.is_cell_reserved(_host(refinery)._dock_cell)
+        _tick(2)
+        var engaged := _uses(harvester, other)
+        var kept := _harvest(harvester).get_cargo()
+        var folding := _is_folding(refinery)
+        _teardown()
+        var label := _label(phase, true)
+        TestHelper.assert_true(reached and before > 0.0, "fixture: folding refinery " + label)
+        TestHelper.assert_true(folding, "fixture: it still folds up, " + label)
+        TestHelper.assert_eq(state, DockClientComponent.State.IDLE, "free at once, " + label)
+        if phase == MOVING:
+            TestHelper.assert_true(held, "fixture: dock cell held, " + label)
+        TestHelper.assert_true(not leaked, "the dock cell is given back, " + label)
+        TestHelper.assert_eq(kept, before, "the load is kept, " + label)
+        TestHelper.assert_true(engaged, "it heads for the other refinery, " + label)
+
+
+func test_folding_refinery_accepts_nobody() -> void:
+    _setup()
+    var refinery := _spawn_folding_refinery(SITE_A)
+    var harvester := _spawn_loaded_harvester(Vector2i(8, 1))
+    var client := _client(harvester)
+    var found_before := client.find_nearest_host(harvester) == refinery
+    _bm.sell_building(refinery)
+    var folding := _is_folding(refinery)
+    var found := client.find_nearest_host(harvester) != null
+    var docked := _host(refinery).request_dock(client)
+    var untouched := _host(refinery).current_docker == null and _host(refinery).queue.is_empty()
+    _teardown()
+    TestHelper.assert_true(found_before, "fixture: it is found before the sale")
+    TestHelper.assert_true(folding, "fixture: it folds up")
+    TestHelper.assert_true(not found, "a folding refinery is not found")
+    TestHelper.assert_true(not docked and untouched, "a request neither docks nor queues")
+
+
+## The order is refused, and the delivery retry picks the nearest open refinery.
+func test_order_to_a_folding_refinery_leads_to_another_one() -> void:
+    _setup()
+    var refinery := _spawn_folding_refinery(SITE_A)
+    var other := _spawn(REFINERY, SITE_B)
+    var harvester := _spawn_loaded_harvester(Vector2i(8, 1))
+    _bm.sell_building(refinery)
+    _harvest(harvester).set_target_refinery(refinery)
+    var client_state := _client(harvester).get_state()
+    var harvest_state := _harvest(harvester)._state
+    var queued := _host(refinery).get_queue_size()
+    _tick(int(HarvestComponent.DELIVER_RETRY / DT) + 5)
+    var folding := _is_folding(refinery)
+    var engaged := _uses(harvester, other)
+    _teardown()
+    TestHelper.assert_eq(client_state, DockClientComponent.State.IDLE, "it does not wait there")
+    TestHelper.assert_eq(queued, 0, "it is not queued there")
+    TestHelper.assert_eq(harvest_state, HarvestComponent.State.DELIVERING, "it keeps delivering")
+    TestHelper.assert_true(folding, "fixture: the first refinery still folds up")
+    TestHelper.assert_true(engaged, "after the retry it heads for the other refinery")
+
+
+func test_refinery_without_a_clip_is_open_until_the_sale() -> void:
+    _setup()
+    var refinery := _spawn(REFINERY, SITE_A)
+    var harvester := _bring_to(UNLOADING, refinery)
+    var clipless := StructureTransitionComponent.of(refinery) == null
+    var open := _host(refinery).is_open()
+    _bm.sell_building(refinery)
+    var gone := refinery.is_queued_for_deletion()
+    var closed := not _host(refinery).is_open()
+    refinery.free()
+    var state := _client(harvester).get_state()
+    _teardown()
+    TestHelper.assert_true(clipless, "fixture: no clip")
+    TestHelper.assert_true(open, "it is open while it stands")
+    TestHelper.assert_true(gone and closed, "the sale commits at once and closes it")
+    TestHelper.assert_eq(state, DockClientComponent.State.IDLE, "its harvester is released")
 
 
 ## The whole world goes away at once: nobody may start seeking on the way out. The

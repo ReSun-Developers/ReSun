@@ -20,6 +20,14 @@ A harvester on its way stops at the next cell instead of driving to the empty si
 
 The host holds the reservation from the moment it accepts a client, and also while a client that gave up its approach vacates and others wait. In that gap `current_docker` is empty, so the release checks both cases.
 
+## Folding up before a sale
+
+Since #438 a building with a `BUILDUP` clip leaves the world only when the clip has played backward. The original tells the harvester to leave in the first step of the sale (`RADIO_RUN_AWAY` in OpenTS `Do_MISSION_DECONSTRUCTION`), so the host closes when `StructureTransitionComponent` enters `CLOSING`. The host listens to `phase_changed` itself, so `BuildingManager` needs to know nothing about docks.
+
+An order to a closed host is refused instead of queued: a client that waits there without being in the queue would never be released. The delivery retry then looks for the nearest open refinery, after `DELIVER_RETRY` (2 s).
+
+No building with a dock host can undeploy today; the same rule would apply.
+
 ## Difference from the original
 
 In Tiberian Sun a human player's harvester stops when it loses contact with its refinery (OpenTS source, see #561). Here it goes on by itself, like after any other cancelled dock.
