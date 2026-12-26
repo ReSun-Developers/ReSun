@@ -46,7 +46,13 @@ require callers to pass positional behaviour flags:
 
 One private implementation SHALL sit behind the intents, and a private re-target SHALL serve the
 controller's own repair, blocked-arrival, wait-scatter, scatter, and nudge moves. Only the public
-intents SHALL emit `movement_started`; the private re-target SHALL NOT.
+intents SHALL emit `movement_started`; the private re-target SHALL NOT. A re-target of the current
+move SHALL keep that move's destination level.
+
+A non-sharing unit ordered to the cell it already stands on SHALL settle onto the destination and
+arrive; that order SHALL NOT be reported as a path failure and SHALL NOT send the unit to another
+cell. A move that finds no path SHALL release the sub-slot it booked before emitting
+`pathfinding_failed`.
 
 #### Scenario: Plain move
 - **WHEN** a caller invokes `move_to(target)`
@@ -67,6 +73,14 @@ intents SHALL emit `movement_started`; the private re-target SHALL NOT.
 #### Scenario: Board keeps the occupied destination
 - **WHEN** `board` is called toward an occupied transport cell
 - **THEN** the destination is not relocated and arrival fires on the occupied cell
+
+#### Scenario: Order to the unit's own cell arrives
+- **WHEN** an idle harvester standing on a refinery's dock cell is ordered to dock there
+- **THEN** `movement_started` and `arrived` are each emitted once and the unit does not leave the cell
+
+#### Scenario: Failed move keeps no claim
+- **WHEN** a sharing unit that is walled in is ordered to another cell
+- **THEN** `pathfinding_failed` is emitted and no `CellReservation` claim remains on that cell
 
 #### Scenario: Internal re-target is silent
 - **WHEN** the controller re-targets itself after a blocked arrival or a nudge

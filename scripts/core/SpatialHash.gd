@@ -315,6 +315,12 @@ func get_entries(cell: Vector2i, level: int = -1) -> Array:
     return filtered
 
 
+## True when any entity is indexed on the cell, on any level. Cheap pre-check
+## before a `get_cell_occupancy` snapshot.
+func has_entries(cell: Vector2i) -> bool:
+    return _grid.has(CellUtil.cell_key(cell))
+
+
 ## Decodes the cell half of a `CellUtil.cell_level_key`.
 static func _level_key_cell(key: int) -> Vector2i:
     var base := key & 0xFFFFFFFF
@@ -795,6 +801,10 @@ func force_reserve(cell: Vector2i, level: int = 0) -> void:
 
 func clear_reservations() -> void:
     _reserved.clear()
+
+
+func is_cell_reserved(cell: Vector2i, level: int = 0) -> bool:
+    return _reserved.has(CellUtil.cell_level_key(cell, level))
 
 
 func get_reserved() -> Dictionary:

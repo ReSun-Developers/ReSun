@@ -323,7 +323,7 @@ func _find_nearest_resource(search_from: Vector3) -> Node3D:
             var ecell := CellUtil.world_to_cell(entity.global_position)
             if SpatialHash.instance.is_cell_blocked(ecell):
                 continue
-            if SpatialHash.instance.get_cell_occupancy(ecell).reserved:
+            if SpatialHash.instance.is_cell_reserved(ecell):
                 continue
         var dist := search_from.distance_squared_to(entity.global_position)
         if dist < nearest_dist:

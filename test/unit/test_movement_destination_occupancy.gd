@@ -76,6 +76,9 @@ func _grid_entry(
 func test_building_does_not_block_deck_above_it():
     _setup()
     _register_building(CELL)
+    SpatialHash.instance._bridge_cells[CellUtil.cell_level_key(CELL, 1)] = {
+        "surface_height": 4.0, "is_end": false, "piece_id": "deck", "level": 1
+    }
     var mc := _make_controller(1, false)
     (
         TestHelper

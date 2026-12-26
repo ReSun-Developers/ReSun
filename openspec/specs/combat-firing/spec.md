@@ -178,6 +178,10 @@ CombatComponent SHALL connect to `MovementController.arrived` signal on first at
 - **WHEN** the computed stop position is relocated to the nearest passable cell and that relocation pushes it outside `attack_range * CELL_SIZE` of the effective target point
 - **THEN** CombatComponent SHALL pull the stop position back inside the range circle around the effective target point, or back off as a failed path if that is impossible
 
+#### Scenario: The attacker's own cell is not a stop
+- **WHEN** an out-of-range ground attacker's stop position falls in the cell it already stands on
+- **THEN** CombatComponent SHALL pick a stop closer to the target, or back off as a failed path if that is impossible
+
 ### Requirement: Player move cancels attack
 CombatComponent SHALL clear its attack target and stop attacking when the player issues a move command. Combat-initiated moves (closing distance to target) SHALL NOT clear the attack target.
 

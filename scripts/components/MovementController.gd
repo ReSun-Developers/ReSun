@@ -623,13 +623,14 @@ func board(target: Vector3) -> void:
 
 ## Re-target issued by this controller itself (repair, blocked-arrival settle,
 ## wait scatter, scatter, nudge). Does not emit `movement_started`.
-func _retarget(target: Vector3, keep_zone: bool = false, end_level: int = 0) -> void:
+func _retarget(target: Vector3, keep_zone: bool = false, end_level: int = -1) -> void:
     _set_target_position(target, false, keep_zone, true, null, null, false, false, end_level)
 
 
 ## `internal` marks re-targets issued by this controller itself (repair,
 ## blocked-arrival settle, wait scatter, nudges) rather than new player orders;
-## those do not emit `movement_started`.
+## those do not emit `movement_started`. `end_level` is the destination's surface
+## level; -1 keeps the unit on its current surface where the cell has one.
 func _set_target_position(
     target: Vector3,
     unblock_buildings: bool = false,
@@ -639,7 +640,7 @@ func _set_target_position(
     terrain: Node = null,
     bounded: bool = false,
     exact_target: bool = false,
-    end_level: int = 0,
+    end_level: int = -1,
 ) -> void:
     _exact_target = exact_target
     if (
@@ -654,6 +655,8 @@ func _set_target_position(
         return
 
     var target_cell := CellUtil.world_to_cell(target)
+    if end_level < 0:
+        end_level = _level_on_cell(target_cell)
 
     # Jumpjet flight decision before any ground booking: fly when airborne,
     # when attacking from the air, or when the target is far; otherwise walk
@@ -730,6 +733,18 @@ func _set_target_position(
         )
         path = routed["path"]
         path_levels = routed["levels"]
+        if (
+            path.is_empty()
+            and not _shares_cell
+            and target_cell == CellUtil.world_to_cell(_parent.global_position)
+            and end_level == _surface_level
+        ):
+            # Already on the destination cell: there is no path to walk, but the
+            # order is reachable. Settle onto the cell and arrive instead of
+            # reporting a path failure (a harvester told to dock while standing
+            # on the dock cell would otherwise retry forever).
+            path = PackedVector3Array([target])
+            path_levels = PackedInt32Array([end_level])
         if exact_target and not path.is_empty():
             var last_cell := CellUtil.world_to_cell(path[path.size() - 1])
             # Straight final leg onto the occupied destination (the APC) —
@@ -775,6 +790,9 @@ func _set_target_position(
     _hybrid_active = hybrid_fallback
 
     if path.is_empty():
+        # The destination booked above will never be reached; a kept claim would
+        # hold a slot on that cell until the unit's next order.
+        release_sub_slot()
         _scatter_blockers()
         pathfinding_failed.emit()
         return
@@ -1129,9 +1147,11 @@ func _handle_moving_movement(delta: float) -> void:
             var next_cell := CellUtil.world_to_cell(_waypoints[seg + 1])
             if (
                 not (_is_jumpjet and _vertical_state != VerticalState.GROUND)
-                and _is_cell_occupied(next_cell)
+                and _is_cell_occupied(next_cell, _waypoint_level(seg + 1))
             ):
-                _retarget(_waypoints[_waypoints.size() - 1], not _land_on_arrival)
+                _retarget(
+                    _waypoints[_waypoints.size() - 1], not _land_on_arrival, _destination_level()
+                )
                 return
 
     var parent_pos := _parent.global_position
@@ -1242,7 +1262,9 @@ func _handle_moving_movement(delta: float) -> void:
                 # A jumpjet can fly: don't freeze waiting for the cell to clear,
                 # glide to the nearest free cell instead (keeping its zone intent).
                 var free_cell := _find_nearest_free_idle_cell(final_cell)
-                _retarget(CellUtil.cell_to_world(free_cell), not _land_on_arrival)
+                _retarget(
+                    CellUtil.cell_to_world(free_cell), not _land_on_arrival, _destination_level()
+                )
             else:
                 _state = State.WAIT
             return
@@ -1294,8 +1316,10 @@ func _handle_moving_movement(delta: float) -> void:
             var to_final := final_pos - _parent.global_position
             to_final.y = 0.0
             var remaining := to_final.length()
-            if remaining > 0.001 and remaining <= step.length():
-                step = to_final.normalized() * remaining
+            # A unit already on the final waypoint has no heading, so its step is
+            # zero and the path parameter would never advance.
+            if remaining <= maxf(step.length(), 0.001):
+                step = to_final
                 _spline_t = float(_num_segments())
         _parent.global_position += step
         # Organic paths (infantry) steer straight toward each waypoint; the
@@ -1332,7 +1356,11 @@ func _handle_wait(delta: float) -> void:
         var free_cell := _find_nearest_free_idle_cell(target_cell)
         # Keep the move's zone intent: an attack hold stays airborne, a landing
         # move still lands.
-        _retarget(CellUtil.cell_to_world(free_cell), _is_jumpjet and not _land_on_arrival)
+        _retarget(
+            CellUtil.cell_to_world(free_cell),
+            _is_jumpjet and not _land_on_arrival,
+            _destination_level(),
+        )
         return
 
     var final_cell := CellUtil.world_to_cell(_waypoints[_waypoints.size() - 1])
@@ -1464,6 +1492,24 @@ func _update_surface_level() -> void:
         _surface_level = 0
 
 
+## Surface level of a waypoint, or the current surface when no level is recorded.
+func _waypoint_level(index: int) -> int:
+    return _waypoint_levels[index] if index < _waypoint_levels.size() else _surface_level
+
+
+## Surface level the current move ends on, so a re-target stays on that surface.
+func _destination_level() -> int:
+    return _waypoint_level(_waypoints.size() - 1)
+
+
+## Surface level of `cell` for a caller that names none: the unit's own level when
+## the cell carries that deck, otherwise ground.
+func _level_on_cell(cell: Vector2i) -> int:
+    if _surface_level > 0 and _cell_has_surface(cell, _surface_level):
+        return _surface_level
+    return 0
+
+
 func _cell_has_surface(cell: Vector2i, level: int) -> bool:
     if SpatialHash.instance == null:
         return true
@@ -1538,13 +1584,25 @@ func _build_blocked_cells(unblock_buildings: bool = false) -> Dictionary:
     return result
 
 
-## True when the destination cell is occupied at `level` (default: the unit's
-## current surface). Buildings are permanent, ground-only facts (a deck above one
+## True when the destination cell is occupied at `level` (default: see
+## `_level_on_cell`). Buildings are permanent, ground-only facts (a deck above one
 ## is walkable), and grid entries with no MovementController are not mobile
 ## occupants. A sharing mover ignores other sharing units.
 func _is_cell_occupied(cell: Vector2i, level: int = -1) -> bool:
-    var query_level: int = _surface_level if level < 0 else level
-    var occ := SpatialHash.instance.get_cell_occupancy(cell, query_level, _parent)
+    var query_level: int = level if level >= 0 else _level_on_cell(cell)
+    # Registry probes settle most cells without allocating a snapshot: this runs
+    # per spiral candidate and every tick for each waiting unit.
+    var sh := SpatialHash.instance
+    if not sh.has_entries(cell):
+        return query_level == 0 and sh.get_building_cells().has(CellUtil.cell_key(cell))
+    var idle_blocker := (
+        sh.is_cell_blocked(cell, query_level)
+        or (not _shares_cell and sh.get_shared_cell_count(cell, query_level) > 0)
+    )
+    # The registries count this unit too, so its own cell needs the snapshot.
+    if idle_blocker and cell != CellUtil.world_to_cell(_parent.global_position):
+        return true
+    var occ := sh.get_cell_occupancy(cell, query_level, _parent)
     if occ.building or occ.blocked or occ.moving:
         return true
     if _shares_cell:
@@ -1603,13 +1661,18 @@ func _spiral_bounded(cell: Vector2i, bounded: bool, is_occupied: Callable) -> Ve
 
 
 func _is_cell_unavailable_for_sub_slot(cell: Vector2i, level: int = -1) -> bool:
-    var query_level: int = _surface_level if level < 0 else level
+    var query_level: int = level if level >= 0 else _level_on_cell(cell)
     if SpatialHash.instance.is_cell_blocked(cell, query_level):
         return true
     var key := CellUtil.cell_key(cell)
-    if query_level == 0 and SpatialHash.instance.get_building_cells().has(key):
-        return true
-    if SpatialHash.instance.is_bib_cell(cell):
+    # Buildings and bibs are ground-only facts.
+    if (
+        query_level == 0
+        and (
+            SpatialHash.instance.get_building_cells().has(key)
+            or SpatialHash.instance.is_bib_cell(cell)
+        )
+    ):
         return true
     return CellReservation.instance.is_cell_full(cell, query_level)
 

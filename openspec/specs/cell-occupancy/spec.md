@@ -219,8 +219,9 @@ is the only momentary occupant the cell SHALL report free.
 ### Requirement: Movement destination occupancy
 
 A movement controller deciding whether a destination cell is occupied SHALL query the composite
-occupancy snapshot at the destination surface level (defaulting to the unit's current surface)
-with itself excluded. The decision SHALL treat buildings as ground-only facts, so a building
+occupancy snapshot at the destination surface level with itself excluded. A caller that names no
+level SHALL get the unit's current surface where the cell carries that deck, and ground otherwise.
+Registry lookups that give the same answer MAY settle a cell before the snapshot is built. The decision SHALL treat buildings as ground-only facts, so a building
 footprint SHALL NOT make a deck above it occupied.
 The decision SHALL ignore grid entries that have no `MovementController`. Any unit on the queried
 level SHALL make the cell occupied, except that a sharing mover SHALL ignore other sharing units.
@@ -235,6 +236,11 @@ per candidate.
 #### Scenario: Destination level drives the building check
 - **WHEN** a ground unit orders a move to a level-1 deck over a building footprint
 - **THEN** the destination check uses level 1 and the building below does not relocate the order
+
+#### Scenario: Traffic below a deck does not relocate a deck move
+- **WHEN** a unit on a deck approaches a deck cell, or repairs its path to one, while another unit
+  is parked on the ground beneath that cell
+- **THEN** the destination is not relocated and the unit stays on the deck
 
 #### Scenario: Entry without a controller does not block
 - **WHEN** the grid holds an entry whose `mc` is null and a movement controller asks whether that

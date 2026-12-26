@@ -113,6 +113,21 @@ not block the same cell's deck key; `_build_blocked_cells` therefore stays at th
 `occ.building or occ.blocked or occ.reserved`; it does not gain `moving`, `shared_moving`, or
 `bib`. `find_wait_cell` keeps its separate `is_bib_cell` exclusion.
 
+Review follow-up. Excluding the mover itself also changed two things that the old predicate hid,
+because `is_cell_blocked` counted an idle non-sharer's own cell as occupied:
+
+- An order to the unit's own cell used to step aside to a neighbour and now found an empty path.
+  It settles on the cell and arrives instead, so a harvester standing on the dock cell docks.
+- A chase whose stop fell in the attacker's own cell did the same. The attacker is out of range
+  there, so `CombatComponent` picks the closer stop.
+
+A move that names no level resolves it with `_level_on_cell`: the unit's surface where the cell has
+that deck, else ground. Re-targets of the current move pass its destination level. Checking level 0
+for both relocated deck units off cells with ground traffic below. `_is_cell_occupied` answers from
+the `SpatialHash` registries first, because the snapshot costs 5 to 9 us and the predicate runs per
+spiral candidate and per waiting unit per tick; `HarvestComponent` uses `is_cell_reserved` for the
+same reason.
+
 ### D4 — CellOccupancy partition
 
 `CellOccupancy` gains `shared_moving: bool`. The four momentary buckets partition `units`:
