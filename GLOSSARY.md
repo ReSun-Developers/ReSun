@@ -163,7 +163,7 @@ are 45°-rotated rectangles, i.e. diamonds.
 |------|---------|-------|
 | power grid | Per-player aggregate of building power: `output` (Σ positive `power`) − `drain` (Σ \|negative\|). PowerGrid autoload is the authority; registered from tree add/remove of `PowerComponent`s. | [power-grid](openspec/specs/power-grid/spec.md) · scripts/core/PowerGrid.gd |
 | low power | Grid state where `sum < 0`; immediate on registry change. `drain = 0` grids are never low power. | [power-grid](openspec/specs/power-grid/spec.md) |
-| powered-down | Runtime offline state (`PowerComponent.is_online == false`) of a structure that *requires* power, under low power. Combat holds fire, radar reports offline, power-gated animation clips pause. Producers never power down in this phase. | [power-grid](openspec/specs/power-grid/spec.md) |
+| powered-down | Runtime offline state (`PowerComponent.is_online == false`) of a structure that *requires* power, under low power. Combat holds fire, radar reports offline, power-gated animation clips pause, gated lights go dark. Producers never power down in this phase. | [power-grid](openspec/specs/power-grid/spec.md) |
 | build rate | Production speed multiplier from power: 1.0 healthy; in low power `lerp(worst, best, output/drain)` (defaults 0.3 → 0.75). Slows production, never halts it. | [power-grid](openspec/specs/power-grid/spec.md) · [add-power-grid design](openspec/changes/add-power-grid/design.md) |
 | power bar | TS-style twin bar on the sidebar's left edge: black column backing a green output fill with a red drain fill in front (red rises above green on deficit). Fills map through `(value/2000)^0.4` and ease toward live PowerGrid targets. | [power-grid](openspec/specs/power-grid/spec.md) · scripts/ui/PowerBar.gd |
 
@@ -198,9 +198,10 @@ are 45°-rotated rectangles, i.e. diamonds.
 | stagger | Fire discipline: sockets fire in order, each `fire_delay` seconds after the previous. | [turret-system change](openspec/specs/turrets/spec.md) |
 | turret | A `yaw_free` socket that yaws to the target while the body holds course; a fixed socket keeps the whole-body facing gate. | [turret-system change](openspec/specs/turrets/spec.md) · scripts/components/TurretComponent.gd |
 | flight model | Per-projectile behavior chosen by `ProjectileData` flags: teleport-detonate (`is_invisible`) vs real flight (straight + optional homing). One branch set inside ProjectileController — mirrors the locomotor pattern, not component nodes. | [projectile-system change](openspec/changes/archive/2026-08-27-projectile-system/specs/projectile-runtime/spec.md) · scripts/components/ProjectileController.gd |
-| teleport-detonate | Invisible projectiles skip flight: spawn at the muzzle, position at the target coordinate, detonate at dispatch (same tick as the legacy hitscan path) through the hitbox pipeline. Behavior-preserving against the legacy hitscan path. | [projectile-system change](openspec/changes/archive/2026-08-27-projectile-system/specs/projectile-runtime/spec.md) |
+| teleport-detonate | Invisible projectiles skip flight: spawn at the muzzle, position at the target coordinate, and detonate at dispatch (same tick as the legacy hitscan path) through `WeaponDetonation`. Behavior-preserving against the legacy hitscan path. | [projectile-runtime](openspec/specs/projectile-runtime/spec.md) |
 | detonation trigger | Ordered first-match causes a projectile detonates: contact, close proximity while armed, overshoot (target distance stops decreasing), max range. Close detonations snap onto the victim's center. | [projectile-system change](openspec/changes/archive/2026-08-27-projectile-system/specs/projectile-runtime/spec.md) |
 | arming | `ProjectileData.arm_delay` frames after spawn during which a projectile cannot detonate at all. Frame-based, not distance-based (original engine armed by distance). | scripts/data/ProjectileData.gd |
+| detonation module | One typed weapon-impact path (`WeaponDetonation.detonate`) shared by hitscan and projectile arrival: victim and impact-point resolution, warhead damage, cell-overlay damage, and one impact report. | [weapon-detonation](openspec/specs/weapon-detonation/spec.md) · scripts/combat/WeaponDetonation.gd |
 
 ## Movement
 
@@ -255,6 +256,10 @@ are 45°-rotated rectangles, i.e. diamonds.
 | clip role | What drives a clip: `ACTIVE` loops and is power-gated/damaged-swapped; `DOOR`, `PRODUCTION`, `BUILDUP`, etc. are one-shot lifecycle clips. | [art-component change](openspec/changes/art-component-animation-engine/specs/art-component/spec.md) |
 | damaged clip | `AnimClipData.damaged_model_path`: a separate GLB shown in place of an `ACTIVE` clip at health ≤ 50%, reverting above. | [art-component change](openspec/changes/art-component-animation-engine/specs/art-component/spec.md) |
 | theater variant | With `ArtData.new_theater`, an art path resolves to `<name>_<theater>.<ext>` (e.g. `gdi_conyard01_snow.glb`) when that file exists, else the generic path. Suffix is the full theater id, not the TS letter. | [art-component change](openspec/changes/art-component-animation-engine/specs/art-component/spec.md) · scripts/data/ArtData.gd |
+| team colour | The owner's `PlayerData.color` shown on masked areas of a model with `ArtData.is_remappable`. One value per instance; the material is shared by all owners. | [team-colour](openspec/specs/team-colour/spec.md) · scripts/core/TeamColor.gd |
+| team mask | Where a model takes the team colour: alpha of the base colour texture, stored as `1 - 0.5 * mask`. | [model-authoring-contract](docs/model-authoring-contract.md) |
+| damaged body | `ArtData.damaged_model_path`: a second base model shown in place of a structure's body at health ≤ 50%, reverting above. | [art-component](openspec/specs/art-component/spec.md) · scripts/data/ArtData.gd |
+| gated light | A light or emissive surface in a structure model that is off while the structure is powered-down. Nodes named `LIGHT_ALWAYS_*` are exempt. | [model-lights](docs/model-lights.md) · scripts/core/ModelLights.gd |
 
 ## Visual Effects (FX)
 
@@ -263,7 +268,7 @@ are 45°-rotated rectangles, i.e. diamonds.
 | `FxData` | One one-shot visual effect as a `.tres`: `kind` is `SPRITE` (animated billboard via `SpriteFrames`, PNG sequence or sprite sheet) or `PARTICLES` (embedded `ParticleProcessMaterial` + draw material). Purely visual — no audio field. | [fx-system](openspec/specs/fx-system/spec.md) · scripts/data/FxData.gd |
 | `FxSystem` | Autoload that plays one-shot effects (`play(fx, transform)`) with a deterministic duration timer, and gates them to fog: no spawn in shroud/fog, live effects freeze while hidden. | [fx-system](openspec/specs/fx-system/spec.md) · scripts/core/FxSystem.gd |
 | muzzle flash | One-shot effect played at a weapon's muzzle on each shot (`WeaponData.muzzle_fx`). | [combat-firing](openspec/specs/combat-firing/spec.md) |
-| impact FX | One-shot effect played at a victim on each damaging hit (`WarheadData.impact_fx`), fired from the shared damage choke point so it covers projectile and hitscan hits. | [entity-factory](openspec/specs/entity-factory/spec.md) |
+| impact FX | One-shot effect played at the resolved impact point on each weapon detonation (`WarheadData.impact_fx`), played by `FxSystem.play_impact` behind the detonation module so it covers both projectile arrival and hitscan. | [fx-system](openspec/specs/fx-system/spec.md) |
 
 ## Data Fields (high-drift picks)
 

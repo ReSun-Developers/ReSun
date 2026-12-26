@@ -95,6 +95,17 @@ The factory SHALL add components based on these rules:
 - **WHEN** EntityData has `entity_type = VEHICLE`, `INFANTRY`, or `AIRCRAFT` and `foundation = Vector2i(1, 1)`
 - **THEN** the created entity has no FoundationComponent
 
+### Requirement: Component scripts match their node type
+Every component script that `EntityFactory` attaches SHALL sit on a node whose class is, or inherits from, the native type the script extends. The factory SHALL attach a configured `TurretComponent` when the entity's `ArtData` declares at least one socket.
+
+#### Scenario: Whole catalogue
+- **WHEN** each registered entity is created
+- **THEN** every scripted component node inherits from its script's native base type
+
+#### Scenario: Unit with sockets
+- **WHEN** `EntityFactory.spawn("GDI_MAMMOTH_MK2")` is called
+- **THEN** the entity's `TurretComponent` reports a yaw for each of its five sockets
+
 ### Requirement: Component wiring
 The factory SHALL wire component references programmatically after instantiation. HitboxComponent and SelectComponent SHALL receive a reference to HealthComponent.
 
@@ -181,45 +192,6 @@ On `HealthComponent.health_zero`, EntityFactory SHALL free the entity. If the en
 - **WHEN** a rail bridge entity is created
 - **THEN** its component reports the rail kind on a high deck level
 
-### Requirement: Warhead impact FX
-
-On each damaging hit, `EntityFactory` SHALL resolve the hit's warhead from the `HealthComponent.damage_taken` `damage_type` through `GlobalRules` and play `warhead.impact_fx` through `FxSystem.play` at the victim's `global_position`. A `null` `impact_fx`, an empty `damage_type`, or an unresolvable warhead SHALL play nothing. Because the trigger is the shared damage signal, this SHALL cover both the projectile and the fallback hitscan damage paths without a separate projectile hook. The per-victim report SHALL apply only to combat entities; cell overlays (bridge span, ice, tiberium) SHALL be excluded from this trigger, because their damage is applied by the warhead-gated cell pass, which plays the shot's single report once at the impact point. One resolved shot SHALL therefore play the impact effect at most once, never once per damaged cell victim. Fog gating is delegated to `FxSystem` (see the `fx-system` capability).
-
-#### Scenario: Damaging hit plays impact FX
-
-- **WHEN** an entity takes damage whose warhead has a non-null `impact_fx`
-- **THEN** the effect is played at the victim's position
-
-#### Scenario: Projectile hit path
-
-- **WHEN** a projectile detonates on a victim through the hitbox pipeline and the warhead has an `impact_fx`
-- **THEN** the impact effect is played at the victim
-
-#### Scenario: Hitscan hit path
-
-- **WHEN** a weapon applies fallback hitscan damage and the warhead has an `impact_fx`
-- **THEN** the impact effect is played at the victim
-
-#### Scenario: Mixed entity and overlay hit plays one impact effect
-
-- **WHEN** a shot damages both a combat entity and a cell overlay at the same impact point and the warhead has an `impact_fx`
-- **THEN** exactly one impact effect plays at that point, not one per victim
-
-#### Scenario: No impact FX is silent
-
-- **WHEN** the resolved warhead's `impact_fx` is `null`
-- **THEN** no effect node is spawned
-
-#### Scenario: Non-warhead damage is silent
-
-- **WHEN** an entity takes damage with an empty `damage_type` (crush, drowning)
-- **THEN** no impact effect is played
-
-#### Scenario: Unknown warhead is silent
-
-- **WHEN** `damage_type` does not resolve to a warhead in the GlobalRules registry
-- **THEN** no impact effect is played and no error is raised
-
 ### Requirement: Single entity spawn seam
 
 `EntityFactory` SHALL provide `spawn(entity_id, placement)` as the single seam through which entities enter the world. The seam SHALL own assembly and insertion: it resolves the entity data (applying `placement.overrides`), assigns `placement.player_id` and `placement.world_pos` before the entity joins the scene tree, attaches it under `placement.parent` (defaulting to the match world's entity container, then the current scene), and — for a non-detached spawn — emits a spawn event. Callers SHALL retain placement policy — cost deduction, placement validation, terrain flattening, build-up animation, map rotation and deck height, health overrides, and their post-insertion steps — and SHALL NOT re-implement insertion.
@@ -288,3 +260,32 @@ Both SHALL return null when the active rules are absent or no candidate exists. 
 #### Scenario: Tiberian Sun resolves its canonical pair
 - **WHEN** the TS game's entity catalog is registered
 - **THEN** the primary tree is `TIBERIUM_TREE` and the primary resource entity is `TIBERIUM_RIPARIUS`, not an overlay variant such as `TIBERIUM_BLUE_01`
+
+### Requirement: Selection group membership derives from EntityData flags
+
+`EntityFactory.create_entity` SHALL add an entity to the `selectable` group only when `EntityData.is_selectable` is `true`, and to the `drag_selectable` group only when `EntityData.is_drag_selectable` is `true` and the entity type is a unit type. Buildings SHALL never join `drag_selectable`. `EntityPlacer`'s preview group restoration SHALL apply the same rule when it restores groups on a previously detached preview, reading the restored entity's `SelectComponent` flags so the component and group membership cannot disagree.
+
+#### Scenario: Non-selectable unit
+
+- **WHEN** a unit is spawned from data with `is_selectable = false` and `is_drag_selectable = false`
+- **THEN** it is not in `selectable` and is not in `drag_selectable`
+
+#### Scenario: Drag-only opt-out stays click-selectable
+
+- **WHEN** a unit is spawned from data with `is_selectable = true` and `is_drag_selectable = false`
+- **THEN** it is in `selectable` but not in `drag_selectable`
+
+#### Scenario: Non-selectable building
+
+- **WHEN** a building is spawned from data with `is_selectable = false`
+- **THEN** it is not in `selectable` and not in `drag_selectable`
+
+#### Scenario: Restored preview honors the flags
+
+- **WHEN** a detached placement preview is restored for data with `is_selectable = false` and `is_drag_selectable = false`
+- **THEN** the restored entity does not join `selectable` or `drag_selectable`
+
+#### Scenario: Restored preview honors drag opt-out
+
+- **WHEN** a detached placement preview is restored for data with `is_selectable = true` and `is_drag_selectable = false`
+- **THEN** the restored entity joins `selectable` but not `drag_selectable`

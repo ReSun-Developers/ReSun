@@ -326,6 +326,30 @@ func test_apply_snapshot_restores_selection():
     target.free()
 
 
+func test_apply_snapshot_does_not_select_non_selectable_target():
+    if _sm == null:
+        TestHelper.fail("SelectionManager not injected")
+        return
+
+    _sm.deselect_all()
+    var target := Node3D.new()
+    var scene := load("res://scenes/components/SelectComponent.tscn") as PackedScene
+    var select_component := scene.instantiate() as SelectComponent
+    select_component.name = "SelectComponent"
+    select_component.is_selectable = false
+    target.add_child(select_component)
+    var deploy := DeployComponent.new()
+    _sm.add_child(target)
+
+    deploy._apply_snapshot(target, {"health_ratio": 1.0, "was_selected": true, "player_id": 1})
+    var selected: bool = _sm.is_entity_selected(select_component) or select_component.is_selected
+
+    _sm.deselect_all()
+    deploy.free()
+    target.free()
+    TestHelper.assert_true(not selected, "deploying into a non-selectable entity selects nothing")
+
+
 func test_apply_snapshot_respects_transfer_health_ratio_flag():
     var target := Node3D.new()
     var health := HealthComponent.new()
@@ -737,7 +761,7 @@ func test_execute_deploy_blocked_leaves_move_intact():
 
     TestHelper.assert_true(not ok, "deploy fails when no free cell exists")
     TestHelper.assert_eq(
-        mc._state, MovementController.State.MOVING, "failed deploy leaves the move intact"
+        mc.get_state(), MovementController.State.MOVING, "failed deploy leaves the move intact"
     )
     TestHelper.assert_true(not mc._waypoints.is_empty(), "failed deploy keeps the move path")
 

@@ -115,13 +115,18 @@ func _release_key(key: int) -> void:
         # that drifts/slides as the entity keeps moving).
         visual.reparent(entry["original_parent"], false)
         visual.transform = entry["local_transform"]
-    # A released tiberium ghost hands the harvest-stage container back; re-apply
-    # the live stage (health may have changed while the visual was frozen).
+    # The visual is live again; re-apply state that changed while it was frozen
+    # (tiberium harvest stage, structure damage, power and owner).
     var source: Node3D = entry["source"]
     if is_instance_valid(source):
         var rc := source.get_node_or_null("ResourceComponent") as ResourceComponent
         if rc:
             rc.refresh_visual()
+        var art := source.get_node_or_null("ArtComponent") as ArtComponent
+        if art:
+            # First pick the body that belongs on display: it may be created here.
+            art.refresh_visual()
+            art.refresh_team_color()
 
 
 ## Shared death capture: an entity removed while its cell is fog keeps its

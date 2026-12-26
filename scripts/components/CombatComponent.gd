@@ -100,6 +100,8 @@ var _power_resolved: bool = false
 ## declares sockets; it owns the per-socket yaw used for aim and rendering.
 var _turret: TurretComponent = null
 var _turret_resolved: bool = false
+## socket id -> aimed at the target this tick, written by _aim_turrets().
+var _aimed_sockets: Dictionary = {}
 
 
 func configure(data: EntityData) -> void:
@@ -375,6 +377,7 @@ func _physics_process(delta: float) -> void:
     var body_aligned := true
     if _needs_body_facing() and not close:
         body_aligned = _is_facing_target(delta)
+    _aim_turrets(delta)
     for channel in _channels:
         _tick_channel(channel, delta, body_aligned, close)
 
@@ -402,16 +405,15 @@ func _needs_body_facing() -> bool:
     return false
 
 
-## Slews every yaw-free mount at the target. Used on the chase path (target out
-## of range); in-range ticks aim via _tick_channel.
+## Slews every yaw-free socket at the target once per tick, in and out of range.
+## Going by socket instead of by channel covers a socket no weapon uses, a socket
+## shared by several channels, and a socket whose channel is mid-burst.
 func _aim_turrets(delta: float) -> void:
-    if _turret == null or not _attack_active:
+    if _turret == null:
         return
-    for channel in _channels:
-        if not channel.yaw_free:
-            continue
-        for socket_id in channel.socket_ids:
-            _turret.slew(socket_id, _effective_target_pos(), delta)
+    for socket in _turret.get_sockets():
+        if socket and socket.yaw_free:
+            _aimed_sockets[socket.id] = _turret.slew(socket.id, _effective_target_pos(), delta)
 
 
 ## Raw engagement point: the entity's origin while one is held, otherwise the
@@ -459,8 +461,8 @@ func _longest_range_weapon() -> WeaponData:
     return best
 
 
-## Advances one channel: aim (every tick, so turrets track continuously), then
-## fire subject to that channel's own cooldown, range, and fire discipline.
+## Advances one channel: read the aim result of this tick, then fire subject to
+## that channel's own cooldown, range, and fire discipline.
 func _tick_channel(channel: FireChannel, delta: float, body_aligned: bool, close: bool) -> void:
     channel.cooldown = maxf(channel.cooldown - delta, 0.0)
 
@@ -480,7 +482,7 @@ func _tick_channel(channel: FireChannel, delta: float, body_aligned: bool, close
     if channel.yaw_free and _turret:
         var aimed := true
         for socket_id in channel.socket_ids:
-            if not _turret.slew(socket_id, _effective_target_pos(), delta):
+            if not _aimed_sockets.get(socket_id, false):
                 aimed = false
         channel.aimed = aimed
     else:
@@ -527,6 +529,10 @@ func _fire_channel(channel: FireChannel) -> void:
         return
     for i in channel.socket_ids.size():
         _fire_socket(channel, i)
+        # A shot that kills at once ends the engagement. The next one would have
+        # no target and land on the shooter's own cell.
+        if not _attack_active:
+            break
     channel.cooldown = _rof_seconds(channel.weapon)
 
 
@@ -626,7 +632,7 @@ func _spawn_projectile(
     var projectile := PROJECTILE_SCENE.instantiate() as ProjectileController
     if not projectile:
         return
-    projectile.setup(data, weapon, shooter, target, _engagement_pos())
+    projectile.setup(data, weapon, shooter, target, _engagement_pos(), get_effective_damage(weapon))
     projectile.set_spawn_origin(muzzle_origin)
     var container: Node = World.spawn_container(World.Bucket.EFFECTS, shooter.get_parent())
     if not container:
@@ -637,76 +643,9 @@ func _spawn_projectile(
 
 
 func _apply_hitscan_damage(weapon: WeaponData, target: Node3D) -> void:
-    # Impact point, not aim point: a building reads on the nearest footprint
-    # point (so effects land on the wall), a ground shot on the cell centre.
-    var impact_pos := _engagement_pos() if target == null else _victim_impact_pos(target)
-    var victim := target
-    if victim == null and SpatialHash.instance:
-        # Ground engagement: the shot lands on the cell's occupant instead.
-        victim = SpatialHash.instance.resolve_cell_victim(
-            CellUtil.world_to_cell(impact_pos), impact_pos, get_parent() as Node3D
-        )
-    var entity_hit := false
-    if victim != null and not SpatialHash.is_overlay_entity(victim):
-        var health := victim.get_node_or_null("HealthComponent") as HealthComponent
-        if health:
-            entity_hit = true
-            var target_stats := victim.get_node_or_null("StatsComponent") as StatsComponent
-            var target_armor := target_stats.armor if target_stats else "none"
-            var damage := GlobalRules.compute_warhead_damage(
-                get_effective_damage(weapon), weapon.warhead, target_armor
-            )
-            health.take_damage(damage, weapon.warhead, get_parent() as Node3D, impact_pos)
-    # An overlay (tiberium/bridge/ice) is left to the warhead-gated overlay pass:
-    # a warhead without the matching flag deals no damage but the impact effect
-    # still plays through the fallback below.
-    var overlay_hit := _damage_cell_overlays(weapon, impact_pos, victim if entity_hit else null)
-    if not entity_hit and not overlay_hit:
-        EntityFactory.play_impact_effects_at(weapon.warhead, impact_pos)
-
-
-## World point a direct hit on `entity` reads on: the nearest footprint point of
-## a structure facing the shooter, otherwise the entity origin.
-func _victim_impact_pos(entity: Node3D) -> Vector3:
-    var stats := entity.get_node_or_null("StatsComponent") as StatsComponent
-    if stats and stats.is_structure():
-        var fc := entity.get_node_or_null("FoundationComponent") as FoundationComponent
-        if fc:
-            return fc.nearest_world_point(global_position)
-    return entity.global_position
-
-
-## Applies the warhead's cell-overlay damage (bridge, ice, tiberium) at the
-## impact cell. Returns true when at least one overlay took the hit, so the
-## caller knows whether the warhead's own impact effects already played through
-## the damage choke point.
-func _damage_cell_overlays(weapon: WeaponData, impact_pos: Vector3, exclude: Node3D) -> bool:
-    if SpatialHash.instance == null:
-        return false
-    var rules := GlobalRules.get_current()
-    if rules == null:
-        return false
-    var warhead := rules.get_warhead(weapon.warhead)
-    if warhead == null:
-        return false
-    var shooter := get_parent() as Node3D
-    var applied := false
-    for overlay in SpatialHash.instance.find_cell_overlays(
-        CellUtil.world_to_cell(impact_pos), warhead, exclude
-    ):
-        var health := overlay.get_node_or_null("HealthComponent") as HealthComponent
-        if health == null:
-            continue
-        var overlay_stats := overlay.get_node_or_null("StatsComponent") as StatsComponent
-        var overlay_armor := overlay_stats.armor if overlay_stats else "none"
-        var damage := GlobalRules.compute_warhead_damage(
-            get_effective_damage(weapon), weapon.warhead, overlay_armor
-        )
-        if damage <= 0:
-            continue
-        health.take_damage(damage, weapon.warhead, shooter)
-        applied = true
-    return applied
+    WeaponDetonation.detonate(
+        weapon, get_parent() as Node3D, get_effective_damage(weapon), target, _engagement_pos()
+    )
 
 
 func _play_fire_sound(weapon: WeaponData) -> void:
@@ -767,30 +706,31 @@ func _move_toward_target(force: bool = false) -> void:
         # A chase stop can land inside a building footprint when the enemy hugs
         # a wall: relocate to the nearest passable cell so the destination is
         # never blocked before the move is even issued.
-        stop_pos = CellUtil.cell_to_world(
-            mc.find_nearest_free_cell(CellUtil.world_to_cell(stop_pos))
-        )
+        var own_cell := CellUtil.world_to_cell(entity.global_position)
+        var stop_cell := mc.find_nearest_free_cell(CellUtil.world_to_cell(stop_pos))
+        stop_pos = CellUtil.cell_to_world(stop_cell)
         # Relocation can push the stop beyond weapon range (short-range units).
         # Pull it back inside the range circle so the attacker fires on arrival
         # instead of idling out of range and re-planning forever. If it still
         # cannot be kept in range and passable, back off like a failed path.
+        # The attacker is out of range where it stands, so its own cell is never
+        # a useful stop either.
         var re_to_target := target_pos - stop_pos
         var re_dist := Vector3(re_to_target.x, 0.0, re_to_target.z).length()
-        if re_dist > range_world + 0.01:
+        if re_dist > range_world + 0.01 or stop_cell == own_cell:
             var approach := Vector3(to_target.x, 0.0, to_target.z).normalized()
             var inner := maxf(range_world - CellUtil.CELL_SIZE, range_world * 0.5)
             stop_pos = target_pos - approach * inner
-            stop_pos = CellUtil.cell_to_world(
-                mc.find_nearest_free_cell(CellUtil.world_to_cell(stop_pos))
-            )
+            stop_cell = mc.find_nearest_free_cell(CellUtil.world_to_cell(stop_pos))
+            stop_pos = CellUtil.cell_to_world(stop_cell)
             var re2 := Vector3(target_pos.x - stop_pos.x, 0.0, target_pos.z - stop_pos.z).length()
-            if re2 > range_world + 0.01:
+            if re2 > range_world + 0.01 or stop_cell == own_cell:
                 _chase_retry_after = _now() + CHASE_RETRY_BACKOFF
                 return
     _combat_move = true
     _chase_leg_enemy_cell = CellUtil.world_to_cell(_engagement_pos())
     _last_chase_replan_time = _now()
-    mc.set_target_position(stop_pos, false, true)
+    mc.approach(stop_pos)
 
 
 ## World-space positions of airborne jumpjets within the 3x3 cells around the
