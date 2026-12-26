@@ -12,8 +12,20 @@ colour, and instance it. Checked with Blender 5.2.1 and Redot 26.2.
 | Front | Blender **+Y**. Export turns it into -Z, the engine's forward. A model facing Blender's Front view (-Y) drives backwards. |
 | Pivot | World origin at ground centre: centre of the footprint, Z = 0 where it touches the ground. |
 | Transforms | Apply rotation and scale before export. |
-| Meshes | One mesh object, one material slot. |
+| Meshes | One mesh object, one material slot. Parts that must be separate objects share that one material. |
 | UVs | One UV map. No mapping nodes, no vertex colours. |
+
+Unit parts become one draw call only if they share one material resource and have the same vertex data (UV
+maps, tangents, skin). Every other material is another draw call for each unit type and map region. In a
+structure each mesh object is drawn separately.
+
+LODs of a unit are generated from its mesh when the model is first used in a match, not at import. That
+takes about 2 ms per 1,000 triangles (4.5 ms for a 2,240-triangle test tank), and a LOD may differ from the
+full mesh by at most one pixel at the widest zoom. So LODs do not rescue a mesh that is too dense: keep a
+unit near the triangle target for its class, and do not author LODs yourself.
+
+A damaged structure body (`ArtData.damaged_model_path`) is a complete second GLB. All rules here apply to
+it too, team mask included.
 
 A turret that yaws is its own GLB:
 
@@ -36,9 +48,9 @@ double sided otherwise, and the engine draws front faces only).
 Occlusion is only read from the same image as roughness and metallic.
 
 Use emission for windows, screens and lamps. It is not tinted, and it goes dark when a structure loses
-power. Real lights are objects in the structure's GLB. [`model-lights.md`](model-lights.md) (added by
-#541) covers lights, lamps that stay on, and the damaged body. A lamp that stays on is a separate object
-that shares the material, so it is the exception to the one-mesh rule.
+power. Real lights are objects in the structure's GLB. [`model-lights.md`](model-lights.md) covers
+lights, lamps that stay on, and the damaged body. A lamp that stays on is a separate object that shares the
+model's material.
 
 ## Team mask
 
@@ -82,6 +94,7 @@ Load the saved PNG into the material. The exporter then copies the file byte for
 ## Export and import
 
 1. Export with **File → Export → glTF 2.0**, format GLB, default options. Images must be PNG: JPEG has no alpha.
+   A structure with lights also needs the two exporter settings in [`model-lights.md`](model-lights.md).
 2. Copy the GLB into the game's `assets/models/` and let Redot import it. It extracts each texture
    next to the GLB as `<model>_<image>.png`.
 3. Set `compress/mode=2` (VRAM Compressed) and `mipmaps/generate=true` in the textures' `.import` files.
@@ -102,7 +115,8 @@ Units get the owner colour from MultiMesh custom data and everything else from a
 The per-instance layout is documented in `shaders/entities/TeamColor.gdshader`.
 
 Every node-tree mesh with this material takes 16 of the 65,536 entries in the engine's instance
-uniform buffer, hidden or not, so 4,096 such meshes can exist at once: structures, clips, placeholders,
+uniform buffer, hidden or not, so 4,096 such meshes can exist at once: structures (a damaged body counts
+separately once it was shown), clips, placeholders,
 and units that did not get an instance. Instanced units take none, because their hidden tree stays
 untinted; each of their MultiMesh buckets takes one. Meshes beyond the limit log an error, show no team
 colour, and may ignore a blackout. This is one more reason for one mesh per model. The limit is the
