@@ -67,3 +67,7 @@ A ground unit that dies in view and has a `DIE` clip SHALL leave its instance be
 #### Scenario: Unit loads into a transport
 - **WHEN** a unit is removed without dying
 - **THEN** no corpse remains
+
+#### Scenario: Unit leaves a transport
+- **WHEN** a unit that was taken out of the scene tree is put back
+- **THEN** it is drawn as an instance again and its clips follow its state

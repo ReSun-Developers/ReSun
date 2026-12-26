@@ -53,9 +53,14 @@ In Blender:
 - Make one NLA track per clip and name the **track** `idle`, `move`, `fire` or `die`. If several objects
   move, give each of them a track with the same name; the exporter joins them into one clip.
 - In the exporter choose **Animation → Animation mode → NLA Tracks**.
+- Under **Animation → Rest & Ranges** tick **Set All glTF Animation Starting at 0**. Without it the frames
+  before a strip become part of the clip: one still frame per loop for a strip that starts at frame 1, many
+  more if the strips follow each other.
 - A looping clip ends on the pose it starts with. The last key is part of the loop, so do not leave it out.
 - Key a spinning part (rotor, fan) in every clip of the unit, or it stops when the clip changes. It must
   complete whole turns in a loop, with linear interpolation, and turn less than 180 degrees per frame.
+- A part that a clip hides by scaling it to 0, such as a muzzle flash, needs its normal size in the scene when
+  you export. The engine takes its shape from there.
 - At most 4 bones per vertex; the engine keeps the 4 strongest. For machines, give each part one bone, or
   make it its own object.
 - Only position, rotation and scale are read. Shape keys and material animation are ignored.
