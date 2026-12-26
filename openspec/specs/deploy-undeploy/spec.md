@@ -97,3 +97,15 @@ cell exists, deploy SHALL fail and leave the entity's current orders untouched.
 - **WHEN** the player issues Stop while a unit is seeking or rotating to deploy
 - **THEN** the deploy SHALL be cancelled, the unit SHALL become commandable
   again, and it SHALL NOT resume the deploy
+
+### Requirement: Deploy carries the selection to a selectable result
+
+When a selected entity deploys or undeploys, the resulting entity SHALL be selected if its `is_selectable` is `true`. If it is `false`, the result SHALL NOT be selected.
+
+#### Scenario: Selected unit deploys into a selectable building
+- **WHEN** a selected unit deploys into a building with `is_selectable = true`
+- **THEN** the building SHALL be selected
+
+#### Scenario: Selected unit deploys into a non-selectable building
+- **WHEN** a selected unit deploys into a building with `is_selectable = false`
+- **THEN** the building SHALL NOT be selected

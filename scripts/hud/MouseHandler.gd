@@ -324,16 +324,21 @@ func _handle_left_click_normal(mouse_pos: Vector2, shift_pressed: bool) -> void:
         # only select when no order applies (enemy and friendly alike, so a
         # shift+click selects rather than queueing an attack). SelectionManager
         # clears cross-ownership mixes.
-        if select_comp and selection_manager:
-            if not shift_pressed:
-                if _try_execute_orders(intake):
-                    return
-            selection_manager.select_entity(select_comp, shift_pressed)
-        return
+        if select_comp.is_selectable:
+            if selection_manager:
+                if not shift_pressed:
+                    if _try_execute_orders(intake):
+                        return
+                selection_manager.select_entity(select_comp, shift_pressed)
+            return
+        # Not selectable: still a full order target (attack, dock). With no order
+        # to give, the click means the ground under it, as the cursor shows.
+        if _try_execute_orders(intake):
+            return
 
     # Interact hitboxes (tiberium, dock) — layer 17.
     var interact: Dictionary = probe["interact"]
-    if not interact.is_empty():
+    if unit.is_empty() and not interact.is_empty():
         var target: Node3D = interact["entity"]
         if target and _try_execute_orders(OrderProbe.from_entity(target, shift_pressed)):
             return
