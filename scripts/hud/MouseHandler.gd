@@ -319,16 +319,21 @@ func _handle_left_click_normal(mouse_pos: Vector2, shift_pressed: bool) -> void:
         # only select when no order applies (enemy and friendly alike, so a
         # shift+click selects rather than queueing an attack). SelectionManager
         # clears cross-ownership mixes.
-        if select_comp and selection_manager:
-            if not shift_pressed:
-                if _try_execute_orders(intake):
-                    return
-            selection_manager.select_entity(select_comp, shift_pressed)
-        return
+        if select_comp.is_selectable:
+            if selection_manager:
+                if not shift_pressed:
+                    if _try_execute_orders(intake):
+                        return
+                selection_manager.select_entity(select_comp, shift_pressed)
+            return
+        # Not selectable: still a full order target (attack, dock). With no order
+        # to give, the click means the ground under it, as the cursor shows.
+        if _try_execute_orders(intake):
+            return
 
     # Interact hitboxes (tiberium, dock) — layer 17.
     var interact: Dictionary = probe["interact"]
-    if not interact.is_empty():
+    if unit.is_empty() and not interact.is_empty():
         var target: Node3D = interact["entity"]
         if target and _try_execute_orders(OrderProbe.from_entity(target, shift_pressed)):
             return
@@ -467,15 +472,11 @@ func _handle_hover_preview(mouse_pos: Vector2) -> void:
     if not unit.is_empty():
         var select_comp: SelectComponent = unit["select_comp"]
         var entity: Node3D = unit["entity"]
-        if select_comp and select_comp.is_selectable and entity and _is_fog_visible(entity):
+        if select_comp and entity and _is_fog_visible(entity):
             _hover_miss_count = 0
             selection_manager.set_hover_preview(true, select_comp)
             _hovered_entity = entity
             return
-        if select_comp and not select_comp.is_selectable:
-            if selection_manager.is_hovering or is_instance_valid(_hovered_entity):
-                selection_manager.clear_hover_preview()
-            _hovered_entity = null
 
     var interact: Dictionary = probe["interact"]
     if not interact.is_empty():

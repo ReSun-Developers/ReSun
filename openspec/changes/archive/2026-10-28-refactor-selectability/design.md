@@ -21,7 +21,9 @@
 - `SelectComponent._ready`: unless detached, join `selectable` only if `is_selectable` and `entities` always (both for units and structures); join `drag_selectable` only if `is_drag_selectable` and the box is not a Structure. This covers entities instantiated outside the factory, including standalone structure scenes.
 - `SelectionManager._is_entity_selectable`: return false when `entity.is_selectable` is false, before the parent/bounds/shroud checks. This gates `select_entity` (click) and `MouseHandler._select_entities_2d_projected` (box).
 - `SelectionManager.select_entity`: check the gate after the shift-click removal branch, so an already-selected entity can still be shift-click removed.
-- `SelectionManager.set_hover_preview`: a non-selectable component coerces `enabled` to `false` and `entity` to `null`, so the previous hover clears and `is_hovering` ends `false`. `MouseHandler._handle_hover_preview` also requires `select_comp.is_selectable` so a non-selectable unit is not stored as `_hovered_entity` (which drives the cursor probe); the interact pass for resource/dock entities is unaffected because those are not selectable units.
+- `SelectionManager.set_hover_preview`: a non-selectable component clears the previous hover and returns, so `is_hovering` ends `false`. `MouseHandler._handle_hover_preview` still stores the entity as `_hovered_entity`: that drives the cursor, and a non-selectable enemy must show ATTACK because a click attacks it.
+- `MouseHandler._handle_left_click_normal`: a non-selectable entity is offered to the order system; with no order the click falls through to the ground move its cursor shows.
+- `DeployComponent._apply_snapshot`: the selection moves to the deployed entity only if that entity is selectable.
 - `SelectionManager.add_entity`: remains ungated, and connects `selection_state_changed` if not already connected so programmatic selections stay reconciled.
 
 Because `is_selectable` is checked in the shared selection gate, a `drag_selectable` entity with `is_selectable = false` still cannot be box-selected even if both flags disagree; `is_drag_selectable` only controls group membership.
@@ -31,7 +33,7 @@ Because `is_selectable` is checked in the shared selection gate, a `drag_selecta
 - #166 enemy selection and command-blocking rules are untouched.
 - No `.tres` content is changed; both flags default to `true`, so no existing entity changes behavior.
 - No UI badge for unselectable entities, no per-player selectability, no hover-tooltip wording change.
-- `UnitOrderGenerator` reads the `selectable` group, so a non-selectable entity stops showing the SELECT cursor. Over a non-selectable unit the unit probe no longer sets `_hovered_entity`, so the cursor falls back to the ground probe: MOVE when the selection can move, otherwise DEFAULT. Accepted as the intended consequence; no new cursor code.
+- `UnitOrderGenerator` reads the `selectable` group, so a non-selectable entity stops showing the SELECT cursor. Order cursors (ATTACK, ENTER) are unchanged; with no order it shows MOVE when the selection can move, otherwise DEFAULT. No new cursor code.
 
 ## Tests That Must Fail On Base
 
@@ -51,6 +53,8 @@ Because `is_selectable` is checked in the shared selection gate, a `drag_selecta
 - `entity-data`: adds the `is_selectable` field requirement.
 - `entity-factory`: group membership is data-driven.
 - `select-component`: entry-time group registration honors the flags and now covers structures.
+- `order-system`: non-selectable entities stay order targets for cursor and click.
+- `deploy-undeploy`: deploy selects the result only if it is selectable.
 - `selection-manager`: click, hover, and box selection honor `is_selectable`; programmatic add stays ungated but is signal-connected.
 
 ## Risks

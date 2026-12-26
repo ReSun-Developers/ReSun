@@ -5,6 +5,7 @@ extends Node
 
 const SELECT_COMPONENT_SCENE: PackedScene = preload("res://scenes/components/SelectComponent.tscn")
 const HITBOX_SCENE: PackedScene = preload("res://scenes/components/HitboxComponent.tscn")
+const MOUSE_HANDLER_SCENE: PackedScene = preload("res://scenes/hud/MouseHandler.tscn")
 
 var _sm: Node = null
 
@@ -280,7 +281,7 @@ func test_hover_onto_non_selectable_unit_clears_previous_hover() -> void:
         )
     )
     TestHelper.assert_true(_sm.hovered_entity == null, "no selectable hover target remains")
-    TestHelper.assert_true(mouse._hovered_entity == null, "MouseHandler forgets the unit")
+    TestHelper.assert_true(_sm.hovered_node == null, "no tooltip target remains")
 
     _sm.clear_hover_preview()
     _sm.deselect_all()
@@ -290,3 +291,124 @@ func test_hover_onto_non_selectable_unit_clears_previous_hover() -> void:
     var rules := setup["rules"] as GlobalRules
     rules.shroud_enabled = setup["saved_shroud"]
     rules.fog_of_war = setup["saved_fog"]
+
+
+## Armed local unit selected, plus a target of `target_player` under the camera
+## centre. Hovers the target, then plain-clicks it, and reports what happened.
+func _hover_and_click(target_selectable: bool, target_player: int) -> Dictionary:
+    var setup := _setup_world()
+    var cam := setup["cam"] as Camera3D
+    # Straight down: the headless OS cursor sits above the viewport, and the
+    # ground pick of a click reads it, so its ray must still reach the terrain.
+    cam.look_at_from_position(Vector3(0, 20, 0), Vector3.ZERO, Vector3.FORWARD)
+    var saved_grid: Vector2i = BoundsSystem.grid_cells
+    TerrainSystem.init_grid(64, 64)
+    BoundsSystem.grid_cells = Vector2i(64, 64)
+    _sm.deselect_all()
+
+    var attacker := Node3D.new()
+    attacker.position = Vector3(-12, 0, 0)
+    var combat := CombatComponent.new()
+    combat.name = "CombatComponent"
+    combat.weapons = [WeaponData.new()]
+    attacker.add_child(combat)
+    var mc := MovementController.new()
+    mc.name = "MovementController"
+    attacker.add_child(mc)
+    var attacker_sc := SELECT_COMPONENT_SCENE.instantiate() as SelectComponent
+    attacker_sc.name = "SelectComponent"
+    attacker.add_child(attacker_sc)
+    _sm.add_child(attacker)
+    _sm.add_entity(attacker_sc)
+
+    var target := Node3D.new()
+    target.position = Vector3(0, 0.5, 0)
+    var stats := StatsComponent.new()
+    stats.name = "StatsComponent"
+    stats.player_id = target_player
+    target.add_child(stats)
+    var target_sc := SELECT_COMPONENT_SCENE.instantiate() as SelectComponent
+    target_sc.name = "SelectComponent"
+    target_sc.is_selectable = target_selectable
+    target.add_child(target_sc)
+    _sm.add_child(target)
+
+    var mouse := MOUSE_HANDLER_SCENE.instantiate() as MouseHandler
+    _sm.add_child(mouse)
+    mouse.set_process(false)
+    mouse.selection_manager = _sm
+    mouse.camera_controller = setup["cc"]
+
+    _sm._pending_moves.clear()
+    var pos := cam.unproject_position(target.global_position)
+    var hit: Dictionary = mouse._probe_pointer(pos)["unit"]
+    mouse._handle_hover_preview(pos)
+    var intake: OrderProbe
+    if is_instance_valid(mouse._hovered_entity):
+        intake = OrderProbe.from_entity(mouse._hovered_entity, false)
+    else:
+        intake = OrderProbe.from_ground(target.global_position, 0, false)
+    var result := {
+        "probe_hit": hit.get("entity") == target,
+        "highlighted": target_sc.is_hovering,
+        "cursor": OrderSystem.resolve_probe(intake).cursor,
+    }
+    mouse._handle_left_click_normal(pos, false)
+    result["attacked"] = combat.get_target() == target
+    result["moves"] = _sm._pending_moves.size()
+    result["target_selected"] = _sm.is_entity_selected(target_sc)
+
+    combat.clear_target()
+    _sm._pending_moves.clear()
+    _sm.deselect_all()
+    _sm.clear_hover_preview()
+    mouse.free()
+    target.free()
+    attacker.free()
+    (setup["cc"] as Node).free()
+    BoundsSystem.grid_cells = saved_grid
+    var rules := setup["rules"] as GlobalRules
+    rules.shroud_enabled = setup["saved_shroud"]
+    rules.fog_of_war = setup["saved_fog"]
+    return result
+
+
+func _enemy_player_id() -> int:
+    var local_id: int = PlayerManager.get_local_player_id()
+    for id in PlayerManager._players:
+        if PlayerManager.is_enemy(id, local_id):
+            return id
+    return -1
+
+
+func test_non_selectable_enemy_keeps_attack_cursor_and_click() -> void:
+    if _sm == null:
+        TestHelper.fail("SelectionManager not injected")
+        return
+    var enemy_id := _enemy_player_id()
+    TestHelper.assert_true(enemy_id >= 0, "fixture: an enemy player exists")
+    for selectable: bool in [true, false]:
+        var label := "selectable=%s: " % selectable
+        var result := _hover_and_click(selectable, enemy_id)
+        TestHelper.assert_true(result["probe_hit"], label + "fixture: pointer hits the target")
+        TestHelper.assert_eq(result["highlighted"], selectable, label + "highlight follows flag")
+        TestHelper.assert_eq(result["cursor"], CursorState.Type.ATTACK, label + "ATTACK cursor")
+        TestHelper.assert_true(result["attacked"], label + "click attacks the enemy")
+        TestHelper.assert_true(not result["target_selected"], label + "enemy is not selected")
+
+
+func test_non_selectable_friendly_click_moves_like_its_cursor() -> void:
+    if _sm == null:
+        TestHelper.fail("SelectionManager not injected")
+        return
+    var local_id: int = PlayerManager.get_local_player_id()
+    var control := _hover_and_click(true, local_id)
+    TestHelper.assert_eq(control["cursor"], CursorState.Type.SELECT, "selectable: SELECT cursor")
+    TestHelper.assert_true(control["target_selected"], "selectable: click selects")
+    TestHelper.assert_eq(control["moves"], 0, "selectable: click does not move")
+
+    var result := _hover_and_click(false, local_id)
+    TestHelper.assert_true(result["probe_hit"], "fixture: pointer hits the target")
+    TestHelper.assert_eq(result["cursor"], CursorState.Type.MOVE, "non-selectable: MOVE cursor")
+    TestHelper.assert_true(not result["target_selected"], "non-selectable: click selects nothing")
+    TestHelper.assert_eq(result["moves"], 1, "non-selectable: click issues the move it showed")

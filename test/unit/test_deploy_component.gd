@@ -326,6 +326,30 @@ func test_apply_snapshot_restores_selection():
     target.free()
 
 
+func test_apply_snapshot_does_not_select_non_selectable_target():
+    if _sm == null:
+        TestHelper.fail("SelectionManager not injected")
+        return
+
+    _sm.deselect_all()
+    var target := Node3D.new()
+    var scene := load("res://scenes/components/SelectComponent.tscn") as PackedScene
+    var select_component := scene.instantiate() as SelectComponent
+    select_component.name = "SelectComponent"
+    select_component.is_selectable = false
+    target.add_child(select_component)
+    var deploy := DeployComponent.new()
+    _sm.add_child(target)
+
+    deploy._apply_snapshot(target, {"health_ratio": 1.0, "was_selected": true, "player_id": 1})
+    var selected: bool = _sm.is_entity_selected(select_component) or select_component.is_selected
+
+    _sm.deselect_all()
+    deploy.free()
+    target.free()
+    TestHelper.assert_true(not selected, "deploying into a non-selectable entity selects nothing")
+
+
 func test_apply_snapshot_respects_transfer_health_ratio_flag():
     var target := Node3D.new()
     var health := HealthComponent.new()

@@ -23,8 +23,9 @@
 
 - [x] 4.1 Return false from `SelectionManager._is_entity_selectable` when `entity.is_selectable` is false, before parent/bounds/shroud checks; update its doc comment
 - [x] 4.2 Move the `select_entity` gate after the shift-click removal branch so removal still works
-- [x] 4.3 Coerce `enabled = false` and `entity = null` for a non-selectable component in `SelectionManager.set_hover_preview`; add the `is_selectable` check to `MouseHandler._handle_hover_preview`
+- [x] 4.3 Clear the hover for a non-selectable component in `SelectionManager.set_hover_preview`; keep the entity as `MouseHandler`'s order target for cursor and click
 - [x] 4.4 Keep `add_entity` ungated and connect `selection_state_changed` when absent
+- [x] 4.5 Select a deployed entity only if it is selectable
 
 ## 5. Specs and docs
 

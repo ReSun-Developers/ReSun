@@ -1460,6 +1460,27 @@ func test_hover_moves_off_selectable_entity_to_non_selectable():
     TestHelper.assert_true(result, "moving hover onto a non-selectable entity clears the hover")
 
 
+func test_hover_polling_non_selectable_emits_only_the_clear():
+    if _sm == null:
+        TestHelper.fail("SelectionManager not injected")
+        return
+    _bounds_setup()
+    var first := _make_flagged_entity(BOUNDS_IN_CELL, true, true)
+    var second := _make_flagged_entity(BOUNDS_IN_CELL + Vector2i(1, 0), false, true)
+    _sm.set_hover_preview(true, _select_comp_of(first))
+    var emits: Array[Node3D] = []
+    var on_hover := func(entity: Node3D) -> void: emits.append(entity)
+    _sm.hover_changed.connect(on_hover)
+    for i in 5:
+        _sm.set_hover_preview(true, _select_comp_of(second))
+    _sm.hover_changed.disconnect(on_hover)
+    _sm.clear_hover_preview()
+    first.free()
+    second.free()
+    _bounds_teardown()
+    TestHelper.assert_eq(emits.size(), 1, "hover_changed fires once, not per mouse move")
+
+
 func test_shift_click_removes_programmatically_selected_non_selectable():
     if _sm == null:
         TestHelper.fail("SelectionManager not injected")

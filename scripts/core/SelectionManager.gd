@@ -183,9 +183,11 @@ func toggle_entity(entity: SelectComponent):
 
 
 func set_hover_preview(enabled: bool, entity: SelectComponent = null):
-    if entity and (not is_instance_valid(entity) or not entity.is_selectable):
-        enabled = false
-        entity = null
+    if entity and not entity.is_selectable:
+        # Polled on every mouse move: emit hover_changed only when hover state drops.
+        if is_hovering:
+            clear_hover_preview()
+        return
     if enabled and entity == hovered_entity:
         return
 

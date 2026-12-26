@@ -27,11 +27,13 @@ Explicitly out of scope: #166 enemy-selection/command-blocking rules; changing a
 - `entity-factory`: selection group membership derives from the data flags.
 - `select-component`: component-entry group registration honors the flags.
 - `selection-manager`: click, hover, and box select honor `is_selectable`.
+- `order-system`: non-selectable entities stay order targets.
+- `deploy-undeploy`: deploy selects the result only if it is selectable.
 
 ## Impact
 
-- **Scripts:** `scripts/data/EntityData.gd`, `scripts/entities/EntityFactory.gd`, `scripts/entities/EntityPlacer.gd`, `scripts/components/SelectComponent.gd`, `scripts/core/SelectionManager.gd`
-- **Cursor affordance:** `scripts/orders/UnitOrderGenerator.gd` reads the `selectable` group, so a non-selectable entity no longer shows the SELECT cursor. Over a non-selectable unit the cursor falls back to the ground probe (MOVE when the selection can move, otherwise DEFAULT). This is the intended consequence of honoring the flag, not a separate change.
+- **Scripts:** `scripts/data/EntityData.gd`, `scripts/entities/EntityFactory.gd`, `scripts/entities/EntityPlacer.gd`, `scripts/components/SelectComponent.gd`, `scripts/core/SelectionManager.gd`, `scripts/hud/MouseHandler.gd`, `scripts/components/DeployComponent.gd`
+- **Cursor affordance:** `scripts/orders/UnitOrderGenerator.gd` reads the `selectable` group, so a non-selectable entity no longer shows the SELECT cursor. Order cursors such as ATTACK still apply to it; with no order the cursor is MOVE when the selection can move, otherwise DEFAULT.
 - **Tests:** new cases in `test_entity_data.gd`, `test_entity_factory_spawn.gd`, `test_select_component.gd`, `test_selection_manager.gd`
 - **Resources:** `EntityData` gains one exported field; existing `.tres` files keep the default `true`
 - **Scenes:** no scene edits; standalone structure scenes (e.g. `GDIConyard01.tscn`) now join `selectable`/`entities` at `SelectComponent._ready`, matching factory-built buildings
