@@ -62,6 +62,7 @@ Canonical terms live in [`GLOSSARY.md`](GLOSSARY.md) — read it before writing 
 | Directory | Purpose |
 |-----------|---------|
 | `scripts/components/` | 30 reusable entity behaviors (Health, Hitbox, Select, Combat, Movement, Art, Factory, Harvest, Transport, Deploy, StructureTransition, DockHost/Client/Unload, Passenger, Power, Projectile, Radar, RallyPoint, Resource, ResourceTree, FreeUnit, Ice, Turret, Vision, Voice, SpecialAbility, etc.) |
+| `scripts/combat/` | WeaponDetonation — the one weapon-impact path for hitscan and projectiles |
 | `scripts/core/` | Engine-level systems: SelectionManager, BoundsSystem, Pathfinder, SpatialHash, TerrainSystem, TerrainRenderer, CellUtil, CellSubPositions, ResourceGrowthSystem, PlayerManager, DebugVisualizer, EntityMaskManager, PixelArtManager, SplineUtil |
 | `scripts/data/` | Resource type definitions: EntityData, WeaponData, ArtData, AnimClipData, WarheadData, ProjectileData, ResourceType, GlobalRules, MapConfig, PlayerData, MapOverride |
 | `scripts/entities/` | EntityFactory autoload — creates entities from data resources |
