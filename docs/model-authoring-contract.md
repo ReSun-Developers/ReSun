@@ -93,13 +93,20 @@ Load the saved PNG into the material. The exporter then copies the file byte for
 ## What the engine does with it
 
 `TeamColor.shared_material()` turns the imported material into one shared `ShaderMaterial` per model.
-It does so only for an opaque material whose base colour texture has alpha; anything else renders as
-imported. Units get the owner colour from MultiMesh custom data and everything else from an instance
-shader uniform. The per-instance layout is documented in `shaders/entities/TeamColor.gdshader`.
+It does so only for an opaque material whose base colour texture has alpha below 255 somewhere;
+anything else renders as imported. The converted material supports only what this contract allows. If the
+GLB uses something else (double sided, vertex colours, a UV transform, occlusion outside the ORM texture,
+unlit), the log names what is lost.
+
+Units get the owner colour from MultiMesh custom data and everything else from an instance shader uniform.
+The per-instance layout is documented in `shaders/entities/TeamColor.gdshader`.
 
 Every node-tree mesh with this material takes 16 of the 65,536 entries in the engine's instance
-uniform buffer, so about 4,096 such meshes can exist at once. This is one more reason for one mesh per
-model. The limit is the project setting `rendering/limits/global_shader_variables/buffer_size`.
+uniform buffer, hidden or not, so 4,096 such meshes can exist at once: structures, clips, placeholders,
+and units that did not get an instance. Instanced units take none, because their hidden tree stays
+untinted; each of their MultiMesh buckets takes one. Meshes beyond the limit log an error, show no team
+colour, and may ignore a blackout. This is one more reason for one mesh per model. The limit is the
+project setting `rendering/limits/global_shader_variables/buffer_size`.
 
 After an owner change, `ArtComponent.refresh_team_color()` updates the entity. Setting
 `StatsComponent.player_id` already triggers it.

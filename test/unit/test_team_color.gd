@@ -235,6 +235,44 @@ func test_materials_without_a_mask_are_untouched():
     TestHelper.assert_true(TeamColor.shared_material(null) == null, "no material")
 
 
+func test_opaque_alpha_is_not_a_mask():
+    # BC7 always reports an alpha channel, even for a PNG without one.
+    for compressed: bool in [false, true]:
+        var image := Image.create(8, 8, true, Image.FORMAT_RGBA8)
+        image.fill(Color(0.9, 0.9, 0.9, 1.0))
+        var masked_image := image.duplicate() as Image
+        masked_image.fill_rect(Rect2i(0, 0, 4, 4), Color(0.9, 0.9, 0.9, 0.5))
+        if compressed:
+            image.compress(Image.COMPRESS_BPTC)
+            masked_image.compress(Image.COMPRESS_BPTC)
+            TestHelper.assert_eq(image.get_format(), Image.FORMAT_BPTC_RGBA, "BC7 fixture")
+        var masked := StandardMaterial3D.new()
+        masked.albedo_texture = ImageTexture.create_from_image(masked_image)
+        TestHelper.assert_true(TeamColor.shared_material(masked) != masked, "mask is found")
+        TestHelper.assert_eq(
+            masked.albedo_texture.get_image().is_compressed(), compressed, "texture not modified"
+        )
+        var opaque := StandardMaterial3D.new()
+        opaque.albedo_texture = ImageTexture.create_from_image(image)
+        TestHelper.assert_true(
+            TeamColor.shared_material(opaque) == opaque, "opaque alpha keeps the material"
+        )
+
+
+func test_features_the_shader_drops_are_named():
+    var source := _material(Image.FORMAT_RGBA8)
+    source.roughness_texture = _texture(Image.FORMAT_RGB8)
+    source.ao_enabled = true
+    source.ao_texture = source.roughness_texture
+    TestHelper.assert_eq(TeamColor.unsupported_features(source).size(), 0, "contract material")
+    source.cull_mode = BaseMaterial3D.CULL_DISABLED
+    source.vertex_color_use_as_albedo = true
+    source.uv1_scale = Vector3(2, 2, 1)
+    source.ao_texture = _texture(Image.FORMAT_RGB8)
+    source.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    TestHelper.assert_eq(TeamColor.unsupported_features(source).size(), 5, "each loss is named")
+
+
 func test_structures_of_two_owners_share_one_material():
     _setup()
     var scene := _model_scene(_material(Image.FORMAT_RGBA8))
@@ -323,6 +361,74 @@ func test_unit_registration_passes_owner_and_leaves_animation_floats_free():
     TestHelper.assert_eq(Vector3(custom.g, custom.b, custom.a), Vector3.ZERO, "yzw stay free")
     (entity.get_node("StatsComponent") as StatsComponent).player_id = 1
     TestHelper.assert_eq(_unit_color(entity), _hex(BLUE), "owner change reaches the instance")
+    _teardown()
+
+
+func test_only_visible_model_trees_are_tinted():
+    # Each tinted mesh takes 1 of about 4096 places in the instance uniform buffer,
+    # hidden or not, so an instanced unit must not tint its hidden tree.
+    _setup()
+    var vehicle := EntityData.EntityType.VEHICLE
+    var scene := _model_scene(_material(Image.FORMAT_RGBA8))
+    var unit := _make_entity(scene, 0, true, vehicle)
+    var art := _art(unit)
+    art._resolved_model_path = MODEL_PATH
+    art._register_with_renderer(art.get_model_root())
+    TestHelper.assert_true(not art.get_model_root().visible, "drawn as an instance")
+    TestHelper.assert_eq(_node_color(unit), "unset", "hidden tree takes no space")
+    (unit.get_node("StatsComponent") as StatsComponent).player_id = 1
+    TestHelper.assert_eq(_node_color(unit), "unset", "owner change leaves the hidden tree alone")
+    TestHelper.assert_eq(_unit_color(unit), _hex(BLUE), "the instance follows the owner")
+    # A map editor or preview unit is never instanced: its tree is what you see.
+    var preview := _make_entity(scene, 0, true, vehicle)
+    preview.set_meta(EntityFactory.DETACHED_META, true)
+    _art(preview)._register_with_renderer(_art(preview).get_model_root())
+    TestHelper.assert_true(not _renderer._registry.has(preview), "preview is not instanced")
+    TestHelper.assert_eq(_node_color(preview), _hex(RED), "visible tree is tinted")
+    _teardown()
+
+
+func test_unit_entering_a_full_region_shows_its_colour():
+    _setup()
+    var unit := _make_entity(
+        _model_scene(_material(Image.FORMAT_RGBA8)), 0, true, EntityData.EntityType.VEHICLE
+    )
+    var art := _art(unit)
+    art._resolved_model_path = MODEL_PATH
+    art._register_with_renderer(art.get_model_root())
+    for i in UnitMeshRenderer.MAX_INSTANCES_PER_REGION:
+        _make_unit(Vector3(1000, 0, 1000), 1, BLUE)
+    unit.global_position = Vector3(1000, 0, 1000)
+    _renderer._physics_process(0.0)
+    TestHelper.assert_eq(_renderer._registry[unit]["slot"], -1, "no slot in the full region")
+    TestHelper.assert_true(art.get_model_root().visible, "falls back to its node tree")
+    TestHelper.assert_eq(_node_color(unit), _hex(RED), "tree has the owner colour")
+    (unit.get_node("StatsComponent") as StatsComponent).player_id = 1
+    TestHelper.assert_eq(_node_color(unit), _hex(BLUE), "tree follows an owner change")
+    _teardown()
+
+
+func test_dropped_socket_leaves_other_units_alone():
+    _setup()
+    var many: Array = []
+    for i in UnitMeshRenderer.MAX_INSTANCES_PER_REGION:
+        many.append(_socket(str(i)))
+    var holder := _make_unit(Vector3(1000, 0, 1000), 1, BLUE, many)
+    var mover := _make_unit(Vector3(2, 0, 2), 0, RED, [_socket("main")])
+    mover.global_position = Vector3(1000, 0, 1000)
+    _renderer._physics_process(0.0)
+    TestHelper.assert_eq(
+        _renderer._registry[mover]["sockets"][0]["slot"], -1, "no slot for the mover's socket"
+    )
+    _renderer.unregister(mover)
+    var slots: Dictionary = {}
+    for socket: Dictionary in _renderer._registry[holder]["sockets"]:
+        slots[socket["slot"]] = true
+    TestHelper.assert_eq(
+        slots.size(), UnitMeshRenderer.MAX_INSTANCES_PER_REGION, "sockets have distinct slots"
+    )
+    TestHelper.assert_true(not slots.has(-1), "no socket lost its slot")
+    TestHelper.assert_eq(_unit_color(holder), _hex(BLUE), "all sockets keep their colour")
     _teardown()
 
 

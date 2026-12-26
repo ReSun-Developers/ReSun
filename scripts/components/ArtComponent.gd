@@ -20,6 +20,10 @@ var _resolved_model_path: String = ""
 var _entity_type: int = -1
 var _is_remappable: bool = false
 var _registered: bool = false
+## True while the body is drawn by UnitMeshRenderer (or about to be) and the GLB
+## tree is hidden. The tree then stays untinted: every tinted mesh takes space in
+## the engine's instance uniform buffer, hidden or not.
+var _instanced: bool = false
 var _entity_root: Node3D = null
 var _model_root: Node3D = null
 
@@ -116,7 +120,8 @@ func _connect_siblings() -> void:
 ## ghost release. A model frozen in the ghost depot is not a child here, so it
 ## keeps its last-known colour until the depot returns it.
 func refresh_team_color() -> void:
-    _apply_team_color(self)
+    if not _instanced:
+        _apply_team_color(self)
     if _registered:
         UnitMeshRenderer.set_team_color(_entity_root, _team_color())
 
@@ -212,7 +217,8 @@ func _finalize_model(scene: PackedScene) -> void:
             var mat := StandardMaterial3D.new()
             mat.albedo_texture = tex
             _apply_material(instance, mat)
-    _apply_team_color(instance)
+    if not _eligible_for_instancing():
+        _apply_team_color(instance)
     # Deferred so a consumer connecting right after configure() (cache-hit path) still
     # receives it; the async path is already post-connection but stays uniform this way.
     model_loaded.emit.call_deferred()
@@ -263,6 +269,8 @@ func _request_registration(instance: Node3D) -> void:
         return
     if not _eligible_for_instancing():
         return
+    # A placeholder has no model path and keeps rendering through its node tree.
+    _instanced = not _resolved_model_path.is_empty()
     call_deferred("_register_with_renderer", instance)
 
 
@@ -275,15 +283,23 @@ func _register_with_renderer(instance: Node3D) -> void:
         return
     if not is_instance_valid(instance) or not is_instance_valid(_entity_root):
         return
+    _registered = _register(instance)
+    if not _registered:
+        # The GLB tree stays visible: detached preview, map editor, full region.
+        _instanced = false
+        _apply_team_color(instance)
+
+
+func _register(instance: Node3D) -> bool:
     var tree := get_tree()
     if tree == null:
-        return
+        return false
     var renderer := tree.root.get_node_or_null("UnitMeshRenderer")
     if renderer == null:
-        return
+        return false
     var model_offset := transform * instance.transform
     var key := _resolved_model_path if not _resolved_model_path.is_empty() else art_data.model_path
-    if (
+    return (
         renderer
         . register(
             _entity_root,
@@ -294,8 +310,7 @@ func _register_with_renderer(instance: Node3D) -> void:
             _collect_sockets(),
             _team_color(),
         )
-    ):
-        _registered = true
+    )
 
 
 ## Builds the renderer's socket descriptors: id, bucket key, mesh, and pivot.

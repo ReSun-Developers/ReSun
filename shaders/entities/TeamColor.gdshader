@@ -58,5 +58,8 @@ void fragment() {
     METALLIC = orm.b * metallic;
     NORMAL_MAP = texture(normal_texture, UV).rgb;
     NORMAL_MAP_DEPTH = normal_scale;
-    EMISSION = (emission_color.rgb + texture(emission_texture, UV).rgb) * emission_energy * emission_scale;
+    // Past the instance uniform limit the engine reads another mesh's data here,
+    // possibly a colour code in the millions. The clamp keeps that from blowing out.
+    float emission_gate = clamp(emission_scale, 0.0, 1.0);
+    EMISSION = (emission_color.rgb + texture(emission_texture, UV).rgb) * emission_energy * emission_gate;
 }

@@ -14,7 +14,8 @@ const NONE: float = 0.0
 const UNOWNED := Color(0.4, 0.4, 0.4)
 
 const _PARAMETER := &"team_color"
-## Formats an imported base colour texture has when its PNG carries alpha.
+## Texture formats that can hold alpha. BC7 (BPTC) always does, even for a PNG
+## without alpha, so the format alone does not prove that there is a mask.
 const _ALPHA_FORMATS: Array[Image.Format] = [
     Image.FORMAT_RGBA8,
     Image.FORMAT_DXT5,
@@ -25,8 +26,8 @@ const _ALPHA_FORMATS: Array[Image.Format] = [
 
 ## Imported material -> its shared team-colour material.
 static var _shared: Dictionary[Material, ShaderMaterial] = {}
-## Texture -> has alpha. Reading the format copies the image back, so ask once.
-static var _alpha_textures: Dictionary[Texture2D, bool] = {}
+## Texture -> has a mask. The check copies the image back, so ask once.
+static var _masked_textures: Dictionary[Texture2D, bool] = {}
 static var _placeholder: ShaderMaterial = null
 
 
@@ -48,7 +49,7 @@ static func shared_material(material: Material) -> Material:
     if source == null or source.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
         return material
     if not _shared.has(source):
-        if not _has_alpha(source.albedo_texture):
+        if not _has_mask(source.albedo_texture):
             return material
         _shared[source] = _convert(source)
     return _shared[source]
@@ -90,22 +91,45 @@ static func _apply_to_mesh(instance: MeshInstance3D, value: float) -> void:
         instance.set_instance_shader_parameter(_PARAMETER, value)
 
 
-static func _has_alpha(texture: Texture2D) -> bool:
+static func _has_mask(texture: Texture2D) -> bool:
     if texture == null:
         return false
-    if not _alpha_textures.has(texture):
-        var image := texture.get_image()
-        _alpha_textures[texture] = image != null and image.get_format() in _ALPHA_FORMATS
-    return _alpha_textures[texture]
+    if not _masked_textures.has(texture):
+        _masked_textures[texture] = _has_visible_alpha(texture.get_image())
+    return _masked_textures[texture]
+
+
+static func _has_visible_alpha(image: Image) -> bool:
+    if image == null or image.get_format() not in _ALPHA_FORMATS:
+        return false
+    if image.is_compressed():
+        # The engine may hand out its cached image, so decompress a copy.
+        image = image.duplicate() as Image
+        image.decompress()
+    return image.is_compressed() or image.detect_alpha() != Image.ALPHA_NONE
+
+
+## What an imported material uses and TeamColor.gdshader does not draw.
+static func unsupported_features(source: BaseMaterial3D) -> PackedStringArray:
+    var features := PackedStringArray()
+    if source.cull_mode != BaseMaterial3D.CULL_BACK:
+        features.append("double sided")
+    if source.vertex_color_use_as_albedo:
+        features.append("vertex colours")
+    if source.uv1_scale != Vector3.ONE or source.uv1_offset != Vector3.ZERO:
+        features.append("UV transform")
+    if source.ao_enabled and source.ao_texture != source.roughness_texture:
+        features.append("occlusion outside the ORM texture")
+    if source.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+        features.append("unlit")
+    return features
 
 
 static func _convert(source: BaseMaterial3D) -> ShaderMaterial:
-    if source.cull_mode != BaseMaterial3D.CULL_BACK:
+    var unsupported := unsupported_features(source)
+    if not unsupported.is_empty():
         push_warning(
-            (
-                "TeamColor: material '%s' is double sided; back faces will not render"
-                % source.resource_name
-            )
+            "TeamColor: material '%s' loses: %s" % [source.resource_name, ", ".join(unsupported)]
         )
     var material := ShaderMaterial.new()
     material.resource_name = source.resource_name
