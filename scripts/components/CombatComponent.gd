@@ -100,6 +100,8 @@ var _power_resolved: bool = false
 ## declares sockets; it owns the per-socket yaw used for aim and rendering.
 var _turret: TurretComponent = null
 var _turret_resolved: bool = false
+## socket id -> aimed at the target this tick, written by _aim_turrets().
+var _aimed_sockets: Dictionary = {}
 
 
 func configure(data: EntityData) -> void:
@@ -375,6 +377,7 @@ func _physics_process(delta: float) -> void:
     var body_aligned := true
     if _needs_body_facing() and not close:
         body_aligned = _is_facing_target(delta)
+    _aim_turrets(delta)
     for channel in _channels:
         _tick_channel(channel, delta, body_aligned, close)
 
@@ -402,16 +405,15 @@ func _needs_body_facing() -> bool:
     return false
 
 
-## Slews every yaw-free mount at the target. Used on the chase path (target out
-## of range); in-range ticks aim via _tick_channel.
+## Slews every yaw-free socket at the target once per tick, in and out of range.
+## Going by socket instead of by channel covers a socket no weapon uses, a socket
+## shared by several channels, and a socket whose channel is mid-burst.
 func _aim_turrets(delta: float) -> void:
-    if _turret == null or not _attack_active:
+    if _turret == null:
         return
-    for channel in _channels:
-        if not channel.yaw_free:
-            continue
-        for socket_id in channel.socket_ids:
-            _turret.slew(socket_id, _effective_target_pos(), delta)
+    for socket in _turret.get_sockets():
+        if socket and socket.yaw_free:
+            _aimed_sockets[socket.id] = _turret.slew(socket.id, _effective_target_pos(), delta)
 
 
 ## Raw engagement point: the entity's origin while one is held, otherwise the
@@ -459,8 +461,8 @@ func _longest_range_weapon() -> WeaponData:
     return best
 
 
-## Advances one channel: aim (every tick, so turrets track continuously), then
-## fire subject to that channel's own cooldown, range, and fire discipline.
+## Advances one channel: read the aim result of this tick, then fire subject to
+## that channel's own cooldown, range, and fire discipline.
 func _tick_channel(channel: FireChannel, delta: float, body_aligned: bool, close: bool) -> void:
     channel.cooldown = maxf(channel.cooldown - delta, 0.0)
 
@@ -480,7 +482,7 @@ func _tick_channel(channel: FireChannel, delta: float, body_aligned: bool, close
     if channel.yaw_free and _turret:
         var aimed := true
         for socket_id in channel.socket_ids:
-            if not _turret.slew(socket_id, _effective_target_pos(), delta):
+            if not _aimed_sockets.get(socket_id, false):
                 aimed = false
         channel.aimed = aimed
     else:
@@ -527,6 +529,10 @@ func _fire_channel(channel: FireChannel) -> void:
         return
     for i in channel.socket_ids.size():
         _fire_socket(channel, i)
+        # A shot that kills at once ends the engagement. The next one would have
+        # no target and land on the shooter's own cell.
+        if not _attack_active:
+            break
     channel.cooldown = _rof_seconds(channel.weapon)
 
 

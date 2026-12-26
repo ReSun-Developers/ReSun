@@ -1,7 +1,9 @@
 ## Purpose
 
 Combat engagement aligns the attacker to its target before firing: mobile turretless units slew the whole body via `face_toward`, buildings and immobile entities are exempt, and rotatable turret mounts (see the `turrets` capability) aim independently while the body holds course.
+
 ## Requirements
+
 ### Requirement: MovementController exposes body-facing API
 MovementController SHALL expose `face_toward(target_pos: Vector3, delta: float) -> bool`, which slews the entity body toward a world position and reports alignment. Desired yaw SHALL be computed from the XZ direction to `target_pos` (Y ignored). For `instant_turn` locomotors the body SHALL snap via `_apply_facing` and return aligned immediately. Otherwise the yaw SHALL advance toward the desired yaw by at most `deg_to_rad(rotation_speed) * delta` using the `angle_difference` step idiom, applied through `_apply_facing`, and return true only when `abs(angle_difference(current_yaw, desired_yaw)) <= rotation_angle_threshold`. The method SHALL NOT touch `_waypoints`, issue moves, or emit `movement_started` / `arrived` / `pathfinding_failed`.
 
@@ -60,11 +62,15 @@ Weapons mounted on a `yaw_free` turret socket (per the `turrets` capability) SHA
 - **THEN** the first takes twice as long as the second
 
 ### Requirement: Buildings and immobile entities exempt
-Entities without a `MovementController` sibling (buildings, `speed = 0`) SHALL fire exactly as before with no facing precondition.
+Entities without a `MovementController` sibling (buildings, `speed = 0`) SHALL fire with no body-facing precondition. A weapon on a `yaw_free` socket SHALL still wait until its turret is aimed (see the `turrets` capability).
 
 #### Scenario: Building fires out-of-arc
-- **WHEN** a defensive structure engages an in-range target at any bearing
+- **WHEN** a structure with a body-mounted weapon engages an in-range target at any bearing
 - **THEN** it fires subject to cooldown with no rotation
+
+#### Scenario: Turreted building aims first
+- **WHEN** the deployed Tick Tank engages an in-range target 90 degrees off its turret
+- **THEN** it holds fire until the turret is aimed, and the structure itself does not turn
 
 ### Requirement: Turret mounts track the target while closing
 Weapons mounted on a `yaw_free` turret socket SHALL slew toward the target every physics tick a target exists, including while the target is out of weapon range and the body is chasing it. The slew position SHALL be the target's effective target point (nearest foundation-footprint point for a building, `global_position` otherwise). This tracking SHALL NOT require the body to face the target and SHALL NOT itself fire the weapon; firing remains gated by range, cooldown, and turret alignment.
@@ -76,4 +82,3 @@ Weapons mounted on a `yaw_free` turret socket SHALL slew toward the target every
 #### Scenario: Chase tracking a building
 - **WHEN** a turreted unit chases an out-of-range building
 - **THEN** the turret SHALL track the nearest point on the building's foundation footprint, not the footprint center
-

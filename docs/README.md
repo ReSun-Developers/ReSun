@@ -13,6 +13,7 @@ exhaustive web-only deep pass with adversarial verification).
 | [`capability-matrix.md`](capability-matrix.md) | **The master reference.** Feature × title × engine status × action, by domain. |
 | [`gap-analysis.md`](gap-analysis.md) | Prioritized gaps: doc fixes, P0 milestone blockers, P1 multi-title systems, P2. |
 | [`architecture/unified-engine.md`](architecture/unified-engine.md) | Target layering, generic vs per-title data, required subsystems, migration path. |
+| [`model-lights.md`](model-lights.md) | Authoring contract for lights and emissive surfaces in structure models. |
 
 ## Per-title references
 
