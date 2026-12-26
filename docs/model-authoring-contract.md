@@ -95,7 +95,7 @@ Load the saved PNG into the material. The exporter then copies the file byte for
 `TeamColor.shared_material()` turns the imported material into one shared `ShaderMaterial` per model.
 It does so only for an opaque material whose base colour texture has alpha; anything else renders as
 imported. Units get the owner colour from MultiMesh custom data and everything else from an instance
-shader uniform. The per-instance layout is documented in `shaders/entities/TeamColor.gdshader`.
+shader uniform. The per-instance layout is documented in `shaders/entities/TeamColor.gdshaderinc`.
 
 Every node-tree mesh with this material takes 16 of the 65,536 entries in the engine's instance
 uniform buffer, so about 4,096 such meshes can exist at once. This is one more reason for one mesh per

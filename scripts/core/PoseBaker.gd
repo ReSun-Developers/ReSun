@@ -1,0 +1,276 @@
+class_name PoseBaker extends RefCounted
+
+## Samples a model's body clips into the pose texture of a UnitClipSet while
+## ModelBaker merges its meshes. Every bone of a skinned mesh and every rigid mesh
+## node becomes one bone of a single per-model palette, so skinned, node-animated
+## and spinning parts all play the same way and surfaces can still merge.
+##
+## A pose matrix moves a vertex from its place in the baked mesh to its place in
+## the clip. A bone that does not move is therefore the identity.
+
+## Clips are sampled once per logic tick, or as often as needed (doubling up to the
+## maximum) to keep every bone's turn between two rows below the limit. The GPU
+## interpolates matrices linearly, which shrinks a part by 1 - cos(turn / 2).
+const MAX_TURN_PER_ROW: float = 0.35
+const MAX_SAMPLE_RATE: int = 240
+
+## Largest texture side every Forward+ GPU supports.
+const MAX_TEXTURE_SIZE: int = 16384
+
+const _WEIGHTS: int = 4
+
+var _root: Node3D = null
+var _player: AnimationPlayer = null
+var _entries: Dictionary[AnimClipData.Role, AnimClipData] = {}
+## One per palette bone: {node, inverse} plus {skeleton, bone, bind} when skinned.
+## `inverse` undoes the transform ModelBaker applied to the vertices.
+var _bones: Array[Dictionary] = []
+## Mesh node -> index of its first palette bone.
+var _first_bones: Dictionary[MeshInstance3D, int] = {}
+var _rest: Dictionary[Node3D, Transform3D] = {}
+
+
+## Null when the model has none of the clips, so it can take the static path.
+static func create(model_root: Node3D, clips: Array[AnimClipData]) -> PoseBaker:
+    if clips.is_empty():
+        return null
+    var players := model_root.find_children("*", "AnimationPlayer", true, false)
+    if players.is_empty():
+        push_warning("PoseBaker: %s has body clips but no animations" % model_root.name)
+        return null
+    var baker := PoseBaker.new()
+    baker._root = model_root
+    baker._player = players[0]
+    for clip in clips:
+        if baker._player.has_animation(clip.body_animation_name()):
+            baker._entries[clip.role] = clip
+        else:
+            push_warning(
+                (
+                    "PoseBaker: %s has no animation '%s'"
+                    % [model_root.name, clip.body_animation_name()]
+                )
+            )
+    return null if baker._entries.is_empty() else baker
+
+
+## Points a surface's vertices at the model palette, in place. `xform` is the
+## transform that was baked into its vertices.
+func bind_surface(arrays: Array, mesh_node: MeshInstance3D, xform: Transform3D) -> void:
+    if not _first_bones.has(mesh_node):
+        _first_bones[mesh_node] = _bones.size()
+        _add_bones(mesh_node, xform)
+    var first := _first_bones[mesh_node]
+    var vertex_count: int = arrays[Mesh.ARRAY_VERTEX].size()
+    var bones := PackedInt32Array()
+    var weights := PackedFloat32Array()
+    bones.resize(vertex_count * _WEIGHTS)
+    weights.resize(vertex_count * _WEIGHTS)
+    if _is_skinned(mesh_node) and arrays[Mesh.ARRAY_BONES] != null:
+        _copy_strongest_weights(arrays, first, bones, weights)
+    else:
+        for i in vertex_count:
+            bones[i * _WEIGHTS] = first
+            weights[i * _WEIGHTS] = 1.0
+    arrays[Mesh.ARRAY_BONES] = bones
+    arrays[Mesh.ARRAY_WEIGHTS] = weights
+
+
+## Samples every clip. Null when the result does not fit a texture. Leaves the
+## model posed; the caller owns and discards it.
+func bake() -> UnitClipSet:
+    for node: Node3D in _root.find_children("*", "Node3D", true, false):
+        _rest[node] = node.transform
+    _reset_pose()
+    # Row 0 is the rest pose, which stands in for a missing idle clip.
+    var data := _sample_row()
+    var row_count: int = 1
+    var table := PackedVector4Array()
+    for role: AnimClipData.Role in AnimClipData.BODY_ROLES:
+        if not _entries.has(role):
+            # A unit without a move clip idles while it moves.
+            var fallback := Vector4(0.0, 0.0, 1.0, UnitClipSet.BLEND_TICKS)
+            table.append(table[0] if role == AnimClipData.Role.MOVE else fallback)
+            continue
+        var entry := _entries[role]
+        var animation := _player.get_animation(entry.body_animation_name())
+        var rows := _sample_clip(animation)
+        var span := rows.size() - 1
+        var loops := role == AnimClipData.Role.IDLE or role == AnimClipData.Role.MOVE
+        var ticks := maxf(animation.length, 0.001) * MatchClock.TICKS_PER_SECOND
+        table.append(
+            Vector4(
+                row_count,
+                span if loops else -span,
+                span / ticks * maxf(entry.speed_scale, 0.001),
+                UnitClipSet.BLEND_TICKS
+            )
+        )
+        for row in rows:
+            data.append_array(row)
+        row_count += rows.size()
+    if row_count > MAX_TEXTURE_SIZE or _bones.size() * 3 > MAX_TEXTURE_SIZE:
+        push_warning(
+            "PoseBaker: %s needs %d poses of %d bones" % [_root.name, row_count, _bones.size()]
+        )
+        return null
+    var image := Image.create_from_data(
+        _bones.size() * 3, row_count, false, Image.FORMAT_RGBAF, data.to_byte_array()
+    )
+    image.convert(Image.FORMAT_RGBAH)
+    return UnitClipSet.new(image, table, _entries.keys())
+
+
+func _is_skinned(mesh_node: MeshInstance3D) -> bool:
+    return mesh_node.skin != null and mesh_node.get_node_or_null(mesh_node.skeleton) is Skeleton3D
+
+
+func _add_bones(mesh_node: MeshInstance3D, xform: Transform3D) -> void:
+    var inverse := xform.affine_inverse()
+    if not _is_skinned(mesh_node):
+        _bones.append({"node": mesh_node, "inverse": inverse})
+        return
+    var skeleton := mesh_node.get_node(mesh_node.skeleton) as Skeleton3D
+    for i in mesh_node.skin.get_bind_count():
+        var bone := mesh_node.skin.get_bind_bone(i)
+        if bone < 0:
+            bone = skeleton.find_bone(mesh_node.skin.get_bind_name(i))
+        (
+            _bones
+            . append(
+                {
+                    "node": mesh_node,
+                    "inverse": inverse,
+                    "skeleton": skeleton,
+                    "bone": bone,
+                    "bind": mesh_node.skin.get_bind_pose(i),
+                }
+            )
+        )
+
+
+## Keeps each vertex's four largest weights, largest first (the shader stops at
+## the first zero), rescaled to a sum of 1.
+func _copy_strongest_weights(
+    arrays: Array, first: int, bones: PackedInt32Array, weights: PackedFloat32Array
+) -> void:
+    var source_bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+    var source_weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+    var stride: int = source_weights.size() / (weights.size() / _WEIGHTS)
+    for i in weights.size() / _WEIGHTS:
+        var influences: Array[Vector2] = []
+        for k in stride:
+            influences.append(Vector2(source_weights[i * stride + k], source_bones[i * stride + k]))
+        influences.sort()
+        influences.reverse()
+        var total := 0.0
+        for k in _WEIGHTS:
+            total += influences[k].x
+        if total <= 0.0:
+            influences[0] = Vector2(1.0, source_bones[i * stride])
+            total = 1.0
+        for k in _WEIGHTS:
+            bones[i * _WEIGHTS + k] = first + int(influences[k].y)
+            weights[i * _WEIGHTS + k] = influences[k].x / total
+
+
+## Rows from the clip's start to its end, both included.
+func _sample_clip(animation: Animation) -> Array[PackedFloat32Array]:
+    var rate := MatchClock.TICKS_PER_SECOND
+    while true:
+        var span := maxi(1, roundi(animation.length * rate))
+        var rows: Array[PackedFloat32Array] = []
+        var turn := 0.0
+        var previous: Array[Quaternion] = []
+        for i in span + 1:
+            _reset_pose()
+            _apply(animation, animation.length * i / span)
+            var rotations: Array[Quaternion] = []
+            rows.append(_sample_row(rotations))
+            for b in previous.size():
+                turn = maxf(turn, previous[b].angle_to(rotations[b]))
+            previous = rotations
+        if turn <= MAX_TURN_PER_ROW or rate >= MAX_SAMPLE_RATE:
+            return rows
+        rate *= 2
+    return []
+
+
+func _sample_row(rotations: Array[Quaternion] = []) -> PackedFloat32Array:
+    var row := PackedFloat32Array()
+    for bone in _bones:
+        var pose: Transform3D = _model_transform(bone["node"])
+        if bone.has("skeleton"):
+            pose = pose * _bone_transform(bone["skeleton"], bone["bone"]) * bone["bind"]
+        pose = pose * bone["inverse"]
+        var basis := pose.basis
+        # A part scaled to nothing has no rotation.
+        var solid := absf(basis.determinant()) > 1.0e-9
+        rotations.append(basis.get_rotation_quaternion() if solid else Quaternion.IDENTITY)
+        for axis in 3:
+            row.append_array(
+                [basis.x[axis], basis.y[axis], basis.z[axis], pose.origin[axis]]
+            )
+    return row
+
+
+## Transform of a node relative to the model root, like ModelBaker's. The model is
+## not in the scene tree, where neither global transforms nor bone attachments
+## are updated.
+func _model_transform(node: Node) -> Transform3D:
+    var result := Transform3D.IDENTITY
+    while node != _root and node is Node3D:
+        var local: Transform3D = (node as Node3D).transform
+        if node is BoneAttachment3D and node.get_parent() is Skeleton3D:
+            var skeleton := node.get_parent() as Skeleton3D
+            local = _bone_transform(skeleton, skeleton.find_bone(node.bone_name))
+        result = local * result
+        node = node.get_parent()
+    return result
+
+
+func _bone_transform(skeleton: Skeleton3D, bone: int) -> Transform3D:
+    var result := Transform3D.IDENTITY
+    while bone >= 0:
+        result = skeleton.get_bone_pose(bone) * result
+        bone = skeleton.get_bone_parent(bone)
+    return result
+
+
+func _reset_pose() -> void:
+    for node in _rest:
+        node.transform = _rest[node]
+        if node is Skeleton3D:
+            (node as Skeleton3D).reset_bone_poses()
+
+
+func _apply(animation: Animation, time: float) -> void:
+    var base := _player.get_node(_player.root_node)
+    for track in animation.get_track_count():
+        var path := animation.track_get_path(track)
+        var node := base.get_node_or_null(NodePath(path.get_concatenated_names())) as Node3D
+        if node == null:
+            continue
+        var skeleton := node as Skeleton3D
+        var bone := -1
+        if skeleton != null and path.get_subname_count() > 0:
+            bone = skeleton.find_bone(path.get_subname(0))
+        match animation.track_get_type(track):
+            Animation.TYPE_POSITION_3D:
+                var value := animation.position_track_interpolate(track, time)
+                if bone >= 0:
+                    skeleton.set_bone_pose_position(bone, value * skeleton.motion_scale)
+                else:
+                    node.position = value
+            Animation.TYPE_ROTATION_3D:
+                var value := animation.rotation_track_interpolate(track, time)
+                if bone >= 0:
+                    skeleton.set_bone_pose_rotation(bone, value)
+                else:
+                    node.quaternion = value
+            Animation.TYPE_SCALE_3D:
+                var value := animation.scale_track_interpolate(track, time)
+                if bone >= 0:
+                    skeleton.set_bone_pose_scale(bone, value)
+                else:
+                    node.scale = value

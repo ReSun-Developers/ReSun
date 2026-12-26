@@ -293,9 +293,44 @@ func _register_with_renderer(instance: Node3D) -> void:
             _is_remappable,
             _collect_sockets(),
             _team_color(),
+            art_data.body_clips() if art_data else ([] as Array[AnimClipData]),
         )
     ):
         _registered = true
+        _connect_body_clips()
+
+
+## Drives the body clips from gameplay state. Connected after registration because
+## the model may load late, while the unit is already on its way.
+func _connect_body_clips() -> void:
+    if art_data == null or art_data.body_clips().is_empty():
+        return
+    var movement := _entity_root.get_node_or_null("MovementController") as MovementController
+    if movement:
+        movement.motion_changed.connect(_on_motion_changed)
+        _on_motion_changed(movement.is_in_motion())
+    var combat := _entity_root.get_node_or_null("CombatComponent") as CombatComponent
+    if combat:
+        combat.weapon_fired.connect(_on_weapon_fired)
+    if _health:
+        _health.health_zero.connect(_on_health_zero)
+
+
+func _on_motion_changed(in_motion: bool) -> void:
+    UnitMeshRenderer.play_clip(
+        _entity_root, AnimClipData.Role.MOVE if in_motion else AnimClipData.Role.IDLE
+    )
+
+
+func _on_weapon_fired(_weapon: WeaponData, _target: Node3D) -> void:
+    UnitMeshRenderer.play_clip(_entity_root, AnimClipData.Role.FIRE)
+
+
+func _on_health_zero() -> void:
+    # The corpse stays where the unit dies, and a flyer has no ground under it.
+    var movement := _entity_root.get_node_or_null("MovementController") as MovementController
+    if movement == null or not movement.is_flying_mover():
+        UnitMeshRenderer.play_clip(_entity_root, AnimClipData.Role.DIE)
 
 
 ## Builds the renderer's socket descriptors: id, bucket key, mesh, and pivot.
@@ -409,15 +444,14 @@ func _resolve_path(path: String) -> String:
 
 ## Instantiates and wires every authored clip once. Idempotent: clips are built
 ## after the base model (or placeholder) lands, whichever path runs first.
-## ponytail: builds for every entity type. Instanced units render through
-## UnitMeshRenderer and an animated sub-mesh here would double-render; unit
-## animation is out of scope for now — see #437 before authoring unit clips.
+## Body clips are not built here: UnitMeshRenderer plays those. A clip with its own
+## model on an instanced unit would render as a separate, un-instanced node.
 func _build_clips() -> void:
     if _clips_built or art_data == null:
         return
     _clips_built = true
     for entry in art_data.animations:
-        if entry == null or entry.model_path.is_empty():
+        if entry == null or entry.is_body_clip() or entry.model_path.is_empty():
             continue
         var record := _instantiate_clip(entry, entry.model_path)
         if record.is_empty():
