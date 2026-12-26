@@ -25,8 +25,6 @@ var _wait_seconds: float = 0.0
 var _stale_timer: float = 0.0
 ## True when the old docker has undocked but the dock cell may still be occupied.
 var _awaiting_vacate: bool = false
-## The docker that is currently vacating the dock cell. Prevents re-dock via signal chain.
-var _vacating_docker: Node = null
 ## Seconds since vacate began. Safety timeout to avoid permanent deadlock.
 var _vacate_timer: float = 0.0
 ## Seconds to wait for the dock cell to clear before promoting anyway.
@@ -46,12 +44,32 @@ func _ready() -> void:
     if Engine.is_editor_hint():
         return
     _compute_dock_cell()
+    var transition := StructureTransitionComponent.of(get_parent())
+    if transition:
+        transition.phase_changed.connect(_on_transition_phase_changed)
 
 
 func _exit_tree() -> void:
     if Engine.is_editor_hint():
         return
+    _release_current_docker()
     _clear_queue("host freed")
+
+
+## A sale or undeploy lets everyone go when the building starts to fold up.
+func _on_transition_phase_changed() -> void:
+    if not is_open():
+        _release_current_docker()
+        _clear_queue("host closing")
+
+
+## False once the building is being sold, undeployed or deleted.
+func is_open() -> bool:
+    var building := get_parent()
+    if building and building.is_queued_for_deletion():
+        return false
+    var transition := StructureTransitionComponent.of(building)
+    return transition == null or transition.phase != StructureTransitionComponent.Phase.CLOSING
 
 
 func configure(data: EntityData) -> void:
@@ -133,14 +151,13 @@ static func owners_match(a: Node, b: Node) -> bool:
 
 
 ## Accept a docker into the dock. Returns true if docked immediately, false if queued.
+## Nobody gets the slot while a docker vacates: _finish_vacate() hands it to the queue.
 func request_dock(docker: Node) -> bool:
-    if docker == _vacating_docker:
-        return false
-    if not owners_match(self, docker):
+    if not is_open() or not owners_match(self, docker):
         return false
     if current_docker == docker:
         return true
-    if current_docker == null:
+    if current_docker == null and not _awaiting_vacate:
         current_docker = docker
         _stale_timer = 0.0
         docker_docked.emit(docker)
@@ -203,7 +220,6 @@ func leave_dock(docker: Node) -> void:
         _stale_timer = 0.0
         if not queue.is_empty():
             _awaiting_vacate = true
-            _vacating_docker = docker
             _vacate_timer = 0.0
         docker_undocked.emit(docker)
         if not _awaiting_vacate and SpatialHash.instance:
@@ -212,6 +228,18 @@ func leave_dock(docker: Node) -> void:
         var idx := queue.find(docker)
         if idx >= 0:
             queue.remove_at(idx)
+
+
+## Drop the current docker and give the dock cell back, for a host that leaves the
+## world. While a docker vacates, the slot is empty but the cell is still held.
+func _release_current_docker() -> void:
+    var docker := current_docker
+    if (docker or _awaiting_vacate) and SpatialHash.instance:
+        SpatialHash.instance.release_cell(_dock_cell)
+    current_docker = null
+    _awaiting_vacate = false
+    if is_instance_valid(docker) and docker.has_method("on_dock_cancelled"):
+        docker.on_dock_cancelled()
 
 
 ## Purge the queue and notify each client.
@@ -243,7 +271,6 @@ func _is_dock_cell_clear() -> bool:
 ## dock cell is clear or vacate timeout has elapsed.
 func _finish_vacate() -> void:
     _awaiting_vacate = false
-    _vacating_docker = null
     _vacate_timer = 0.0
     if SpatialHash.instance:
         SpatialHash.instance.release_cell(_dock_cell)

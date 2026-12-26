@@ -3,7 +3,9 @@
 ## Purpose
 
 Harvester behavior: seeking resource cells, filling cargo, and unloading at refineries.
+
 ## Requirements
+
 ### Requirement: HarvestComponent order targeter
 HarvestComponent SHALL implement `get_order_for_target()`. When target has ResourceComponent, it SHALL return an OrderResult with cursor HARVEST, priority 20, and execute callback that calls `set_target_node(target)`. When target has DockHostComponent AND the target's owner exactly matches the harvester's owner (both valid ids), it SHALL return cursor ENTER, priority 15, and execute callback that calls `set_target_refinery(target)`. When the target dock host is foreign-owned or either side has an unset owner id (`< 0` or missing `StatsComponent`), get_order_for_target() SHALL return null so downstream order generators can resolve the order. Harvesters do NOT have CombatComponent — the HARVEST/ENTER priority ordering is correct for harvester-only scenarios.
 
@@ -136,3 +138,17 @@ Harvesting SHALL fill cargo at `GlobalRules.harvester_fill_rate` bales per real 
 - **WHEN** harvester data leaves `harvestable_categories` empty
 - **THEN** the harvester accepts every category
 
+### Requirement: Harvester resumes after losing its refinery
+When the refinery that a harvester drives to, unloads at or waits for is sold or destroyed, the harvester SHALL keep its remaining cargo and continue without an order. With room left and a field available it SHALL harvest; otherwise it SHALL deliver to another refinery in search range. With no such refinery it SHALL stop, wait and retry until there is one.
+
+#### Scenario: Another refinery in range
+- **WHEN** the refinery is lost while a loaded harvester drives, rotates, unloads or queues there, and no field is available
+- **THEN** the harvester unloads its remaining cargo at the other refinery
+
+#### Scenario: No refinery left
+- **WHEN** the only refinery is lost and a new one is built later
+- **THEN** the harvester stops with its cargo, and unloads at the new refinery once it is there
+
+#### Scenario: Partly unloaded with a field available
+- **WHEN** the refinery is lost during the unload and a harvestable field exists
+- **THEN** the harvester goes back to the field
