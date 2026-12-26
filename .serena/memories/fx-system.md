@@ -12,8 +12,8 @@ Change: `openspec/changes/add-fx-system` (issue #455, branch `feat/455-data-driv
 - Fog gating: no spawn when `ShroudSystem.is_cell_visible_to_local(cell)` is false; live effects freeze
   (hidden + `speed_scale = 0`) on `state_changed` and resume on reveal. `ignore_fog=true` for editor previews.
 - Assignment: `WeaponData.muzzle_fx` (played in `CombatComponent._fire_weapon` at the world muzzle),
-  `WarheadData.impact_fx` (played in `EntityFactory._on_entity_damaged`, the single damage choke point —
-  covers hitscan + projectile). Content: `games/ts/fx/*.tres`, textures in `games/ts/assets/fx/`.
+  `WarheadData.impact_fx` (played by `FxSystem.play_impact`, called once per shot from
+  `WeaponDetonation.detonate` — covers hitscan + projectile). Content: `games/ts/fx/*.tres`, textures in `games/ts/assets/fx/`.
 - Asset browser has an `FX` category (`MODE_FX`) with a Replay action; it passes `ignore_fog=true` and
   parents under `_object_root`.
 - Deferred: projectile flight FX, death FX, fire/burning (#457), pooling (#456), composites.

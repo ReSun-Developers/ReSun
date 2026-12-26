@@ -18,8 +18,7 @@ signal killed(killer: Node3D)
 ## Last entity to deal damage to this one, used for kill credit.
 var last_attacker: Node3D = null
 ## World point the damage landed at, when the caller knows it (a weapon impact).
-## Vector3.INF when unknown; impact-effect placement falls back to the entity
-## origin, so non-combat damage (crush, drowning) stays unchanged.
+## Vector3.INF when unknown, e.g. non-combat damage (crush, drowning).
 var last_impact_pos: Vector3 = Vector3.INF
 
 
@@ -29,11 +28,13 @@ func configure(data: EntityData) -> void:
         current_health = data.spawn_health if data.spawn_health > 0 else data.strength
 
 
+## Applies a hit and returns the amount left after veteran armor; 0 when the hit
+## is empty or this entity is already dead. Overkill is not subtracted.
 func take_damage(
     damage: int, damage_type: String = "", source: Node3D = null, impact_pos: Vector3 = Vector3.INF
-) -> void:
+) -> int:
     if damage <= 0 or current_health <= 0:
-        return
+        return 0
     last_attacker = source
     last_impact_pos = impact_pos
     var applied := _apply_veteran_armor(damage)
@@ -42,6 +43,7 @@ func take_damage(
     if current_health <= 0:
         health_zero.emit()
         killed.emit(last_attacker)
+    return applied
 
 
 func _apply_veteran_armor(damage: int) -> int:
