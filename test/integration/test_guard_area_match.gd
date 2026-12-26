@@ -175,7 +175,7 @@ func test_occupied_anchor_does_not_keep_the_unit_walking() -> void:
     var jumpjet := _spawn(JUMPJET, Vector2i(-2, 0))
     _guard_order([jumpjet], Vector2i(0, 0))
     _tick(200)
-    _shove(jumpjet, Vector2i(14, 0))
+    _shove(jumpjet, Vector2i(10, 0))
     _tick(30)
     for dx in range(-3, 4):
         for dz in range(-3, 4):
