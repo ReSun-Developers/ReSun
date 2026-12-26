@@ -584,13 +584,19 @@ func _apply_clip_state(record: Dictionary) -> void:
         if is_instance_valid(record.get(key)):
             ModelLights.set_powered(record[key], powered)
     if entry.role != AnimClipData.Role.ACTIVE:
+        var one_shot: AnimationPlayer = record.get("player")
+        var is_producing := (
+            entry.role == AnimClipData.Role.PRODUCTION
+            and one_shot != null
+            and one_shot.is_playing()
+        )
         if not _cover.is_empty() and not is_same(record, _cover):
             if is_instance_valid(record.get("node")):
                 record["node"].visible = false
-        elif entry.role == AnimClipData.Role.DOOR and is_instance_valid(record.get("node")):
-            record["node"].visible = true
+        elif entry.role == AnimClipData.Role.DOOR or is_producing:
+            if is_instance_valid(record.get("node")):
+                record["node"].visible = true
         if not powered and not is_same(record, _cover):
-            var one_shot: AnimationPlayer = record.get("player")
             if one_shot != null and one_shot.is_playing():
                 one_shot.pause()
         return
@@ -700,7 +706,7 @@ func _set_production(on: bool) -> void:
             continue
         var node: Node3D = record.get("node")
         if is_instance_valid(node):
-            node.visible = on
+            node.visible = on and _cover.is_empty()
         var player: AnimationPlayer = record.get("player")
         var anim_name: String = record.get("anim_name", "")
         if player == null or anim_name.is_empty():

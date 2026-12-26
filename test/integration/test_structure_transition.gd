@@ -84,6 +84,7 @@ func _setup(with_clip := true) -> void:
     yard.undeploys_into = MCV
     yard.art_data = art
     yard.power = 100
+    yard.exit_offset = Vector3(0, 0, 4)
     yard.radar = true
     var weapon := WeaponData.new()
     weapon.id = "TEST_GUN"
@@ -163,6 +164,19 @@ func _deploy_yard(health_ratio := 1.0, selected := false) -> Node3D:
     return _bm.get_building_at_cell(ORIGIN)
 
 
+## Adds one clip per entry (mesh name -> role) and returns the model paths.
+func _add_clips(art: ArtData, roles: Dictionary) -> Array[String]:
+    var paths: Array[String] = []
+    for mesh_name: String in roles:
+        var clip := AnimClipData.new()
+        clip.role = roles[mesh_name]
+        clip.model_path = "res://__transition_%s__.tscn" % mesh_name
+        BatchLoader._cache[clip.model_path] = _scene(mesh_name, true)
+        art.animations.append(clip)
+        paths.append(clip.model_path)
+    return paths
+
+
 func _deploy(entity: Node3D) -> DeployComponent:
     return entity.get_node("DeployComponent") as DeployComponent
 
@@ -198,7 +212,7 @@ func _shown(scope: Node, node_name: String) -> bool:
     return true
 
 
-func _clip_player(entity: Node3D) -> AnimationPlayer:
+func _clip_player(entity: Node) -> AnimationPlayer:
     return entity.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
 
 
@@ -625,6 +639,62 @@ func test_sale_takes_over_from_the_placement_buildup() -> void:
     TestHelper.assert_true(_shown(yard, "Unfolding"), "the yard folds up")
     TestHelper.assert_true(not _shown(yard, "Body"), "without a flash of the body")
     BatchLoader._cache.erase(buildup.model_path)
+    _teardown()
+
+
+func test_other_clips_and_turrets_stay_hidden_while_folding_up() -> void:
+    _setup()
+    var art: ArtData = _ef.get_entity_data(YARD).art_data
+    var paths := _add_clips(
+        art, {"Door": AnimClipData.Role.DOOR, "UnderDoor": AnimClipData.Role.UNDER_DOOR}
+    )
+    var yard := _spawn_yard()
+    var socket := SocketData.new()
+    socket.id = "main"
+    socket.placeholder_size = Vector3.ONE
+    art.sockets = [socket]
+    var turret := TurretComponent.new()
+    yard.add_child(turret)
+    turret.configure(_ef.get_entity_data(YARD))
+    turret._physics_process(0.1)
+    TestHelper.assert_true(_shown(yard, "Door"), "an idle yard shows its door")
+    TestHelper.assert_true(_shown(yard, "Socket_main"), "and its turret")
+
+    _bm.sell_building(yard)
+    turret._physics_process(0.1)
+    TestHelper.assert_true(not _shown(yard, "Door"), "the sale hides the door")
+    # A unit that was produced before the sale is still on its way out.
+    yard.get_node("ExitComponent").unit_spawned.emit(null)
+    yard.get_node("ExitComponent").exit_completed.emit()
+    TestHelper.assert_true(_shown(yard, "Unfolding"), "the yard folds up")
+    TestHelper.assert_true(not _shown(yard, "Door"), "a closing door does not show")
+    TestHelper.assert_true(not _shown(yard, "UnderDoor"), "or the clip under the door")
+    TestHelper.assert_true(not _shown(yard, "Socket_main"), "or its turret")
+    for path: String in paths:
+        BatchLoader._cache.erase(path)
+    _teardown()
+
+
+func test_production_clip_waits_for_the_buildup() -> void:
+    _setup()
+    var paths := _add_clips(
+        _ef.get_entity_data(YARD).art_data,
+        {"Scaffold": AnimClipData.Role.BUILDUP, "Smoke": AnimClipData.Role.PRODUCTION}
+    )
+    var yard := _spawn_yard()
+    (yard.get_node("ArtComponent") as ArtComponent).play_buildup()
+    # A placed factory works from its first frame, so a unit can leave now.
+    yard.get_node("FactoryComponent").exit_in_progress.emit()
+    TestHelper.assert_true(_shown(yard, "Scaffold"), "the buildup plays")
+    TestHelper.assert_true(not _shown(yard, "Smoke"), "the production clip is hidden under it")
+    var scaffold := yard.find_child("Scaffold", true, false).get_parent()
+    _clip_player(scaffold).advance(CLIP_SECONDS + 0.1)
+    TestHelper.assert_true(not _shown(yard, "Scaffold"), "the buildup is over")
+    TestHelper.assert_true(_shown(yard, "Smoke"), "the running production clip appears")
+    yard.get_node("ExitComponent").exit_completed.emit()
+    TestHelper.assert_true(not _shown(yard, "Smoke"), "and goes when the unit is out")
+    for path: String in paths:
+        BatchLoader._cache.erase(path)
     _teardown()
 
 
