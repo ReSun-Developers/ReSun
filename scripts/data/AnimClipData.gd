@@ -4,6 +4,11 @@ class_name AnimClipData extends Resource
 ## plays. Mirrors the art.ini ActiveAnim / DoorAnim / ProductionAnim family.
 ## Behavior is driven by `role`: ACTIVE entries loop and are power-gated and
 ## damaged-swapped; the other roles are one-shot lifecycle clips.
+##
+## A DEPLOY clip shows the structure unfolding, from packed to complete. It plays
+## forward when the structure is deployed and backward before a sale or undeploy.
+## The clip is stretched to `GlobalRules.buildup_time`, so `speed_scale` has no
+## effect on it.
 
 enum Role {
     ACTIVE,

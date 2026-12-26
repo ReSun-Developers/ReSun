@@ -40,6 +40,14 @@ func _ready() -> void:
     # entity enters the tree. Sync before announcing the factory so listeners
     # never observe a newly added factory with the sentinel owner -1.
     _sync_player_id()
+    var opening := StructureTransitionComponent.opening_of(parent)
+    if opening:
+        opening.opened.connect(_join_factories, CONNECT_ONE_SHOT)
+        return
+    _join_factories()
+
+
+func _join_factories() -> void:
     add_to_group("factories")
     factories_changed.emit()
 

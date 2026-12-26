@@ -96,6 +96,9 @@ var _logged_unreachable: Node3D = null
 ## fire while retaining the current target for seamless power restoration.
 var _power_component: PowerComponent = null
 var _power_resolved: bool = false
+## Resolved with the PowerComponent. A structure holds fire while it unfolds or
+## folds up.
+var _transition: StructureTransitionComponent = null
 ## Sibling TurretComponent, resolved once. Non-null only for entities whose art
 ## declares sockets; it owns the per-socket yaw used for aim and rendering.
 var _turret: TurretComponent = null
@@ -348,6 +351,8 @@ func _physics_process(delta: float) -> void:
         # Powered down: hold fire and freeze the engagement — no acquisition,
         # no shots, no chase moves. The target is kept so restoration resumes.
         return
+    if _transition and _transition.phase != StructureTransitionComponent.Phase.IDLE:
+        return
     if not _attack_active:
         return
     # An entity target can vanish (freed node); a ground position cannot, so
@@ -392,6 +397,7 @@ func _resolve_siblings() -> void:
     if not _power_resolved:
         _power_resolved = true
         _power_component = parent.get_node_or_null("PowerComponent") as PowerComponent
+        _transition = StructureTransitionComponent.of(parent)
 
 
 ## Whether any channel requires the body to face the target.

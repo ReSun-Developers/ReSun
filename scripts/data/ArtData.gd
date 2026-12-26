@@ -204,6 +204,13 @@ func validate() -> PackedStringArray:
     return errors
 
 
+func has_clip(role: AnimClipData.Role) -> bool:
+    for anim in animations:
+        if anim and anim.role == role and not anim.model_path.is_empty():
+            return true
+    return false
+
+
 ## Returns the socket with the given id, or null.
 func get_socket(socket_id: String) -> SocketData:
     for socket in sockets:

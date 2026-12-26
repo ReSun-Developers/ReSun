@@ -65,7 +65,11 @@ func _physics_process(delta: float) -> void:
     _advance_default_aim(delta)
     if _use_instanced or _node_turrets.is_empty():
         return
-    var entity_visible := is_instance_valid(_entity) and _entity.visible
+    var entity_visible := (
+        is_instance_valid(_entity)
+        and _entity.visible
+        and not StructureTransitionComponent.is_active_on(_entity)
+    )
     for socket_id in _node_turrets:
         var mesh_instance: MeshInstance3D = _node_turrets[socket_id]
         var socket := _get_socket(socket_id)
