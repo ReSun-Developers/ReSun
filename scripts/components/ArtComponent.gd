@@ -9,7 +9,8 @@ signal buildup_finished
 
 @export var art_data: ArtData = null
 
-## Health ratio at or below which an ACTIVE clip swaps to its damaged variant.
+## Health ratio at or below which the body and the ACTIVE clips swap to their
+## damaged variants.
 const DAMAGED_HEALTH_THRESHOLD: float = 0.5
 
 var _foundation: Vector2i = Vector2i(1, 1)
@@ -22,6 +23,10 @@ var _is_remappable: bool = false
 var _registered: bool = false
 var _entity_root: Node3D = null
 var _model_root: Node3D = null
+## Instance of ArtData.damaged_model_path, created on the first swap.
+var _damaged_root: Node3D = null
+## Whether the damaged body is the one on display (lags _is_damaged under fog).
+var _shows_damaged: bool = false
 
 ## Instantiated animation clips. Each record:
 ## {entry: AnimClipData, node, player, anim_name, damaged_node, damaged_player,
@@ -65,6 +70,7 @@ func configure(data: EntityData) -> void:
     # Connect first: _build_clips runs on the synchronous (cache-hit/placeholder)
     # path and must see the real power/damaged state, not the defaults.
     _connect_siblings()
+    _preload_damaged_model()
     if art_data and not art_data.model_path.is_empty():
         _try_load_model()
     else:
@@ -174,29 +180,77 @@ func _process(_delta: float) -> void:
 
 
 func _finalize_model(scene: PackedScene) -> void:
-    var instance := scene.instantiate()
-    add_child(instance)
-    instance.owner = get_tree().edited_scene_root if Engine.is_editor_hint() else owner
+    var instance := _add_body(scene)
     _model_root = instance
-    if not art_data.texture_path.is_empty() and ResourceLoader.exists(art_data.texture_path):
-        var tex := load(art_data.texture_path) as Texture2D
-        if tex:
-            var mat := StandardMaterial3D.new()
-            mat.albedo_texture = tex
-            _apply_material(instance, mat)
     # Deferred so a consumer connecting right after configure() (cache-hit path) still
     # receives it; the async path is already post-connection but stays uniform this way.
     model_loaded.emit.call_deferred()
     _request_registration(instance)
     _maybe_freeze_into_depot(instance)
     _build_clips()
+    refresh_visual()
     _maybe_start_buildup()
 
 
-## The loaded GLB instance, used by fog-ghost freeze to reparent it into the
-## depot. Non-GLB entities (e.g. tiberium cubes) return null.
+## Instantiates an intact or damaged base model as a child of this component.
+func _add_body(scene: PackedScene) -> Node3D:
+    var instance := scene.instantiate()
+    add_child(instance)
+    instance.owner = get_tree().edited_scene_root if Engine.is_editor_hint() else owner
+    if not art_data.texture_path.is_empty() and ResourceLoader.exists(art_data.texture_path):
+        var tex := load(art_data.texture_path) as Texture2D
+        if tex:
+            var mat := StandardMaterial3D.new()
+            mat.albedo_texture = tex
+            _apply_material(instance, mat)
+    ModelLights.cap_ranges(instance)
+    return instance
+
+
+## The body on display (intact or damaged), used by fog-ghost freeze to reparent
+## it into the depot. Non-GLB entities (e.g. tiberium cubes) return null.
 func get_model_root() -> Node3D:
-    return _model_root
+    return _damaged_root if _shows_damaged else _model_root
+
+
+## Applies the damaged, buildup and power state to the body. While the body is a
+## fog ghost it keeps its last seen look; GhostDepot calls this again on release.
+func refresh_visual() -> void:
+    var body := get_model_root()
+    # The renderer hides a unit's tree and draws the baked mesh instead.
+    if not is_instance_valid(body) or _eligible_for_instancing():
+        return
+    if body.get_parent() != self:
+        body.visible = not _buildup_running
+        return
+    _shows_damaged = _is_damaged and _ensure_damaged_body()
+    _model_root.visible = not _buildup_running and not _shows_damaged
+    if is_instance_valid(_damaged_root):
+        _damaged_root.visible = not _buildup_running and _shows_damaged
+    ModelLights.set_powered(get_model_root(), _power_online)
+
+
+## Queued behind the base models so the first swap does not load from disk.
+func _preload_damaged_model() -> void:
+    if art_data == null or _eligible_for_instancing():
+        return
+    var path := _resolve_path(art_data.damaged_model_path)
+    if not path.is_empty() and ResourceLoader.exists(path):
+        BatchLoader.preload_path(path)
+
+
+func _ensure_damaged_body() -> bool:
+    if is_instance_valid(_damaged_root):
+        return true
+    if art_data == null or art_data.damaged_model_path.is_empty():
+        return false
+    var path := _resolve_path(art_data.damaged_model_path)
+    var scene := _load_clip_scene(path)
+    if scene == null:
+        push_warning("ArtComponent: damaged model not found: %s" % path)
+        return false
+    _damaged_root = _add_body(scene)
+    return true
 
 
 ## A model that finishes loading while its entity is already fogged parents
@@ -359,6 +413,7 @@ func _add_placeholder() -> void:
     else:
         _maybe_freeze_into_depot(instance)
     _build_clips()
+    refresh_visual()
     _maybe_start_buildup()
 
 
@@ -418,6 +473,7 @@ func _instantiate_clip(entry: AnimClipData, raw_path: String) -> Dictionary:
     add_child(node)
     node.owner = get_tree().edited_scene_root if Engine.is_editor_hint() else owner
     node.position = entry.offset
+    ModelLights.cap_ranges(node)
     var player := _find_animation_player(node)
     return {"entry": entry, "node": node, "player": player}
 
@@ -500,15 +556,20 @@ func _role_starts_visible(role: AnimClipData.Role) -> bool:
 
 
 ## Applies the current power and damaged state to one clip record. ACTIVE clips
-## swap to their damaged variant and play/pause; one-shot clips only pause on a
-## blackout (they are event-driven and never auto-resume).
+## swap to their damaged variant and play/pause, and stay hidden during buildup;
+## one-shot clips only pause on a blackout (they are event-driven and never
+## auto-resume). BUILDUP keeps playing: pausing it would leave the structure
+## hidden for good.
 func _apply_clip_state(record: Dictionary) -> void:
     var entry: AnimClipData = record.get("entry")
     if entry == null:
         return
     var powered := _power_online or not entry.requires_power
+    for key: String in ["node", "damaged_node"]:
+        if is_instance_valid(record.get(key)):
+            ModelLights.set_powered(record[key], powered)
     if entry.role != AnimClipData.Role.ACTIVE:
-        if not powered:
+        if not powered and entry.role != AnimClipData.Role.BUILDUP:
             var one_shot: AnimationPlayer = record.get("player")
             if one_shot != null and one_shot.is_playing():
                 one_shot.pause()
@@ -517,9 +578,9 @@ func _apply_clip_state(record: Dictionary) -> void:
     var use_damaged := _is_damaged and is_instance_valid(damaged_node)
     var node: Node3D = record.get("node")
     if is_instance_valid(node):
-        node.visible = not use_damaged
+        node.visible = not _buildup_running and not use_damaged
     if is_instance_valid(damaged_node):
-        damaged_node.visible = use_damaged
+        damaged_node.visible = not _buildup_running and use_damaged
     _set_player_running(
         record.get("player"), record.get("anim_name", ""), powered and not use_damaged
     )
@@ -558,6 +619,7 @@ func _set_player_running(player: AnimationPlayer, anim_name: String, running: bo
 
 func _on_power_state_changed(is_online: bool) -> void:
     _power_online = is_online
+    refresh_visual()
     for record in _clips:
         _apply_clip_state(record)
 
@@ -569,6 +631,7 @@ func _on_health_changed(_new_health: int, _old_health: int) -> void:
     if damaged == _is_damaged:
         return
     _is_damaged = damaged
+    refresh_visual()
     for record in _clips:
         _apply_clip_state(record)
 
@@ -659,18 +722,9 @@ func _maybe_start_buildup() -> void:
         return
     _buildup_running = true
     _buildup_record = record
-    if is_instance_valid(_model_root):
-        _model_root.visible = false
+    refresh_visual()
     for active in _clips:
-        var entry: AnimClipData = active.get("entry")
-        if entry == null or entry.role != AnimClipData.Role.ACTIVE:
-            continue
-        var node: Node3D = active.get("node")
-        if is_instance_valid(node):
-            node.visible = false
-        var damaged_node: Node3D = active.get("damaged_node")
-        if is_instance_valid(damaged_node):
-            damaged_node.visible = false
+        _apply_clip_state(active)
     var buildup_node: Node3D = record.get("node")
     if is_instance_valid(buildup_node):
         buildup_node.visible = true
@@ -697,8 +751,7 @@ func _finish_buildup() -> void:
         var node: Node3D = record.get("node")
         if is_instance_valid(node):
             node.visible = false
-    if is_instance_valid(_model_root):
-        _model_root.visible = true
+    refresh_visual()
     for active in _clips:
         _apply_clip_state(active)
     buildup_finished.emit()
