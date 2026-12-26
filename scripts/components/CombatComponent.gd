@@ -190,6 +190,12 @@ func is_engaged() -> bool:
     return _attack_active
 
 
+## True for a stand-and-shoot engagement (guard acquisition), false for one the
+## player ordered.
+func is_holding_ground() -> bool:
+    return _hold_ground
+
+
 ## World point the engagement is firing at, for a target line drawn to it: the
 ## entity's own position for an entity target (its centre, tracked as it moves)
 ## or the ordered cell centre for a ground engagement. This is the centre, not

@@ -42,12 +42,15 @@ require callers to pass positional behaviour flags:
   cost cache, terrain source, and destination level;
 - `exit_move(target)` — move that may unblock building footprints (production exit);
 - `approach(target)` — move that preserves a jumpjet's current vertical zone (combat approach);
-- `board(target)` — exact-target move onto an occupied destination (transport boarding).
+- `board(target)` — exact-target move onto an occupied destination (transport boarding);
+- `return_to(target, end_level)` — silent move back to a held position on its surface level
+  (guard-area return).
 
 One private implementation SHALL sit behind the intents, and a private re-target SHALL serve the
-controller's own repair, blocked-arrival, wait-scatter, scatter, and nudge moves. Only the public
-intents SHALL emit `movement_started`; the private re-target SHALL NOT. A re-target of the current
-move SHALL keep that move's destination level.
+controller's own repair, blocked-arrival, wait-scatter, scatter, and nudge moves. The public
+intents SHALL emit `movement_started`, except `return_to`, which carries no new order; the private
+re-target SHALL NOT emit it. A re-target of the current move SHALL keep that move's destination
+level.
 
 A non-sharing unit ordered to the cell it already stands on SHALL settle onto the destination and
 arrive; that order SHALL NOT be reported as a path failure and SHALL NOT send the unit to another
@@ -85,6 +88,10 @@ cell. A move that finds no path SHALL release the sub-slot it booked before emit
 #### Scenario: Internal re-target is silent
 - **WHEN** the controller re-targets itself after a blocked arrival or a nudge
 - **THEN** `movement_started` is not emitted
+
+#### Scenario: Return move is silent and keeps its level
+- **WHEN** `return_to(target, 1)` is called on an idle unit standing on a bridge deck
+- **THEN** the unit moves to `target` on level 1 and arrives without emitting `movement_started`
 
 ### Requirement: Sub-slot booking verbs
 

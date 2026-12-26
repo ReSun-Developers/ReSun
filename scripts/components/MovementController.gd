@@ -621,6 +621,12 @@ func board(target: Vector3) -> void:
     _set_target_position(target, false, false, false, null, null, false, true)
 
 
+## Return to a held position on its surface level (guard area). Silent like a
+## re-target: `movement_started` would read as a new order and end the stance.
+func return_to(target: Vector3, end_level: int) -> void:
+    _retarget(target, false, end_level)
+
+
 ## Re-target issued by this controller itself (repair, blocked-arrival settle,
 ## wait scatter, scatter, nudge). Does not emit `movement_started`.
 func _retarget(target: Vector3, keep_zone: bool = false, end_level: int = -1) -> void:
