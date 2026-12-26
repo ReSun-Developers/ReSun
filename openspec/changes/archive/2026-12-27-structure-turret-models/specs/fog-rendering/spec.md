@@ -39,3 +39,11 @@ A structure's fog ghost SHALL keep its turrets, and SHALL keep the damaged state
 #### Scenario: Model that loads under fog
 - **WHEN** the body of an enemy structure finishes loading while the structure is already fogged
 - **THEN** the turret of its ghost stands at rest
+
+#### Scenario: Model that loads with only an edge explored
+- **WHEN** the body of an enemy structure finishes loading and only an edge of its foundation was explored, and is fogged
+- **THEN** the structure is a ghost at once, and its turret stands at rest
+
+#### Scenario: Structure built under fog
+- **WHEN** an enemy structure whose model is already in memory is placed on fogged ground
+- **THEN** its ghost, with the turret, stands at the structure

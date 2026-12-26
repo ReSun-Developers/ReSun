@@ -411,7 +411,7 @@ func _maybe_freeze_into_depot(instance: Node3D) -> void:
             _entity_root,
             instance,
             self,
-            CellUtil.world_to_cell(_entity_root.global_position),
+            FogRenderer.ghost_anchor(_entity_root),
             false,
         )
     )

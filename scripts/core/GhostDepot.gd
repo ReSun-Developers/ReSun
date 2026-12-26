@@ -39,7 +39,9 @@ func reparent_in(
         entry["cell"] = cell
         return
     var original_local := visual.transform
-    visual.reparent(self, true)
+    var pose := _world_pose(visual)
+    visual.reparent(self, false)
+    visual.global_transform = pose
     _entries[key] = {
         "source": source,
         "visual": visual,
@@ -157,9 +159,11 @@ static func capture_entity(entity: Node3D) -> void:
 
 
 ## True when the local player considers `entity` fogged (enemy or player-less,
-## explored cell, not visible) and the fog layer is active.
+## explored cell, not visible) and the fog layer is active. A structure counts with
+## its whole foundation, as in FogRenderer. An entity outside the tree has no
+## position yet; FogRenderer freezes it when it enters.
 static func is_frozen_candidate(entity: Node3D) -> bool:
-    if not is_instance_valid(entity):
+    if not is_instance_valid(entity) or not entity.is_inside_tree():
         return false
     if not ShroudSystem.is_fog_enabled():
         return false
@@ -170,7 +174,18 @@ static func is_frozen_candidate(entity: Node3D) -> bool:
     if player_id >= 0:
         if not PlayerManager.is_enemy(PlayerManager.get_local_player_id(), player_id):
             return false
+    if stats.entity_type == EntityData.EntityType.BUILDING:
+        return FogRenderer.entity_fog_state(entity) == ShroudSystem.STATE_FOG
     return _in_fog(entity)
+
+
+## Global transform of `node`, also while its entity is just entering the tree:
+## FogRenderer freezes a structure on node_added, before its children are inside.
+static func _world_pose(node: Node3D) -> Transform3D:
+    if node.is_inside_tree():
+        return node.global_transform
+    var parent := node.get_parent() as Node3D
+    return _world_pose(parent) * node.transform if parent else node.transform
 
 
 static func _in_fog(entity: Node3D) -> bool:

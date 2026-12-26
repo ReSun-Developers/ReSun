@@ -349,6 +349,45 @@ func test_turret_moves_to_the_damaged_body_and_back() -> void:
     _teardown()
 
 
+func test_every_socket_keeps_its_own_turret() -> void:
+    _setup()
+    # Nodes inside the models may have the names that the turrets want.
+    BatchLoader._cache[TURRET] = _scene("Socket_right", Vector3.ZERO)
+    BatchLoader._cache[DAMAGED] = _scene("Socket_main", Vector3(0.2, 0, 0))
+    var right := SocketData.new()
+    right.id = "right"
+    right.pivot = Transform3D(Basis(Vector3.UP, 0.7), Vector3(-1, 1, 0))
+    right.model_path = TURRET
+    var fixed := SocketData.new()
+    fixed.id = "fixed"
+    fixed.pivot.origin = Vector3(0, 2, 1)
+    fixed.yaw_free = false
+    fixed.model_path = TURRET
+    var sockets: Array[SocketData] = [_socket, right, fixed]
+    (_ef.get_entity_data(GUN) as EntityData).art_data.sockets = sockets
+    var entity := _spawn()
+    var turret := _turret(entity)
+    _aim(entity, Vector3.LEFT, 2)
+    turret.slew("right", entity.global_position + Vector3.RIGHT * 1000.0, 0.1)
+    TestHelper.assert_true(
+        not is_equal_approx(turret.get_yaw("main"), turret.get_yaw("right")), "two different aims"
+    )
+    for health: int in [100, 20, 100]:
+        _set_health(entity, health)
+        var guns: Array[Node3D] = []
+        for mesh: MeshInstance3D in entity.find_children("*", "MeshInstance3D", true, false):
+            if mesh.is_visible_in_tree() and mesh != _art(entity).get_model_root().get_child(0):
+                guns.append(mesh)
+        TestHelper.assert_eq(guns.size(), 3, "health %d: one gun per socket" % health)
+        for socket in sockets:
+            var pose := turret.get_socket_world_transform(socket.id)
+            TestHelper.assert_true(
+                guns.any(func(g: Node3D) -> bool: return g.global_transform.is_equal_approx(pose)),
+                "health %d: '%s' is drawn where it aims" % [health, socket.id]
+            )
+    _teardown()
+
+
 func test_structure_spawned_damaged_has_its_turret() -> void:
     _setup()
     # Damaged before it enters the tree, as a map-placed structure is.
@@ -572,6 +611,90 @@ func test_structure_that_loads_under_fog_does_not_tell_its_aim() -> void:
         _assert_yaw(depot, 0.0, "at rest")
         _look()
         _assert_yaw(entity, 18.0, "a look shows the aim")
+    _fog_teardown()
+
+
+## Spawns a 3x3 structure without its body, near a revealer that reaches only its
+## western edge.
+func _spawn_beside_a_look() -> Array:
+    (_ef.get_entity_data(GUN) as EntityData).foundation = Vector2i(3, 3)
+    var key: int = ShroudSystem.register_revealer(0, CELL + Vector2i(-4, 0), 3, 0.0, true)
+    ShroudSystem.resolve_dirty()
+    TestHelper.assert_eq(
+        ShroudSystem.cell_state_to_local(CELL + Vector2i(-1, 0)),
+        ShroudSystem.STATE_VISIBLE,
+        "the edge is in sight"
+    )
+    var body: PackedScene = BatchLoader._cache[BODY]
+    BatchLoader._cache.erase(BODY)
+    BatchLoader._in_flight[BODY] = true
+    var entity := _spawn()
+    _aim(entity, Vector3.LEFT)
+    BatchLoader._in_flight.erase(BODY)
+    BatchLoader._cache[BODY] = body
+    return [entity, key]
+
+
+func test_structure_that_loads_with_a_fogged_edge_does_not_tell_its_aim() -> void:
+    _fog_setup()
+    var spawned := _spawn_beside_a_look()
+    var entity: Node3D = spawned[0]
+    _look_away(spawned[1])
+    TestHelper.assert_eq(
+        ShroudSystem.cell_state_to_local(CELL),
+        ShroudSystem.STATE_SHROUD,
+        "the centre was never seen"
+    )
+    _art(entity)._on_batch_model_loaded(BODY)
+    var depot := GhostDepot.get_instance()
+    TestHelper.assert_true(_shown(depot, "Gun"), "the turret is part of the ghost")
+    if _find(depot, "Gun"):
+        _aim(entity, Vector3.LEFT)
+        _set_online(entity, false)
+        _assert_yaw(depot, 0.0, "at rest")
+        TestHelper.assert_eq(_glow(depot), 2.0, "a blackout is not revealed")
+        _look()
+        _assert_yaw(entity, 36.0, "a look shows the aim")
+        TestHelper.assert_eq(_glow(entity), 0.0, "and the blackout")
+    _fog_teardown()
+
+
+func test_structure_that_loads_with_an_edge_in_sight_is_live() -> void:
+    _fog_setup()
+    _look_away(_look())
+    var spawned := _spawn_beside_a_look()
+    var entity: Node3D = spawned[0]
+    TestHelper.assert_eq(
+        ShroudSystem.cell_state_to_local(CELL), ShroudSystem.STATE_FOG, "the centre is fogged"
+    )
+    _art(entity)._on_batch_model_loaded(BODY)
+    TestHelper.assert_true(not GhostDepot.get_instance().has_ghost(entity), "no ghost")
+    TestHelper.assert_true(_shown(entity, "Gun"), "the turret shows")
+    if _find(entity, "Gun"):
+        _assert_yaw(entity, 18.0, "with its aim")
+    _fog_teardown()
+
+
+## Its body exists before the structure is in the tree and has a position.
+func test_ghost_of_a_structure_built_under_fog_stands_at_the_structure() -> void:
+    _fog_setup()
+    var world_origin := CellUtil.world_to_cell(Vector3.ZERO)
+    for cell: Vector2i in [world_origin, CELL]:
+        var key: int = ShroudSystem.register_revealer(0, cell, 5, 0.0, true)
+        ShroudSystem.resolve_dirty()
+        _look_away(key)
+        TestHelper.assert_eq(
+            ShroudSystem.cell_state_to_local(cell), ShroudSystem.STATE_FOG, "%s is fogged" % cell
+        )
+    var entity := _spawn()
+    var depot := GhostDepot.get_instance()
+    TestHelper.assert_true(depot.has_ghost(entity), "it is a ghost at once")
+    TestHelper.assert_true(_shown(depot, "Gun"), "with its turret")
+    if _find(depot, "Gun"):
+        TestHelper.assert_true(
+            _find(depot, "Gun").global_position.is_equal_approx(entity.position + PIVOT),
+            "at the structure, got %s" % _find(depot, "Gun").global_position
+        )
     _fog_teardown()
 
 
