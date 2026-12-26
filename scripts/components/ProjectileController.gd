@@ -274,8 +274,11 @@ func _detonate_on(victim: Node3D) -> void:
     if _detonated:
         return
     _detonated = true
+    # The shooter may have died in flight. A freed object fails the typed argument
+    # check, which would drop the hit and leave this node in the tree.
+    var shooter: Node3D = _shooter if is_instance_valid(_shooter) else null
     var impact := WeaponDetonation.detonate(
-        _weapon, _shooter, _effective_damage, victim, _last_known_target_pos, global_position
+        _weapon, shooter, _effective_damage, victim, _last_known_target_pos, global_position
     )
     impacted.emit(impact.position)
     queue_free()

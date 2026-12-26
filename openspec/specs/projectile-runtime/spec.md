@@ -39,6 +39,10 @@ A projectile SHALL NOT expose a `get_damage_info()` dictionary or any duck-typed
 - **WHEN** a projectile is configured with an effective damage of 125 for a weapon whose base damage is 100
 - **THEN** its detonation uses 125 as the base damage
 
+#### Scenario: Shooter dies while the projectile is in flight
+- **WHEN** the shooter is freed before the projectile detonates on an entity target or an ordered ground point
+- **THEN** the shot still applies its stored effective damage without a kill-credit source, and the projectile frees itself
+
 #### Scenario: Armor multiplier applied by projectile
 - **WHEN** a projectile carrying weapon damage 100 with warhead "SA" detonates on a target with armor "heavy" (SA multiplier 0.25)
 - **THEN** the victim's HealthComponent receives 25 damage
