@@ -62,8 +62,8 @@ CombatComponent SHALL check if the target is within firing range before firing. 
 - **THEN** CombatComponent SHALL treat the building as in range (its nearest footprint point is at least as close as the center)
 
 #### Scenario: Single-cell building measured as a point
-- **WHEN** the target is a 1x1 building (no `FoundationComponent`; footprint center equals the cell center)
-- **THEN** CombatComponent SHALL measure to the target's `global_position`, unchanged from before this change
+- **WHEN** the target is a 1x1 building (it carries a `FoundationComponent` whose footprint is one cell)
+- **THEN** CombatComponent SHALL treat that single cell as the point target and measure to its nearest edge, matching every other structure
 
 #### Scenario: Non-building target unchanged
 - **WHEN** the target is a unit without a `FoundationComponent`
