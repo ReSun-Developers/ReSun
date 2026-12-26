@@ -250,7 +250,7 @@ func _preload_damaged_model() -> void:
 func _ensure_damaged_body() -> bool:
     if is_instance_valid(_damaged_root):
         return true
-    if art_data.damaged_model_path.is_empty():
+    if art_data == null or art_data.damaged_model_path.is_empty():
         return false
     var path := _resolve_path(art_data.damaged_model_path)
     var scene := _load_clip_scene(path)

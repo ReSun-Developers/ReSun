@@ -258,7 +258,7 @@ The debug menu SHALL provide a dedicated section with a shroud checkbox (checked
 
 ### Requirement: Structure ghosts keep their last seen look
 
-A structure's fog ghost SHALL keep the damaged state and the power state it had when it was last seen. Damage, repair and power changes under fog SHALL NOT change the ghost. When the structure is revealed, it SHALL show its current state.
+A structure's fog ghost SHALL keep the damaged state and the power state it had when it was last seen. Damage, repair and power changes under fog SHALL NOT change the ghost. This SHALL also hold when only a part of the foundation was ever explored. When the structure is revealed, it SHALL show its current state.
 
 #### Scenario: Damage under fog
 - **WHEN** a ghosted enemy structure drops below 50% health
@@ -275,3 +275,7 @@ A structure's fog ghost SHALL keep the damaged state and the power state it had 
 #### Scenario: Destroyed under fog
 - **WHEN** a ghosted enemy structure is damaged and then destroyed under fog
 - **THEN** the remaining ghost shows the body that was last seen
+
+#### Scenario: Partly scouted structure
+- **WHEN** only a corner of an enemy structure was explored, it is damaged under fog, and the shroud changes somewhere else
+- **THEN** the ghost still shows the intact body

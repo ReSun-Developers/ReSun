@@ -159,7 +159,7 @@ When `ArtData.damaged_model_path` is set, `ArtComponent` SHALL show that model i
 
 ### Requirement: Power gating of model lights and emissive surfaces
 
-While a structure is offline, `ArtComponent` SHALL turn off every `Light3D` and all surface emission in the visible body, and SHALL restore both when it is online. A node whose name starts with `LIGHT_ALWAYS_` SHALL be exempt together with its children. In an animation clip, lights and emission SHALL be gated only when the entry has `requires_power = true`. Emission SHALL be scaled through the per-instance shader uniform `emission_scale`; a `BaseMaterial3D`, which cannot declare it, SHALL use one dark copy per material, shared by all entities. Shared materials SHALL NOT be modified.
+While a structure is offline, `ArtComponent` SHALL turn off every `Light3D` and all surface emission in the visible body, and SHALL restore both when it is online. A node whose name starts with `LIGHT_ALWAYS_` SHALL be exempt together with its children. Turning a light off SHALL NOT hide objects parented to it. In an animation clip, lights and emission SHALL be gated only when the entry has `requires_power = true`. Emission SHALL be scaled through the per-instance shader uniform `emission_scale`; a `BaseMaterial3D`, which cannot declare it, SHALL use one dark copy per material, shared by all entities. Shared materials SHALL NOT be modified.
 
 #### Scenario: Blackout
 - **WHEN** a structure with a `LIGHT_door` light and emissive windows goes offline
@@ -168,6 +168,10 @@ While a structure is offline, `ArtComponent` SHALL turn off every `Light3D` and 
 #### Scenario: Exempt light
 - **WHEN** the same structure has a `LIGHT_ALWAYS_beacon` light
 - **THEN** the beacon stays on during the blackout
+
+#### Scenario: Object parented to a light
+- **WHEN** a lamp housing is a child of `LIGHT_door` and the structure goes offline
+- **THEN** the light is off and the housing stays visible
 
 #### Scenario: Other structures are unaffected
 - **WHEN** two structures of one type are offline and a third is online
