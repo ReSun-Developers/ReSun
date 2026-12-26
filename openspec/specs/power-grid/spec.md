@@ -1,7 +1,9 @@
 ## Purpose
 
 Per-player power aggregation: every PowerComponent registers via scene-tree signals, PowerGrid sums output and drain per player, classifies low power, fans out shutdown to powered structures, and scales production speed. Selection-overlay and sidebar UI read live grid totals; build-cameo tooltips carry each item's data power value.
+
 ## Requirements
+
 ### Requirement: PowerGrid autoload aggregates per-player power
 The system SHALL provide a `PowerGrid` autoload singleton that maintains a registry of all `PowerComponent` nodes present in the scene tree. For each registered component, PowerGrid SHALL resolve the owning player via the entity's `StatsComponent.player_id` and maintain per-player sums: `output` (sum of positive `power` values) and `drain` (sum of the absolute values of negative `power` values). Registration SHALL be driven by scene-tree `node_added`/`node_removed` signals so that buildings reach the grid through every spawn path (player placement, map-load starting bases, MCV deploy, editor placement) and leave it on free.
 
@@ -87,7 +89,7 @@ PowerGrid SHALL emit `grid_state_changed(player_id: int)` whenever a player's co
 - **THEN** its PowerComponent starts offline via `set_online(false)` exactly once, without waiting for a boundary crossing
 
 ### Requirement: Powered-down structures stop functioning
-When a structure is offline (`is_online == false`), its gameplay subsystems SHALL stop: `CombatComponent` SHALL NOT acquire targets or fire; `RadarComponent.has_radar()` SHALL return `false`; `ArtComponent` SHALL pause every animation clip whose entry has `requires_power = true` regardless of role, and SHALL leave clips with `requires_power = false` playing. When the structure returns online, paused `ACTIVE` clips SHALL resume; paused event-driven one-shot clips SHALL NOT auto-resume and wait for their next trigger. Structures that are online SHALL behave exactly as before this change.
+When a structure is offline (`is_online == false`), its gameplay subsystems SHALL stop: `CombatComponent` SHALL NOT acquire targets or fire; `RadarComponent.has_radar()` SHALL return `false`; `ArtComponent` SHALL pause every animation clip whose entry has `requires_power = true` regardless of role except `BUILDUP`, and SHALL leave clips with `requires_power = false` playing, and SHALL turn off the model's gated lights and emission. When the structure returns online, paused `ACTIVE` clips SHALL resume; paused event-driven one-shot clips SHALL NOT auto-resume and wait for their next trigger. Structures that are online SHALL behave exactly as before this change.
 
 #### Scenario: Offline turret stops firing
 - **WHEN** a `powered = true` defense structure goes offline while engaged
@@ -112,6 +114,10 @@ When a structure is offline (`is_online == false`), its gameplay subsystems SHAL
 #### Scenario: Combat entity without PowerComponent unaffected
 - **WHEN** a combat entity has no `PowerComponent` (e.g., a tank)
 - **THEN** its firing behavior is unchanged
+
+#### Scenario: Offline structure goes dark
+- **WHEN** a `powered = true` structure goes offline
+- **THEN** its gated lights and emissive surfaces are off until power is restored
 
 ### Requirement: Low power build rate interpolation
 PowerGrid SHALL expose a per-player build-rate multiplier: `1.0` when healthy, and `lerp(worst, best, output / drain)` when in low power, where `worst`/`best` are the GlobalRules low-power build-rate coefficients and the ratio is clamped to `[0, 1]`. A mild deficit yields a rate near `best`; a near-blackout yields a rate near `worst`.
@@ -199,4 +205,3 @@ The sidebar power bar SHALL read its full-bar scale and fill-curve exponent from
 #### Scenario: No rules fallback
 - **WHEN** no GlobalRules are active
 - **THEN** the curve uses the 2000.0 / 0.4 fallback and clamps to `[0,1]` without error
-

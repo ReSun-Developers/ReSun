@@ -182,7 +182,7 @@ func _sync_building(node: Node3D) -> void:
                         node,
                         model,
                         model.get_parent(),
-                        CellUtil.world_to_cell(node.global_position),
+                        _ghost_anchor(node),
                         false,
                     )
                 )
@@ -192,6 +192,24 @@ func _sync_building(node: Node3D) -> void:
     node.visible = false
     if depot:
         depot.release_entry(node)
+
+
+## The cell whose fog keeps a building's ghost alive: its centre, or an explored
+## foundation cell when only an edge was scouted. An unexplored anchor would
+## release the ghost, and show the live state, on every shroud change.
+func _ghost_anchor(node: Node3D) -> Vector2i:
+    var local := PlayerManager.get_local_player_id()
+    var center := CellUtil.world_to_cell(node.global_position)
+    var fc := node.get_node_or_null("FoundationComponent") as FoundationComponent
+    if fc == null or ShroudSystem.is_explored(local, center):
+        return center
+    var origin := CellUtil.world_to_cell_origin(node.global_position, fc.foundation)
+    for dx in fc.foundation.x:
+        for dz in fc.foundation.y:
+            var cell := origin + Vector2i(dx, dz)
+            if ShroudSystem.is_explored(local, cell):
+                return cell
+    return center
 
 
 ## Fog/visible/shroud classification for an entity, using the building

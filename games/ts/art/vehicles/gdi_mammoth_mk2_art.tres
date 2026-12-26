@@ -42,5 +42,5 @@ placeholder_size = Vector3(0.2, 0.2, 1.0)
 script = ExtResource("1_script")
 id = "GDI_MAMMOTH_MK2"
 is_remappable = true
-placeholder_size = Vector3(1.5, 1.0, 2.0)
+placeholder_size = Vector3(1.5, 0.5, 2.0)
 sockets = [SubResource("Socket_rocket_l"), SubResource("Socket_rocket_r"), SubResource("Socket_chaingun"), SubResource("Socket_rail_l"), SubResource("Socket_rail_r")]

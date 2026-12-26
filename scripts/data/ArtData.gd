@@ -13,6 +13,9 @@ class_name ArtData extends Resource
 @export var is_remappable: bool = false
 ## Path to the 3D model scene (e.g., "res://games/ts/assets/models/infantry/e1.glb").
 @export var model_path: String = ""
+## Structures only: model shown in place of model_path at or below half health
+## (empty = the body does not change).
+@export var damaged_model_path: String = ""
 ## Path to the diffuse/albedo texture override (empty = use model's default).
 @export var texture_path: String = ""
 ## Path to the sidebar cameo (build icon) image (e.g., "res://games/ts/assets/ui/cameos/e1.png").
