@@ -332,6 +332,129 @@ func test_baked_poses_match_the_source_animation():
     _finish()
 
 
+## A straight arm along Y in one skinned mesh, bent 90 degrees at y = 0 by its
+## "idle" clip. Rigid: two halves whose rims coincide, one bone each. Smooth: one
+## tube whose weights blend over the joint. Returns [bake result, bent vertices].
+func _bake_arm(smooth: bool) -> Array:
+    var sides := 12
+    var rings := 16
+    var arrays: Array = []
+    arrays.resize(Mesh.ARRAY_MAX)
+    var vertices := PackedVector3Array()
+    var normals := PackedVector3Array()
+    var bones := PackedInt32Array()
+    var weights := PackedFloat32Array()
+    var indices := PackedInt32Array()
+    var bent := PackedVector3Array()
+    var bend := Basis(Vector3.RIGHT, PI / 2.0)
+    for ring in rings + 2:
+        # The rigid halves both have a ring at the joint.
+        var second := ring > rings / 2
+        var y := lerpf(-1.0, 1.0, float(ring - int(second)) / rings)
+        var upper := clampf(y / 0.15 * 0.5 + 0.5, 0.0, 1.0) if smooth else float(second)
+        for side in sides:
+            var angle := TAU * side / sides
+            var vertex := Vector3(cos(angle) * 0.15, y, sin(angle) * 0.15)
+            vertices.append(vertex)
+            normals.append(Vector3(cos(angle), 0.0, sin(angle)))
+            bones.append_array([0, 1, 0, 0])
+            weights.append_array([1.0 - upper, upper, 0.0, 0.0])
+            bent.append(vertex * (1.0 - upper) + bend * vertex * upper)
+            if ring == rings + 1 or ring == rings / 2:
+                continue
+            var i := ring * sides + side
+            var next := ring * sides + (side + 1) % sides
+            indices.append_array([i, i + sides, next, next, i + sides, next + sides])
+    arrays[Mesh.ARRAY_VERTEX] = vertices
+    arrays[Mesh.ARRAY_NORMAL] = normals
+    arrays[Mesh.ARRAY_BONES] = bones
+    arrays[Mesh.ARRAY_WEIGHTS] = weights
+    arrays[Mesh.ARRAY_INDEX] = indices
+    var mesh := ArrayMesh.new()
+    mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+    mesh.surface_set_material(0, _material)
+    var root := Node3D.new()
+    var skeleton := Skeleton3D.new()
+    skeleton.name = "Rig"
+    root.add_child(skeleton)
+    var arm := _mesh_node("Arm", mesh, skeleton, root)
+    arm.skin = Skin.new()
+    arm.skeleton = NodePath("..")
+    for bone in ["upper", "lower"]:
+        arm.skin.add_bind(skeleton.add_bone(bone), Transform3D.IDENTITY)
+    var animation := Animation.new()
+    animation.length = 1.0
+    var track := animation.add_track(Animation.TYPE_ROTATION_3D)
+    animation.track_set_path(track, "Rig:lower")
+    animation.rotation_track_insert_key(track, 0.0, Quaternion.IDENTITY)
+    animation.rotation_track_insert_key(track, 0.5, Quaternion(Vector3.RIGHT, PI / 2.0))
+    animation.rotation_track_insert_key(track, 1.0, Quaternion.IDENTITY)
+    var library := AnimationLibrary.new()
+    library.add_animation("idle", animation)
+    var player := AnimationPlayer.new()
+    root.add_child(player)
+    player.add_animation_library("", library)
+    var bake := ModelBaker.bake_merged_mesh(root, false, _clips(["idle"]))
+    root.free()
+    return [bake, bent]
+
+
+func _distance_to_surface(
+    point: Vector3, vertices: PackedVector3Array, indices: PackedInt32Array
+) -> float:
+    var nearest := INF
+    for i in range(0, indices.size(), 3):
+        var a := vertices[indices[i]]
+        var b := vertices[indices[i + 1]]
+        var c := vertices[indices[i + 2]]
+        for edge: Array in [[a, b], [b, c], [c, a]]:
+            var on_edge := Geometry3D.get_closest_point_to_segment(point, edge[0], edge[1])
+            nearest = minf(nearest, point.distance_to(on_edge))
+        var normal := (b - a).cross(c - a)
+        if normal.length() < 1.0e-9:
+            continue
+        normal = normal.normalized()
+        var height := normal.dot(point - a)
+        var hit: Variant = Geometry3D.ray_intersects_triangle(
+            point - normal * (height + signf(height) * 0.01), normal * signf(height), a, b, c
+        )
+        if hit != null:
+            nearest = minf(nearest, absf(height))
+    return nearest
+
+
+func test_lods_keep_their_shape_when_the_model_bends():
+    _setup()
+    for smooth: bool in [false, true]:
+        var kind := "smooth" if smooth else "rigid"
+        var arm := _bake_arm(smooth)
+        var bent: PackedVector3Array = arm[1]
+        var surface := RenderingServer.mesh_get_surface(arm[0]["mesh"].get_rid(), 0)
+        var lods: Array = surface["lods"]
+        TestHelper.assert_true(lods.size() > 0, "%s: the arm has LODs" % kind)
+        for lod: Dictionary in lods:
+            var bytes: PackedByteArray = lod["index_data"]
+            var indices := PackedInt32Array()
+            for i in bytes.size() / 2:
+                indices.append(bytes.decode_u16(i * 2))
+            var worst := 0.0
+            # Both ways: a lost bend moves the surface, a stretched seam adds one.
+            for vertex in bent:
+                worst = maxf(worst, _distance_to_surface(vertex, bent, indices))
+            for i in range(0, indices.size(), 3):
+                for k in 3:
+                    var middle := (bent[indices[i + k]] + bent[indices[i + (k + 1) % 3]]) / 2.0
+                    worst = maxf(
+                        worst,
+                        _distance_to_surface(middle, bent, arm[0]["mesh"].surface_get_arrays(0)[12])
+                    )
+            TestHelper.assert_true(
+                worst <= ModelBaker.LOD_MAX_ERROR,
+                "%s: LOD of %d triangles is %.3f off when bent" % [kind, indices.size() / 3, worst]
+            )
+    _teardown()
+
+
 func test_loops_wrap_and_one_shots_hold():
     _setup()
     var clip_set: UnitClipSet = _bake(_clips())["clip_set"]
@@ -597,7 +720,6 @@ func test_match_clock_reset_does_not_stop_animation():
 
 # --- Fog ---------------------------------------------------------------------
 
-
 const CELL := Vector2i(40, 40)
 
 
@@ -773,14 +895,17 @@ func _spawn_soldier(cell: Vector2i) -> Node3D:
     art.model_path = SCENE_PATH
     art.animations = _clips()
     TestHelper.assert_eq(art.validate(), PackedStringArray(), "body clips need no model path")
-    var soldier := EntityFactory.spawn(
-        "GDI_LIGHT_INFANTRY",
-        {
-            "world_pos": CellUtil.cell_to_world(cell),
-            "player_id": 0,
-            "parent": _container,
-            "overrides": {"art_data": art},
-        }
+    var soldier := (
+        EntityFactory
+        . spawn(
+            "GDI_LIGHT_INFANTRY",
+            {
+                "world_pos": CellUtil.cell_to_world(cell),
+                "player_id": 0,
+                "parent": _container,
+                "overrides": {"art_data": art},
+            }
+        )
     )
     var component := soldier.get_node("ArtComponent") as ArtComponent
     component._register_with_renderer(component.get_model_root())

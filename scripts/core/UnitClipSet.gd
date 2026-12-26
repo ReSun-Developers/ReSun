@@ -17,9 +17,7 @@ var _table := PackedVector4Array()
 var _authored: Array[AnimClipData.Role] = []
 
 
-func _init(
-    image: Image, table: PackedVector4Array, authored: Array[AnimClipData.Role]
-) -> void:
+func _init(image: Image, table: PackedVector4Array, authored: Array[AnimClipData.Role]) -> void:
     texture = ImageTexture.create_from_image(image)
     _table = table
     _authored = authored

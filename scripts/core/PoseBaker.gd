@@ -28,6 +28,11 @@ var _bones: Array[Dictionary] = []
 ## Mesh node -> index of its first palette bone.
 var _first_bones: Dictionary[MeshInstance3D, int] = {}
 var _rest: Dictionary[Node3D, Transform3D] = {}
+## Pairs of palette bones (lower first) that meet in a surface -> a point where
+## they do.
+var _joints: Dictionary[Vector2i, Vector3] = {}
+## Every sampled row, 12 floats per bone.
+var _poses := PackedFloat32Array()
 
 
 ## Null when the model has none of the clips, so it can take the static path.
@@ -74,6 +79,8 @@ func bind_surface(arrays: Array, mesh_node: MeshInstance3D, xform: Transform3D) 
             weights[i * _WEIGHTS] = 1.0
     arrays[Mesh.ARRAY_BONES] = bones
     arrays[Mesh.ARRAY_WEIGHTS] = weights
+    if _is_skinned(mesh_node) and arrays[Mesh.ARRAY_INDEX] != null:
+        _find_joints(arrays)
 
 
 ## Samples every clip. Null when the result does not fit a texture. Leaves the
@@ -109,6 +116,7 @@ func bake() -> UnitClipSet:
         for row in rows:
             data.append_array(row)
         row_count += rows.size()
+    _poses = data
     if row_count > MAX_TEXTURE_SIZE or _bones.size() * 3 > MAX_TEXTURE_SIZE:
         push_warning(
             "PoseBaker: %s needs %d poses of %d bones" % [_root.name, row_count, _bones.size()]
@@ -119,6 +127,91 @@ func bake() -> UnitClipSet:
     )
     image.convert(Image.FORMAT_RGBAH)
     return UnitClipSet.new(image, table, _entries.keys())
+
+
+## One transform per palette bone that bends every joint as far as the clips ever
+## do, for judging LODs. In the bind pose a straight limb looks as if it needs no
+## vertices at its joints, and touching parts of different bones look like one.
+## Call after bake().
+func stress_pose() -> Array[Transform3D]:
+    var neighbors: Dictionary[int, Array] = {}
+    for joint in _joints:
+        var bend := _largest_bend(joint)
+        neighbors.get_or_add(joint.x, []).append([joint.y, bend])
+        neighbors.get_or_add(joint.y, []).append([joint.x, bend.affine_inverse()])
+    var pose: Array[Transform3D] = []
+    pose.resize(_bones.size())
+    var placed: Dictionary[int, bool] = {}
+    for start in _bones.size():
+        if placed.has(start):
+            continue
+        placed[start] = true
+        var queue: Array[int] = [start]
+        while not queue.is_empty():
+            var bone: int = queue.pop_front()
+            for neighbor: Array in neighbors.get(bone, []):
+                if not placed.has(neighbor[0]):
+                    placed[neighbor[0]] = true
+                    pose[neighbor[0]] = pose[bone] * neighbor[1]
+                    queue.append(neighbor[0])
+    return pose
+
+
+## Bones meet where a triangle spans them, or where their vertices coincide.
+func _find_joints(arrays: Array) -> void:
+    var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+    var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+    var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+    for i in range(0, indices.size() - 2, 3):
+        for k in 3:
+            var vertex := indices[i + k]
+            var next := indices[i + (k + 1) % 3]
+            _add_joint(bones[vertex * _WEIGHTS], bones[next * _WEIGHTS], vertices[vertex])
+    var bone_at: Dictionary[Vector3, int] = {}
+    for i in vertices.size():
+        var bone := bones[i * _WEIGHTS]
+        _add_joint(bone_at.get_or_add(vertices[i], bone), bone, vertices[i])
+
+
+func _add_joint(a: int, b: int, point: Vector3) -> void:
+    if a != b:
+        _joints.get_or_add(Vector2i(mini(a, b), maxi(a, b)), point)
+
+
+## The second bone's transform relative to the first, in the sampled row where
+## they turn and move apart the most.
+func _largest_bend(joint: Vector2i) -> Transform3D:
+    var result := Transform3D.IDENTITY
+    var largest := 0.0
+    var point := _joints[joint]
+    for row in _poses.size() / (_bones.size() * 12):
+        var first := _sampled_pose(row, joint.x)
+        var second := _sampled_pose(row, joint.y)
+        if _is_flat(first.basis) or _is_flat(second.basis):
+            continue
+        var relative := first.affine_inverse() * second
+        var turn := relative.basis.get_rotation_quaternion().get_angle()
+        var amount := minf(turn, TAU - turn) + point.distance_to(relative * point)
+        if amount > largest:
+            largest = amount
+            result = relative
+    return result
+
+
+func _sampled_pose(row: int, bone: int) -> Transform3D:
+    var i := (row * _bones.size() + bone) * 12
+    var p := _poses
+    return Transform3D(
+        Vector3(p[i], p[i + 4], p[i + 8]),
+        Vector3(p[i + 1], p[i + 5], p[i + 9]),
+        Vector3(p[i + 2], p[i + 6], p[i + 10]),
+        Vector3(p[i + 3], p[i + 7], p[i + 11])
+    )
+
+
+## A part scaled to nothing has no rotation and no inverse.
+func _is_flat(basis: Basis) -> bool:
+    return absf(basis.determinant()) <= 1.0e-9
 
 
 func _is_skinned(mesh_node: MeshInstance3D) -> bool:
@@ -204,13 +297,11 @@ func _sample_row(rotations: Array[Quaternion] = []) -> PackedFloat32Array:
             pose = pose * _bone_transform(bone["skeleton"], bone["bone"]) * bone["bind"]
         pose = pose * bone["inverse"]
         var basis := pose.basis
-        # A part scaled to nothing has no rotation.
-        var solid := absf(basis.determinant()) > 1.0e-9
-        rotations.append(basis.get_rotation_quaternion() if solid else Quaternion.IDENTITY)
+        rotations.append(
+            Quaternion.IDENTITY if _is_flat(basis) else basis.get_rotation_quaternion()
+        )
         for axis in 3:
-            row.append_array(
-                [basis.x[axis], basis.y[axis], basis.z[axis], pose.origin[axis]]
-            )
+            row.append_array([basis.x[axis], basis.y[axis], basis.z[axis], pose.origin[axis]])
     return row
 
 

@@ -315,9 +315,7 @@ func _add_corpse(id: int, entry: Dictionary) -> void:
     if corpses.size() >= MAX_CORPSES:
         _release_tombstone(corpses[0])
     var clips: UnitClipSet = entry["clips"]
-    var expires := (
-        _ticks + clips.duration_ticks(AnimClipData.Role.DIE) + CORPSE_LINGER_TICKS
-    )
+    var expires := _ticks + clips.duration_ticks(AnimClipData.Role.DIE) + CORPSE_LINGER_TICKS
     _tombstones[id] = {
         "model_path": entry["model_path"],
         "region": entry["region"],

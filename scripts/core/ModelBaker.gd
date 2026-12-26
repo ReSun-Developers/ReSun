@@ -85,12 +85,14 @@ static func bake_merged_mesh(
         _collect_meshes(child, Transform3D.IDENTITY, sources, poses)
     # LODs are generated per source surface: every part then drops detail at its
     # own error, which gives a merged surface finer steps than decimating it whole.
-    # The split angle is unused by the engine; the last argument is for skins.
-    sources.generate_lods(LOD_NORMAL_MERGE_ANGLE, 0.0, [])
+    # The split angle is unused by the engine.
+    var clip_set: UnitClipSet = poses.bake() if poses else null
+    sources.generate_lods(
+        LOD_NORMAL_MERGE_ANGLE, 0.0, Array(poses.stress_pose()) if clip_set else []
+    )
     var mesh := ArrayMesh.new()
     for group: PackedInt32Array in _group_sources(sources):
         _append_merged_surface(mesh, sources, group)
-    var clip_set: UnitClipSet = poses.bake() if poses else null
     if clip_set:
         for s in mesh.get_surface_count():
             mesh.surface_set_material(s, clip_set.animate_material(mesh.surface_get_material(s)))
