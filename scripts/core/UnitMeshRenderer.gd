@@ -411,13 +411,16 @@ func _write_custom(bucket: Dictionary, slot: int, custom: Color) -> void:
     (bucket["multimesh"] as MultiMesh).set_instance_custom_data(slot, custom)
 
 
-## Writes an entry's custom data to its body and socket slots.
+## Writes an entry's custom data to its body and socket slots. A body without a
+## slot is drawn by its GLB tree.
 func _write_entry_custom(entry: Dictionary) -> void:
     entry["custom_stale"] = false
     if entry["slot"] >= 0:
         _write_custom(
             _buckets[entry["region"]][entry["model_path"]], entry["slot"], entry["custom"]
         )
+    else:
+        _tint_model_tree(entry)
     for socket in entry["sockets"]:
         if socket["slot"] >= 0:
             _write_custom(
@@ -428,7 +431,8 @@ func _write_entry_custom(entry: Dictionary) -> void:
 func _release_slot(model_path: String, region: Vector2i, slot: int) -> void:
     var region_map: Dictionary = _buckets.get(region, {})
     var bucket: Dictionary = region_map.get(model_path, {})
-    if bucket.is_empty():
+    # A socket that found its new region full has no slot to give back.
+    if bucket.is_empty() or slot < 0:
         return
     var multimesh: MultiMesh = bucket["multimesh"]
     var last: int = bucket["active_count"] - 1
@@ -499,7 +503,7 @@ func _physics_process(_delta: float) -> void:
             or entity_node.has_meta("detached")
         )
         if preview:
-            _set_model_visible(model_root, true)
+            _show_model_tree(entry)
             # ponytail: a parked preview keeps its slot counted toward region
             # capacity (one transient preview at a time, negligible under 512);
             # eject the slot too if previews ever outnumber region headroom.
@@ -587,7 +591,7 @@ func _physics_process(_delta: float) -> void:
                             % [region, entry["model_path"]]
                         )
                     )
-                    _set_model_visible(model_root, true)
+                    _show_model_tree(entry)
                     if ghost_depot:
                         ghost_depot.release_entry(entity_node)
         if entry["slot"] >= 0:
@@ -676,6 +680,22 @@ func _socket_world(entity_node: Node3D, socket: Dictionary, turret: TurretCompon
 func _set_model_visible(model_root: Node3D, visible: bool) -> void:
     if is_instance_valid(model_root) and model_root.visible != visible:
         model_root.visible = visible
+
+
+## Shows the GLB tree of a unit that had an instance. Hidden trees are not tinted
+## (see ArtComponent), so it gets the owner colour here.
+func _show_model_tree(entry: Dictionary) -> void:
+    var model_root: Node3D = entry["model_root"]
+    if not is_instance_valid(model_root) or model_root.visible:
+        return
+    _tint_model_tree(entry)
+    model_root.visible = true
+
+
+func _tint_model_tree(entry: Dictionary) -> void:
+    var team_color: float = entry["custom"].r
+    if team_color != TeamColor.NONE and is_instance_valid(entry["model_root"]):
+        TeamColor.apply(entry["model_root"], team_color)
 
 
 func _fog_state(entity_node: Node3D, entry: Dictionary) -> int:

@@ -9,11 +9,11 @@ Shows an entity's owner by colouring the masked areas of its model: the mask for
 A model's team mask SHALL be the alpha channel of its base colour texture, stored as `1 - 0.5 * mask`. An opaque alpha, or a texture without alpha, SHALL mean no team colour. The format SHALL survive a glTF export and a texture import with default settings and VRAM compression.
 
 #### Scenario: Model without a mask
-- **WHEN** a model's base colour texture has no alpha channel, or its material is transparent
+- **WHEN** a model's base colour texture has no alpha channel or only opaque alpha, or its material is transparent
 - **THEN** it renders with its imported material
 
 #### Scenario: Masked model
-- **WHEN** a model has an opaque material whose base colour texture has an alpha channel
+- **WHEN** a model has an opaque material whose base colour texture has alpha below opaque
 - **THEN** masked areas show the base colour multiplied by the owner's colour, and base colour, normal, ORM and emission are kept
 
 ### Requirement: Owner colour without per-entity materials
@@ -22,6 +22,10 @@ Every visual of an entity with `ArtData.is_remappable` SHALL show the colour of 
 #### Scenario: Two owners of one model
 - **WHEN** two players each own a structure of the same masked model
 - **THEN** each shows its owner's colour and both use the same material resource
+
+#### Scenario: Large armies
+- **WHEN** a unit is drawn as a MultiMesh instance
+- **THEN** its hidden node tree takes no space in the engine's instance uniform buffer
 
 #### Scenario: Entity that is not remappable
 - **WHEN** an entity's art is not remappable

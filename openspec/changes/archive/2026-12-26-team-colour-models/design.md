@@ -41,11 +41,11 @@ Custom data is 32 bits per component in Forward+ and 16 in Compatibility [5]. Th
 
 ### D4. Instance uniform for node trees
 
-An instance uniform keeps one material per model. The shader also declares `emission_scale`, the instance uniform that structure power gating (#541) sets to 0 in a blackout. Each instance reserves 16 entries [7] of a buffer of 65,536, so about 4,096 tinted node-tree meshes can exist. Structures and one-mesh models stay far below. The buffer size is a project setting.
+An instance uniform keeps one material per model. The shader also declares `emission_scale`, the instance uniform that structure power gating (#541) sets to 0 in a blackout. Each instance reserves 16 entries [7] of a buffer of 65,536, so 4,096 tinted node-tree meshes can exist. Hidden meshes count too, so the hidden tree of an instanced unit is not tinted; it gets its colour when it has to be shown. Beyond the limit the engine logs an error and the mesh reads outside its own data: measured on an RTX 3090, no team colour and an `emission_scale` equal to another mesh's colour code, so the shader clamps the scale to 0..1. The buffer size is a project setting.
 
 ### D5. Convert by material, tint by instance
 
-`ModelBaker` caches per path and ignores its `is_remappable` argument on a cache hit. It therefore converts every masked material, and an entity that is not remappable passes `NONE`, which renders the base colour. Node trees of such entities are not touched at all.
+`ModelBaker` caches per path and ignores its `is_remappable` argument on a cache hit. It therefore converts every masked material (an alpha channel that is opaque everywhere is not a mask; BC7 always has one), and an entity that is not remappable passes `NONE`, which renders the base colour. Node trees of such entities are not touched at all.
 
 ### D6. CPU copy of custom data per bucket
 
@@ -61,7 +61,7 @@ A fogged unit records the new colour and writes it on reveal. A structure's mode
 
 ## Risks / Trade-offs
 
-- The shader supports only what the contract allows. A double-sided masked material logs a warning.
+- The shader supports only what the contract allows. A masked material that uses anything else logs a warning that names what is lost.
 - Filtering between light team paint and a darker hull gives a thin light edge. The contract asks for a dark seam there.
 
 ## Sources
