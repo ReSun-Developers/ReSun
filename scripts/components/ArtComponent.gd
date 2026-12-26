@@ -23,6 +23,10 @@ var _resolved_model_path: String = ""
 var _entity_type: int = -1
 var _is_remappable: bool = false
 var _registered: bool = false
+## True while the body is drawn by UnitMeshRenderer (or about to be) and the GLB
+## tree is hidden. The tree then stays untinted: every tinted mesh takes space in
+## the engine's instance uniform buffer, hidden or not.
+var _instanced: bool = false
 var _entity_root: Node3D = null
 var _model_root: Node3D = null
 ## Instance of ArtData.damaged_model_path, created on the first swap.
@@ -38,6 +42,7 @@ var _clips_built: bool = false
 ## Clip lengths in seconds by "path::clip name", for the whole session.
 static var _clip_lengths: Dictionary = {}
 var _health: HealthComponent = null
+var _stats: StatsComponent = null
 var _is_damaged: bool = false
 var _power_online: bool = true
 var _buildup_requested: bool = false
@@ -117,6 +122,34 @@ func _connect_siblings() -> void:
     _transition = StructureTransitionComponent.of(parent)
     if _transition and not _transition.phase_changed.is_connected(_sync_transition):
         _transition.phase_changed.connect(_sync_transition)
+    _stats = parent.get_node_or_null("StatsComponent") as StatsComponent
+    if _is_remappable and not Engine.is_editor_hint():
+        if _stats and not _stats.player_id_changed.is_connected(refresh_team_color):
+            _stats.player_id_changed.connect(refresh_team_color)
+        if not PlayerManager.players_changed.is_connected(refresh_team_color):
+            PlayerManager.players_changed.connect(refresh_team_color)
+
+
+## Re-reads the owner's colour and applies it to every visual of this entity.
+## The single refresh path: owner change, roster rebuild, model load, and fog
+## ghost release. A model frozen in the ghost depot is not a child here, so it
+## keeps its last-known colour until the depot returns it.
+func refresh_team_color() -> void:
+    if not _instanced:
+        _apply_team_color(self)
+    if _registered:
+        UnitMeshRenderer.set_team_color(_entity_root, _team_color())
+
+
+func _apply_team_color(node: Node) -> void:
+    if _is_remappable and not Engine.is_editor_hint():
+        TeamColor.apply(node, _team_color())
+
+
+func _team_color() -> float:
+    if not _is_remappable:
+        return TeamColor.NONE
+    return TeamColor.for_player(_stats.player_id if _stats else -1)
 
 
 func _try_load_model() -> void:
@@ -213,6 +246,9 @@ func _add_body(scene: PackedScene) -> Node3D:
             var mat := StandardMaterial3D.new()
             mat.albedo_texture = tex
             _apply_material(instance, mat)
+    # An instanced unit draws its baked mesh; its own tree stays untinted.
+    if not _eligible_for_instancing():
+        _apply_team_color(instance)
     ModelLights.cap_ranges(instance)
     return instance
 
@@ -300,6 +336,8 @@ func _request_registration(instance: Node3D) -> void:
         return
     if not _eligible_for_instancing():
         return
+    # A placeholder has no model path and keeps rendering through its node tree.
+    _instanced = not _resolved_model_path.is_empty()
     call_deferred("_register_with_renderer", instance)
 
 
@@ -312,15 +350,23 @@ func _register_with_renderer(instance: Node3D) -> void:
         return
     if not is_instance_valid(instance) or not is_instance_valid(_entity_root):
         return
+    _registered = _register(instance)
+    if not _registered:
+        # The GLB tree stays visible: detached preview, map editor, full region.
+        _instanced = false
+        _apply_team_color(instance)
+
+
+func _register(instance: Node3D) -> bool:
     var tree := get_tree()
     if tree == null:
-        return
+        return false
     var renderer := tree.root.get_node_or_null("UnitMeshRenderer")
     if renderer == null:
-        return
+        return false
     var model_offset := transform * instance.transform
     var key := _resolved_model_path if not _resolved_model_path.is_empty() else art_data.model_path
-    if (
+    return (
         renderer
         . register(
             _entity_root,
@@ -329,9 +375,9 @@ func _register_with_renderer(instance: Node3D) -> void:
             model_offset,
             _is_remappable,
             _collect_sockets(),
+            _team_color(),
         )
-    ):
-        _registered = true
+    )
 
 
 ## Builds the renderer's socket descriptors: id, bucket key, mesh, and pivot.
@@ -375,6 +421,7 @@ static func _placeholder_socket_mesh(size: Vector3) -> ArrayMesh:
     var arrays := box.surface_get_arrays(0)
     var mesh := ArrayMesh.new()
     mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+    mesh.surface_set_material(0, TeamColor.placeholder_material())
     _placeholder_meshes[cache_key] = mesh
     return mesh
 
@@ -409,12 +456,16 @@ func _add_placeholder() -> void:
     instance.mesh = mesh
     var half_y: float = mesh.size.y * 0.5
     instance.position = Vector3(0, half_y, 0)
-    var mat := StandardMaterial3D.new()
-    mat.albedo_color = Color(0.4, 0.4, 0.4)
-    instance.material_override = mat
+    if _is_remappable:
+        mesh.material = TeamColor.placeholder_material()
+    else:
+        var mat := StandardMaterial3D.new()
+        mat.albedo_color = Color(0.4, 0.4, 0.4)
+        instance.material_override = mat
     add_child(instance)
     instance.owner = get_tree().edited_scene_root if Engine.is_editor_hint() else owner
     _model_root = instance
+    _apply_team_color(instance)
     if Engine.is_editor_hint():
         return
     # Placeholders render through the node tree, not a baked MultiMesh: units
@@ -486,6 +537,7 @@ func _instantiate_clip(entry: AnimClipData, raw_path: String) -> Dictionary:
     add_child(node)
     node.owner = get_tree().edited_scene_root if Engine.is_editor_hint() else owner
     node.position = entry.offset
+    _apply_team_color(node)
     ModelLights.cap_ranges(node)
     var player := _find_animation_player(node)
     return {"entry": entry, "node": node, "player": player}

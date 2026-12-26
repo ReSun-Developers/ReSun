@@ -113,7 +113,9 @@ static func _collect_mesh_instance(
         var rig := ""
         if arrays[Mesh.ARRAY_BONES] != null:
             rig = str([mi.skin, mi.get_node_or_null(mi.skeleton) as Skeleton3D])
-        sources.add_surface(primitive, arrays, [], {}, mi.get_active_material(s), rig, flags)
+        # Converted before grouping: surfaces merge by the material they end up with.
+        var material := TeamColor.shared_material(mi.get_active_material(s))
+        sources.add_surface(primitive, arrays, [], {}, material, rig, flags)
 
 
 ## Bakes `xform` into one surface's arrays, in place.
