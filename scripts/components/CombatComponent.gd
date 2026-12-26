@@ -381,7 +381,6 @@ func _physics_process(delta: float) -> void:
         _tick_channel(channel, delta, body_aligned, close)
 
 
-## Resolves sibling components once, lazily (components attach before tree entry).
 ## True while the structure is powered down, or unfolds or folds up.
 func _is_on_hold() -> bool:
     if _power_component and not _power_component.is_online:
@@ -389,6 +388,7 @@ func _is_on_hold() -> bool:
     return _transition != null and _transition.phase != StructureTransitionComponent.Phase.IDLE
 
 
+## Resolves sibling components once, lazily (components attach before tree entry).
 func _resolve_siblings() -> void:
     if _turret_resolved and _power_resolved:
         return
