@@ -63,7 +63,7 @@ When `ArtData.new_theater` is true and the active theater id is non-empty, every
 
 ### Requirement: Per-animation power gating
 
-On `PowerComponent.power_state_changed(false)`, `ArtComponent` SHALL pause every clip whose entry has `requires_power = true`, regardless of role except `BUILDUP`, and SHALL leave clips with `requires_power = false` playing. On `power_state_changed(true)`, paused `ACTIVE` clips SHALL resume from their preserved playhead; paused one-shot clips SHALL NOT auto-resume and SHALL wait for their next trigger. A `BUILDUP` clip SHALL keep playing, because a paused one would leave the structure hidden. Clips whose entity has no `PowerComponent` SHALL play unaffected.
+On `PowerComponent.power_state_changed(false)`, `ArtComponent` SHALL pause every clip whose entry has `requires_power = true`, regardless of role except a playing `BUILDUP` or `DEPLOY` clip, and SHALL leave clips with `requires_power = false` playing. On `power_state_changed(true)`, paused `ACTIVE` clips SHALL resume from their preserved playhead; paused one-shot clips SHALL NOT auto-resume and SHALL wait for their next trigger. A `BUILDUP` or `DEPLOY` clip SHALL keep playing, because it stands in for the hidden structure. Clips whose entity has no `PowerComponent` SHALL play unaffected.
 
 #### Scenario: Power-required clip pauses
 - **WHEN** a structure whose `ActiveAnimData` has `requires_power = true` goes offline
@@ -89,6 +89,10 @@ On `PowerComponent.power_state_changed(false)`, `ArtComponent` SHALL pause every
 - **WHEN** a structure goes offline while its `BUILDUP` clip plays
 - **THEN** the clip keeps playing and the structure is revealed when it finishes
 
+#### Scenario: Blackout during a structure transition
+- **WHEN** a structure goes offline while its `DEPLOY` clip plays
+- **THEN** the clip keeps playing
+
 ### Requirement: Damaged-state clip swap
 
 `ArtComponent` SHALL connect to `HealthComponent.health_changed` and, while an ACTIVE clip entry has a non-empty `damaged_model_path`, SHALL hide the normal clip node and show the damaged node (playing the damaged animation) when the health ratio is at or below 0.5, and SHALL show the normal node again and hide the damaged node when the ratio rises above 0.5. Entries without a `damaged_model_path` SHALL be unaffected. An entity without a `HealthComponent` SHALL keep its normal clips.
@@ -111,7 +115,7 @@ On `PowerComponent.power_state_changed(false)`, `ArtComponent` SHALL pause every
 
 ### Requirement: One-shot lifecycle clips
 
-`ArtComponent` SHALL play role-tagged one-shot clips from sibling signals: a `DOOR` clip plays forward on the factory exit-started trigger and backward on the exit-completed trigger, holding its first frame while idle; a `PRODUCTION` clip plays while a factory is producing/exiting; a `BUILDUP` clip plays once when a building is placed, with the base model and ACTIVE clips hidden until it finishes and revealed when it completes. A health or power change during buildup SHALL NOT show the base model or an ACTIVE clip early. Buildup SHALL NOT play for map-load starting bases or deployed structures that did not go through placement.
+`ArtComponent` SHALL play role-tagged one-shot clips from sibling signals: a `DOOR` clip plays forward on the factory exit-started trigger and backward on the exit-completed trigger, holding its first frame while idle; a `PRODUCTION` clip plays while a factory is producing/exiting; a `BUILDUP` clip plays once when a building is placed, with the base model and all other clips hidden until it finishes and revealed when it completes. A health or power change during buildup SHALL NOT show the base model or another clip early. Buildup SHALL NOT play for map-load starting bases or deployed structures that did not go through placement.
 
 #### Scenario: Door opens then closes
 - **WHEN** a factory begins a unit exit and later reports the exit completed
@@ -180,3 +184,23 @@ While a structure is offline, `ArtComponent` SHALL turn off every `Light3D` and 
 #### Scenario: Shader material
 - **WHEN** a structure whose shader declares `emission_scale` goes offline
 - **THEN** its instance value is 0 and its material is unchanged
+
+### Requirement: Structure transition clip
+
+`ArtComponent` SHALL show the `DEPLOY` clip in place of the base model and all other clips during a structure transition: forward while the structure unfolds, backward while it folds up. The clip SHALL be stretched to the length of the transition; its `speed_scale` SHALL have no effect. A model that finishes loading during the transition SHALL start the clip at the elapsed share. When the structure is unfolded, the base model and the other clips SHALL appear. When it is folded up, the base model SHALL NOT appear again. If the clip model cannot be loaded, the base model SHALL stay visible.
+
+#### Scenario: Unfold
+- **WHEN** a structure has a 2 s `DEPLOY` clip and is deployed with a transition of 3.6 s
+- **THEN** the clip is at its middle after 1.8 s, and the base model appears after 3.6 s
+
+#### Scenario: Fold up
+- **WHEN** the structure is sold
+- **THEN** the clip plays from its last frame to its first, and the base model does not appear again
+
+#### Scenario: Late model
+- **WHEN** the models finish loading after three quarters of the unfolding
+- **THEN** the clip starts at three quarters
+
+#### Scenario: Sale during the buildup
+- **WHEN** a structure is sold while its `BUILDUP` clip plays
+- **THEN** the `DEPLOY` clip replaces the buildup, and the base model does not appear

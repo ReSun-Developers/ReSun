@@ -245,6 +245,9 @@ func test_sale_commits_once_when_folded_up() -> void:
     TestHelper.assert_eq(PowerGrid.get_output(_pid), 200, "and gives power")
     TestHelper.assert_eq(_alive(house), 2, "triggers still count it")
     TestHelper.assert_true(_footprint_reserved(), "its cells stay reserved")
+    var factories: Dictionary = ProductionManager._find_factories(_pid, "BuildingType")
+    TestHelper.assert_eq(factories["count"], 2, "it keeps its production queue")
+    TestHelper.assert_eq(factories["factory"], other, "but releases no unit")
     TestHelper.assert_true(not yard.is_queued_for_deletion(), "it is still there")
     TestHelper.assert_true(not _bm.sell_building(yard), "a second sale is refused")
     TestHelper.assert_true(
@@ -603,6 +606,28 @@ func test_clip_plays_backward_when_sold() -> void:
     _teardown()
 
 
+func test_sale_takes_over_from_the_placement_buildup() -> void:
+    _setup()
+    var buildup := AnimClipData.new()
+    buildup.role = AnimClipData.Role.BUILDUP
+    buildup.model_path = "res://__transition_buildup__.tscn"
+    BatchLoader._cache[buildup.model_path] = _scene("Scaffold", true)
+    (_ef.get_entity_data(YARD).art_data.animations as Array).append(buildup)
+    var yard := _spawn_yard()
+    var players := yard.find_children("*", "AnimationPlayer", true, false)
+    (yard.get_node("ArtComponent") as ArtComponent).play_buildup()
+    TestHelper.assert_true(_shown(yard, "Scaffold"), "the buildup plays")
+    (players[1] as AnimationPlayer).advance(1.0)
+    _bm.sell_building(yard)
+    TestHelper.assert_true(not _shown(yard, "Scaffold"), "the sale ends it")
+    for player: AnimationPlayer in players:
+        player.advance(1.5)
+    TestHelper.assert_true(_shown(yard, "Unfolding"), "the yard folds up")
+    TestHelper.assert_true(not _shown(yard, "Body"), "without a flash of the body")
+    BatchLoader._cache.erase(buildup.model_path)
+    _teardown()
+
+
 func test_model_that_loads_late_joins_the_transition() -> void:
     _setup()
     var body: PackedScene = BatchLoader._cache[BODY]
@@ -637,6 +662,25 @@ func test_missing_clip_model_keeps_the_body() -> void:
 
 
 func test_folding_up_under_fog_is_not_revealed() -> void:
+    _check_folding_up_under_fog(ORIGIN + Vector2i(1, 1), 6)
+
+
+func test_folding_up_under_fog_when_only_a_corner_was_seen() -> void:
+    _check_folding_up_under_fog(ORIGIN - Vector2i(1, 1), 2)
+
+
+func _look_from(cell: Vector2i, radius: int) -> int:
+    var key: int = ShroudSystem.register_revealer(_pid, cell, radius, 0.0, true)
+    ShroudSystem.resolve_dirty()
+    return key
+
+
+func _stop_looking(key: int) -> void:
+    ShroudSystem.unregister_revealer(_pid, key)
+    ShroudSystem.resolve_dirty()
+
+
+func _check_folding_up_under_fog(eye: Vector2i, radius: int) -> void:
     _setup()
     var rules := GlobalRules.get_current()
     var saved := [
@@ -653,19 +697,12 @@ func test_folding_up_under_fog_is_not_revealed() -> void:
     BoundsSystem.right_inset = int(BoundsSystem.DEFAULT_VISIBLE_INSETS.y)
     BoundsSystem.top_inset = int(BoundsSystem.DEFAULT_VISIBLE_INSETS.z)
     BoundsSystem.bottom_inset = int(BoundsSystem.DEFAULT_VISIBLE_INSETS.w)
+    TerrainSystem.init_grid(50, 50)
     var depot := GhostDepot.get_instance()
     var enemy := 1 if _pid == 0 else 0
     TestHelper.assert_true(PlayerManager.is_enemy(_pid, enemy), "the owner is an enemy")
     var yard := _spawn_yard(ORIGIN, enemy)
-    var look := func() -> int:
-        var key: int = ShroudSystem.register_revealer(_pid, ORIGIN, 6, 0.0, true)
-        ShroudSystem.resolve_dirty()
-        FogRenderer._sync_buildings()
-        return key
-    var key: int = look.call()
-    ShroudSystem.unregister_revealer(_pid, key)
-    ShroudSystem.resolve_dirty()
-    FogRenderer._sync_buildings()
+    _stop_looking(_look_from(eye, radius))
     TestHelper.assert_true(depot.has_ghost(yard), "the enemy yard is a fog ghost")
     TestHelper.assert_true(_shown(depot, "Body"), "that shows its body")
 
@@ -673,12 +710,13 @@ func test_folding_up_under_fog_is_not_revealed() -> void:
     TestHelper.assert_true(_deploy(yard).is_transitioning(), "it packs up under fog")
     TestHelper.assert_true(_shown(depot, "Body"), "the ghost does not change")
     TestHelper.assert_true(not _shown(yard, "Unfolding"), "the clip is not visible")
+    _stop_looking(_look_from(ORIGIN - Vector2i(10, 10), 1))
+    TestHelper.assert_true(_shown(depot, "Body"), "scouting elsewhere does not change it")
 
-    key = look.call()
+    var key := _look_from(eye, radius)
     TestHelper.assert_true(not _shown(yard, "Body"), "a look reveals that it packs up")
     TestHelper.assert_true(_shown(yard, "Unfolding"), "with the clip")
-    ShroudSystem.unregister_revealer(_pid, key)
-    ShroudSystem.resolve_dirty()
+    _stop_looking(key)
     depot.release_all()
     rules.fog_of_war = saved[0]
     rules.shroud_enabled = saved[1]

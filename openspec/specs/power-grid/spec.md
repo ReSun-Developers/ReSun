@@ -5,7 +5,7 @@ Per-player power aggregation: every PowerComponent registers via scene-tree sign
 ## Requirements
 
 ### Requirement: PowerGrid autoload aggregates per-player power
-The system SHALL provide a `PowerGrid` autoload singleton that maintains a registry of all `PowerComponent` nodes present in the scene tree. For each registered component, PowerGrid SHALL resolve the owning player via the entity's `StatsComponent.player_id` and maintain per-player sums: `output` (sum of positive `power` values) and `drain` (sum of the absolute values of negative `power` values). Registration SHALL be driven by scene-tree `node_added`/`node_removed` signals so that buildings reach the grid through every spawn path (player placement, map-load starting bases, MCV deploy, editor placement) and leave it on free.
+The system SHALL provide a `PowerGrid` autoload singleton that maintains a registry of all `PowerComponent` nodes present in the scene tree. For each registered component, PowerGrid SHALL resolve the owning player via the entity's `StatsComponent.player_id` and maintain per-player sums: `output` (sum of positive `power` values) and `drain` (sum of the absolute values of negative `power` values). Registration SHALL be driven by scene-tree `node_added`/`node_removed` signals so that buildings reach the grid through every spawn path (player placement, map-load starting bases, MCV deploy, editor placement) and leave it on free. A structure that unfolds after a deploy SHALL be registered when it is unfolded.
 
 #### Scenario: Register on placement
 - **WHEN** BuildingManager places a building with a `PowerComponent` (e.g. a power plant, `power = 100`)
@@ -30,6 +30,10 @@ The system SHALL provide a `PowerGrid` autoload singleton that maintains a regis
 #### Scenario: Entity without PowerComponent is ignored
 - **WHEN** an entity without a `PowerComponent` (e.g. a wall) is added or removed
 - **THEN** PowerGrid's sums are unchanged
+
+#### Scenario: Unfolding structure
+- **WHEN** a unit deploys into a structure with a `DEPLOY` clip and `power = 100`
+- **THEN** the owner's `output` increases by 100 when the structure is unfolded
 
 ### Requirement: Low power state
 PowerGrid SHALL classify a player's grid as **low power** when `sum = output − drain < 0`, and as **healthy** when `sum >= 0`. The classification SHALL update immediately when any registered `PowerComponent` is added or removed — no per-frame polling. A grid with `drain = 0` SHALL always be healthy.

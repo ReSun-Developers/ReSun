@@ -9,6 +9,9 @@ class_name AnimClipData extends Resource
 ## forward when the structure is deployed and backward before a sale or undeploy.
 ## The clip is stretched to `GlobalRules.buildup_time`, so `speed_scale` has no
 ## effect on it.
+##
+## Only one animation of the GLB is played. In Blender, export the scene with
+## "Split Animation by Object" off, or only one part will move.
 
 enum Role {
     ACTIVE,
