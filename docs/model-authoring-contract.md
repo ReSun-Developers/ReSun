@@ -12,7 +12,7 @@ colour, and instance it. Checked with Blender 5.2.1 and Redot 26.2.
 | Front | Blender **+Y**. Export turns it into -Z, the engine's forward. A model facing Blender's Front view (-Y) drives backwards. |
 | Pivot | World origin at ground centre: centre of the footprint, Z = 0 where it touches the ground. |
 | Transforms | Apply rotation and scale before export. |
-| Meshes | One mesh object, one material slot. Parts that must be separate objects share that one material. |
+| Meshes | One mesh object, one material slot. Parts that must be separate objects (moving parts of a unit, for example) share that one material. |
 | UVs | One UV map. No mapping nodes, no vertex colours. |
 
 Unit parts become one draw call only if they share one material resource and have the same vertex data (UV
@@ -22,7 +22,21 @@ structure each mesh object is drawn separately.
 LODs of a unit are generated from its mesh when the model is first used in a match, not at import. That
 takes about 2 ms per 1,000 triangles (4.5 ms for a 2,240-triangle test tank), and a LOD may differ from the
 full mesh by at most one pixel at the widest zoom. So LODs do not rescue a mesh that is too dense: keep a
-unit near the triangle target for its class, and do not author LODs yourself.
+unit near the recommended triangle count for its class, and do not author LODs yourself.
+
+### Triangle counts
+
+These are recommendations, not limits. A model may go over when the shape needs it.
+
+| Class | Recommended, up to | Time to optimize, from |
+|---|---|---|
+| Infantry | 1,000 | 2,000 |
+| Vehicle or aircraft, turret included | 2,500 | 5,000 |
+| Small structure or defence, turret included | 4,000 | 8,000 |
+| Large structure | 8,000 | 16,000 |
+
+The last column is twice the recommendation. It is a reminder to optimize the model, not a cap: nothing
+rejects a model above it. Count the triangles of the exported GLB. A damaged body counts on its own.
 
 A damaged structure body (`ArtData.damaged_model_path`) is a complete second GLB. All rules here apply to
 it too, team mask included.
@@ -32,6 +46,48 @@ A turret that yaws is its own GLB:
 - Its origin is the yaw axis at the turret ring, and its barrel points to Blender +Y.
 - Set the GLB path in `SocketData.model_path`, and the mounting point on the body in `SocketData.pivot`.
 - The pivot is in engine axes: Blender `(x, y, z)` becomes `(x, z, -y)`.
+
+## Unit animation
+
+A unit's body can be animated with a skeleton, by animating objects, or both. The engine samples the
+animations when the model is first used and plays them on the GPU, so thousands of units can move. This
+section is for units only; structure clips are separate GLBs.
+
+| Clip | Plays | Notes |
+|---|---|---|
+| `idle` | looping, while the unit stands | |
+| `move` | looping, while it moves or turns | |
+| `fire` | once per shot | Only while standing. Keep it shorter than the weapon's reload time. |
+| `die` | once | Must end on the ground. The body then lies there for 3 seconds. Aircraft that die in the air do not play it. |
+
+All clips are optional. Without `move` the unit keeps idling, and without `die` it disappears at once.
+
+In Blender:
+
+- Make one NLA track per clip and name the **track** `idle`, `move`, `fire` or `die`. If several objects
+  move, give each of them a track with the same name; the exporter joins them into one clip.
+- In the exporter choose **Animation → Animation mode → NLA Tracks**.
+- Under **Animation → Rest & Ranges** tick **Set All glTF Animation Starting at 0**. Without it the frames
+  before a strip become part of the clip: one still frame per loop for a strip that starts at frame 1, many
+  more if the strips follow each other.
+- A looping clip ends on the pose it starts with. The last key is part of the loop, so do not leave it out.
+- Key a spinning part (rotor, fan) in every clip of the unit, or it stops when the clip changes. It must
+  complete whole turns in a loop, with linear interpolation, and turn less than 180 degrees per frame.
+- A part that a clip hides by scaling it to 0, such as a muzzle flash, needs its normal size in the scene when
+  you export. The engine takes its shape from there.
+- At most 4 bones per vertex; the engine keeps the 4 strongest. For machines, give each part one bone, or
+  make it its own object.
+- Only position, rotation and scale are read. Shape keys and material animation are ignored.
+- Keep the hull still where a turret is mounted. The turret does not follow the hull's animation. Or model
+  the gun into the body.
+- Walk in place. The engine moves the unit; it does not adapt the length of a step to its speed.
+
+In the unit's `ArtData`, add one `AnimClipData` per clip to `animations`: set `role` to `IDLE`, `MOVE`,
+`FIRE` or `DIE` and leave `model_path` empty. `clip_name` is only needed if the animation has another name
+than the role, and `speed_scale` changes the speed.
+
+Animated units always use the team-colour shader, also without a mask, so their material must be opaque and
+follow the rules below. Each clip change blends over about 0.13 seconds.
 
 ## Material
 
@@ -112,7 +168,7 @@ GLB uses something else (double sided, vertex colours, a UV transform, occlusion
 unlit), the log names what is lost.
 
 Units get the owner colour from MultiMesh custom data and everything else from an instance shader uniform.
-The per-instance layout is documented in `shaders/entities/TeamColor.gdshader`.
+The per-instance layout is documented in `shaders/entities/TeamColor.gdshaderinc`.
 
 Every node-tree mesh with this material takes 16 of the 65,536 entries in the engine's instance
 uniform buffer, hidden or not, so 4,096 such meshes can exist at once: structures (a damaged body counts

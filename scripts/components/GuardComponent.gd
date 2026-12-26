@@ -17,6 +17,11 @@ const SCAN_INTERVAL: float = 0.3
 ## measured. Bump if content grows wider than 6 cells.
 const BUILDING_HOOD_MARGIN_CELLS: int = 4
 
+## Displacement from the guard-area anchor that triggers a return move. The
+## anchor is the unit's own assigned destination, so formation spread never
+## crosses this; only a genuine displacement does.
+const GUARD_AREA_LEASH_CELLS: float = 2.0
+
 var _parent: Node3D = null
 var _combat: CombatComponent = null
 var _mc: MovementController = null
@@ -24,6 +29,13 @@ var _power: PowerComponent = null
 var _stats: StatsComponent = null
 var _resolved: bool = false
 var _scan_timer: float = 0.0
+## Guard-area stance: the assigned destination to hold, set by the guard-area order.
+var _guard_area_active: bool = false
+var _guard_area_anchor: Vector3 = Vector3.ZERO
+## Surface level of the anchor (0 = ground, N = bridge deck).
+var _guard_area_level: int = 0
+## A return move was issued since the unit last stood within the leash.
+var _guard_area_returning: bool = false
 ## Incremented each hood walk; tests assert throttle without peeking SpatialHash.
 var scan_count: int = 0
 
@@ -43,6 +55,30 @@ func _ready() -> void:
     _scan_timer = float(absi(hash(get_instance_id())) % 1000) / 1000.0 * SCAN_INTERVAL
 
 
+## Leaving the tree (boarding a transport) ends the stance: the unit comes back
+## somewhere else and must not walk to where it once stood.
+func _exit_tree() -> void:
+    clear_guard_area()
+
+
+## Enter the guard-area stance at the unit's assigned destination. Acquisition is
+## unchanged; the stance only adds the anchor and the return move.
+func set_guard_area(anchor: Vector3, level: int = 0) -> void:
+    _resolve_siblings()
+    _guard_area_anchor = anchor
+    _guard_area_level = level
+    _guard_area_returning = false
+    _guard_area_active = true
+
+
+func clear_guard_area() -> void:
+    _guard_area_active = false
+
+
+func has_guard_area() -> bool:
+    return _guard_area_active
+
+
 func _physics_process(delta: float) -> void:
     if Engine.is_editor_hint():
         return
@@ -51,6 +87,8 @@ func _physics_process(delta: float) -> void:
     if _parent and _parent.get_meta("detached", false):
         return
     if not _resolve_siblings():
+        return
+    if _guard_area_active and _update_guard_area():
         return
     if _is_blocked():
         return
@@ -76,8 +114,61 @@ func _resolve_siblings() -> bool:
     _mc = _parent.get_node_or_null("MovementController") as MovementController
     _power = _parent.get_node_or_null("PowerComponent") as PowerComponent
     _stats = _parent.get_node_or_null("StatsComponent") as StatsComponent
+    if _mc:
+        if not _mc.movement_started.is_connected(_on_movement_started):
+            _mc.movement_started.connect(_on_movement_started)
+        if not _mc.pathfinding_failed.is_connected(_on_pathfinding_failed):
+            _mc.pathfinding_failed.connect(_on_pathfinding_failed)
     _resolved = true
     return _combat != null
+
+
+## Return to the anchor when idle and displaced. Returns true when a return move
+## was requested, so the scan waits for it instead of acquiring mid-return.
+func _update_guard_area() -> bool:
+    if _mc == null or not is_instance_valid(_parent):
+        return false
+    if _combat and _combat.is_engaged():
+        # Guard engagements always hold ground; any other one is a player order.
+        if not _combat.is_holding_ground():
+            clear_guard_area()
+        return false
+    if _mc.is_moving():
+        return false
+    if _is_within_leash(_parent.global_position):
+        _guard_area_returning = false
+        return false
+    if _guard_area_returning:
+        # The return ended short (anchor occupied or cut off): guard from here
+        # instead of walking at the same obstacle forever.
+        set_guard_area(_parent.global_position, _mc.get_surface_level())
+        return false
+    _guard_area_returning = true
+    _mc.return_to(_guard_area_anchor, _guard_area_level)
+    return true
+
+
+## Horizontal, like every range check here: a jumpjet hovers higher above its
+## anchor than the leash is long.
+func _is_within_leash(pos: Vector3) -> bool:
+    var offset := pos - _guard_area_anchor
+    return Vector2(offset.x, offset.z).length() <= GUARD_AREA_LEASH_CELLS * CellUtil.CELL_SIZE
+
+
+## A move away from the anchor ordered outside SelectionManager (boarding, chase)
+## ends the stance. The guard order's approach starts before the stance exists, and
+## the return move is internal (no signal), so neither clears it.
+func _on_movement_started() -> void:
+    if not _guard_area_active or _mc == null:
+        return
+    if not _is_within_leash(_mc.get_target_position()):
+        clear_guard_area()
+
+
+## An unreachable anchor must not retry every tick.
+func _on_pathfinding_failed() -> void:
+    if _guard_area_active and (_mc == null or not _mc.is_moving()):
+        clear_guard_area()
 
 
 func _is_blocked() -> bool:

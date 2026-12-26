@@ -3,6 +3,11 @@ class_name MovementController extends Node3D
 signal arrived(position: Vector3)
 signal movement_started
 signal pathfinding_failed
+## Emitted when the unit starts or stops being in motion (turning included, waiting
+## for a blocked cell not). Unlike `movement_started` it also covers moves the
+## controller issues itself, and every way of stopping. Listeners must not start a
+## move: when one ends, the cell claims are released only after this.
+signal motion_changed(in_motion: bool)
 
 enum State { IDLE, ROTATING, MOVING, WAIT }
 enum VerticalState { GROUND, ASCENDING, AIR, DESCENDING }
@@ -57,7 +62,12 @@ static var _frame_cells_gen: int = -1
 ## entries (crushed infantry).
 static var _frame_cells_grid_gen: int = -1
 const CELL_KEY_OFFSET: int = 1024
-var _state: State = State.IDLE
+var _state: State = State.IDLE:
+    set(value):
+        var was_in_motion := is_in_motion()
+        _state = value
+        if is_in_motion() != was_in_motion:
+            motion_changed.emit(is_in_motion())
 var _vertical_state: VerticalState = VerticalState.GROUND
 var _waypoints: PackedVector3Array = PackedVector3Array()
 ## Surface level of each waypoint, parallel to `_waypoints` (0 = ground, N = deck
@@ -455,6 +465,10 @@ func is_moving() -> bool:
     return _state != State.IDLE
 
 
+func is_in_motion() -> bool:
+    return _state == State.MOVING or _state == State.ROTATING
+
+
 func is_idle() -> bool:
     return _state == State.IDLE
 
@@ -619,6 +633,12 @@ func approach(target: Vector3) -> void:
 ## Boarding move: the occupied destination is kept and arrival fires on it.
 func board(target: Vector3) -> void:
     _set_target_position(target, false, false, false, null, null, false, true)
+
+
+## Return to a held position on its surface level (guard area). Silent like a
+## re-target: `movement_started` would read as a new order and end the stance.
+func return_to(target: Vector3, end_level: int) -> void:
+    _retarget(target, false, end_level)
 
 
 ## Re-target issued by this controller itself (repair, blocked-arrival settle,
