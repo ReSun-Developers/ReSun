@@ -160,7 +160,7 @@ The system SHALL bake each unit or socket model's GLB subnodes into a single `Ar
 
 #### Scenario: Different materials stay separate
 - **WHEN** a model whose surfaces use several materials and one vertex format is baked
-- **THEN** the result has one surface per material, and each surface has its source material
+- **THEN** the result has one surface per material, and each surface has its source material, or the shared team-colour material made from it
 
 #### Scenario: Skinned and rigid surfaces stay separate
 - **WHEN** a model has a surface with bone indices and weights and another without, both with the same material

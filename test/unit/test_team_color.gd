@@ -518,9 +518,14 @@ func test_tombstone_keeps_colour_through_swap_remove():
 func test_baked_unit_mesh_uses_the_shared_team_material():
     var masked := _material(Image.FORMAT_RGBA8)
     var root := _model_scene(masked).instantiate() as Node3D
+    # A second part with the same material must still merge after the conversion.
+    var turret := (root.get_node("Body") as MeshInstance3D).duplicate() as MeshInstance3D
+    turret.position = Vector3(0, 2, 0)
+    root.add_child(turret)
     var mesh: ArrayMesh = ModelBaker.bake_merged_mesh(root, true)["mesh"]
     root.free()
-    TestHelper.assert_eq(mesh.get_surface_count(), 1, "one surface baked")
+    TestHelper.assert_eq(mesh.get_surface_count(), 1, "parts that share a material merge")
+    TestHelper.assert_eq(mesh.get_aabb().size.y, 3.0, "both parts are in the mesh")
     TestHelper.assert_true(
         mesh.surface_get_material(0) == TeamColor.shared_material(masked), "shared team material"
     )
