@@ -113,6 +113,6 @@ static func _append_mesh_instance(
         if mat == null:
             mat = src.surface_get_material(s)
         if mat:
-            mesh.surface_set_material(new_surface, mat)
+            mesh.surface_set_material(new_surface, TeamColor.shared_material(mat))
         if is_remappable:
             remappable.append(new_surface)

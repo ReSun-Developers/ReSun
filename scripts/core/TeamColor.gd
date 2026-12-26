@@ -1,0 +1,127 @@
+class_name TeamColor
+
+## Owner colour on models: the per-instance encoding, the shared mask material,
+## and the node-tree application. Units pass the encoded value through MultiMesh
+## custom data, everything else through an instance shader uniform, so one
+## material per model serves every owner. The mask format is documented in
+## docs/model-authoring-contract.md, the encoding in TeamColor.gdshader.
+
+const SHADER: Shader = preload("res://shaders/entities/TeamColor.gdshader")
+
+## Encoded value that leaves a model untinted.
+const NONE: float = 0.0
+## Shown on masked areas of entities nobody owns.
+const UNOWNED := Color(0.4, 0.4, 0.4)
+
+const _PARAMETER := &"team_color"
+## Formats an imported base colour texture has when its PNG carries alpha.
+const _ALPHA_FORMATS: Array[Image.Format] = [
+    Image.FORMAT_RGBA8,
+    Image.FORMAT_DXT5,
+    Image.FORMAT_BPTC_RGBA,
+    Image.FORMAT_ETC2_RGBA8,
+    Image.FORMAT_ASTC_4x4,
+]
+
+## Imported material -> its shared team-colour material.
+static var _shared: Dictionary[Material, ShaderMaterial] = {}
+## Texture -> has alpha. Reading the format copies the image back, so ask once.
+static var _alpha_textures: Dictionary[Texture2D, bool] = {}
+static var _placeholder: ShaderMaterial = null
+
+
+static func encode(color: Color) -> float:
+    return float(1 + (color.to_rgba32() >> 8))
+
+
+## Encoded colour of a player; -1 (unowned) gives the neutral grey.
+static func for_player(player_id: int) -> float:
+    if player_id < 0:
+        return encode(UNOWNED)
+    return encode(PlayerManager.get_player_data(player_id).color)
+
+
+## The shared team-colour material for an opaque material whose base colour
+## texture has a mask in its alpha. Any other material is returned as is.
+static func shared_material(material: Material) -> Material:
+    var source := material as BaseMaterial3D
+    if source == null or source.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+        return material
+    if not _shared.has(source):
+        if not _has_alpha(source.albedo_texture):
+            return material
+        _shared[source] = _convert(source)
+    return _shared[source]
+
+
+## Plain white, fully masked: a placeholder box shows the owner colour itself.
+static func placeholder_material() -> ShaderMaterial:
+    if _placeholder == null:
+        _placeholder = ShaderMaterial.new()
+        _placeholder.shader = SHADER
+        _placeholder.set_shader_parameter("base_color", Color(1.0, 1.0, 1.0, 0.5))
+    return _placeholder
+
+
+## Colours every masked mesh under `node`. Repeat calls only update the value.
+static func apply(node: Node, value: float) -> void:
+    var instance := node as MeshInstance3D
+    if instance != null and instance.mesh != null:
+        _apply_to_mesh(instance, value)
+    for child in node.get_children():
+        apply(child, value)
+
+
+static func _apply_to_mesh(instance: MeshInstance3D, value: float) -> void:
+    var masked := false
+    for surface in instance.mesh.get_surface_count():
+        # Not get_active_material(): a placement preview's material_override hides
+        # the model's own material.
+        var current := instance.get_surface_override_material(surface)
+        if current == null:
+            current = instance.mesh.surface_get_material(surface)
+        var shared := shared_material(current) as ShaderMaterial
+        if shared == null or shared.shader != SHADER:
+            continue
+        masked = true
+        if shared != current:
+            instance.set_surface_override_material(surface, shared)
+    if masked:
+        instance.set_instance_shader_parameter(_PARAMETER, value)
+
+
+static func _has_alpha(texture: Texture2D) -> bool:
+    if texture == null:
+        return false
+    if not _alpha_textures.has(texture):
+        var image := texture.get_image()
+        _alpha_textures[texture] = image != null and image.get_format() in _ALPHA_FORMATS
+    return _alpha_textures[texture]
+
+
+static func _convert(source: BaseMaterial3D) -> ShaderMaterial:
+    if source.cull_mode != BaseMaterial3D.CULL_BACK:
+        push_warning(
+            (
+                "TeamColor: material '%s' is double sided; back faces will not render"
+                % source.resource_name
+            )
+        )
+    var material := ShaderMaterial.new()
+    material.resource_name = source.resource_name
+    material.shader = SHADER
+    material.set_shader_parameter("base_color", source.albedo_color)
+    material.set_shader_parameter("base_texture", source.albedo_texture)
+    if source.normal_enabled:
+        material.set_shader_parameter("normal_texture", source.normal_texture)
+        material.set_shader_parameter("normal_scale", source.normal_scale)
+    material.set_shader_parameter("orm_texture", source.roughness_texture)
+    material.set_shader_parameter("roughness", source.roughness)
+    material.set_shader_parameter("metallic", source.metallic)
+    if source.ao_enabled and source.ao_texture == source.roughness_texture:
+        material.set_shader_parameter("occlusion_strength", 1.0)
+    if source.emission_enabled:
+        material.set_shader_parameter("emission_color", source.emission)
+        material.set_shader_parameter("emission_texture", source.emission_texture)
+        material.set_shader_parameter("emission_energy", source.emission_energy_multiplier)
+    return material

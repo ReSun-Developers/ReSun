@@ -29,6 +29,7 @@ var _model_root: Node3D = null
 var _clips: Array[Dictionary] = []
 var _clips_built: bool = false
 var _health: HealthComponent = null
+var _stats: StatsComponent = null
 var _is_damaged: bool = false
 var _power_online: bool = true
 var _buildup_requested: bool = false
@@ -102,6 +103,31 @@ func _connect_siblings() -> void:
         if not _health.health_changed.is_connected(_on_health_changed):
             _health.health_changed.connect(_on_health_changed)
         _is_damaged = _health.get_health_ratio() <= DAMAGED_HEALTH_THRESHOLD
+    _stats = parent.get_node_or_null("StatsComponent") as StatsComponent
+    if _is_remappable and not Engine.is_editor_hint():
+        if _stats and not _stats.player_id_changed.is_connected(refresh_team_color):
+            _stats.player_id_changed.connect(refresh_team_color)
+        if not PlayerManager.players_changed.is_connected(refresh_team_color):
+            PlayerManager.players_changed.connect(refresh_team_color)
+
+
+## Re-reads the owner's colour and applies it to every visual of this entity.
+## The single refresh path: owner change, roster rebuild, model load, and fog
+## ghost release. A model frozen in the ghost depot is not a child here, so it
+## keeps its last-known colour until the depot returns it.
+func refresh_team_color() -> void:
+    if not _is_remappable or Engine.is_editor_hint():
+        return
+    var value := _team_color()
+    TeamColor.apply(self, value)
+    if _registered:
+        UnitMeshRenderer.set_team_color(_entity_root, value)
+
+
+func _team_color() -> float:
+    if not _is_remappable:
+        return TeamColor.NONE
+    return TeamColor.for_player(_stats.player_id if _stats else -1)
 
 
 func _try_load_model() -> void:
@@ -184,6 +210,7 @@ func _finalize_model(scene: PackedScene) -> void:
             var mat := StandardMaterial3D.new()
             mat.albedo_texture = tex
             _apply_material(instance, mat)
+    refresh_team_color()
     # Deferred so a consumer connecting right after configure() (cache-hit path) still
     # receives it; the async path is already post-connection but stays uniform this way.
     model_loaded.emit.call_deferred()
@@ -263,6 +290,7 @@ func _register_with_renderer(instance: Node3D) -> void:
             model_offset,
             _is_remappable,
             _collect_sockets(),
+            _team_color(),
         )
     ):
         _registered = true
@@ -315,6 +343,7 @@ static func _placeholder_socket_mesh(size: Vector3) -> ArrayMesh:
     var arrays := box.surface_get_arrays(0)
     var mesh := ArrayMesh.new()
     mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+    mesh.surface_set_material(0, TeamColor.placeholder_material())
     _placeholder_meshes[cache_key] = mesh
     return mesh
 
@@ -349,12 +378,16 @@ func _add_placeholder() -> void:
     instance.mesh = mesh
     var half_y: float = mesh.size.y * 0.5
     instance.position = Vector3(0, half_y, 0)
-    var mat := StandardMaterial3D.new()
-    mat.albedo_color = Color(0.4, 0.4, 0.4)
-    instance.material_override = mat
+    if _is_remappable:
+        mesh.material = TeamColor.placeholder_material()
+    else:
+        var mat := StandardMaterial3D.new()
+        mat.albedo_color = Color(0.4, 0.4, 0.4)
+        instance.material_override = mat
     add_child(instance)
     instance.owner = get_tree().edited_scene_root if Engine.is_editor_hint() else owner
     _model_root = instance
+    refresh_team_color()
     if Engine.is_editor_hint():
         return
     # Placeholders render through the node tree, not a baked MultiMesh: units
@@ -424,6 +457,8 @@ func _instantiate_clip(entry: AnimClipData, raw_path: String) -> Dictionary:
     add_child(node)
     node.owner = get_tree().edited_scene_root if Engine.is_editor_hint() else owner
     node.position = entry.offset
+    if _is_remappable and not Engine.is_editor_hint():
+        TeamColor.apply(node, _team_color())
     var player := _find_animation_player(node)
     return {"entry": entry, "node": node, "player": player}
 

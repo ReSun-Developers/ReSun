@@ -122,6 +122,10 @@ func _release_key(key: int) -> void:
         var rc := source.get_node_or_null("ResourceComponent") as ResourceComponent
         if rc:
             rc.refresh_visual()
+        # The owner may have changed while the visual was frozen.
+        var art := source.get_node_or_null("ArtComponent") as ArtComponent
+        if art:
+            art.refresh_team_color()
 
 
 ## Shared death capture: an entity removed while its cell is fog keeps its

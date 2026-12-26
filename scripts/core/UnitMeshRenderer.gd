@@ -18,7 +18,8 @@ const _FOG_HIDDEN: int = 2
 ## entry: {model_path, model_root, region, slot, offset, is_remappable}
 var _registry: Dictionary = {}
 ## region_key(Vector2i) -> {model_path -> bucket}
-## bucket: {mmi, multimesh, active_count}
+## bucket: {mmi, multimesh, active_count, custom}. `custom` is the per-slot
+## instance custom data as last written; the layout is in TeamColor.gdshader.
 var _buckets: Dictionary = {}
 var _active_count: int = 0
 ## instance_id -> {model_path, region, slot, cell} — frozen MultiMesh ghosts of
@@ -47,6 +48,7 @@ func _ready() -> void:
 ## root). Returns false when ineligible, unknown model, or no free slot.
 ## Empty model_path registers a node-tree entity (placeholder art, no baked
 ## mesh): it gets slot -1 and the fog/ghost logic drives the GLB tree directly.
+## `team_color` is the encoded owner colour (see TeamColor) for body and sockets.
 func register(
     entity_root: Node3D,
     model_path: String,
@@ -54,6 +56,7 @@ func register(
     model_offset: Transform3D,
     is_remappable: bool,
     sockets: Array = [],
+    team_color: float = TeamColor.NONE,
 ) -> bool:
     if Engine.is_editor_hint():
         return false
@@ -67,11 +70,12 @@ func register(
         return false
     var region := _region_key(entity_root.global_position)
     var slot: int = -1
+    var custom := Color(team_color, 0.0, 0.0, 0.0)
     if not model_path.is_empty():
         var mesh: ArrayMesh = _ensure_mesh(model_path, is_remappable)
         if mesh == null:
             return false
-        slot = _alloc_slot(model_path, region, mesh)
+        slot = _alloc_slot(model_path, region, mesh, custom)
         if slot < 0:
             push_warning("UnitMeshRenderer: region %s full for %s" % [region, model_path])
             return false
@@ -85,10 +89,12 @@ func register(
         "hidden": false,
         "fogged": false,
         "ghost_invalid": false,
+        "custom": custom,
+        "custom_stale": false,
         "cell": CellUtil.world_to_cell(entity_root.global_position),
         "stats": entity_root.get_node_or_null("StatsComponent") as StatsComponent,
         "turret": entity_root.get_node_or_null("TurretComponent") as TurretComponent,
-        "sockets": _alloc_sockets(sockets, region),
+        "sockets": _alloc_sockets(sockets, region, custom),
     }
     model_root.visible = slot < 0
     _active_count += 1
@@ -98,14 +104,14 @@ func register(
 
 ## Allocates one instance slot per socket in the entity's region. Each socket
 ## is a bucket keyed by a real turret model path or a synthetic placeholder key.
-func _alloc_sockets(sockets: Array, region: Vector2i) -> Array:
+func _alloc_sockets(sockets: Array, region: Vector2i, custom: Color) -> Array:
     var entries: Array = []
     for socket in sockets:
         var key: String = socket.get("key", "")
         var mesh: ArrayMesh = socket.get("mesh")
         if key.is_empty() or mesh == null:
             continue
-        var slot: int = _alloc_slot(key, region, mesh)
+        var slot: int = _alloc_slot(key, region, mesh, custom)
         if slot < 0:
             push_warning("UnitMeshRenderer: no slot for socket %s in region %s" % [key, region])
             continue
@@ -158,6 +164,19 @@ func unregister(entity_root: Node3D, force: bool = false) -> void:
         set_physics_process(false)
 
 
+## Recolours a registered unit after an owner change. A unit in fog keeps its
+## last-known colour until it is visible again.
+func set_team_color(entity_root: Node3D, team_color: float) -> void:
+    var entry: Dictionary = _registry.get(entity_root, {})
+    if entry.is_empty():
+        return
+    entry["custom"].r = team_color
+    if entry["fogged"]:
+        entry["custom_stale"] = true
+    else:
+        _write_entry_custom(entry)
+
+
 func _release_sockets(socket_entries: Array) -> void:
     for socket in socket_entries:
         _release_slot(socket["key"], socket["region"], socket["slot"])
@@ -197,6 +216,7 @@ func _ensure_bucket(model_path: String, region: Vector2i, mesh: ArrayMesh) -> Di
         var multimesh := MultiMesh.new()
         multimesh.mesh = mesh
         multimesh.transform_format = MultiMesh.TRANSFORM_3D
+        multimesh.use_custom_data = true
         multimesh.instance_count = MAX_INSTANCES_PER_REGION
         multimesh.visible_instance_count = 0
         multimesh.custom_aabb = _region_aabb(region)
@@ -205,7 +225,11 @@ func _ensure_bucket(model_path: String, region: Vector2i, mesh: ArrayMesh) -> Di
         # bug #108058: physics interpolation corrupts per-instance transforms.
         mmi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
         add_child(mmi)
-        region_map[model_path] = {"mmi": mmi, "multimesh": multimesh, "active_count": 0}
+        var custom := PackedColorArray()
+        custom.resize(MAX_INSTANCES_PER_REGION)
+        region_map[model_path] = {
+            "mmi": mmi, "multimesh": multimesh, "active_count": 0, "custom": custom
+        }
         _buckets[region] = region_map
     return region_map[model_path]
 
@@ -216,7 +240,7 @@ func _get_multimesh(model_path: String, region: Vector2i) -> MultiMesh:
     return bucket.get("multimesh", null)
 
 
-func _alloc_slot(model_path: String, region: Vector2i, mesh: ArrayMesh) -> int:
+func _alloc_slot(model_path: String, region: Vector2i, mesh: ArrayMesh, custom: Color) -> int:
     var bucket := _ensure_bucket(model_path, region, mesh)
     var multimesh: MultiMesh = bucket["multimesh"]
     var count: int = bucket["active_count"]
@@ -224,7 +248,27 @@ func _alloc_slot(model_path: String, region: Vector2i, mesh: ArrayMesh) -> int:
         return -1
     bucket["active_count"] = count + 1
     multimesh.visible_instance_count = count + 1
+    _write_custom(bucket, count, custom)
     return count
+
+
+func _write_custom(bucket: Dictionary, slot: int, custom: Color) -> void:
+    bucket["custom"][slot] = custom
+    (bucket["multimesh"] as MultiMesh).set_instance_custom_data(slot, custom)
+
+
+## Writes an entry's custom data to its body and socket slots.
+func _write_entry_custom(entry: Dictionary) -> void:
+    entry["custom_stale"] = false
+    if entry["slot"] >= 0:
+        _write_custom(
+            _buckets[entry["region"]][entry["model_path"]], entry["slot"], entry["custom"]
+        )
+    for socket in entry["sockets"]:
+        if socket["slot"] >= 0:
+            _write_custom(
+                _buckets[socket["region"]][socket["key"]], socket["slot"], entry["custom"]
+            )
 
 
 func _release_slot(model_path: String, region: Vector2i, slot: int) -> void:
@@ -237,6 +281,7 @@ func _release_slot(model_path: String, region: Vector2i, slot: int) -> void:
     if slot != last:
         var last_transform: Transform3D = multimesh.get_instance_transform(last)
         multimesh.set_instance_transform(slot, last_transform)
+        _write_custom(bucket, slot, bucket["custom"][last])
         _retarget_slot(model_path, region, last, slot)
     bucket["active_count"] = last
     multimesh.visible_instance_count = last
@@ -362,6 +407,8 @@ func _physics_process(_delta: float) -> void:
         entry["fogged"] = false
         entry["hidden"] = false
         entry["ghost_invalid"] = false
+        if entry["custom_stale"]:
+            _write_entry_custom(entry)
         if entry["slot"] >= 0:
             _set_model_visible(model_root, false)
         else:
@@ -378,7 +425,9 @@ func _physics_process(_delta: float) -> void:
                 var migrated_mesh: ArrayMesh = _ensure_mesh(
                     entry["model_path"], entry["is_remappable"]
                 )
-                entry["slot"] = _alloc_slot(entry["model_path"], region, migrated_mesh)
+                entry["slot"] = _alloc_slot(
+                    entry["model_path"], region, migrated_mesh, entry["custom"]
+                )
                 if entry["slot"] < 0:
                     push_warning(
                         (
@@ -424,7 +473,7 @@ func _migrate_sockets(entry: Dictionary, new_region: Vector2i) -> void:
             continue
         _release_slot(socket["key"], socket["region"], socket["slot"])
         socket["region"] = new_region
-        socket["slot"] = _alloc_slot(socket["key"], new_region, socket["mesh"])
+        socket["slot"] = _alloc_slot(socket["key"], new_region, socket["mesh"], entry["custom"])
         if socket["slot"] < 0:
             push_warning(
                 (

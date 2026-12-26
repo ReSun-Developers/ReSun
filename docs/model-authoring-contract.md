@@ -1,0 +1,100 @@
+# Model authoring contract
+
+What a unit or structure GLB must look like for the engine to render it, tint it with the owner's
+colour, and instance it. Checked with Blender 5.2.1 and Redot 26.2.
+
+## Geometry
+
+| Rule | Value |
+|---|---|
+| Scale | 1 Blender metre = 1 world unit. One map cell is 2.0 × 2.0 units, so a 3×2 structure fills 6 × 4 m. |
+| Up | Blender +Z (keep the exporter's **+Y Up** on). |
+| Front | Blender **+Y**. Export turns it into -Z, the engine's forward. A model facing Blender's Front view (-Y) drives backwards. |
+| Pivot | World origin at ground centre: centre of the footprint, Z = 0 where it touches the ground. |
+| Transforms | Apply rotation and scale before export. |
+| Meshes | One mesh object, one material slot. |
+| UVs | One UV map. No mapping nodes, no vertex colours. |
+
+A turret that yaws is its own GLB:
+
+- Its origin is the yaw axis at the turret ring, and its barrel points to Blender +Y.
+- Set the GLB path in `SocketData.model_path`, and the mounting point on the body in `SocketData.pivot`.
+- The pivot is in engine axes: Blender `(x, y, z)` becomes `(x, z, -y)`.
+
+## Material
+
+One opaque Principled BSDF per model, with **Backface Culling** on (Blender exports the material as
+double sided otherwise, and the engine draws front faces only).
+
+| Texture | Channels | Blender colour space | Connect to |
+|---|---|---|---|
+| Base colour | RGB = colour, A = team mask (below) | sRGB | Base Color. Leave the image's Alpha output and the shader's Alpha input unconnected. |
+| Normal | OpenGL (+Y) tangent space | Non-Color | Normal Map node → Normal |
+| ORM | R = occlusion, G = roughness, B = metallic | Non-Color | Separate Color → G to Roughness, B to Metallic, R to `Occlusion` in a node group named `glTF Material Output` |
+| Emission (optional) | RGB | sRGB | Emission Color, with Emission Strength set |
+
+Occlusion is only read from the same image as roughness and metallic.
+
+## Team mask
+
+The mask is the alpha channel of the base colour texture, stored as
+
+    alpha = 1 - 0.5 * mask
+
+| Alpha (8-bit) | Meaning |
+|---|---|
+| 255 | no team colour (also what a texture without alpha gives) |
+| 128 | full team colour |
+| below 128 | treated as full team colour, but do not use it |
+
+Alpha must not go near 0. Redot's texture importer replaces the colour of texels with alpha below 20
+by a neighbour's colour (`process/fix_alpha_border`, on by default), which bleeds the hull colour
+into the team areas.
+
+The engine multiplies: `colour = base * owner colour` where the mask is full. So:
+
+- Paint team areas in a light neutral grey (about 230). White shows the exact owner colour.
+- Paint seams, grime and wear as darker values. They stay visible in every owner colour.
+- For chipped paint, set the mask to 0 there and paint bare metal.
+- Do not fade the mask out over light paint: the paint shows through as white. Darken the paint instead.
+- Put a dark seam a few texels wide where a team area ends. Texture filtering otherwise leaves a thin
+  light line between light paint and a darker hull.
+
+Packing the mask in Blender's Python, with `rgb` and `mask` as numpy arrays in 0..1:
+
+```python
+pixels = numpy.dstack([rgb, 1.0 - 0.5 * mask]).astype(numpy.float32)
+image = bpy.data.images.new("tank_base", width, height, alpha=True)
+image.alpha_mode = 'CHANNEL_PACKED'
+image.pixels.foreach_set(pixels.ravel())   # first row is the bottom of the image
+image.filepath_raw = path
+image.file_format = 'PNG'
+image.save()
+```
+
+Load the saved PNG into the material. The exporter then copies the file byte for byte.
+
+## Export and import
+
+1. Export with **File → Export → glTF 2.0**, format GLB, default options. Images must be PNG: JPEG has no alpha.
+2. Copy the GLB into the game's `assets/models/` and let Redot import it. It extracts each texture
+   next to the GLB as `<model>_<image>.png`.
+3. Set `compress/mode=2` (VRAM Compressed) and `mipmaps/generate=true` in the textures' `.import` files.
+   A headless import leaves them uncompressed. For the normal map also set `compress/normal_map=1`.
+   `compress/high_quality=true` (BC7) is worth it if BC3 blocks show on the base colour.
+4. Commit the GLB, the extracted PNGs, and all `.import` files.
+5. Set `is_remappable = true` on the entity's `ArtData`.
+
+## What the engine does with it
+
+`TeamColor.shared_material()` turns the imported material into one shared `ShaderMaterial` per model.
+It does so only for an opaque material whose base colour texture has alpha; anything else renders as
+imported. Units get the owner colour from MultiMesh custom data and everything else from an instance
+shader uniform. The per-instance layout is documented in `shaders/entities/TeamColor.gdshader`.
+
+Every node-tree mesh with this material takes 16 of the 65,536 entries in the engine's instance
+uniform buffer, so about 4,096 such meshes can exist at once. This is one more reason for one mesh per
+model. The limit is the project setting `rendering/limits/global_shader_variables/buffer_size`.
+
+After an owner change, `ArtComponent.refresh_team_color()` updates the entity. Setting
+`StatsComponent.player_id` already triggers it.

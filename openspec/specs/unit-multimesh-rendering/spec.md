@@ -1,7 +1,9 @@
 ## Purpose
 
 UnitMeshRenderer bakes unit models into `ArrayMesh`es and draws them through per-region MultiMesh buckets, owning slot allocation and compaction, cross-region migration, per-instance fog hiding, post-destruction tombstones, and per-entity socket (turret) instances.
+
 ## Requirements
+
 ### Requirement: Model baking
 The system SHALL bake each unit model's GLB subnodes into a single multi-surface `ArrayMesh` at first use, transforming subnode vertex positions (and normals/tangents) by the subnode's local transform relative to the model root and preserving each surface's material. Baked results SHALL be cached per model path.
 
@@ -149,3 +151,17 @@ The renderer SHALL support zero or more socket instances per registered entity a
 - **WHEN** a socket has no turret model yet
 - **THEN** a generated placeholder box mesh is rendered at the socket transform
 
+### Requirement: Per-instance custom data
+Every region bucket SHALL carry four floats of custom data per instance. The first SHALL hold the encoded owner colour and the other three SHALL stay free for unit animation state. Body and socket instances of a unit SHALL carry the same owner colour. Custom data SHALL stay with its unit through slot compaction, region migration, fog freezing and tombstones.
+
+#### Scenario: Slot compaction
+- **WHEN** a unit is unregistered and the last instance moves into its slot
+- **THEN** the moved instance keeps its own colour
+
+#### Scenario: Region migration
+- **WHEN** a unit crosses into another region
+- **THEN** its body and socket instances have its colour in the new buckets
+
+#### Scenario: Tombstone
+- **WHEN** a unit is destroyed in fog and another instance in its bucket is released
+- **THEN** the tombstone keeps the destroyed unit's colour
