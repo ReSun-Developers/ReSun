@@ -112,7 +112,7 @@ static func _collect_mesh_instance(
         # skins or skeletons mean different bones.
         var rig := ""
         if arrays[Mesh.ARRAY_BONES] != null:
-            rig = str([mi.skin, mi.get_node_or_null(mi.skeleton)])
+            rig = str([mi.skin, mi.get_node_or_null(mi.skeleton) as Skeleton3D])
         sources.add_surface(primitive, arrays, [], {}, mi.get_active_material(s), rig, flags)
 
 
