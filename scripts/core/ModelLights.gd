@@ -31,7 +31,8 @@ static func set_powered(root: Node, powered: bool) -> void:
     if String(root.name).begins_with(ALWAYS_PREFIX):
         return
     if root is Light3D:
-        root.visible = powered
+        # Not `visible`: that would also hide objects parented to the light.
+        root.layers = 1 if powered else 0
     elif root is MeshInstance3D:
         _set_emission(root, powered)
     for child in root.get_children():

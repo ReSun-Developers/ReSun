@@ -28,6 +28,26 @@ const LIGHTS_GLTF := """{
 {"name":"LIGHT_nolimit","extensions":{"KHR_lights_punctual":{"light":2}}}]
 }"""
 
+
+## Counts script errors, which abort a function without failing a test.
+class ScriptErrorCounter:
+    extends Logger
+    var count: int = 0
+
+    func _log_error(
+        _function: String,
+        _file: String,
+        _line: int,
+        _code: String,
+        _rationale: String,
+        _editor_notify: bool,
+        error_type: int,
+        _backtraces: Array[ScriptBacktrace]
+    ) -> void:
+        if error_type == Logger.ERROR_TYPE_SCRIPT:
+            count += 1
+
+
 var _saved_rules: Array = []
 var _container: Node3D = null
 
@@ -158,6 +178,11 @@ func _shown(scope: Node, node_name: String) -> bool:
     return true
 
 
+## A light is on when it is shown and on a render layer.
+func _lit(scope: Node, node_name: String) -> bool:
+    return _shown(scope, node_name) and (_find(scope, node_name) as Light3D).layers != 0
+
+
 func _shown_bodies(scope: Node) -> Array[String]:
     var shown: Array[String] = []
     for body: String in ["Intact", "Damaged"]:
@@ -234,6 +259,27 @@ func test_missing_damaged_model_keeps_the_body():
     _assert_bodies(entity, ["Intact"], "an unloadable damaged model leaves the body in place")
     entity.free()
     _uncache()
+
+
+func test_entity_without_art_data_survives_damage():
+    # Shipped overlays such as FENCE have health but no ArtData.
+    var entity := Node3D.new()
+    var hp := HealthComponent.new()
+    hp.name = "HealthComponent"
+    entity.add_child(hp)
+    var art := ArtComponent.new()
+    entity.add_child(art)
+    var data := EntityData.new()
+    data.entity_type = EntityData.EntityType.OVERLAY
+    art.configure(data)
+    TestHelper.assert_true(art.get_model_root() != null, "the placeholder body is built")
+    var errors := ScriptErrorCounter.new()
+    OS.add_logger(errors)
+    hp.current_health = 20
+    OS.remove_logger(errors)
+    TestHelper.assert_eq(errors.count, 0, "damage raises no script error")
+    TestHelper.assert_true(art.get_model_root().visible, "the placeholder stays")
+    entity.free()
 
 
 func test_damaged_body_uses_the_theater_variant():
@@ -342,12 +388,36 @@ func test_blackout_does_not_freeze_buildup():
 func test_blackout_turns_off_gated_lights_only():
     _cache_bodies()
     var entity := _structure(true)
-    TestHelper.assert_true(_shown(entity, "LIGHT_door"), "the door light is on while online")
+    TestHelper.assert_true(_lit(entity, "LIGHT_door"), "the door light is on while online")
     _power(entity).set_online(false)
-    TestHelper.assert_true(not _shown(entity, "LIGHT_door"), "the door light is off when offline")
-    TestHelper.assert_true(_shown(entity, "LIGHT_ALWAYS_beacon"), "the beacon ignores power")
+    TestHelper.assert_true(not _lit(entity, "LIGHT_door"), "the door light is off when offline")
+    TestHelper.assert_true(_lit(entity, "LIGHT_ALWAYS_beacon"), "the beacon ignores power")
     _power(entity).set_online(true)
-    TestHelper.assert_true(_shown(entity, "LIGHT_door"), "the door light returns with power")
+    TestHelper.assert_true(_lit(entity, "LIGHT_door"), "the door light returns with power")
+    entity.free()
+    _uncache()
+
+
+func test_blackout_keeps_objects_parented_to_a_light():
+    var root := Node3D.new()
+    var light := OmniLight3D.new()
+    light.name = "LIGHT_door"
+    root.add_child(light)
+    light.owner = root
+    var housing := MeshInstance3D.new()
+    housing.name = "Intact"
+    housing.mesh = BoxMesh.new()
+    var beacon := OmniLight3D.new()
+    beacon.name = "LIGHT_ALWAYS_beacon"
+    for child: Node3D in [housing, beacon]:
+        light.add_child(child)
+        child.owner = root
+    BatchLoader._cache[BASE] = _pack(root)
+    var entity := _structure(false)
+    _power(entity).set_online(false)
+    TestHelper.assert_true(not _lit(entity, "LIGHT_door"), "the door light is off")
+    TestHelper.assert_true(_shown(entity, "Intact"), "the lamp housing stays")
+    TestHelper.assert_true(_lit(entity, "LIGHT_ALWAYS_beacon"), "the exempt child stays on")
     entity.free()
     _uncache()
 
@@ -462,9 +532,9 @@ func test_gltf_lights_import_named_unshadowed_and_range_capped():
     for light: Light3D in [door, beacon, unlimited]:
         TestHelper.assert_true(not light.shadow_enabled, "%s casts no shadow" % light.name)
     _power(entity).set_online(false)
-    TestHelper.assert_true(not _shown(entity, "LIGHT_door_001"), "duplicate names are gated too")
-    TestHelper.assert_true(not _shown(entity, "LIGHT_door"), "imported light is gated")
-    TestHelper.assert_true(_shown(entity, "LIGHT_ALWAYS_beacon"), "imported beacon is exempt")
+    TestHelper.assert_true(not _lit(entity, "LIGHT_door_001"), "duplicate names are gated too")
+    TestHelper.assert_true(not _lit(entity, "LIGHT_door"), "imported light is gated")
+    TestHelper.assert_true(_lit(entity, "LIGHT_ALWAYS_beacon"), "imported beacon is exempt")
     entity.free()
     _uncache()
 
@@ -498,7 +568,11 @@ func _fog_setup() -> void:
 
 
 func _fog_teardown() -> void:
-    GhostDepot.get_instance().release_all()
+    var depot := GhostDepot.get_instance()
+    depot.release_all()
+    # Tombstones are freed deferred; a leftover one would satisfy the next test.
+    for ghost in depot.get_children():
+        ghost.free()
     _container.free()
     var rules := GlobalRules.get_current()
     rules.fog_of_war = _saved_rules[0]
@@ -544,7 +618,7 @@ func test_damage_and_blackout_under_fog_do_not_change_the_ghost():
     _assert_bodies(depot, ["Intact"], "damage under fog is not revealed")
     _assert_bodies(entity, [], "no second body shows at the structure")
     TestHelper.assert_eq(_glow(_find(depot, "Intact")), 2.0, "a blackout is not revealed")
-    TestHelper.assert_true(_shown(depot, "LIGHT_door"), "the ghost keeps its light")
+    TestHelper.assert_true(_lit(depot, "LIGHT_door"), "the ghost keeps its light")
 
     _look_at_enemy()
     TestHelper.assert_true(not depot.has_ghost(entity), "the ghost is released on reveal")
@@ -594,4 +668,48 @@ func test_buildup_finishing_under_fog_keeps_damage_secret():
     _assert_bodies(depot, ["Intact"], "the ghost completes without showing the damage")
     _look_at_enemy()
     _assert_bodies(entity, ["Damaged"], "reveal shows the damaged body")
+    _fog_teardown()
+
+
+func test_partly_scouted_structure_keeps_its_ghost():
+    # A 5x5 structure seen at its corner only: its centre cell stays unexplored.
+    _fog_setup()
+    var entity := _structure(true)
+    var foundation := FoundationComponent.new()
+    foundation.name = "FoundationComponent"
+    foundation.foundation = Vector2i(5, 5)
+    entity.add_child(foundation)
+    entity.position = CellUtil.cell_to_world(ENEMY_CELL)
+    entity.add_to_group("entities")
+    _container.add_child(entity)
+    var depot := GhostDepot.get_instance()
+    TestHelper.assert_true(not entity.visible, "the structure starts under shroud")
+    var corner := ENEMY_CELL - Vector2i(3, 3)
+    var key: int = ShroudSystem.register_revealer(0, corner, 2, 0.0, true)
+    ShroudSystem.resolve_dirty()
+    TestHelper.assert_true(entity.visible, "the structure is seen at its corner")
+    TestHelper.assert_true(
+        not ShroudSystem.is_explored(0, ENEMY_CELL), "its centre cell is unexplored"
+    )
+    ShroudSystem.unregister_revealer(0, key)
+    ShroudSystem.resolve_dirty()
+    _assert_bodies(depot, ["Intact"], "the structure is ghosted")
+
+    _health(entity).current_health = 20
+    var elsewhere := ENEMY_CELL - Vector2i(10, 10)
+    key = ShroudSystem.register_revealer(0, elsewhere, 1, 0.0, true)
+    ShroudSystem.resolve_dirty()
+    TestHelper.assert_true(ShroudSystem.is_explored(0, elsewhere), "another area is scouted")
+    _assert_bodies(depot, ["Intact"], "scouting elsewhere does not reveal the damage")
+    entity.free()
+    _assert_bodies(depot, ["Intact"], "destroyed in fog, the ghost stays")
+    ShroudSystem.unregister_revealer(0, key)
+    ShroudSystem.resolve_dirty()
+    _assert_bodies(depot, ["Intact"], "and outlives further shroud changes")
+    ShroudSystem.register_revealer(0, corner, 2, 0.0, true)
+    ShroudSystem.resolve_dirty()
+    TestHelper.assert_eq(depot.get_child_count(), 1, "one ghost node awaits its deferred free")
+    TestHelper.assert_true(
+        (depot.get_child(0) as Node).is_queued_for_deletion(), "scouting it again clears the ghost"
+    )
     _fog_teardown()
