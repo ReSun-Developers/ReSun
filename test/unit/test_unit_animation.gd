@@ -1011,9 +1011,7 @@ func test_second_ghost_of_a_unit_replaces_the_first():
     _hide_cell(sighting[1])
     _renderer.unregister(enemy)
     TestHelper.assert_eq(_renderer._tombstones.size(), 1, "ghost of the boarded unit")
-    _renderer.register(
-        enemy, SCENE_PATH, model, Transform3D.IDENTITY, false, [], 2.0, _clips()
-    )
+    _renderer.register(enemy, SCENE_PATH, model, Transform3D.IDENTITY, false, [], 2.0, _clips())
     _renderer._physics_process(0.0)
     TestHelper.assert_true(_renderer._registry[enemy]["fogged"], "back, still in fog")
     _kill(enemy)
