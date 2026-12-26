@@ -57,6 +57,7 @@ Entry form: term → one-line meaning → anchor.
 | Term | Meaning | Where |
 |------|---------|-------|
 | `foundation` | Data property: building size in cells as `EntityData.foundation` (Vector2i width × depth). Not derived, not runtime state. | [entity-data](openspec/specs/entity-data/spec.md) · scripts/data/EntityData.gd |
+| `blocks_cells` | Data property: whether a building's foundation cells are solid (block placement and pathing). False for walkable buildings such as pavement and invisible light emitters. | [foundation-component](openspec/specs/foundation-component/spec.md) · scripts/data/EntityData.gd |
 | `adjacent` | Max empty-cell gap (Chebyshev) allowed between a new footprint and friendly footprints at placement; `<= 0` = no requirement — diverges from TS (0 = must-touch, negative = disabled). | [building-manager](openspec/specs/building-manager/spec.md) · scripts/data/EntityData.gd |
 | `footprint` | Runtime derived set of occupied cells computed from `foundation`: `FoundationComponent.footprint_cells()`. Never a data field. | [foundation-component](openspec/specs/foundation-component/spec.md) · scripts/components/FoundationComponent.gd |
 | `bib` | Part of the building foundation: blocks everything the building foundation does, but pathfinding may still pass through bib cells at a cost (`bib_cost_penalty`). | [bib-pathfinding-penalty](openspec/specs/bib-pathfinding-penalty/spec.md) |
@@ -206,7 +207,7 @@ are 45°-rotated rectangles, i.e. diamonds.
 | Term | Meaning | Where |
 |------|---------|-------|
 | locomotor | Registered movement-behavior class (`GlobalRules.locomotors`); sole authority on passability via terrain speeds. | [locomotor](openspec/specs/locomotor/spec.md) |
-| movement zone | TS pathfinding domain-class metadata on EntityData; validated against the locomotor (`LOCOMOTOR_ZONES`) but doesn't gate passability. | [entity-data](openspec/specs/entity-data/spec.md) |
+| movement zone | TS pathfinding domain class on EntityData (e.g. Normal, Infantry, Fly). In TS it selects the zone map used for reachability; ReSun does not build that map yet, so it is validated metadata only and doesn't gate passability. The `Locomotor.zones` list it is checked against is a ReSun convention. | [entity-data](openspec/specs/entity-data/spec.md) |
 | climb tolerance | Max grade steps ascendable/descendable per cell transition. | [locomotor](openspec/specs/locomotor/spec.md) |
 | hybrid locomotion | Hover / Jumpjet / Subterranean flags with distance thresholds deciding walk↔fly/dig switching. | [locomotor](openspec/specs/locomotor/spec.md) · [jumpjet-vertical-transitions](openspec/specs/jumpjet-vertical-transitions/spec.md) |
 | speed ramp | Closed-form ramping of locomotor speed (accelerate/decelerate flags); targets move_speed directly with per-unit factors multiplying on top; crawl floor near arrival; resets at arrival/finish_stop. | [locomotor](openspec/specs/locomotor/spec.md) |
