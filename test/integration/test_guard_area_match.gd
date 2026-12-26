@@ -46,7 +46,7 @@ func _teardown() -> void:
     _entities.clear()
     # Shots still in flight would be counted by later suites.
     for node in Engine.get_main_loop().root.find_children("*", "Node3D", true, false):
-        if node is ProjectileController:
+        if is_instance_valid(node) and node is ProjectileController:
             node.free()
     _pm.get_player_data(0).team_id = _saved_teams[0]
     _pm.get_player_data(1).team_id = _saved_teams[1]
