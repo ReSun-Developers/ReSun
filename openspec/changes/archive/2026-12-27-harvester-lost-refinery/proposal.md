@@ -9,6 +9,8 @@ When a refinery was sold or destroyed, `DockHostComponent` told its queued clien
 - A dock host that leaves the world releases its current client as well as the queue, and gives the dock cell reservation back.
 - A released client stops, then reports `dock_cancelled` on its next tick. The harvest loop already handles that signal: harvest more, deliver to another refinery, or wait and retry.
 - A host that is about to be deleted is no longer offered as the nearest host.
+- A docker that asks for the dock while another one vacates it joins the queue. Before, the one that had just left waited forever without being in the queue, and a newcomer lost the slot to the queue without noticing. Both happen when several harvesters move to the remaining refinery.
+- A harvester that dies while it waits leaves the queue. Its freed entry stopped the release of everyone behind it.
 
 ## Impact
 

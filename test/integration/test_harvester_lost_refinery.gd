@@ -288,6 +288,84 @@ func test_dock_cell_reservation_is_released() -> void:
         TestHelper.assert_true(not leaked, "no reservation stays behind, vacating=%s" % vacating)
 
 
+## Everyone from the lost refinery arrives at the other one. The first in line needs
+## longer than the host's timeout, so it has to give the slot back and line up again.
+func test_all_harvesters_of_a_lost_refinery_deliver() -> void:
+    _setup()
+    var refinery := _spawn(REFINERY, SITE_A)
+    var other := _spawn(REFINERY, SITE_B)
+    var harvesters: Array[Node3D] = []
+    for i in 3:
+        var harvester := _spawn_loaded_harvester(Vector2i(6 + 2 * i, 1 + i % 2 * 2))
+        _harvest(harvester).set_target_refinery(refinery)
+        harvesters.append(harvester)
+    _tick(400)
+    var queued := _host(refinery).get_queue_size()
+    var timeouts: Array[int] = [0]
+    _host(other).dock_timeout.connect(func(_docker: Node) -> void: timeouts[0] += 1)
+    _lose(refinery, false)
+    _tick_until(
+        func() -> bool:
+            return harvesters.all(
+                func(harvester: Node3D) -> bool: return _harvest(harvester).get_cargo() <= 0.0
+            ),
+        7200
+    )
+    var left: Array = harvesters.map(
+        func(harvester: Node3D) -> float: return _harvest(harvester).get_cargo()
+    )
+    _teardown()
+    TestHelper.assert_eq(queued, 2, "fixture: two harvesters queue at the lost refinery")
+    TestHelper.assert_true(timeouts[0] > 0, "fixture: one gave its slot back on the way")
+    TestHelper.assert_eq(left, [0.0, 0.0, 0.0], "every harvester unloads at the other refinery")
+
+
+## While a docker leaves the dock cell, the slot is empty but already promised to the
+## queue. Someone who asks in that gap lines up: the leaver itself, or a newcomer.
+func test_request_while_the_dock_is_vacated_is_queued() -> void:
+    for leaver_returns: bool in [true, false]:
+        _setup()
+        var refinery := _spawn(REFINERY, SITE_A)
+        var leaver := _bring_to(MOVING, refinery)
+        var next := _spawn_loaded_harvester(Vector2i(8, 4))
+        _harvest(next).set_target_refinery(refinery)
+        _harvest(leaver).cancel_harvest(true)
+        _mover(leaver).stop()
+        var asker := leaver if leaver_returns else _spawn_loaded_harvester(Vector2i(10, 4))
+        _harvest(asker).set_target_refinery(refinery)
+        var gap := _host(refinery).current_docker == null
+        var waiting := _client(asker) in _host(refinery).queue
+        _tick(2)
+        var promoted := _host(refinery).current_docker == _client(next)
+        var emptied := _tick_until(func() -> bool: return _harvest(asker).get_cargo() <= 0.0, 7200)
+        _teardown()
+        var label := "leaver returns" if leaver_returns else "newcomer"
+        TestHelper.assert_true(gap, "fixture: the slot is empty, " + label)
+        TestHelper.assert_true(waiting, "it waits in the queue, " + label)
+        TestHelper.assert_true(promoted, "the first in line gets the slot, " + label)
+        TestHelper.assert_true(emptied, "it unloads in the end, " + label)
+
+
+func test_queue_survives_the_death_of_a_waiting_harvester() -> void:
+    _setup()
+    var refinery := _spawn(REFINERY, SITE_A)
+    var other := _spawn(REFINERY, SITE_B)
+    var dead := _bring_to(QUEUED, refinery)
+    var last := _spawn_loaded_harvester(Vector2i(10, 4))
+    _harvest(last).set_target_refinery(refinery)
+    var before := _host(refinery).get_queue_size()
+    dead.free()
+    var after := _host(refinery).get_queue_size()
+    _lose(refinery, true)
+    _tick(2)
+    var client := _client(last)
+    var engaged := client._target_host == other or client._queued_host == other
+    _teardown()
+    TestHelper.assert_eq(before, 2, "fixture: two harvesters wait")
+    TestHelper.assert_eq(after, 1, "a dead harvester leaves the queue")
+    TestHelper.assert_true(engaged, "the one behind it heads for the other refinery")
+
+
 ## The whole world goes away at once: nobody may start seeking on the way out. The
 ## container added last leaves the tree first.
 func test_match_teardown_starts_nothing() -> void:

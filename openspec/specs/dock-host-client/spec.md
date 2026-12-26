@@ -124,3 +124,18 @@ When a `DockHostComponent` leaves the scene tree (its building is sold, destroye
 #### Scenario: Dying host is not offered
 - **WHEN** a sold refinery is still in the tree at the end of its last frame and another refinery is in range
 - **THEN** `find_nearest_host()` returns the other refinery
+
+### Requirement: Requests while the dock is vacated join the queue
+After a docker leaves while others wait, the slot stays closed until the dock cell is clear or the vacate timeout has passed. `request_dock()` SHALL queue every docker that asks in that time, including the one that just left, and SHALL NOT dock it ahead of the queue. A queued client that leaves the scene tree SHALL be removed from the queue.
+
+#### Scenario: The leaver asks again
+- **WHEN** a docker gives its slot back while another one waits, and asks for the same dock before the cell is clear
+- **THEN** it joins the queue behind the waiting docker and unloads after it
+
+#### Scenario: A newcomer asks in the gap
+- **WHEN** a third docker asks while the dock cell is being vacated
+- **THEN** the first docker in the queue gets the slot and the newcomer waits
+
+#### Scenario: A waiting client dies
+- **WHEN** a queued harvester is destroyed and the refinery is lost afterwards
+- **THEN** the clients behind it in the queue are released like the others

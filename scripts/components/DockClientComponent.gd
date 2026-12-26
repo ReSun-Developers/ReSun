@@ -39,8 +39,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
     if _state != State.IDLE:
-        release_reservation()
-        _state = State.IDLE
+        cancel()
 
 
 func configure(data: EntityData) -> void:

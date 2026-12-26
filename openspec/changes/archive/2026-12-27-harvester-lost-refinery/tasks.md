@@ -5,3 +5,4 @@
 - [x] 2.2 Report the loss from the client's next tick.
 - [x] 2.3 Skip hosts that are queued for deletion.
 - [x] 3.1 Check with real frames, then lint, format and the whole suite.
+- [x] 4.1 Review: queue every request made while the dock is vacated, and take a dying client out of the queue.

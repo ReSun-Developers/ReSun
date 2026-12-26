@@ -25,8 +25,6 @@ var _wait_seconds: float = 0.0
 var _stale_timer: float = 0.0
 ## True when the old docker has undocked but the dock cell may still be occupied.
 var _awaiting_vacate: bool = false
-## The docker that is currently vacating the dock cell. Prevents re-dock via signal chain.
-var _vacating_docker: Node = null
 ## Seconds since vacate began. Safety timeout to avoid permanent deadlock.
 var _vacate_timer: float = 0.0
 ## Seconds to wait for the dock cell to clear before promoting anyway.
@@ -134,14 +132,13 @@ static func owners_match(a: Node, b: Node) -> bool:
 
 
 ## Accept a docker into the dock. Returns true if docked immediately, false if queued.
+## Nobody gets the slot while a docker vacates: _finish_vacate() hands it to the queue.
 func request_dock(docker: Node) -> bool:
-    if docker == _vacating_docker:
-        return false
     if not owners_match(self, docker):
         return false
     if current_docker == docker:
         return true
-    if current_docker == null:
+    if current_docker == null and not _awaiting_vacate:
         current_docker = docker
         _stale_timer = 0.0
         docker_docked.emit(docker)
@@ -204,7 +201,6 @@ func leave_dock(docker: Node) -> void:
         _stale_timer = 0.0
         if not queue.is_empty():
             _awaiting_vacate = true
-            _vacating_docker = docker
             _vacate_timer = 0.0
         docker_undocked.emit(docker)
         if not _awaiting_vacate and SpatialHash.instance:
@@ -223,7 +219,6 @@ func _release_current_docker() -> void:
         SpatialHash.instance.release_cell(_dock_cell)
     current_docker = null
     _awaiting_vacate = false
-    _vacating_docker = null
     if is_instance_valid(docker) and docker.has_method("on_dock_cancelled"):
         docker.on_dock_cancelled()
 
@@ -257,7 +252,6 @@ func _is_dock_cell_clear() -> bool:
 ## dock cell is clear or vacate timeout has elapsed.
 func _finish_vacate() -> void:
     _awaiting_vacate = false
-    _vacating_docker = null
     _vacate_timer = 0.0
     if SpatialHash.instance:
         SpatialHash.instance.release_cell(_dock_cell)
