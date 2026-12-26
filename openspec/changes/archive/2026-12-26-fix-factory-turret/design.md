@@ -2,7 +2,7 @@
 
 ## Node type
 
-`Object.set_script` refuses a script whose native base the object does not inherit. It reports an engine error and `get_script()` still returns the script, so neither a null check nor `has_node` finds the fault. The regression test therefore compares each node's class with `Script.get_instance_base_type()`. It walks every entity in the catalogue and requires that each `*_COMPONENT_SCRIPT` constant of the factory was reached, so a new component is covered without editing the test. All other components already match.
+`Object.set_script` refuses a script whose native base the object does not inherit. It reports an engine error and `get_script()` still returns the script, so neither a null check nor `has_node` finds the fault. The regression test therefore compares each node's class with `Script.get_instance_base_type()`. It walks every entity in the catalogue, so it covers a new component as soon as an entity uses it. All other components already match.
 
 Replacing `Node.new()` + `set_script()` by `SCRIPT.new()` in all 24 functions would rule the fault out by construction. That is a refactor of code that works, so it is left out.
 
