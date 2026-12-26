@@ -93,7 +93,7 @@ While `is_build_mode` is active, `BuildingManager` SHALL attempt placement on a 
 
 ### Requirement: Uniform building registration
 
-Every building that enters the world — runtime-placed, map-loaded, or deployed — SHALL be registered once into the building registry, into `PrerequisiteSystem` counts for its owner, and to its `HealthComponent.health_zero` death cleanup. The registry entry SHALL store the bib-excluded occupied cells (`FoundationComponent.occupied_cells`). Registration SHALL be scoped to the building's own owning player (read from its `StatsComponent`), never the local player, and SHALL be triggered by the spawn seam rather than by each placement caller, so map-loaded and deployed buildings register identically to runtime placements.
+Every building that enters the world — runtime-placed, map-loaded, or deployed — SHALL be registered once into the building registry, into `PrerequisiteSystem` counts for its owner, and to its `HealthComponent.health_zero` death cleanup. The registry entry SHALL store the bib-excluded occupied cells (`FoundationComponent.occupied_cells`). Registration SHALL be scoped to the building's own owning player (read from its `StatsComponent`), never the local player, and SHALL be triggered by the spawn seam rather than by each placement caller, so map-loaded and deployed buildings register identically to runtime placements. A structure that unfolds after a deploy SHALL be added to the `PrerequisiteSystem` counts only when it is unfolded, and SHALL NOT be subtracted when it is destroyed before that.
 
 #### Scenario: Runtime building registers
 - **WHEN** a building is placed through build mode
@@ -118,6 +118,10 @@ Every building that enters the world — runtime-placed, map-loaded, or deployed
 #### Scenario: Death unregisters
 - **WHEN** a registered building reaches zero health
 - **THEN** it is removed from the building registry and its owner's prerequisite counts
+
+#### Scenario: Unfolding building registers
+- **WHEN** a unit deploys into a building
+- **THEN** the building is in the registry and wired to death cleanup at once, and counts for prerequisites when it is unfolded
 
 ### Requirement: Building placement
 `place_building(building_type, origin_cell)` SHALL validate placement, deduct cost (unless the entity is production-paid), enter the entity through the spawn seam, flatten terrain under the footprint via `TerrainSystem.flatten_footprint`, and emit `building_placed`. Footprint occupancy, building-registry entry, prerequisite counts, and death wiring SHALL be established by the spawn seam and the building's own registration lifecycle, not by `place_building`, so map-loaded and deployed buildings receive the same registration.
@@ -162,7 +166,7 @@ Every building that enters the world — runtime-placed, map-loaded, or deployed
 - **THEN** `_is_cell_free()` returns false
 
 ### Requirement: Building sell
-`sell_building(building_node)` SHALL refund, to the building's owning player, the building's cost multiplied by `refund_percent` from the active `GlobalRules` (default 0.5), credited as free credits with the active resource category; SHALL unregister the building from `PrerequisiteSystem` for that owner and remove its registry entry; SHALL deselect the building; SHALL emit `building_sold`; and SHALL free the node. Occupancy cells SHALL be unregistered by the building's world-exit lifecycle. Selling SHALL be refused unless the acting player owns the building. A pre-placed building owned by a real player SHALL be sellable by that owner.
+`sell_building(building_node)` SHALL refund, to the building's owning player, the building's cost multiplied by `refund_percent` from the active `GlobalRules` (default 0.5), credited as free credits with the active resource category; SHALL unregister the building from `PrerequisiteSystem` for that owner and remove its registry entry; SHALL deselect the building; SHALL emit `building_sold`; and SHALL free the node. Occupancy cells SHALL be unregistered by the building's world-exit lifecycle. Selling SHALL be refused unless the acting player owns the building. A building with a usable `BUILDUP` clip SHALL fold up first; without one the sale SHALL commit at once. `sell_building` SHALL return true when the sale is accepted, and all of the above except the ownership check SHALL happen when the building is folded up. `sell_building` SHALL return false while the building unfolds or folds up, and the sell cursor SHALL show it as blocked. A pre-placed building owned by a real player SHALL be sellable by that owner.
 
 #### Scenario: Sell building
 - **WHEN** `sell_building(building)` is called by its owner on a placed building whose cost is 100, with active rules `refund_percent = 0.5`
@@ -184,6 +188,18 @@ Every building that enters the world — runtime-placed, map-loaded, or deployed
 #### Scenario: Sell building not found
 - **WHEN** `sell_building(node)` is called on a node not in the buildings list
 - **THEN** returns false
+
+#### Scenario: Building with a BUILDUP clip
+- **WHEN** a building with a `BUILDUP` clip and cost 100 is sold
+- **THEN** the balance is unchanged while it folds up, and 50 credits are added once when it is folded up
+
+#### Scenario: Second sale
+- **WHEN** `sell_building` is called again while the building folds up
+- **THEN** it returns false and the refund is paid once
+
+#### Scenario: Sale during the placement buildup
+- **WHEN** a building is sold while its placement buildup plays
+- **THEN** the sale is accepted, and commits after the full length of the clip
 
 ### Requirement: Building repair
 `repair_building(building_node)` SHALL heal the building by 8 HP (capped at max health). Returns false if already at full health.

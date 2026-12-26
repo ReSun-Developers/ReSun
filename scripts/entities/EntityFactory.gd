@@ -60,6 +60,9 @@ const DOCK_UNLOAD_COMPONENT_SCRIPT: GDScript = preload(
     "res://scripts/components/DockUnloadComponent.gd"
 )
 const DEPLOY_COMPONENT_SCRIPT: GDScript = preload("res://scripts/components/DeployComponent.gd")
+const STRUCTURE_TRANSITION_COMPONENT_SCRIPT: GDScript = preload(
+    "res://scripts/components/StructureTransitionComponent.gd"
+)
 const ICE_COMPONENT_SCRIPT: GDScript = preload("res://scripts/components/IceComponent.gd")
 const BRIDGE_COMPONENT_SCRIPT: GDScript = preload("res://scripts/components/BridgeComponent.gd")
 const VOICE_COMPONENT_SCRIPT: GDScript = preload("res://scripts/components/VoiceComponent.gd")
@@ -209,6 +212,7 @@ func create_entity(entity_id: String, overrides: Dictionary = {}) -> Node3D:
 ##   parent    : Node      — defaults to the match world's entity container
 ##   detached  : bool      — render-only; excluded from registries and events
 ##   overrides : Dictionary — passed to `create_entity`
+##   opening   : bool      — deployed: the structure is usable once it has unfolded
 func spawn(entity_id: String, placement: Dictionary = {}) -> Node3D:
     var overrides: Dictionary = placement.get("overrides", {})
     var detached: bool = placement.get("detached", false)
@@ -226,6 +230,11 @@ func spawn(entity_id: String, placement: Dictionary = {}) -> Node3D:
         var stats := entity.get_node_or_null("StatsComponent") as StatsComponent
         if stats:
             stats.player_id = player_id
+
+    if placement.get("opening", false):
+        if StructureTransitionComponent.of(entity) == null:
+            _attach_structure_transition(entity)
+        StructureTransitionComponent.of(entity).begin_opening()
 
     entity.position = placement.get("world_pos", Vector3.ZERO)
 
@@ -281,6 +290,7 @@ func _add_components(entity: Node3D, data: EntityData) -> void:
     _add_dock_unload_component(entity, data)
     _add_free_unit_component(entity, data)
     _add_deploy_component(entity, data)
+    _add_structure_transition_component(entity, data)
     _add_exit_component(entity, data)
     _add_voice_component(entity, data)
     _add_vision_component(entity, data)
@@ -679,6 +689,21 @@ func _add_deploy_component(entity: Node3D, data: EntityData) -> void:
         component.set_script(DEPLOY_COMPONENT_SCRIPT)
         entity.add_child(component)
         component.owner = entity
+
+
+func _add_structure_transition_component(entity: Node3D, data: EntityData) -> void:
+    if data.entity_type != EntityData.EntityType.BUILDING or data.art_data == null:
+        return
+    if data.art_data.first_clip(AnimClipData.Role.BUILDUP):
+        _attach_structure_transition(entity)
+
+
+func _attach_structure_transition(entity: Node3D) -> void:
+    var component := Node.new()
+    component.name = StructureTransitionComponent.COMPONENT_NAME
+    component.set_script(STRUCTURE_TRANSITION_COMPONENT_SCRIPT)
+    entity.add_child(component)
+    component.owner = entity
 
 
 ## Breakable surface entities (data.breakable_surface), gated by the game's

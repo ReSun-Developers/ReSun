@@ -212,6 +212,14 @@ func validate() -> PackedStringArray:
     return errors
 
 
+## Returns the first clip with a model for `role`, or null.
+func first_clip(role: AnimClipData.Role) -> AnimClipData:
+    for anim in animations:
+        if anim and anim.role == role and not anim.model_path.is_empty():
+            return anim
+    return null
+
+
 ## The idle, move, fire and die clips inside the unit's own model.
 func body_clips() -> Array[AnimClipData]:
     return animations.filter(

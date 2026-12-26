@@ -366,6 +366,9 @@ func _find_factories(player_id: int, factory_type: String) -> Dictionary:
         if not factory_type in fc.produces:
             continue
         count += 1
+        # A factory that folds up still carries its queue but releases no unit.
+        if StructureTransitionComponent.is_active_on(fc.get_parent()):
+            continue
         if fc.is_primary:
             primary = f.get_parent() as Node3D
         elif not first_match:

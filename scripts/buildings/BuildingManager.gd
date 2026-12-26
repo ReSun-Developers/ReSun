@@ -52,12 +52,24 @@ func _register_building_entity(entity: Node3D, data: EntityData, player_id: int)
         )
     )
     if player_id >= 0:
-        PrerequisiteSystem.register_building(player_id, data)
+        var opening := StructureTransitionComponent.opening_of(entity)
+        if opening:
+            opening.opened.connect(_on_structure_opened.bind(entity), CONNECT_ONE_SHOT)
+        else:
+            PrerequisiteSystem.register_building(player_id, data)
     var health := entity.get_node_or_null("HealthComponent") as HealthComponent
     if health:
         var on_death := _on_building_destroyed.bind(entity)
         if not health.health_zero.is_connected(on_death):
             health.health_zero.connect(on_death)
+
+
+func _on_structure_opened(building_node: Node3D) -> void:
+    var idx := _find_building_index(building_node)
+    if idx < 0:
+        return
+    var entry: Dictionary = _buildings[idx]
+    PrerequisiteSystem.register_building(_building_owner(building_node, entry), entry["type"])
 
 
 ## Clears the per-match building registry. Called before a new match's map loads
@@ -281,8 +293,8 @@ func place_building(building_type: EntityData, origin_cell: Vector2i) -> bool:
 
     building_placed.emit(building, building_type)
 
-    # Play the placement buildup, if authored. Map-load and deploy-created
-    # structures never reach place_building, so they skip buildup.
+    # Play the placement buildup, if authored. It is only a visual: the building
+    # is paid for and usable already.
     var art := building.get_node_or_null("ArtComponent") as ArtComponent
     if art:
         art.play_buildup()
@@ -506,6 +518,9 @@ func _get_camera_3d() -> Camera3D:
     return root.find_child("Camera3D", true, false) as Camera3D
 
 
+## Sells a building. One with a BUILDUP clip folds up first and stays a normal,
+## destructible structure until then; the sale commits when it is folded up.
+## Returns false when the sale is refused.
 func sell_building(building_node: Node3D) -> bool:
     var idx := _find_building_index(building_node)
     if idx < 0:
@@ -520,6 +535,16 @@ func sell_building(building_node: Node3D) -> bool:
     # sell order generator.
     if owner_id < 0 or owner_id != PlayerManager.get_local_player_id():
         return false
+    return StructureTransitionComponent.fold_up(building_node, _commit_sale.bind(building_node))
+
+
+func _commit_sale(building_node: Node3D) -> void:
+    var idx := _find_building_index(building_node)
+    if idx < 0:
+        return
+    var entry: Dictionary = _buildings[idx]
+    var entity_data: EntityData = entry.get("type") as EntityData
+    var owner_id := _building_owner(building_node, entry)
     # Refund a rules-configurable share of the cost to the building's owner.
     var rules := GlobalRules.get_current()
     var refund_pct: float = rules.refund_percent if rules else 0.5
@@ -544,7 +569,6 @@ func sell_building(building_node: Node3D) -> bool:
     GhostDepot.capture_entity(building_node)
     # Free the node
     building_node.queue_free()
-    return true
 
 
 ## Owning player for a building: the live StatsComponent when present, the
@@ -566,8 +590,10 @@ func _on_building_destroyed(building_node: Node3D) -> void:
     var entry: Dictionary = _buildings[idx]
     var entity_data: EntityData = entry.get("type") as EntityData
     var owner_id := _building_owner(building_node, entry)
-    # Unregister from prerequisite system for the owner.
-    PrerequisiteSystem.unregister_building(owner_id, entity_data)
+    # Unregister from prerequisite system for the owner. A structure that never
+    # finished unfolding was never registered there.
+    if StructureTransitionComponent.opening_of(building_node) == null:
+        PrerequisiteSystem.unregister_building(owner_id, entity_data)
     # Occupancy cells are unregistered by FoundationComponent on world exit.
     # Remove from list
     _buildings.remove_at(idx)
