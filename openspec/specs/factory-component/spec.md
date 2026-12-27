@@ -41,10 +41,13 @@ FactoryComponent SHALL have `on_unit_produced(entity_data: EntityData, player_id
 When called, FactoryComponent SHALL:
 
 1. Create the unit via EntityFactory
-2. If ExitComponent exists, call `ExitComponent.on_unit_produced(unit)`
+2. If ExitComponent exists, set `is_busy` and call `ExitComponent.on_unit_produced(unit)`
 3. Else, find the nearest cell the shared unit-exit occupancy intent
    (`SpatialHash.is_cell_free_for_unit_exit`) reports free, and spawn the unit there
 4. Emit `exit_in_progress` signal
+
+When `ExitComponent` emits `exit_completed`, FactoryComponent SHALL clear `is_busy` and emit
+`became_free`. This holds for every factory with an ExitComponent, with or without an exit delay.
 
 The nearest-free-cell search SHALL NOT use a private occupancy predicate; it SHALL share the
 exit intent with `ExitComponent.on_unit_produced` and `ProductionManager`'s fallback spawner, so
@@ -81,7 +84,7 @@ FactoryComponent SHALL NOT have `free_unit` field or `can_produce()` method. The
 - **THEN** there SHALL be no `can_produce()` method
 
 ### Requirement: ProductionManager signals FactoryComponent
-ProductionManager SHALL call `FactoryComponent.on_unit_produced()` when production completes. ProductionManager SHALL listen to `exit_in_progress` signal to find next free factory.
+ProductionManager SHALL call `FactoryComponent.on_unit_produced()` when production completes. ProductionManager SHALL pass over busy factories, and SHALL listen to `became_free` to let the next waiting unit out.
 
 > **Note:** This requirement describes ProductionManager's queue management behavior, not FactoryComponent's interface. It is included here for completeness but may be moved to the production-manager spec in the future.
 
@@ -90,8 +93,12 @@ ProductionManager SHALL call `FactoryComponent.on_unit_produced()` when producti
 - **THEN** ProductionManager SHALL call FactoryComponent.on_unit_produced(entity_data, player_id)
 
 #### Scenario: Factory busy, find next
-- **WHEN** ProductionManager receives `exit_in_progress` from FactoryComponent
-- **THEN** ProductionManager SHALL find next free factory of same type for next queued item
+- **WHEN** a unit is finished while the factory is busy
+- **THEN** ProductionManager SHALL find the next free factory of the same type
+
+#### Scenario: Factory free again
+- **WHEN** ProductionManager receives `became_free` from FactoryComponent
+- **THEN** the next waiting unit of that type leaves through it in the next frame
 
 #### Scenario: Exit cell search consolidated
 - **WHEN** `_find_exit_cell()` is called

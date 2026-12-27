@@ -89,13 +89,6 @@ ExitComponent SHALL emit `unit_spawned(unit: Node3D)` after positioning the unit
 - **THEN** ExitComponent SHALL emit `unit_spawned(unit)`
 - **THEN** ArtComponent SHALL play the `door_anim` sequence from ArtData
 
-### Requirement: Exit ends when the unit loses its way
-When the order of a produced unit ends without an arrival after the unit has left the building, on the way to the exit cell or to the rally point, ExitComponent SHALL emit `exit_completed`, so that the factory can produce again. A unit that is still inside the building SHALL keep the exit busy.
-
-#### Scenario: Way to the rally point is closed
-- **WHEN** a building closes the only way to the rally point while a new vehicle is on it
-- **THEN** the vehicle stops and `exit_completed` is emitted once
-
 ### Requirement: RallyPointComponent manages post-exit destination
 The system SHALL provide a RallyPointComponent that defines a single destination cell units move to after exiting. RallyPointComponent SHALL store `rally_point: Vector2i`.
 
@@ -123,3 +116,28 @@ EntityData SHALL have `has_rally_point: bool`. EntityFactory SHALL create RallyP
 #### Scenario: Building without rally point support
 - **WHEN** EntityData has `has_rally_point = false`
 - **THEN** EntityFactory SHALL NOT create RallyPointComponent
+
+### Requirement: Exit ends when the unit has left the building
+ExitComponent SHALL emit `exit_completed` once for each unit, as soon as the unit is outside the building's footprint, bib included, or rests on the bib. It SHALL also emit it when the unit can no longer leave by itself: destroyed, freed, loaded or carried by an aircraft, also while the exit delay runs. The way from there to the rally point SHALL NOT keep the exit busy. A unit at rest in the solid part of the building SHALL keep the exit busy and SHALL be sent out again.
+
+A unit that gets another move order before it has left SHALL follow that order and SHALL NOT go to the rally point. An order for which there is no way yet, because the unit is still in the solid part of the building, SHALL be carried out when the unit is out.
+
+#### Scenario: Far rally point
+- **WHEN** a new vehicle has left the war factory and drives to a far rally point
+- **THEN** `exit_completed` has been emitted, and is not emitted again when it arrives or loses its way
+
+#### Scenario: Unit is destroyed on its way out
+- **WHEN** a new vehicle is destroyed behind the closed door or on its way out
+- **THEN** `exit_completed` is emitted
+
+#### Scenario: Unit stops inside
+- **WHEN** a new vehicle comes to a halt in the hall
+- **THEN** the exit stays busy, and the vehicle is sent out again
+
+#### Scenario: Another order on the way out
+- **WHEN** the player sends a new vehicle elsewhere while it drives out
+- **THEN** it goes there and stays there
+
+#### Scenario: Another order while the door opens
+- **WHEN** the player sends a new vehicle elsewhere while it still stands in the hall
+- **THEN** it waits for the door, drives out and goes there instead of to the rally point

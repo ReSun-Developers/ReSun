@@ -11,7 +11,8 @@ const OTHER_UNIT := "TEST_EXIT_OTHER_UNIT"
 const DOOR_PATH := "res://__test_exit_door__.tscn"
 const UNIT_PATH := "res://__test_exit_unit__.tscn"
 const GUN_PATH := "res://__test_exit_gun__.tscn"
-const PATHS: Array[String] = [DOOR_PATH, UNIT_PATH, GUN_PATH]
+const UNDER_DOOR_PATH := "res://__test_exit_under_door__.tscn"
+const PATHS: Array[String] = [DOOR_PATH, UNIT_PATH, GUN_PATH, UNDER_DOOR_PATH]
 const CELL := Vector2i(50, 50)
 ## The door closes the hall from (-1, 1.5) at the ceiling to (0, 0) on the ground, and
 ## the unit stands with its middle right under the ceiling's edge.
@@ -112,6 +113,7 @@ func _factory_data() -> EntityData:
     data.height = 2.5
     data.strength = 100
     data.factory = "VehicleType"
+    data.buildable_queue = "BuildingType"
     data.spawn_offset = Vector3(-1, 0, 0)
     data.exit_offset = Vector3(5, 0, 0)
     data.exit_facing = 270
@@ -357,6 +359,200 @@ func test_next_unit_shows_through_a_door_that_is_still_open() -> void:
     _assert_hidden(Vector3(-1.3, 1.9, 0), true, "above the roof")
     _step(DOOR_SECONDS * 0.05)
     TestHelper.assert_true(ExitClip.is_hiding(_unit), "bracket waits for the rest of the way")
+    _teardown()
+
+
+# --- One unit after the other ------------------------------------------------
+
+
+func _add_under_door(data: EntityData) -> void:
+    BatchLoader._cache[UNDER_DOOR_PATH] = _box_scene(Vector3.ZERO, Vector3.ONE, "light")
+    var under := AnimClipData.new()
+    under.role = AnimClipData.Role.UNDER_DOOR
+    under.model_path = UNDER_DOOR_PATH
+    data.art_data.animations.append(under)
+
+
+## Produces a unit the way ProductionManager does, with all signals of the exit.
+func _produce_from_queue() -> void:
+    var exit := _factory.get_node("ExitComponent") as ExitComponent
+    var spawned: Array[Node3D] = []
+    exit.unit_spawned.connect(func(unit: Node3D) -> void: spawned.append(unit), CONNECT_ONE_SHOT)
+    (_factory.get_node("FactoryComponent") as FactoryComponent).on_unit_produced(
+        EntityFactory.get_entity_data(UNIT), 0
+    )
+    TestHelper.assert_eq(spawned.size(), 1, "fixture: the factory gave out a unit")
+    _unit = spawned[0]
+    _nodes.append(_unit)
+    _end_of_frame(_unit)
+
+
+func _complete_exit() -> void:
+    var done: Array[bool] = []
+    var exit := _factory.get_node("ExitComponent") as ExitComponent
+    exit.exit_completed.connect(func() -> void: done.append(true), CONNECT_ONE_SHOT)
+    exit._finish_exit(_unit)
+    TestHelper.assert_eq(done.size(), 1, "fixture: the exit is complete")
+
+
+func _player(role: AnimClipData.Role) -> AnimationPlayer:
+    var art := _factory.get_node("ArtComponent") as ArtComponent
+    return art._first_role(role)["player"] as AnimationPlayer
+
+
+## Lets the clips of the factory run on.
+func _run_clips(seconds: float) -> void:
+    for role: AnimClipData.Role in [AnimClipData.Role.DOOR, AnimClipData.Role.UNDER_DOOR]:
+        if not (_factory.get_node("ArtComponent") as ArtComponent)._first_role(role).is_empty():
+            _player(role).advance(seconds)
+
+
+func _assert_clips_at(seconds: float, msg: String) -> void:
+    for role: AnimClipData.Role in [AnimClipData.Role.DOOR, AnimClipData.Role.UNDER_DOOR]:
+        TestHelper.assert_true(
+            is_equal_approx(_player(role).current_animation_position, seconds),
+            (
+                "%s: %s at %s, expected %s"
+                % [
+                    msg,
+                    AnimClipData.Role.find_key(role),
+                    _player(role).current_animation_position,
+                    seconds
+                ]
+            )
+        )
+
+
+func test_door_stays_open_when_the_next_unit_follows_at_once() -> void:
+    _setup(_add_under_door)
+    _produce_from_queue()
+    _assert_clips_at(0.0, "first unit, door closed")
+    _run_clips(DOOR_SECONDS * 0.5)
+    _assert_clips_at(DOOR_SECONDS * 0.5, "first unit, door half open")
+    _run_clips(DOOR_SECONDS)
+    _assert_clips_at(DOOR_SECONDS, "first unit, door open")
+    for follower in 2:
+        _complete_exit()
+        _produce_from_queue()
+        _assert_clips_at(DOOR_SECONDS, "next unit in the same frame")
+        _assert_hidden(Vector3(-0.7, 1.45, 0), false, "in the open doorway")
+        _assert_hidden(Vector3(-1.3, 1.9, 0), true, "above the roof")
+        for tick in 4:
+            _run_clips(DOOR_SECONDS * 0.3)
+            _assert_clips_at(DOOR_SECONDS, "next unit, tick %d" % tick)
+    _complete_exit()
+    _run_clips(DOOR_SECONDS * 0.5)
+    TestHelper.assert_eq(
+        _player(AnimClipData.Role.DOOR).current_animation_position,
+        DOOR_SECONDS * 0.5,
+        "closes behind the last unit"
+    )
+    _run_clips(DOOR_SECONDS)
+    _produce_from_queue()
+    _assert_clips_at(0.0, "a later unit finds the door closed")
+    _assert_hidden(Vector3(-0.7, 1.0, 0), true, "behind the closed door")
+    _run_clips(DOOR_SECONDS * 0.5)
+    _assert_clips_at(DOOR_SECONDS * 0.5, "and the door opens for it")
+    _teardown()
+
+
+func test_door_that_is_partly_closed_reopens_from_there() -> void:
+    _setup(_add_under_door)
+    _produce_from_queue()
+    _run_clips(DOOR_SECONDS * 1.1)
+    _complete_exit()
+    _run_clips(DOOR_SECONDS * 0.25)
+    _produce_from_queue()
+    var door := _player(AnimClipData.Role.DOOR)
+    var under := _player(AnimClipData.Role.UNDER_DOOR)
+    TestHelper.assert_eq(door.current_animation_position, DOOR_SECONDS * 0.75, "door goes on")
+    TestHelper.assert_eq(under.current_animation_position, DOOR_SECONDS, "no jump under it")
+    _assert_hidden(Vector3(-0.7, 0.9, 0), false, "below the edge of the door")
+    _assert_hidden(Vector3(-0.7, 1.4, 0), true, "behind the door")
+    _run_clips(DOOR_SECONDS * 0.125)
+    TestHelper.assert_eq(door.current_animation_position, DOOR_SECONDS * 0.875, "door opens")
+    _teardown()
+
+
+func test_faster_door_uncovers_the_next_unit_as_far_as_it_is_open() -> void:
+    _setup(
+        func(data: EntityData) -> void:
+            (data.art_data.animations[0] as AnimClipData).speed_scale = 2.0
+    )
+    _produce_from_queue()
+    _run_clips(DOOR_SECONDS)
+    _complete_exit()
+    _run_clips(DOOR_SECONDS * 0.375)
+    _produce_from_queue()
+    var door := _player(AnimClipData.Role.DOOR)
+    TestHelper.assert_eq(door.current_animation_position, DOOR_SECONDS * 0.25, "fixture: a quarter")
+    _assert_hidden(Vector3(-0.7, 0.1, 0), false, "feet, below the edge of the door")
+    _assert_hidden(Vector3(-0.7, 0.4, 0), true, "behind the door")
+    _teardown()
+
+
+## Without a delay the factory is not busy, so units can overlap in the open doorway.
+func test_door_that_has_come_to_rest_open_stays_open() -> void:
+    _setup(
+        func(data: EntityData) -> void:
+            _add_under_door(data)
+            data.exit_delay = 0.0
+    )
+    _produce_from_queue()
+    _run_clips(DOOR_SECONDS * 1.1)
+    TestHelper.assert_true(
+        not _player(AnimClipData.Role.DOOR).is_playing(), "fixture: the door stands open"
+    )
+    _produce_from_queue()
+    _assert_clips_at(DOOR_SECONDS, "second unit")
+    _assert_hidden(Vector3(-0.7, 1.45, 0), false, "in the open doorway")
+    _teardown()
+
+
+func test_closed_door_stays_closed_when_an_exit_completes() -> void:
+    _setup()
+    var door := _player(AnimClipData.Role.DOOR)
+    TestHelper.assert_eq(door.current_animation_position, 0.0, "fixture: closed")
+    (_factory.get_node("ExitComponent") as ExitComponent).exit_completed.emit()
+    TestHelper.assert_eq(door.current_animation_position, 0.0, "still closed")
+    door.advance(DOOR_SECONDS * 0.1)
+    TestHelper.assert_eq(door.current_animation_position, 0.0, "and on the next tick")
+    _teardown()
+
+
+func test_damage_during_an_exit_keeps_the_door_where_it_is() -> void:
+    _setup(_add_under_door)
+    _produce_from_queue()
+    _run_clips(DOOR_SECONDS * 0.5)
+    var art := _factory.get_node("ArtComponent") as ArtComponent
+    var health := _factory.get_node("HealthComponent") as HealthComponent
+    health.current_health = 40
+    TestHelper.assert_true(art._is_damaged, "fixture: damaged")
+    _assert_clips_at(DOOR_SECONDS * 0.5, "damaged half way")
+    _run_clips(DOOR_SECONDS)
+    _complete_exit()
+    _produce_from_queue()
+    _assert_clips_at(DOOR_SECONDS, "next unit of a damaged factory")
+    health.current_health = 100
+    TestHelper.assert_true(not art._is_damaged, "fixture: repaired")
+    _assert_clips_at(DOOR_SECONDS, "repaired")
+    _teardown()
+
+
+## The door goes on from where the blackout has stopped it.
+func test_unit_shows_through_a_door_that_a_blackout_has_stopped() -> void:
+    _setup()
+    _produce_from_queue()
+    _run_clips(DOOR_SECONDS * 0.75)
+    var art := _factory.get_node("ArtComponent") as ArtComponent
+    art._on_power_state_changed(false)
+    var door := _player(AnimClipData.Role.DOOR)
+    TestHelper.assert_true(not door.is_playing(), "fixture: stopped")
+    _complete_exit()
+    art._on_power_state_changed(false)
+    _produce_from_queue()
+    TestHelper.assert_eq(door.current_animation_position, DOOR_SECONDS * 0.75, "goes on")
+    _assert_hidden(Vector3(-0.7, 0.9, 0), false, "below the edge of the door")
     _teardown()
 
 

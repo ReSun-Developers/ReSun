@@ -53,7 +53,7 @@ The entity placer SHALL accept a selected house id and SHALL record it as `house
 - **THEN** the entity's metadata has no `house_id` and retains its `player_id`
 
 ### Requirement: Entity placement
-Clicking a map cell SHALL place the selected entity at that cell through the `EntityFactory` spawn seam. Single-cell entities are centered on the cell. Multi-cell entities (buildings) use foundation-aware positioning. Editor stamps SHALL be detached so they do not register occupancy in the live world.
+Clicking a map cell SHALL place the selected entity at that cell through the `EntityFactory` spawn seam. Single-cell entities are centered on the cell. Multi-cell entities (buildings) use foundation-aware positioning. Editor stamps SHALL be detached so they do not register occupancy in the live world. A terrain modifier SHALL paint its foundation cells and leave no entity; the map file keeps them as land types.
 
 #### Scenario: Place single-cell entity
 - **WHEN** user clicks cell (5, 3) with an infantry entity selected
@@ -74,6 +74,10 @@ Clicking a map cell SHALL place the selected entity at that cell through the `En
 #### Scenario: Right-click cancels
 - **WHEN** user right-clicks during placement mode
 - **THEN** placement mode exits, no entity is placed
+
+#### Scenario: Place pavement in the editor
+- **WHEN** user clicks a cell with a terrain modifier selected
+- **THEN** its foundation cells get the land type and nothing is added to the entity list
 
 ### Requirement: Preview ghost
 A 50% opacity preview entity SHALL follow the cursor before placement. The preview SHALL be spawned detached and SHALL use `_set_preview_transparency()` to apply alpha to all MeshInstance3D nodes. A detached preview SHALL register no occupancy and join no gameplay groups.

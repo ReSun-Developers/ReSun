@@ -106,8 +106,12 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 ## Footprint in cells (width × depth) — determines placement grid and collision.
 @export var foundation: Vector2i = Vector2i(1, 1)
 ## Whether this building's foundation cells are solid (block placement and pathing).
-## False for walkable buildings such as pavement and invisible light emitters.
+## False for walkable buildings such as invisible light emitters.
 @export var blocks_cells: bool = true
+## Land type (a LAT) that the foundation cells get when this is placed (TS `ToTile`).
+## Set = a terrain modifier: only the ground changes and no entity remains. Cells
+## that cannot take it keep their ground; one cell that can is enough.
+@export var to_land_type: String = ""
 ## Visual height in world units — affects bounding box and selection overlay.
 @export var height: float = 1.0
 ## Cells that form the building's bib (the raised foundation edge).
@@ -410,6 +414,7 @@ func validate() -> PackedStringArray:
     if (
         strength <= 0
         and not is_upgrade()
+        and not is_terrain_modifier()
         and entity_type != EntityType.TERRAIN
         and entity_type != EntityType.OVERLAY
         and entity_type != EntityType.SMUDGE
@@ -422,7 +427,7 @@ func validate() -> PackedStringArray:
     for weapon in weapons:
         if weapon and weapon.id.is_empty():
             errors.append("%s: weapon has empty id" % id)
-    if buildable and strength <= 0 and not is_upgrade():
+    if buildable and strength <= 0 and not is_upgrade() and not is_terrain_modifier():
         errors.append("%s: buildable building must have strength > 0" % id)
     if not fence_section.is_empty() and fence_range <= 0:
         errors.append("%s: fence_section needs a positive fence_range" % id)
@@ -430,6 +435,10 @@ func validate() -> PackedStringArray:
         errors.append("%s: an energy barrier takes one cell" % id)
     var rules := GlobalRules.get_current()
     if rules:
+        if is_terrain_modifier():
+            var land_type := rules.get_land_type(to_land_type)
+            if land_type == null or not land_type.is_lat:
+                errors.append("%s: to_land_type %s is not a LAT" % [id, to_land_type])
         var lm := rules.get_locomotor(locomotor)
         if not locomotor.is_empty() and lm == null:
             errors.append("%s: unknown locomotor %s" % [id, locomotor])
@@ -511,6 +520,11 @@ func resolved_mount_groups() -> Array[WeaponMountGroupData]:
 ## True for an add-on that is plugged into a host building.
 func is_upgrade() -> bool:
     return not powers_up_building.is_empty()
+
+
+## True when placing this changes the ground and leaves no entity (pavement).
+func is_terrain_modifier() -> bool:
+    return not to_land_type.is_empty()
 
 
 func has_special_abilities() -> bool:

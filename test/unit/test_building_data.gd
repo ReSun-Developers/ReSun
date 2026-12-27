@@ -41,6 +41,7 @@ const VANILLA_ADJACENT := {
     "NAPOWR": 2,
     "NAAPWR": 2,
     "GACTWR": 3,
+    "GAPAVE": 3,
     "NATMPL": 3,
     "NASAM": 4,
     "NALASR": 4,
