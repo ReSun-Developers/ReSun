@@ -62,6 +62,9 @@ func _ready() -> void:
     ghost_depot = GhostDepot.new()
     ghost_depot.name = "GhostDepot"
     add_child(ghost_depot)
+    var bake_queue := UnitBakeQueue.new()
+    bake_queue.name = "UnitBakeQueue"
+    add_child(bake_queue)
     ShroudSystem.state_changed.connect(_reconcile)
     TerrainSystem.grid_initialized.connect(_on_grid_reinit)
 
