@@ -313,6 +313,34 @@ func test_floor_under_a_wall_does_not_hide_it() -> void:
     _teardown()
 
 
+## Maps of the original put towers on walls, and the editor and a cheat let anything
+## overlap. Whatever goes first, the other one still stands there.
+func test_wall_and_tower_on_the_same_cell() -> void:
+    for tower_first: bool in [true, false]:
+        _setup()
+        var wall := _spawn("T_WALL", CELL)
+        var both: Array[Node3D] = []
+        for id: String in (
+            ["T_TOWER", "T_WALL_OVERLAY"] if tower_first else ["T_WALL_OVERLAY", "T_TOWER"]
+        ):
+            both.append(_spawn(id, CELL + EAST))
+        _assert_arms(wall, [EAST], "tower first %s: joined to the cell" % tower_first)
+        both[1].free()
+        _assert_arms(wall, [EAST], "tower first %s: the older one is left" % tower_first)
+        both[0].free()
+        _assert_arms(wall, [], "tower first %s: nothing is left" % tower_first)
+        _teardown()
+
+
+func test_stranger_on_the_same_cell_does_not_hide_a_wall() -> void:
+    _setup()
+    var wall := _spawn("T_WALL", CELL)
+    _spawn("T_WALL_OVERLAY", CELL + EAST)
+    _spawn("T_OTHER_WALL", CELL + EAST)
+    _assert_arms(wall, [EAST], "the wall under it still counts")
+    _teardown()
+
+
 # --- Changes -----------------------------------------------------------------
 
 

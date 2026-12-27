@@ -14,8 +14,9 @@ class Placed:
     var foundation: Vector2i
 
 
-## CellUtil.cell_key -> structure on that cell.
-static var _cells: Dictionary[int, Placed] = {}
+## CellUtil.cell_key -> the structures on that cell (Array[Placed]). Several can share
+## one: a tower that a map puts on a wall, or two maps while the editor swaps them.
+static var _cells: Dictionary[int, Array] = {}
 
 
 ## Follows an entity from the moment it enters the tree. A detached one (a placement
@@ -45,16 +46,17 @@ static func place(entity: Node3D, data: EntityData) -> void:
     var origin := CellUtil.world_to_cell_origin(entity.global_position, data.foundation)
     var cells := FoundationComponent.footprint_cells(data.foundation, origin)
     for cell in cells:
-        _cells[CellUtil.cell_key(cell)] = placed
+        _cells.get_or_add(CellUtil.cell_key(cell), []).append(placed)
     art.tree_exiting.connect(_remove.bind(placed, cells), CONNECT_ONE_SHOT)
     _refresh_around(cells)
 
 
 static func _remove(placed: Placed, cells: Array[Vector2i]) -> void:
     for cell in cells:
-        # Its successor may be there already, as when the editor loads another map.
-        if _cells.get(CellUtil.cell_key(cell)) == placed:
-            _cells.erase(CellUtil.cell_key(cell))
+        var key := CellUtil.cell_key(cell)
+        _cells[key].erase(placed)
+        if _cells[key].is_empty():
+            _cells.erase(key)
     _refresh_around(cells)
 
 
@@ -74,8 +76,8 @@ static func show_pieces(body: Node3D, art: ArtData, cell: Vector2i) -> void:
             piece.visible = (fitting.hex_to_int() >> mask) & 1 == 1
 
 
-## Walls and what they can join. What leaves its cells free (pavement, invisible
-## lights) must not hide a wall on the same cell.
+## Walls and what they can join, not what leaves its cells free (pavement, invisible
+## lights).
 static func _takes_part(data: EntityData) -> bool:
     if data.art_data == null or not data.blocks_cells:
         return false
@@ -87,22 +89,21 @@ static func _refresh_around(cells: Array[Vector2i]) -> void:
     var done: Array[Placed] = []
     for cell in cells:
         for side in SIDES:
-            var placed: Placed = _cells.get(CellUtil.cell_key(cell + side))
-            if placed and placed not in done:
-                done.append(placed)
-                placed.art.refresh_connections()
+            for placed: Placed in _cells.get(CellUtil.cell_key(cell + side), []):
+                if placed not in done:
+                    done.append(placed)
+                    placed.art.refresh_connections()
 
 
 static func _mask_at(cell: Vector2i, art: ArtData) -> int:
     var mask := 0
     for i in SIDES.size():
-        var placed: Placed = _cells.get(CellUtil.cell_key(cell + SIDES[i]))
-        if (
-            placed
-            and art.connects_to.has(placed.art.art_data.id)
-            and _joins_on(placed.foundation, SIDES[i])
-        ):
-            mask |= 1 << i
+        for placed: Placed in _cells.get(CellUtil.cell_key(cell + SIDES[i]), []):
+            if (
+                art.connects_to.has(placed.art.art_data.id)
+                and _joins_on(placed.foundation, SIDES[i])
+            ):
+                mask |= 1 << i
     return mask
 
 

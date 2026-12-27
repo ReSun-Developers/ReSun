@@ -24,6 +24,10 @@ A structure or overlay whose `ArtData.connects_to` is not empty (a wall) SHALL j
 - **WHEN** walls stand on all four sides of a component tower
 - **THEN** each GDI wall joins it, and a Nod wall does not
 
+#### Scenario: Tower on a wall
+- **WHEN** a map has a tower and a wall on the same cell and one of them is destroyed
+- **THEN** the walls beside that cell still join the other
+
 ### Requirement: Shape follows the neighbours
 When a structure or wall enters or leaves the map, the walls beside its cells SHALL take their new shape at once, and no other wall SHALL be updated. The intact and the damaged body SHALL show the same shape. A model that loads later SHALL appear in the shape of that moment.
 
