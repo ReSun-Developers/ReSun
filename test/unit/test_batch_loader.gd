@@ -79,7 +79,7 @@ func _on_batch_complete() -> void:
 
 ## Lets BatchLoader finish what earlier tests queued, then records its signals.
 func _record() -> void:
-    _finish_loads()
+    TestHelper.finish_model_loads()
     _loaded.clear()
     _failed.clear()
     _batches = 0
@@ -92,15 +92,6 @@ func _stop_recording() -> void:
     BatchLoader.model_loaded.disconnect(_on_loaded)
     BatchLoader.model_failed.disconnect(_on_failed)
     BatchLoader.batch_complete.disconnect(_on_batch_complete)
-
-
-func _finish_loads() -> void:
-    for i in 5000:
-        if BatchLoader._queue.is_empty() and BatchLoader._in_flight.is_empty():
-            return
-        BatchLoader._process(0.0)
-        OS.delay_msec(1)
-    TestHelper.fail("BatchLoader did not finish")
 
 
 func _write_scene(path: String) -> void:
@@ -122,7 +113,7 @@ func test_failed_paths_are_reported_and_the_others_load():
     ResourceSaver.save(Gradient.new(), not_a_scene)
     _record()
     BatchLoader.preload_batch([broken, good[0], missing, not_a_scene, good[1]])
-    _finish_loads()
+    TestHelper.finish_model_loads()
     _stop_recording()
     _loaded.sort()
     _failed.sort()
@@ -142,12 +133,12 @@ func test_failed_path_can_be_requested_again():
     FileAccess.open(path, FileAccess.WRITE).store_string("[gd_scene format=3]\n[node name=")
     _record()
     BatchLoader.preload_path(path)
-    _finish_loads()
+    TestHelper.finish_model_loads()
     TestHelper.assert_eq(_failed, [path], "setup: the first request fails")
     _write_scene(path)
     BatchLoader.preload_path(path)
     TestHelper.assert_true(BatchLoader.is_pending(path), "the path is loading again")
-    _finish_loads()
+    TestHelper.finish_model_loads()
     _stop_recording()
     TestHelper.assert_eq(_loaded, [path], "the second request loads it")
     TestHelper.assert_true(BatchLoader.is_loaded(path), "and the model is there")
@@ -156,7 +147,7 @@ func test_failed_path_can_be_requested_again():
 
 
 func test_urgent_paths_load_before_the_queue():
-    _finish_loads()
+    TestHelper.finish_model_loads()
     var paths: Array[String] = []
     for i in BatchLoader.BATCH_SIZE + 3:
         paths.append("user://batch_order_%d.tscn" % i)
@@ -169,7 +160,7 @@ func test_urgent_paths_load_before_the_queue():
     BatchLoader.preload_batch([last], true)
     TestHelper.assert_eq(BatchLoader._queue.count(last), 1, "it is not queued twice")
     TestHelper.assert_eq(BatchLoader._queue[0], last, "it is the next one to load")
-    _finish_loads()
+    TestHelper.finish_model_loads()
     _stop_recording()
     TestHelper.assert_eq(_loaded.size(), paths.size(), "every path loads")
     for path in paths:

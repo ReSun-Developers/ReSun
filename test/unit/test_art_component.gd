@@ -35,16 +35,6 @@ func _write_broken(path: String) -> void:
     FileAccess.open(path, FileAccess.WRITE).store_string("[gd_scene format=3]\n[node name=")
 
 
-## Lets BatchLoader work until it is done with `path`.
-func _finish_loads(path: String) -> void:
-    for i in 2000:
-        if not BatchLoader.is_pending(path):
-            return
-        BatchLoader._process(0.0)
-        OS.delay_msec(1)
-    TestHelper.fail("loading of %s did not finish" % path)
-
-
 ## Size of the placeholder box on display, or zero.
 func _placeholder_size(comp: ArtComponent) -> Vector3:
     var box := comp.get_model_root() as MeshInstance3D
@@ -165,7 +155,7 @@ func test_uncached_model_loads_in_the_background():
     var comp := _make_component(entity)
     comp.configure(_make_data(path))
 
-    TestHelper.assert_true(comp._waiting_for_path == path, "the component waits for the model path")
+    TestHelper.assert_true(comp._waiting_for == [path], "the component waits for the model path")
 
     BatchLoader._cache.erase(path)
     entity.free()
@@ -179,7 +169,7 @@ func test_missing_model_shows_the_placeholder():
     comp.configure(data)
 
     TestHelper.assert_eq(_placeholder_size(comp), Vector3(3, 1, 2), "the placeholder is shown")
-    TestHelper.assert_true(comp._waiting_for_path == "", "missing model does not start a load")
+    TestHelper.assert_true(comp._waiting_for.is_empty(), "missing model does not start a load")
 
     entity.free()
 
@@ -208,7 +198,7 @@ func test_waiting_component_loads_directly_after_a_failed_batch():
     while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
         OS.delay_msec(1)
     ResourceSaver.save(_make_scene(), path)
-    _finish_loads(path)
+    TestHelper.finish_model_loads()
     var body := comp.get_model_root()
     TestHelper.assert_true(body != null and body.name == "TestModel", "the direct load shows it")
     entity.free()
@@ -226,7 +216,7 @@ func test_waiting_component_shows_the_placeholder_when_every_load_fails():
     OS.add_logger(messages)
     comp.configure(data)
     TestHelper.assert_true(comp.get_model_root() == null, "setup: the model is loading")
-    _finish_loads(path)
+    TestHelper.finish_model_loads()
     OS.remove_logger(messages)
     TestHelper.assert_eq(_placeholder_size(comp), Vector3(3, 1, 2), "the placeholder is shown")
     TestHelper.assert_eq(messages.errors, 1, "one error with the path")
@@ -236,7 +226,7 @@ func test_waiting_component_shows_the_placeholder_when_every_load_fails():
     var second := Node3D.new()
     var second_comp := _make_component(second)
     second_comp.configure(data)
-    _finish_loads(path)
+    TestHelper.finish_model_loads()
     var body := second_comp.get_model_root()
     TestHelper.assert_true(
         body != null and body.name == "TestModel", "the second request shows the model"
@@ -270,7 +260,7 @@ func test_model_that_loads_while_the_entity_is_away_shows_on_return():
     root.add_child(entity)
     TestHelper.assert_true(comp.get_model_root() == null, "setup: the model is loading")
     root.remove_child(entity)
-    _finish_loads(path)
+    TestHelper.finish_model_loads()
     TestHelper.assert_true(BatchLoader.is_loaded(path), "setup: the model is there")
     root.add_child(entity)
     TestHelper.assert_true(comp.get_model_root() != null, "the entity shows its model")
@@ -292,7 +282,7 @@ func test_cache_shared_across_components():
     comp_b.configure(_make_data(path))
 
     var both_have_model: bool = comp_a.get_child_count() > 0 and comp_b.get_child_count() > 0
-    var neither_waiting: bool = comp_a._waiting_for_path == "" and comp_b._waiting_for_path == ""
+    var neither_waiting: bool = comp_a._waiting_for.is_empty() and comp_b._waiting_for.is_empty()
     TestHelper.assert_true(
         both_have_model, "both components instantiate from the shared BatchLoader cache"
     )

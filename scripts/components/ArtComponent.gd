@@ -16,7 +16,8 @@ const DAMAGED_HEALTH_THRESHOLD: float = 0.5
 
 var _foundation: Vector2i = Vector2i(1, 1)
 var _configured: bool = false
-var _waiting_for_path: String = ""
+## Models that are still loading; the entity is drawn when all of them are done.
+var _waiting_for: Array[String] = []
 ## Resolved (theater-applied) path of the base model currently loading/loaded.
 var _resolved_model_path: String = ""
 var _entity_type: int = -1
@@ -65,7 +66,7 @@ func _enter_tree() -> void:
     if not is_node_ready():
         return
     if _configured and _model_root == null:
-        _try_load_model()
+        _load_models()
         return
     if not is_instance_valid(_model_root):
         return
@@ -79,10 +80,7 @@ func _ready() -> void:
         return
     if _configured:
         return
-    if art_data and not art_data.model_path.is_empty():
-        _try_load_model()
-    else:
-        _add_placeholder()
+    _load_models()
 
 
 func _exit_tree() -> void:
@@ -100,11 +98,7 @@ func configure(data: EntityData) -> void:
     # Connect first: _build_clips runs on the synchronous (cache-hit/placeholder)
     # path and must see the real power/damaged state, not the defaults.
     _connect_siblings()
-    _preload_body_models()
-    if art_data and not art_data.model_path.is_empty():
-        _try_load_model()
-    else:
-        _add_placeholder()
+    _load_models()
 
 
 ## Wires the sibling components that drive gated and one-shot clips. Signal up:
@@ -174,48 +168,48 @@ func _team_color() -> float:
     return TeamColor.for_player(_stats.player_id if _stats else -1)
 
 
-func _try_load_model() -> void:
-    if art_data == null or art_data.model_path.is_empty():
-        return
-    var path := _resolve_path(art_data.model_path)
-    _resolved_model_path = path
+## Draws the entity at once when its models are in memory. Otherwise BatchLoader
+## gets the missing ones first: a body without its turret or clips would need a
+## blocking load, or show them late.
+func _load_models() -> void:
     _stop_waiting()
-    BatchLoader.preload_batch([path], true)
-    if BatchLoader.is_pending(path):
-        _wait_for_model(path)
-    else:
+    if art_data:
+        _resolved_model_path = _resolve_path(art_data.model_path)
+        var paths := EntityModels.of_art(art_data, _entity_type)
+        BatchLoader.preload_batch(paths, true)
+        _waiting_for = paths.filter(BatchLoader.is_pending)
+    if _waiting_for.is_empty():
         _finish_loading()
-
-
-func _wait_for_model(path: String) -> void:
-    _waiting_for_path = path
+        return
     BatchLoader.model_loaded.connect(_on_batch_model_loaded)
     BatchLoader.model_failed.connect(_on_batch_model_loaded)
 
 
 func _stop_waiting() -> void:
-    if _waiting_for_path.is_empty():
-        return
-    _waiting_for_path = ""
-    BatchLoader.model_loaded.disconnect(_on_batch_model_loaded)
-    BatchLoader.model_failed.disconnect(_on_batch_model_loaded)
+    _waiting_for.clear()
+    if BatchLoader.model_loaded.is_connected(_on_batch_model_loaded):
+        BatchLoader.model_loaded.disconnect(_on_batch_model_loaded)
+        BatchLoader.model_failed.disconnect(_on_batch_model_loaded)
 
 
 ## BatchLoader is done with `path`, successfully or not.
 func _on_batch_model_loaded(path: String) -> void:
-    if path != _waiting_for_path:
+    if path not in _waiting_for:
         return
-    _stop_waiting()
-    _finish_loading()
+    _waiting_for.erase(path)
+    if _waiting_for.is_empty():
+        _stop_waiting()
+        _finish_loading()
 
 
 ## Shows the model, or the placeholder if a last, direct load does not get it either.
 func _finish_loading() -> void:
-    var scene := _load_clip_scene(_resolved_model_path)
-    if scene != null:
-        _finalize_model(scene)
-        return
-    BatchLoader.report_unavailable(_resolved_model_path)
+    if not _resolved_model_path.is_empty():
+        var scene := _load_clip_scene(_resolved_model_path)
+        if scene != null:
+            _finalize_model(scene)
+            return
+        BatchLoader.report_unavailable(_resolved_model_path)
     # From here on like an entity without a model: UnitMeshRenderer bakes by path.
     _resolved_model_path = ""
     _add_placeholder()
@@ -279,21 +273,6 @@ func refresh_visual() -> void:
     if is_instance_valid(_damaged_root):
         _damaged_root.visible = _cover.is_empty() and _shows_damaged
     ModelLights.set_powered(get_model_root(), _power_online)
-
-
-## Queues the damaged body and the turrets, so that they are in the cache of
-## BatchLoader when the structure needs them.
-func _preload_body_models() -> void:
-    if art_data == null or _eligible_for_instancing():
-        return
-    var paths: Array[String] = [art_data.damaged_model_path]
-    for socket in art_data.sockets:
-        if socket:
-            paths.append(socket.model_path)
-    for path in paths:
-        path = _resolve_path(path)
-        if not path.is_empty() and ResourceLoader.exists(path):
-            BatchLoader.preload_path(path)
 
 
 func _ensure_damaged_body() -> bool:
@@ -676,8 +655,8 @@ static func _measure_clip(path: String, clip_name: String) -> float:
     return length
 
 
-## Cached first, then a synchronous load — clip GLBs are small and resolve at
-## model-finalize time, not per frame.
+## Cached first. The synchronous load is the last resort: for a model that failed in
+## the background, and for the length of a clip that nobody loaded ahead of time.
 static func _load_clip_scene(path: String) -> PackedScene:
     var cached := BatchLoader.get_scene(path)
     if cached != null:

@@ -38,7 +38,9 @@ func preload_batch(paths: Array, urgent: bool = false) -> void:
     for path: String in paths:
         if path.is_empty() or _cache.has(path) or _in_flight.has(path):
             continue
-        if urgent:
+        if not ResourceLoader.exists(path):
+            _fail(path)
+        elif urgent:
             _queue.erase(path)
             _queue.insert(front, path)
             front += 1
@@ -65,7 +67,7 @@ func is_in_flight(path: String) -> bool:
 
 ## True while `path` is queued or loading: model_loaded or model_failed will follow.
 func is_pending(path: String) -> bool:
-    return _in_flight.has(path) or path in _queue
+    return not _cache.has(path) and (_in_flight.has(path) or path in _queue)
 
 
 ## Writes one error for a model that no way of loading could get.
@@ -88,7 +90,7 @@ func _tick() -> void:
         var path: String = _queue.pop_front()
         if _cache.has(path) or _in_flight.has(path):
             continue
-        if not ResourceLoader.exists(path) or ResourceLoader.load_threaded_request(path) != OK:
+        if ResourceLoader.load_threaded_request(path) != OK:
             _fail(path)
             continue
         _in_flight[path] = true
