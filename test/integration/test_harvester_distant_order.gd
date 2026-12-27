@@ -242,6 +242,8 @@ func test_full_harvester_visits_the_field_and_then_unloads() -> void:
 ## the crystals around, and nobody leaves for another field.
 func test_group_ordered_to_one_crystal_stays_in_its_field() -> void:
     _setup()
+    # The speeds are random. With these, two harvesters arrive as a pair that must part.
+    seed(36)
     for x in range(-3, 4):
         for z in range(-3, 4):
             _spawn(CRYSTAL, Vector2i(x, z))
@@ -254,8 +256,8 @@ func test_group_ordered_to_one_crystal_stays_in_its_field() -> void:
     for harvester in harvesters:
         _harvest(harvester).set_target_node(field)
     _tick(int(35.0 / DT))
-    # Speeds are random: now and then the last one has to drive a second round. The limit
-    # is for harvesters that never get to work.
+    # The last one has to drive a second round. The limit is for harvesters that never get
+    # to work.
     _seconds_until(
         func() -> bool:
             return harvesters.all(func(h: Node3D) -> bool: return _harvest(h).get_cargo() > 0.0),
