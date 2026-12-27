@@ -154,6 +154,13 @@ func test_each_weapon_has_its_own_muzzle() -> void:
     _assert_at(_fire(shooter, 0), Vector3(0.5, 0.75, -3.0), "first weapon")
     _assert_at(_fire(shooter, 1), Vector3(-0.6, 1.5, 0.25), "second weapon")
     _assert_at(_fire(shooter, 2), Vector3(-0.6, 1.5, 0.25), "third weapon")
+    # A mount group without sockets keeps the slot of its weapon.
+    var combat := shooter.get_node("CombatComponent") as CombatComponent
+    var group := WeaponMountGroupData.new()
+    group.weapon_index = 1
+    combat._build_channels([group], _body_art())
+    _assert_at(_fire(shooter, 0), Vector3(-0.6, 1.5, 0.25), "second weapon in a mount group")
+    _assert_at(_fire(shooter, 1), Vector3(0.5, 0.75, -3.0), "first weapon beside the group")
     _teardown()
 
 
