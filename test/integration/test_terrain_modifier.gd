@@ -518,6 +518,70 @@ func test_subterranean_units_neither_dig_in_nor_come_up_on_pavement() -> void:
     _teardown()
 
 
+## A digging unit that is on its way underground from `from` to `target`.
+func _dig(from: Vector2i, target: Vector2i) -> MovementController:
+    var tank := _structure(TANK, Vector2i.ONE)
+    tank.entity_type = EntityData.EntityType.VEHICLE
+    tank.locomotor = "Subterranean"
+    tank.speed = 5.0
+    var mover := _spawn(TANK, from).get_node("MovementController") as MovementController
+    _sh.rebuild()
+    mover.move_to(CellUtil.cell_to_world(target))
+    TestHelper.assert_true(mover.is_underground(), "fixture: it digs")
+    return mover
+
+
+func _cell_of(mover: MovementController) -> Vector2i:
+    return CellUtil.world_to_cell(mover.get_parent().global_position)
+
+
+func _gap(cell: Vector2i) -> int:
+    var offset := (cell - SPOT).abs()
+    return maxi(offset.x, offset.y)
+
+
+## Where the unit comes up: its cell when it is no longer underground.
+func _surfaces_at(mover: MovementController) -> Vector2i:
+    for i in 6000:
+        if not mover.is_underground():
+            break
+        mover._physics_process(0.1)
+    TestHelper.assert_true(not mover.is_underground(), "it comes up")
+    return _cell_of(mover)
+
+
+func test_unit_under_water_that_is_sent_to_pavement_comes_up_beside_it() -> void:
+    _setup()
+    _bm.place_building(_data(PAVE), SPOT)
+    var lake := SPOT + Vector2i(0, 12)
+    var mover := _dig(lake + Vector2i(0, 15), SPOT + Vector2i(0, -15))
+    for cell in _block(lake - Vector2i(3, 3), Vector2i(7, 7)):
+        _ts.set_land_type(cell, "water")
+    mover.get_parent().global_position = CellUtil.cell_to_world(lake)
+    _sh.rebuild()
+    mover.move_to(CellUtil.cell_to_world(SPOT))
+    var end := _surfaces_at(mover)
+    TestHelper.assert_true(_ts.get_land_type(end) == "clear", "on clear ground: %s" % end)
+    TestHelper.assert_eq(_gap(end), 1, "right beside the pavement")
+    _teardown()
+
+
+func test_unit_does_not_come_up_on_ground_that_was_paved_meanwhile() -> void:
+    for side: int in [2, 12]:
+        _setup()
+        var pave := _data(PAVE)
+        pave.foundation = Vector2i(side, side)
+        var target := SPOT + pave.foundation / 2
+        var mover := _dig(target + Vector2i(0, 25), target)
+        _bm.place_building(pave, SPOT)
+        TestHelper.assert_eq(_ts.get_land_type(target), "pavement", "fixture: paved")
+        var end := _surfaces_at(mover)
+        TestHelper.assert_eq(_ts.get_land_type(end), "clear", "%d: beside it, %s" % [side, end])
+        var area := Rect2i(SPOT, pave.foundation).grow(1)
+        TestHelper.assert_true(area.has_point(end), "%d: right beside it" % side)
+        _teardown()
+
+
 # --- Look and maps -----------------------------------------------------------
 
 

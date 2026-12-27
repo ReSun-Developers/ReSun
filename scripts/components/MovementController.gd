@@ -30,6 +30,8 @@ const CROWD_RELOCATION_RADIUS: int = 12
 ## flies there, so it may go farther than a unit that has to find a way.
 const RELOCATION_RADIUS: int = 4
 const JUMPJET_RELOCATION_RADIUS: int = 12
+## Search radius for a cell to come up on beside a large paved area.
+const BURROW_EXIT_RADIUS: int = 12
 ## Taken landing places in a row after which a jumpjet ends its move in the air.
 const MAX_LANDING_RETRIES: int = 5
 
@@ -531,6 +533,35 @@ func _can_burrow_to(cell: Vector2i) -> bool:
     return is_underground() or TerrainSystem.allows_burrowing(from)
 
 
+## Nearest free cell on which the ground lets the unit come up; `cell` when there is none.
+func _find_burrow_exit(cell: Vector2i) -> Vector2i:
+    return CellUtil.spiral_first_free(
+        cell,
+        BURROW_EXIT_RADIUS,
+        func(c: Vector2i) -> bool:
+            return (
+                not BoundsSystem.is_in_order_area(c)
+                or not TerrainSystem.allows_burrowing(c)
+                or _is_no_place_to_stay(c)
+                or not Pathfinder._is_terrain_passable(
+                    _locomotor_data, TerrainSystem.get_land_type(c), c
+                )
+            )
+    )
+
+
+## Goes on underground when the ground was changed above the place to come up (pavement).
+func _dig_past_closed_ground(cell: Vector2i) -> bool:
+    if not is_underground() or TerrainSystem.allows_burrowing(cell):
+        return false
+    var exit := _find_burrow_exit(cell)
+    if exit == cell:
+        return false
+    move_to_point(CellUtil.cell_to_world(exit), true)
+    _hybrid_active = true
+    return true
+
+
 func is_airborne_jumpjet() -> bool:
     return _is_jumpjet and _vertical_state != VerticalState.GROUND
 
@@ -963,6 +994,10 @@ func _set_target_position(
             var dig_dist := _ground_distance(_parent.global_position, target)
             var dig_threshold: float = _locomotor_data.subterranean_dig_distance
             var wants_to_dig := dig_threshold > 0.0 and dig_dist > dig_threshold
+            if path.is_empty() and not TerrainSystem.allows_burrowing(target_cell):
+                # No way on the surface, for example from under water: come up beside it.
+                target_cell = _find_burrow_exit(target_cell)
+                target = CellUtil.cell_to_world(target_cell)
             if (path.is_empty() or wants_to_dig) and _can_burrow_to(target_cell):
                 hybrid_fallback = true
                 path = PackedVector3Array([target])
@@ -1600,6 +1635,8 @@ func _handle_moving_movement(delta: float) -> void:
     if _spline_t >= float(_num_segments()):
         _spline_t = float(_num_segments())
         var final_cell := CellUtil.world_to_cell(final_pos)
+        if _dig_past_closed_ground(final_cell):
+            return
         # An airborne attack hold hovers at its in-range stop position regardless
         # of what occupies the ground cell below — re-targeting would push it off
         # the range circle and make it bounce back. Only landing moves (and ground
