@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="EntityData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/EntityData.gd" id="1_script"]
+[ext_resource type="Resource" path="res://games/ts/art/structures/gdi/gdi_sandbags_art.tres" id="2_art"]
+
+[resource]
+script = ExtResource("1_script")
+art_data = ExtResource("2_art")
+id = "GDI_SANDBAGS"
+display_name = "Sandbags"
+legacy_id = "GASAND"
+sound_die = "EXPNEW09,EXPNEW11,EXPNEW12,EXPNEW14,EXPNEW15"
+entity_type = 2
+strength = 250
+armor = "light"
+cost = 25
+tech_level = 1
+sight = 0
+foundation = Vector2i(1, 1)
+height = 0.75
+owner = PackedStringArray("GDI", "Nod")
+buildable = false
+buildable_queue = "BuildingType"
+prerequisite = PackedStringArray("GDI_BARRACKS", "NOD_HAND_OF_NOD")
+capturable = false
+adjacent = 4
+crewed = false
+explodes = false
+toggle_power = false

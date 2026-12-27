@@ -4,6 +4,6 @@
 
 [resource]
 script = ExtResource("1_script")
-id = "GDI_DEPLOYED_ICBM"
+id = "NOD_DEPLOYED_ICBM"
 is_remappable = true
 placeholder_size = Vector3(2.0, 3.0, 2.0)

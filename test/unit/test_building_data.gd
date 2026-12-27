@@ -44,7 +44,7 @@ const VANILLA_ADJACENT := {
     "NATMPL": 3,
     "NASAM": 4,
     "NALASR": 4,
-    "GASAND": 4,
+    "GAWALL": 4,
     "NAWALL": 4,
     "GAGATE_A": 4,
     "GAGATE_B": 4,
