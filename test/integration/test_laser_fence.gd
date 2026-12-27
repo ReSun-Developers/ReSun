@@ -546,6 +546,25 @@ func test_what_flies_or_digs_survives() -> void:
     _teardown()
 
 
+func test_passengers_get_out_beside_the_fence() -> void:
+    _setup()
+    _post(WEST)
+    _post(EAST)
+    var apc := _spawn("GDI_AMPHIBIOUS_APC", CENTRE + Vector2i(0, 1))
+    var transport := apc.get_node("TransportComponent") as TransportComponent
+    var soldiers: Array[Node3D] = []
+    for i in 5:
+        soldiers.append(_spawn(SOLDIER, CENTRE + Vector2i(i, 4)))
+        TestHelper.assert_true(transport.board(soldiers[i]), "soldier %d gets in" % i)
+    while not transport.passenger_nodes.is_empty():
+        transport._eject_next()
+        _sh.rebuild()
+    for soldier in soldiers:
+        TestHelper.assert_true(_cell(soldier).y > CENTRE.y, "on this side: %s" % _cell(soldier))
+        TestHelper.assert_true(not _is_dead(soldier), "and alive")
+    _teardown()
+
+
 # --- Paths -------------------------------------------------------------------
 
 
