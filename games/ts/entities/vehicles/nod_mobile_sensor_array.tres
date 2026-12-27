@@ -24,6 +24,8 @@ owner = PackedStringArray("Nod")
 threat_posed = 0
 buildable = true
 prerequisite_necessary = PackedStringArray("NOD_WAR_FACTORY", "NOD_RADAR")
+deploys_into = "NOD_DEPLOYED_SENSOR_ARRAY"
+deploy_rotation = -90.0
 weight = 2.0
 
 buildable_queue = "VehicleType"

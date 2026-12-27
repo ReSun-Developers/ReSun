@@ -239,6 +239,8 @@ func set_target(entity: Node3D, hold_ground: bool = false) -> void:
         # behind. Use set_ground_target() for a position, clear_target() to end.
         push_error("CombatComponent: set_target(null) — use set_ground_target() or clear_target()")
         return
+    if DeployComponent.is_unit_deploying(get_parent()):
+        return
     _target = entity
     _target_is_entity = true
     _target_foundation = null
@@ -255,6 +257,8 @@ func set_target(entity: Node3D, hold_ground: bool = false) -> void:
 ## engagement repeats on cooldown until a player move, the Stop command, or the
 ## shooter's death — a position never invalidates itself.
 func set_ground_target(pos: Vector3, hold_ground: bool = false) -> void:
+    if DeployComponent.is_unit_deploying(get_parent()):
+        return
     _target = null
     _target_is_entity = false
     _target_foundation = null
