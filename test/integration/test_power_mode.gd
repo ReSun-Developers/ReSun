@@ -529,6 +529,49 @@ func test_other_factory_takes_over_from_a_switched_off_one() -> void:
     _teardown()
 
 
+## What the cameo of the soldier shows.
+func _is_shown_on_hold(sidebar: Control) -> bool:
+    for cameo: Button in sidebar._cameo_buttons:
+        if cameo.get_meta("entity_id") == RIFLE:
+            var texts := cameo.find_children("*", "Label", true, false).map(
+                func(label: Label) -> String: return label.text
+            )
+            return "On hold" in texts
+    TestHelper.assert_true(false, "the soldier has a cameo")
+    return false
+
+
+## The end of a frame: deferred calls run first, and then what was queued is deleted.
+func _end_frame(sidebar: Control, deleted: Node = null) -> void:
+    for step in 2:
+        if sidebar._grid_dirty:
+            sidebar._refresh_grid()
+        if step == 0 and deleted:
+            deleted.free()
+
+
+func test_sidebar_shows_when_production_stands_still() -> void:
+    _setup()
+    var off := _spawn(BARRACKS, Vector2i.ZERO)
+    var on := _spawn(BARRACKS, Vector2i(10, 0))
+    var sidebar := SIDEBAR.instantiate() as Control
+    _tree().root.add_child(sidebar)
+    sidebar._switch_tab(1)
+    ProductionManager.start_production(OWN, _ef.get_entity_data(RIFLE))
+    _click(off)
+    _end_frame(sidebar)
+    TestHelper.assert_true(not _is_shown_on_hold(sidebar), "the other barracks goes on")
+    (on.get_node("HealthComponent") as HealthComponent).kill()
+    TestHelper.assert_true(on.is_queued_for_deletion(), "it is destroyed")
+    _end_frame(sidebar, on)
+    TestHelper.assert_true(_is_shown_on_hold(sidebar), "the one that is left is off")
+    _click(off)
+    _end_frame(sidebar)
+    TestHelper.assert_true(not _is_shown_on_hold(sidebar), "until it is switched on")
+    sidebar.free()
+    _teardown()
+
+
 func test_switched_off_depot_lets_its_guests_go_and_takes_none() -> void:
     _setup()
     var depot := _spawn(DEPOT, Vector2i.ZERO)

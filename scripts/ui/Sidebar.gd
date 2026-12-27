@@ -113,8 +113,9 @@ func _ready() -> void:
     EntityPlacer.placing_mode_changed.connect(_on_placing_mode_changed)
     # A placed upgrade is no new structure, so nothing else reports it.
     BuildingManager.build_mode_changed.connect(_on_build_mode_changed)
-    # Production waits while every factory for it is switched off.
-    BuildingManager.building_switched.connect(_on_building_switched)
+    # Production waits while every factory for it is switched off. Not `prerequisites_changed`:
+    # that comes while a destroyed factory still counts.
+    ProductionManager.factories_changed.connect(_queue_refresh)
 
     PrerequisiteSystem.prerequisites_changed.connect(_on_prerequisites_changed)
 
@@ -718,10 +719,6 @@ func _on_placing_mode_changed(_active: bool) -> void:
 
 
 func _on_build_mode_changed(_active: bool, _player_id: int) -> void:
-    _queue_refresh()
-
-
-func _on_building_switched(_building: Node3D, _is_on: bool) -> void:
     _queue_refresh()
 
 

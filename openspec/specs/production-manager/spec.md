@@ -224,3 +224,7 @@ A switched-off factory SHALL release no unit; another factory of the player that
 #### Scenario: One of two factories switched off
 - **WHEN** the primary barracks is switched off and another one is on
 - **THEN** the soldier is finished and leaves the other barracks
+
+#### Scenario: Last working factory destroyed
+- **WHEN** one of two barracks is switched off and the other one is destroyed while a soldier is trained
+- **THEN** the soldier waits, and the sidebar shows it on hold

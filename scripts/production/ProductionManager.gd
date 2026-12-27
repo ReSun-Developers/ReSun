@@ -12,6 +12,8 @@ signal production_paused(queue_key: String)
 ## (stalls) and once when it can pay again. The EVA "insufficient funds" trigger.
 signal production_stalled(queue_key: String)
 signal production_resumed(queue_key: String)
+## A factory came, left, was switched off or on, or became primary: `is_halted()` may differ.
+signal factories_changed
 
 ## queue_key → Array[ProductionQueue]
 var _queues: Dictionary = {}
@@ -478,6 +480,7 @@ func _on_factories_changed() -> void:
 
     for queue_key_variant in changed_keys.keys():
         production_cancelled.emit(String(queue_key_variant))
+    factories_changed.emit()
 
 
 ## Cancels every item in an unsupported queue through the normal refund path.
