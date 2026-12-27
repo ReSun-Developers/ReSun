@@ -40,6 +40,8 @@ CI has no GPU. A test helper translates the mask include to GDScript and runs it
 
 The vertex grid has one height per corner, so it cannot say that the ground is torn between two cells: the stamp that writes last wins. The authored corners of the stamped objects can. `TerrainSystem` keeps them per cell, and two neighbours have a cliff between them if their heights differ on the common border. Any difference counts. In the terrain model such borders have a face, also the one-step ones beside a ramp. The land type `cliff` is no help: the shipped cliff cells are flat ground above and below the face, and it is the border that matters, not the cell.
 
+The map file keeps these corners (`pin_corners`). The pins alone name the object of a cell, but not which of its cells it is. Guessing that on load worked for single whole stamps only: a stamp that had lost a cell came back without its cliff, and two equal pieces in a row or two stamps that meet could come back with other heights. Maps without the key are still rebuilt from the pins.
+
 Two bits per cell (cliff to the east, to the south) say it to the shader, so both sides read the same bit. The four cells around a corner form a ring. With one gap in the ring, the two cells at the gap still meet at the corner, so they see each other from the corner on; with two gaps or more, only the cells in the same piece do. This keeps every border without a cliff free of steps.
 
 A cliff tile whose face runs diagonally through a cell has two heights in one cell. The mask sees cells only, so there the ground is cut at the border of that cell.

@@ -11,3 +11,4 @@
 - [x] 9. No blending across cliffs: corner heights of stamps, `has_cliff_towards`, `cliffs_changed`
 - [x] 10. Slope shading with `TheaterData.slope_shading`
 - [x] 11. Tests for 8 to 10, pictures old against new, GPU time against the first version
+- [x] 12. Corner heights of stamped cells in the map file (`pin_corners`)

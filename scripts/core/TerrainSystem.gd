@@ -37,8 +37,8 @@ var _land_layers: Dictionary = {}
 ## vertices against height edits. Persisted as "cell_pins" in map JSON.
 var _cell_pins: Dictionary = {}
 ## Corner heights [nw, ne, se, sw] that a stamp gives its cells. Both sides of a cliff
-## face have their own here, while the vertex grid has one height for both. Not saved:
-## the pins bring it back.
+## face have their own here, while the vertex grid has one height for both. Persisted as
+## "pin_corners" in map JSON.
 var _stamped_corners: Dictionary[Vector2i, Array] = {}
 ## Cell tags: cell_key -> opaque scripting tag id. Sparse overlay binding cells
 ## to mission tag ids (e.g. a reveal region or bridge cells). Queried by the
@@ -1121,11 +1121,12 @@ func _stamp_cell_for(_obj: TerrainObject, origin: Vector2i, local_key: String) -
     return cell
 
 
-## Rebuilds stamped objects after import from their pins. `cell_pins` stores only
-## `cell -> object_id`, so each object's origin is recovered by finding the
-## object-local cell whose translation maps the whole footprint onto cells pinned
-## to the same id; then the authored land/corners are re-applied. A pin set that
-## does not cover a full footprint (e.g. a hand-pinned single cliff cell) is left
+## Rebuilds stamped objects after import from their pins, for maps without
+## `pin_corners` (older ones or written by hand); a cell that has its corners stays as
+## it was saved. `cell_pins` stores only `cell -> object_id`, so each object's origin is
+## recovered by finding the object-local cell whose translation maps the whole footprint
+## onto cells pinned to the same id; then the authored land/corners are re-applied. A pin
+## set that does not cover a full footprint (e.g. a hand-pinned single cliff cell) is left
 ## untouched.
 func _restore_pinned_objects() -> void:
     if _cell_pins.is_empty():
@@ -1136,6 +1137,8 @@ func _restore_pinned_objects() -> void:
         if parts.size() != 2:
             continue
         var pinned_cell := Vector2i(int(parts[0]), int(parts[1]))
+        if _stamped_corners.has(pinned_cell):
+            continue
         var object_id := String(_cell_pins[pin_key])
         if object_id.is_empty():
             continue
@@ -1380,6 +1383,11 @@ func export_to_json(path: String, extra_data: Dictionary = {}) -> void:
     }
     if not _cell_pins.is_empty():
         data["cell_pins"] = _cell_pins.duplicate()
+    if not _stamped_corners.is_empty():
+        var corners_out: Dictionary = {}
+        for cell in _stamped_corners:
+            corners_out[CellUtil.cell_key_str(cell)] = _stamped_corners[cell]
+        data["pin_corners"] = corners_out
     if not _cell_tags.is_empty():
         data["cell_tags"] = _cell_tags.duplicate()
     var land_out: Dictionary = {}
@@ -1462,6 +1470,17 @@ func import_from_json(path: String) -> void:
             if not pin_id.is_empty() and CellUtil.is_in_diamond(pin_cell, grid_cells):
                 _cell_pins[CellUtil.cell_key_str(pin_cell)] = pin_id
 
+    var json_corners: Variant = data.get("pin_corners", {})
+    if json_corners is Dictionary:
+        for corner_key in json_corners:
+            var corner_parts: PackedStringArray = String(corner_key).split(",")
+            if corner_parts.size() != 2:
+                continue
+            var corner_cell := Vector2i(int(corner_parts[0]), int(corner_parts[1]))
+            var corners := _json_corners(json_corners[corner_key])
+            if is_cell_pinned(corner_cell) and not corners.is_empty():
+                _stamped_corners[corner_cell] = corners
+
     var json_land: Variant = data.get("land_types", {})
     if json_land is Dictionary:
         for land_key in json_land:
@@ -1500,7 +1519,7 @@ func import_from_json(path: String) -> void:
                 continue
             _cell_tags[CellUtil.cell_key_str(tag_cell)] = tag_id
 
-    # Pins carry no geometry, so rebuild stamped objects from their pinned ids.
+    # A pin without corners carries no geometry, so rebuild its object from the id.
     _restore_pinned_objects()
 
     for cx in extent.x:
@@ -1533,6 +1552,17 @@ static func _json_string(value: Variant) -> String:
     if typeof(value) == TYPE_STRING:
         return value as String
     return ""
+
+
+## Four corner heights from a JSON field, or an empty array when it is anything else.
+static func _json_corners(value: Variant) -> Array[int]:
+    var corners: Array[int] = []
+    if value is Array and value.size() == 4:
+        for height: Variant in value:
+            if typeof(height) != TYPE_FLOAT:
+                return []
+            corners.append(clampi(int(height), 0, MAX_HEIGHT))
+    return corners
 
 
 func _make_slope(variant: int, direction: String, height: int, corners: Array) -> Dictionary:

@@ -25,6 +25,7 @@ Each cell can have a land type (sand, pavement, green, ...), but the terrain doe
 - `terrain-catalog`: registers `GroundArtData` and reports a change of the theater.
 - `terrain-object-catalog`: a theater also holds the strength of the slope shading.
 - `gameplay-minimap`: a changed land type updates its texel.
+- `terrain-cell-pins`, `bridges`, `map-loader`: the map file keeps the corner heights of stamped cells (`pin_corners`).
 
 ## Impact
 

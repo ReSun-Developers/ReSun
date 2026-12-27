@@ -19,14 +19,18 @@ func _reset() -> void:
 
 
 ## Stamps one object: corner heights [nw, ne, se, sw] per cell of the map.
-func _stamp(corners: Dictionary[Vector2i, Array], id: String = "test_cliff") -> TerrainObject:
+func _stamp(
+    corners: Dictionary[Vector2i, Array],
+    id: String = "test_cliff",
+    origin: Vector2i = Vector2i.ZERO
+) -> TerrainObject:
     var obj := TerrainObject.new()
     obj.id = id
     for cell in corners:
         obj.cells["%d,%d" % [cell.x, cell.y]] = {"corners": corners[cell], "land": ""}
     # Known to the catalog, because the renderer and a loaded map look it up.
     TerrainCatalog._objects[id] = obj
-    _ts.stamp_terrain_object(obj, Vector2i.ZERO)
+    _ts.stamp_terrain_object(obj, origin)
     return obj
 
 
@@ -241,6 +245,137 @@ func test_cliffs_come_back_with_the_map():
     TestHelper.assert_true(_ts.has_cliff_towards(Vector2i(6, 6), Vector2i.DOWN), "cliff is back")
     ground.rebuild_cells()
     TestHelper.assert_true(ground.cell_image().get_data() == before, "same cell texture")
+
+
+func _vertices() -> Array[int]:
+    var heights: Array[int] = []
+    for x in 17:
+        for y in 17:
+            heights.append(_ts.get_vertex(x, y))
+    return heights
+
+
+## Saves and loads the map, after `edit` has changed the data in the file.
+func _reload(edit: Callable = Callable()) -> void:
+    var path := "user://test_lat_cliffs.json"
+    _ts.export_to_json(path)
+    if edit.is_valid():
+        var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+        edit.call(data)
+        var file := FileAccess.open(path, FileAccess.WRITE)
+        file.store_string(JSON.stringify(data))
+        file.close()
+    _reset()
+    _ts.import_from_json(path)
+    DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func test_map_loads_as_it_was_saved_whatever_was_stamped_and_removed():
+    var pair: Dictionary[Vector2i, Array] = {
+        Vector2i(0, 0): [4, 4, 4, 4], Vector2i(0, 1): [0, 0, 0, 0]
+    }
+    var high: Dictionary[Vector2i, Array] = {Vector2i(0, 0): [4, 4, 4, 4]}
+    var step: Dictionary[Vector2i, Array] = {
+        Vector2i(0, 0): [4, 4, 4, 4], Vector2i(1, 0): [2, 2, 2, 2]
+    }
+    # Stamps in their order: [corners, id, origin]. Then the cells that lose their pin.
+    var part := Vector2i(7, 7)
+    var cases: Dictionary[String, Array] = {
+        "one cell of a stamp removed": [[[pair, "test_cliff", Vector2i(7, 6)]], [part]],
+        "a stamp over a part of another":
+        [[[pair, "test_cliff", Vector2i(7, 6)], [high, "test_cliff_b", part]], []],
+        "two stamps meet":
+        [[[high, "test_cliff", Vector2i(7, 6)], [step, "test_cliff_b", Vector2i(8, 6)]], []],
+        "the same in the other order":
+        [[[step, "test_cliff_b", Vector2i(8, 6)], [high, "test_cliff", Vector2i(7, 6)]], []],
+        "the same object twice in a row":
+        [[[step, "test_cliff", Vector2i(6, 6)], [step, "test_cliff", Vector2i(8, 6)]], []],
+    }
+    var ground := LatGround.new()
+    ground.reload()
+    for name in cases:
+        _reset()
+        for stamp: Array in cases[name][0]:
+            _stamp(stamp[0], stamp[1], stamp[2])
+        for cell: Vector2i in cases[name][1]:
+            TestHelper.assert_true(_ts.unpin_cell(cell), "fixture: pin removed")
+        _ts.paint_land_type([Vector2i(7, 8)] as Array[Vector2i], "sand")
+        ground.rebuild_cells()
+        var cells := ground.cell_image().get_data()
+        var heights := _vertices()
+        TestHelper.assert_true(heights.max() == 4, "fixture: high ground, %s" % name)
+        _reload()
+        ground.rebuild_cells()
+        TestHelper.assert_true(ground.cell_image().get_data() == cells, "same cliffs: %s" % name)
+        TestHelper.assert_true(_vertices() == heights, "same heights: %s" % name)
+    TerrainCatalog._objects.erase("test_cliff_b")
+
+
+func test_maps_without_saved_corners_and_broken_entries():
+    _reset()
+    _stamp_ledge()
+    _reload(func(data: Dictionary) -> void: data.erase("pin_corners"))
+    TestHelper.assert_true(
+        _ts.has_cliff_towards(Vector2i(6, 6), Vector2i.DOWN), "the pins alone bring a stamp back"
+    )
+    # Broken entries must not stop the load, nor put corners on a cell without a pin.
+    var broken := {"7,6": "high", "8,6": [1, 2], "9,6": [1, "x", 1, 1], "a": 3, "7,9": [9, 9, 9, 9]}
+    _reload(func(data: Dictionary) -> void: data["pin_corners"] = broken)
+    TestHelper.assert_true(
+        _ts.has_cliff_towards(Vector2i(7, 6), Vector2i.DOWN), "restored from the pins"
+    )
+    TestHelper.assert_true(
+        not _ts.has_cliff_towards(Vector2i(7, 8), Vector2i.DOWN), "no pin, no corners"
+    )
+
+
+func test_the_ground_follows_every_change_of_the_map():
+    # Whatever is stamped, removed, painted or raised, in any order: the renderer has
+    # updated exactly what a new look at the whole map gives.
+    _reset()
+    var renderer := Node.new()
+    renderer.set_script(load("res://scripts/core/TerrainRenderer.gd"))
+    (Engine.get_main_loop() as SceneTree).root.add_child(renderer)
+    var fresh := LatGround.new()
+    fresh.reload()
+    var random := RandomNumberGenerator.new()
+    random.seed = 608
+    var done := {"stamp": 0, "unpin": 0, "paint": 0, "raise": 0}
+    var cliffs := {}
+    for step in 200:
+        var cell := Vector2i(random.randi_range(5, 10), random.randi_range(5, 10))
+        var kind: String = done.keys()[random.randi() % 4]
+        match kind:
+            "stamp":
+                var high := random.randi_range(0, 3)
+                _stamp(
+                    {Vector2i.ZERO: [high, high, high, high], Vector2i.DOWN: [0, high, high, 0]},
+                    "test_cliff",
+                    cell
+                )
+            "unpin":
+                if not _ts.unpin_cell(cell):
+                    continue
+            "paint":
+                _ts.paint_land_type([cell] as Array[Vector2i], ["sand", "green"][step % 2])
+            "raise":
+                _ts.raise_cell(cell)
+        done[kind] += 1
+        fresh.rebuild_cells()
+        var shown: PackedByteArray = renderer._lat_ground.cell_image().get_data()
+        TestHelper.assert_true(
+            shown == fresh.cell_image().get_data(), "%s at %s, step %d" % [kind, cell, step]
+        )
+        cliffs[_ts.has_cliff_towards(cell, Vector2i.DOWN)] = true
+    TestHelper.assert_true(done.values().min() > 10, "fixture: every kind of change %s" % done)
+    TestHelper.assert_eq(cliffs.size(), 2, "fixture: borders with and without a cliff")
+    _stamp_ledge()
+    _ts.init_grid(8, 8)
+    TestHelper.assert_true(
+        not _ts.has_cliff_towards(Vector2i(6, 6), Vector2i.DOWN), "a new map has no cliffs"
+    )
+    renderer.get_parent().remove_child(renderer)
+    renderer.free()
 
 
 func test_stamping_and_unpinning_report_the_cells_they_change():
