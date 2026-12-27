@@ -145,11 +145,11 @@ func _tick(frames: int, guard: bool = false) -> void:
                         player.advance(DT)
 
 
-func _tick_until(done: Callable, max_frames: int) -> bool:
+func _tick_until(done: Callable, max_frames: int, guard: bool = false) -> bool:
     for i in max_frames:
         if done.call():
             return true
-        _tick(1)
+        _tick(1, guard)
     return done.call()
 
 
@@ -470,6 +470,30 @@ func test_nobody_is_sent_onto_water() -> void:
     TestHelper.assert_eq(_missing(hurt), 0, "the tank is repaired")
     TestHelper.assert_true(not _on_plate(hurt), "and leaves over land: %s" % _cell(hurt))
     _teardown()
+
+
+func test_unit_that_guards_the_pad_waits_until_all_are_repaired() -> void:
+    for id: String in [RIFLE, TANK]:
+        _setup()
+        var depot := _spawn(DEPOT, Vector2i.ZERO)
+        var guard := _spawn(id, Vector2i.ZERO)
+        var stance := guard.get_node("GuardComponent") as GuardComponent
+        stance.set_guard_area(guard.global_position)
+        _tick(60, true)
+        TestHelper.assert_eq(_cell(guard), Vector2i.ZERO, "%s: it stands on the pad" % id)
+        var hurt: Array[Node3D] = []
+        for z in 2:
+            hurt.append(_spawn(TANK, Vector2i(6, z), DAMAGE))
+            _click([hurt[z]], depot)
+            _tick(1)
+        var are_whole := func() -> bool: return _missing(hurt[0]) + _missing(hurt[1]) == 0
+        TestHelper.assert_true(_tick_until(are_whole, 3600, true), "%s: both repaired" % id)
+        TestHelper.assert_true(stance.has_guard_area(), "%s: the order is not lost" % id)
+        # The last tank may still be on the pad then, so it can end up beside it.
+        var is_back := func() -> bool: return _cell(guard).length() < 3.0
+        TestHelper.assert_true(not is_back.call(), "%s: it waits: %s" % [id, _cell(guard)])
+        TestHelper.assert_true(_tick_until(is_back, 1200, true), "%s: then it goes back" % id)
+        _teardown()
 
 
 func test_enemy_unit_is_not_moved() -> void:

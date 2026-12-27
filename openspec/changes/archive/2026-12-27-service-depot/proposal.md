@@ -12,6 +12,6 @@ The GDI service depot can be built, but it does nothing. A damaged unit has no w
 
 ## Impact
 
-- Code: `DockRepairComponent.gd`, `RepairClientComponent.gd`, `DepotArm.gd` (new), `ArtComponent.gd`, `DockClientComponent.gd`, `HarvestComponent.gd`, `EntityFactory.gd`, `EntityData.gd`, and one line in each place where an order cancels harvesting.
+- Code: `DockRepairComponent.gd`, `RepairClientComponent.gd`, `DepotArm.gd` (new), `ArtComponent.gd`, `DockClientComponent.gd`, `DockHostComponent.gd`, `GuardComponent.gd`, `HarvestComponent.gd`, `EntityFactory.gd`, `EntityData.gd`, and one line in each place where an order cancels harvesting.
 - Data: the depot gets a dock, bib cells and the flag.
 - Out of scope: the models of the arm and the lights, depots of allies, selling the unit together with the depot, the voice line for a finished repair.
