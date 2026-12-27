@@ -36,11 +36,13 @@ var _is_out: bool = false
 var _nodes: Dictionary[MeshInstance3D, Array] = {}
 
 
-## Starts to clip `unit`, which `factory` has just placed in its hall. `door` is the
-## model of the factory's DOOR clip or null. Does nothing for a factory without a door.
-static func begin(unit: Node3D, factory: Node3D, door: Node3D) -> void:
+## Starts to clip `unit`, which `factory` has just placed in its hall. `door_clip`
+## is the DOOR record of its ArtComponent or empty. Does nothing for a factory without a
+## door.
+static func begin(unit: Node3D, factory: Node3D, door_clip: Dictionary) -> void:
     if unit == null:
         return
+    var door: Node3D = door_clip.get("node")
     var art := (factory.get_node("ArtComponent") as ArtComponent).art_data
     var exit := factory.get_node("ExitComponent") as ExitComponent
     var has_edge := art != null and art.exit_edge.y > 0.0
@@ -55,6 +57,7 @@ static func begin(unit: Node3D, factory: Node3D, door: Node3D) -> void:
     clip._door_seconds = exit.exit_delay
     if door:
         clip._door_seconds = ArtComponent.clip_seconds(art, art.first_clip(AnimClipData.Role.DOOR))
+        clip._elapsed = _seconds_open(door_clip.get("player"))
     unit.add_child(clip)
     # The unit gets its instance at the end of this frame.
     clip._apply.call_deferred()
@@ -136,6 +139,17 @@ func _measure(exit: ExitComponent, door: Node3D) -> void:
             # A closed door that leans outward meets the ceiling at its back.
             _edge = Vector2(box.position.x, box.end.y)
             _door_depth = box.size.x
+
+
+## How far a door that is still closing has come open, as seconds of its clip. One that
+## has not moved yet starts again from closed.
+static func _seconds_open(player: AnimationPlayer) -> float:
+    if player == null or not player.is_playing():
+        return 0.0
+    var position := player.current_animation_position
+    if is_equal_approx(position, player.current_animation_length):
+        return 0.0
+    return position / player.speed_scale
 
 
 ## Bounds of a model as it is now, in `_frame`.

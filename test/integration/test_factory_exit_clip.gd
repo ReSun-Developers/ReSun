@@ -339,6 +339,27 @@ func test_next_unit_measures_the_closed_door() -> void:
     _teardown()
 
 
+## A door that is still closing opens again from where it is.
+func test_next_unit_shows_through_a_door_that_is_still_open() -> void:
+    _setup()
+    _produce()
+    _unit.free()
+    var art := _factory.get_node("ArtComponent") as ArtComponent
+    var player := art._first_role(AnimClipData.Role.DOOR)["player"] as AnimationPlayer
+    player.play_backwards("open")
+    player.seek(DOOR_SECONDS * 0.9, true)
+    _produce()
+    art._set_door_open(true)
+    TestHelper.assert_eq(
+        player.current_animation_position, DOOR_SECONDS * 0.9, "fixture: the door goes on"
+    )
+    _assert_hidden(Vector3(-0.7, 1.0, 0), false, "nearly open: below the ceiling")
+    _assert_hidden(Vector3(-1.3, 1.9, 0), true, "above the roof")
+    _step(DOOR_SECONDS * 0.05)
+    TestHelper.assert_true(ExitClip.is_hiding(_unit), "bracket waits for the rest of the way")
+    _teardown()
+
+
 func test_factory_without_a_door_model_uses_its_solid_cells() -> void:
     _setup(func(data: EntityData) -> void: data.art_data.animations = [] as Array[AnimClipData])
     _produce()

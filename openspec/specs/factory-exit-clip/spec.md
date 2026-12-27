@@ -7,7 +7,7 @@ Hides the parts of a new unit that would show through the roof and the door of i
 
 ### Requirement: The factory hides a unit that leaves it
 
-While a unit leaves a factory with a door, the system SHALL NOT draw the parts of it that are behind the edge of the hall's ceiling and above that ceiling, nor the parts before the edge that the door still covers as seen by the camera. The door SHALL uncover the unit from below in the time of its DOOR clip, or in `exit_delay` seconds without one. Parts that have passed the edge SHALL be drawn once the door has opened past them. This SHALL apply to the body, its sockets, its shadow and to a unit that is drawn as a placeholder. It SHALL be visual only. A factory without a DOOR clip, `exit_delay` and `ArtData.exit_edge` SHALL NOT cut its units.
+While a unit leaves a factory with a door, the system SHALL NOT draw the parts of it that are behind the edge of the hall's ceiling and above that ceiling, nor the parts before the edge that the door still covers as seen by the camera. The door SHALL uncover the unit from below in the time of its DOOR clip, or in `exit_delay` seconds without one. When the door is still closing after the unit before, it SHALL go on from where the door is. Parts that have passed the edge SHALL be drawn once the door has opened past them. This SHALL apply to the body, its sockets, its shadow and to a unit that is drawn as a placeholder. It SHALL be visual only. A factory without a DOOR clip, `exit_delay` and `ArtData.exit_edge` SHALL NOT cut its units.
 
 #### Scenario: Closed door
 - **WHEN** a unit that is higher than the hall has just been placed in it

@@ -989,7 +989,7 @@ func _on_exit_completed() -> void:
 
 func _on_exit_unit_spawned(unit: Node3D) -> void:
     _play_role_once(AnimClipData.Role.UNDER_DOOR)
-    ExitClip.begin(unit, _entity_root, _first_role(AnimClipData.Role.DOOR).get("node"))
+    ExitClip.begin(unit, _entity_root, _first_role(AnimClipData.Role.DOOR))
 
 
 ## DOOR clips are one mesh: forward opens, backward closes to the holding frame.
