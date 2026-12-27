@@ -21,6 +21,8 @@ func _setup() -> void:
 
 func _teardown() -> void:
     DeadEnds.clear()
+    # Kept for a frame, and all tests run in one.
+    MovementController._scattered_this_frame.clear()
     for unit in _units:
         if is_instance_valid(unit):
             unit.free()
@@ -171,6 +173,81 @@ func test_group_sent_to_a_river_bank_stays_on_this_side() -> void:
         TestHelper.assert_eq(searches, 0, "%s: without a search across the river" % id)
         TestHelper.assert_true(at_rest, "%s: all come to rest" % id)
         TestHelper.assert_eq(cells.filter(is_wrong), [], "%s: they rest on it" % id)
+
+
+func test_cell_on_this_side_of_a_river_goes_before_a_nearer_one() -> void:
+    for has_river: bool in [false, true]:
+        _setup()
+        if has_river:
+            _dig_river(1, 1)
+        var taken := _square(1)
+        for x in range(-2, 2):
+            taken.append(Vector2i(x, -2))
+        for offset in taken:
+            if not (has_river and offset.x == 1):
+                _spawn("GDI_TITAN", offset)
+        var tank := _spawn(TANK, Vector2i(0, -8))
+        _mc(tank).move_to(CellUtil.cell_to_world(CELL))
+        var destination := _destination(tank)
+        _teardown()
+        if has_river:
+            TestHelper.assert_eq(destination, Vector2i(-2, -1), "the nearest on this side")
+        else:
+            TestHelper.assert_eq(destination, Vector2i(2, -2), "control: the nearest of all")
+
+
+func test_water_around_the_ordered_cell_is_no_replacement() -> void:
+    _setup()
+    for offset in _square(1):
+        if offset != Vector2i.ZERO:
+            TerrainSystem.set_land_type(CELL + offset, "water")
+    _spawn("GDI_TITAN", Vector2i.ZERO)
+    var tank := _spawn(TANK, Vector2i(-8, 0))
+    var searches := Pathfinder.find_path_call_count
+    _mc(tank).move_to(CellUtil.cell_to_world(CELL))
+    searches = Pathfinder.find_path_call_count - searches
+    var destination := _destination(tank)
+    _teardown()
+    TestHelper.assert_eq(destination, Vector2i(-2, 0), "the nearest cell on land")
+    TestHelper.assert_eq(searches, 0, "without a search for a way into the water")
+
+
+func test_side_of_a_cell_changes_with_the_buildings() -> void:
+    _setup()
+    var mover := _mc(_spawn(TANK, Vector2i.ZERO)).get_locomotor_data()
+    var is_near := func() -> bool:
+        return DeadEnds.is_same_side(mover, CELL, 0, CELL + Vector2i(3, 0), 0)
+    TestHelper.assert_true(is_near.call(), "control: open ground")
+    var wall: Array[Vector2i] = []
+    for z in range(-9, 10):
+        wall.append(Vector2i(2, z))
+    _build(wall)
+    TestHelper.assert_true(not is_near.call(), "a wall between")
+    SpatialHash.instance.unregister_building_cells(_buildings)
+    TestHelper.assert_true(is_near.call(), "the wall is gone")
+    _teardown()
+
+
+func test_units_that_make_room_do_not_go_into_the_water() -> void:
+    for has_water: bool in [false, true]:
+        _setup()
+        for offset in _square(2):
+            if has_water and _distance(offset) == 2:
+                TerrainSystem.set_land_type(CELL + offset, "water")
+        for offset in _square(1):
+            _spawn(TANK, offset)
+        var middle := _units[4]
+        TestHelper.assert_eq(_cell(middle), Vector2i.ZERO, "fixture: shut in by the others")
+        var searches := Pathfinder.find_path_call_count
+        _mc(middle)._scatter_blockers()
+        searches = Pathfinder.find_path_call_count - searches
+        var moving := _units.filter(func(unit: Node3D) -> bool: return not _mc(unit).is_idle())
+        _teardown()
+        if has_water:
+            TestHelper.assert_eq(moving.size(), 0, "they stay on land")
+            TestHelper.assert_eq(searches, 0, "without a search for a way into the water")
+        else:
+            TestHelper.assert_true(moving.size() > 0, "control: they make room")
 
 
 func test_soldier_without_a_way_stops_before_the_water() -> void:

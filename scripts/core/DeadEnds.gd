@@ -15,6 +15,9 @@ const MAX_START_OFFSET: int = 6
 const MAX_GOAL_OFFSET: int = 16
 
 static var _entries: Array[Dictionary] = []
+## What `is_same_side` found: by goal, then by cell. Every unit of a group asks the same.
+static var _sides: Dictionary = {}
+static var _sides_frame: int = 0
 static var _stamp: Vector3i = Vector3i.ZERO
 
 
@@ -83,6 +86,7 @@ static func add(
 
 static func clear() -> void:
     _entries.clear()
+    _sides.clear()
 
 
 ## A changed map can have a new way.
@@ -94,7 +98,10 @@ static func _drop_outdated() -> void:
     )
     if stamp != _stamp:
         _stamp = stamp
-        _entries.clear()
+        clear()
+    if absi(MatchClock.frame - _sides_frame) >= LIFETIME:
+        _sides.clear()
+        _sides_frame = MatchClock.frame
     while not _entries.is_empty():
         # A new match starts the clock again at 0.
         if absi(MatchClock.frame - int(_entries[0]["frame"])) < LIFETIME:
@@ -104,6 +111,27 @@ static func _drop_outdated() -> void:
 
 static func _is_near(a: Vector2i, b: Vector2i, offset: int) -> bool:
     return maxi(absi(a.x - b.x), absi(a.y - b.y)) <= offset
+
+
+## True when no building, cliff or water lies straight between a goal and another cell.
+static func is_same_side(
+    mover: Locomotor, goal: Vector2i, goal_level: int, cell: Vector2i, level: int
+) -> bool:
+    _drop_outdated()
+    var goal_key := [mover, goal, goal_level]
+    if not _sides.has(goal_key):
+        if _sides.size() >= MAX_ENTRIES:
+            _sides.clear()
+        _sides[goal_key] = {}
+    var known: Dictionary = _sides[goal_key]
+    var key := CellUtil.cell_level_key(cell, level)
+    if not known.has(key):
+        # Buildings stand on the ground, below a deck.
+        var buildings: Dictionary = (
+            SpatialHash.instance.get_building_cells() if goal_level <= 0 else {}
+        )
+        known[key] = has_straight_way(mover, goal, goal_level, cell, level, buildings)
+    return known[key]
 
 
 ## True when the unit can walk straight from one cell to the other.

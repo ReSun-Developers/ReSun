@@ -12,11 +12,12 @@ count, units that share cells SHALL NOT claim cells against each other, and an e
 Every search for a free cell during a move SHALL go around the cell that was ordered, or around the
 end of the way when the ordered cell cannot be reached. Of the free cells in the innermost ring that
 has one, the unit SHALL take the nearest to itself. A cell whose terrain does not carry the unit
-SHALL NOT count as free. Cells within 4 cells to which a straight way leads from the ordered cell
-SHALL go first, and any other cell within 12 cells SHALL only be taken when there is none. When the
+SHALL NOT count as free. The search SHALL go 12 cells far. Cells to which a straight way leads from
+the ordered cell SHALL go first, and any other cell SHALL only be taken when there is none. When the
 way to such a replacement closes and the unit already is within the relocation radius of the ordered
 cell, it SHALL stay where it is. A unit that is farther away and finds no way to the replacement
 SHALL drive to the ordered cell first, when nobody rests there and there is a way to it.
+A unit at rest that makes room for another one SHALL NOT be sent to a cell that does not carry it.
 
 A soldier whose way ends early SHALL take a place in the last cell of the way, or in the one before
 it when that is full, and SHALL NOT go on straight to the cell that it cannot reach.

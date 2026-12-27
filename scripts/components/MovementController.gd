@@ -24,12 +24,12 @@ enum VerticalState { GROUND, ASCENDING, AIR, DESCENDING }
 
 const REPULSION_STRENGTH: float = 0.1
 
+## For a crowd that fills all cells within RELOCATION_RADIUS.
+const CROWD_RELOCATION_RADIUS: int = 12
 ## How far around a taken destination a free cell is searched, in cells. A jumpjet
 ## flies there, so it may go farther than a unit that has to find a way.
 const RELOCATION_RADIUS: int = 4
 const JUMPJET_RELOCATION_RADIUS: int = 12
-## For a crowd that fills all cells within RELOCATION_RADIUS.
-const CROWD_RELOCATION_RADIUS: int = 12
 ## Taken landing places in a row after which a jumpjet ends its move in the air.
 const MAX_LANDING_RETRIES: int = 5
 
@@ -2255,22 +2255,23 @@ func _find_nearest_free_idle_cell(
             or not _can_rest_on(c, query_level)
         )
     # Rather on this side of a river or a wall than on the other.
-    var buildings: Dictionary = SpatialHash.instance.get_building_cells() if level <= 0 else {}
     var center_level: int = level if level >= 0 else _level_on_cell(cell)
     var is_cut_off := func(c: Vector2i) -> bool:
         var to_level: int = level if level >= 0 else _level_on_cell(c)
         return (
             is_taken.call(c)
-            or not DeadEnds.has_straight_way(
-                _locomotor_data, cell, center_level, c, to_level, buildings
-            )
+            or not DeadEnds.is_same_side(_locomotor_data, cell, center_level, c, to_level)
         )
-    var free := _spiral_bounded(cell, bounded, is_cut_off)
-    if not is_taken.call(free):
-        return free
     # Without a free cell the unit would be sent to the taken one, and a search for a way
     # there costs the most: it goes on until its limit.
-    return _spiral_bounded(cell, bounded, is_taken, _attack_approach, CROWD_RELOCATION_RADIUS)
+    var free := _spiral_bounded(cell, bounded, is_taken, _attack_approach, CROWD_RELOCATION_RADIUS)
+    if is_cut_off.call(free):
+        var near := _spiral_bounded(
+            cell, bounded, is_cut_off, _attack_approach, CROWD_RELOCATION_RADIUS
+        )
+        if not is_cut_off.call(near):
+            return near
+    return free
 
 
 ## Cells to which other units are on their way and where this one could not stay with them,
@@ -2422,6 +2423,7 @@ func _scatter_blockers() -> void:
                         and mc.is_idle()
                         and not DeployComponent.is_entity_transitioning(mc._parent)
                         and not _is_enemy_unit(mc)
+                        and mc._can_rest_on(push_cell, _surface_level)
                     ):
                         scatter_targets.append(mc)
                 if scatter_targets.is_empty():

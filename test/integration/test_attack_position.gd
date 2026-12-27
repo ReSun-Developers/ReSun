@@ -381,3 +381,15 @@ func test_group_ordered_to_attack_gets_into_range() -> void:
         TestHelper.assert_eq(out_of_range, 0, "every %s has fired" % id)
         if id == TANK:
             TestHelper.assert_eq(cells.size(), 10, "from a cell of its own")
+
+
+func test_firing_position_leaves_out_a_cell_another_unit_drives_to() -> void:
+    _setup()
+    var first := _spawn(TANK, CENTER + Vector2i(-6, 0), 0)
+    var second := _mover(_spawn(TANK, CENTER + Vector2i(-6, 2), 0))
+    var before := second.find_nearest_free_cell(CENTER)
+    _mover(first).move_to(CellUtil.cell_to_world(CENTER))
+    var after := second.find_nearest_free_cell(CENTER)
+    _teardown()
+    TestHelper.assert_eq(before, CENTER, "control: the cell is free")
+    TestHelper.assert_eq(after, CENTER + Vector2i(-1, 1), "the nearest beside it")
