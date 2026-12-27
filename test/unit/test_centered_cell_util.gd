@@ -216,6 +216,25 @@ func test_grid_cache_invalidates_on_init() -> void:
     _ts.init_grid(50, 50)
 
 
+func test_nearest_free_cell_of_the_innermost_ring() -> void:
+    var center := Vector2i(50, 50)
+    var from := Vector2i(60, 50)
+    var taken: Array[Vector2i] = []
+    var is_taken := func(cell: Vector2i) -> bool: return cell in taken
+    var find := func() -> Vector2i: return CellUtil.spiral_nearest_free(center, 2, is_taken, from)
+    _assert_eq(find.call(), center, "the cell itself when it is free")
+    taken.append(center)
+    _assert_eq(find.call(), Vector2i(51, 50), "the side that faces the unit")
+    # The ring counts first: (52, 50) is nearer to the unit.
+    taken.append_array([Vector2i(51, 49), Vector2i(51, 50), Vector2i(51, 51)])
+    var beside: Vector2i = find.call()
+    _assert_true(beside in [Vector2i(50, 49), Vector2i(50, 51)], "same ring, got %s" % beside)
+    for x in range(48, 53):
+        for z in range(48, 53):
+            taken.append(Vector2i(x, z))
+    _assert_eq(find.call(), center, "the center when nothing is free, like the other search")
+
+
 func _assert_true(value: bool, message: String) -> void:
     TestHelper.assert_true(value, message)
 

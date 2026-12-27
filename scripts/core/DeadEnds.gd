@@ -37,10 +37,12 @@ static func find(
             entry["mover"] == mover
             and _is_near(start, entry["start"], MAX_START_OFFSET)
             and _is_near(goal, entry["goal"], MAX_GOAL_OFFSET)
-            and _is_connected(
+            and has_straight_way(
                 mover, start, start_level, entry["start"], entry["start_level"], blocked
             )
-            and _is_connected(mover, goal, goal_level, entry["goal"], entry["goal_level"], blocked)
+            and has_straight_way(
+                mover, goal, goal_level, entry["goal"], entry["goal_level"], blocked
+            )
             and blocked.has_all(entry["blocked"])
         ):
             return entry["end"]
@@ -102,7 +104,8 @@ static func _is_near(a: Vector2i, b: Vector2i, offset: int) -> bool:
     return maxi(absi(a.x - b.x), absi(a.y - b.y)) <= offset
 
 
-static func _is_connected(
+## True when the unit can walk straight from one cell to the other.
+static func has_straight_way(
     mover: Locomotor,
     from: Vector2i,
     from_level: int,

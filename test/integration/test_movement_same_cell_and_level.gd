@@ -349,3 +349,257 @@ func test_vehicle_leaves_a_destination_taken_at_the_last_moment() -> void:
         _teardown()
         TestHelper.assert_eq(rest == Vector2i.ZERO, not is_taken, "taken=%s: %s" % [is_taken, rest])
         TestHelper.assert_true(rest.length() < 2.0, "it stays next to the goal: %s" % rest)
+
+
+## Ticks the grid and the units, one frame after the other, until all rest. Returns whether
+## they do.
+func _drive_all(units: Array[Node3D], seconds: float) -> bool:
+    for i in int(seconds / DT):
+        SpatialHash.instance._physics_process(DT)
+        for unit in units:
+            _mc(unit).tick(DT)
+        if units.all(func(unit: Node3D) -> bool: return _mc(unit).is_idle()):
+            return true
+    return false
+
+
+func test_group_sent_to_one_cell_settles_close_around_it() -> void:
+    for random_seed in [1, 2, 3]:
+        _setup()
+        # The speeds are random.
+        seed(random_seed)
+        var tanks: Array[Node3D] = []
+        for i in 20:
+            tanks.append(
+                _spawn("GDI_WOLVERINE", CELL + Vector2i(-10 - 2 * (i / 5), 2 * (i % 5) - 4))
+            )
+        for tank in tanks:
+            _mc(tank).move_to(CellUtil.cell_to_world(CELL))
+        var at_rest := _drive_all(tanks, 60.0)
+        var cells: Dictionary = {}
+        var farthest := 0
+        for tank in tanks:
+            var offset := _cell(tank) - CELL
+            cells[offset] = true
+            farthest = maxi(farthest, maxi(absi(offset.x), absi(offset.y)))
+        _teardown()
+        TestHelper.assert_true(at_rest, "all come to rest, seed %d" % random_seed)
+        TestHelper.assert_eq(cells.size(), 20, "a cell for each, seed %d" % random_seed)
+        TestHelper.assert_true(cells.has(Vector2i.ZERO), "one has the ordered cell")
+        # They fill 5 x 5 cells, 2 cells to each side. One more is allowed.
+        TestHelper.assert_true(farthest <= 3, "%d cells away, seed %d" % [farthest, random_seed])
+
+
+## Where a tank is sent that is ordered to CELL after `id` was. `end` is what happens to that
+## one in between.
+func _second_destination(id: String, player_id: int, end: String) -> Vector2i:
+    _setup()
+    var first := _spawn(id, CELL + Vector2i(-6, 0), player_id)
+    var second := _spawn("GDI_WOLVERINE", CELL + Vector2i(0, 6))
+    _mc(first).move_to(CellUtil.cell_to_world(CELL))
+    TestHelper.assert_true(_mc(first).is_moving(), "fixture: the first one is on its way")
+    match end:
+        "ordered away":
+            _mc(first).move_to(CellUtil.cell_to_world(CELL + Vector2i(-6, 9)))
+        "stopped":
+            _mc(first).stop()
+        "destroyed":
+            first.free()
+        "loaded":
+            first.get_parent().remove_child(first)
+            SpatialHash.instance.rebuild()
+    _mc(second).move_to(CellUtil.cell_to_world(CELL))
+    var cell := CellUtil.world_to_cell(_mc(second).get_target_position()) - CELL
+    _teardown()
+    return cell
+
+
+func test_cell_another_unit_drives_to_is_left_to_it() -> void:
+    for id: String in ["GDI_WOLVERINE", "GDI_LIGHT_INFANTRY"]:
+        var beside := _second_destination(id, 0, "")
+        TestHelper.assert_eq(beside, Vector2i(0, 1), "the nearest cell beside it, after %s" % id)
+    var against_enemy := _second_destination("GDI_WOLVERINE", 1, "")
+    TestHelper.assert_eq(against_enemy, Vector2i.ZERO, "nobody knows where an enemy goes")
+
+
+func test_claim_on_a_cell_ends_with_the_move() -> void:
+    for end: String in ["ordered away", "stopped", "destroyed", "loaded"]:
+        var cell := _second_destination("GDI_WOLVERINE", 0, end)
+        TestHelper.assert_eq(cell, Vector2i.ZERO, "the cell is free again once %s" % end)
+
+
+func test_soldiers_still_share_a_destination() -> void:
+    _setup()
+    var soldiers: Array[Node3D] = []
+    for i in 2:
+        soldiers.append(_spawn("GDI_LIGHT_INFANTRY", CELL + Vector2i(-4, i)))
+        _mc(soldiers[i]).move_to(CellUtil.cell_to_world(CELL))
+    var at_rest := _drive_all(soldiers, 30.0)
+    var cells := soldiers.map(_cell)
+    _teardown()
+    TestHelper.assert_true(at_rest, "both come to rest")
+    TestHelper.assert_eq(cells, [CELL, CELL], "in the ordered cell")
+
+
+func test_vehicles_that_pass_each_other_keep_their_paths() -> void:
+    _setup()
+    var tanks: Array[Node3D] = [
+        _spawn("GDI_WOLVERINE", CELL + Vector2i(-6, 0)),
+        _spawn("GDI_WOLVERINE", CELL + Vector2i(6, 0)),
+    ]
+    var paths := 0
+    for i in 2:
+        _mc(tanks[i])._speed_jitter = 1.0
+        paths -= _mc(tanks[i])._path_generation
+        _mc(tanks[i]).move_to(CellUtil.cell_to_world(CELL + Vector2i(9 - 18 * i, 0)))
+    var at_rest := _drive_all(tanks, 30.0)
+    for tank in tanks:
+        paths += _mc(tank)._path_generation
+    var cells := tanks.map(_cell)
+    _teardown()
+    TestHelper.assert_true(at_rest, "both come to rest")
+    TestHelper.assert_eq(cells, [CELL + Vector2i(9, 0), CELL + Vector2i(-9, 0)], "where sent")
+    TestHelper.assert_eq(paths, 2, "one path each")
+
+
+func test_tank_shut_off_from_the_cell_beside_the_ordered_one_stops_where_it_is() -> void:
+    _setup()
+    var gap := CELL + Vector2i(1, 0)
+    for cell: Vector2i in [CELL] + _ring(1):
+        if cell != gap:
+            _spawn("GDI_TITAN", cell)
+    var tank := _spawn("GDI_WOLVERINE", CELL + Vector2i(-6, 0))
+    var mc := _mc(tank)
+    var seen := _watch(mc)
+    mc.move_to(CellUtil.cell_to_world(CELL))
+    TestHelper.assert_eq(CellUtil.world_to_cell(mc.get_target_position()), gap, "fixture")
+    for i in MAX_TICKS:
+        if _cell(tank).x == CELL.x - 3:
+            break
+        SpatialHash.instance._physics_process(DT)
+        mc.tick(DT)
+    TestHelper.assert_eq(_cell(tank).x, CELL.x - 3, "fixture: near, and still outside")
+    for cell in _ring(2):
+        _spawn("GDI_TITAN", cell)
+    var ticks := _drive(mc)
+    var distance := maxi(absi(_cell(tank).x - CELL.x), absi(_cell(tank).y - CELL.y))
+    _teardown()
+    TestHelper.assert_true(ticks * DT < 3.0, "it does not wait for the others: %d" % ticks)
+    TestHelper.assert_eq(distance, 3, "it rests next to the crowd")
+    TestHelper.assert_eq(seen, {"started": 1, "arrived": 1, "failed": 0}, "the order is done")
+
+
+## A tank that turns in CELL gets a stop order there, with `others` standing in the cell.
+## Returns the offsets from CELL at which all rest, the tank first.
+func _rest_after_stop(
+    others: Array[String], also_stopped: bool = false, in_crowd: bool = false
+) -> Array[Vector2i]:
+    var tank := _spawn("GDI_WOLVERINE", CELL)
+    # Away from where it looks, so it has to turn first.
+    _mc(tank).move_to(
+        tank.global_position + tank.global_transform.basis.z * 6.0 * CellUtil.CELL_SIZE
+    )
+    var units: Array[Node3D] = [tank]
+    if in_crowd:
+        for cell in _ring(1):
+            _spawn("GDI_TITAN", cell)
+        # Nobody in the crowd can make room.
+        for cell in _ring(2):
+            SpatialHash.instance.force_reserve(cell)
+    for id in others:
+        var other := _spawn(id, CELL)
+        units.append(other)
+        if also_stopped:
+            _mc(other).move_to(
+                other.global_position + other.global_transform.basis.z * 6.0 * CellUtil.CELL_SIZE
+            )
+    for unit in units:
+        _mc(unit).tick(DT)
+    SpatialHash.instance.rebuild()
+    TestHelper.assert_eq(
+        _mc(tank).get_state(), MovementController.State.ROTATING, "fixture: it turns"
+    )
+    TestHelper.assert_eq(_cell(tank), CELL, "fixture: in the cell")
+    for unit in units:
+        _mc(unit).stop()
+    var at_rest := _drive_all(units, 30.0)
+    TestHelper.assert_true(at_rest, "all come to rest, with %s" % [others])
+    var rest: Array[Vector2i] = []
+    for unit in units:
+        rest.append(_cell(unit) - CELL)
+    return rest
+
+
+func test_tank_stopped_while_turning_leaves_a_taken_cell() -> void:
+    for others: Array in [["GDI_WOLVERINE"], ["GDI_LIGHT_INFANTRY"]]:
+        _setup()
+        var ids: Array[String] = []
+        ids.assign(others)
+        var rest := _rest_after_stop(ids)
+        _teardown()
+        TestHelper.assert_eq(rest[1], Vector2i.ZERO, "the other one stays: %s" % [rest])
+        TestHelper.assert_true(rest[0] != Vector2i.ZERO, "the tank makes way: %s" % [rest])
+        TestHelper.assert_true(rest[0].length() < 2.0, "but not far: %s" % [rest])
+
+
+func test_tank_stopped_while_turning_stays_in_a_free_cell() -> void:
+    _setup()
+    var rest := _rest_after_stop([])
+    _teardown()
+    TestHelper.assert_eq(rest, [Vector2i.ZERO] as Array[Vector2i], "it stops where it is")
+
+
+func test_tanks_stopped_while_turning_in_one_cell_part() -> void:
+    _setup()
+    var rest := _rest_after_stop(["GDI_WOLVERINE"], true)
+    _teardown()
+    TestHelper.assert_eq(rest.count(Vector2i.ZERO), 1, "one of them stays: %s" % [rest])
+    TestHelper.assert_true(rest[0] != rest[1], "a cell for each: %s" % [rest])
+
+
+func _ring(radius: int) -> Array[Vector2i]:
+    var cells: Array[Vector2i] = []
+    for x in range(-radius, radius + 1):
+        for z in range(-radius, radius + 1):
+            if maxi(absi(x), absi(z)) == radius:
+                cells.append(CELL + Vector2i(x, z))
+    return cells
+
+
+func test_tank_stopped_in_a_full_crowd_still_gets_its_own_cell() -> void:
+    # With water on all sides but one there is only one way out.
+    for has_water: bool in [false, true]:
+        _setup()
+        if has_water:
+            for cell in _ring(2):
+                if cell != CELL + Vector2i(2, 0):
+                    TerrainSystem.set_land_type(cell, "water")
+        var rest := _rest_after_stop(["GDI_WOLVERINE"], false, true)
+        _teardown()
+        TestHelper.assert_eq(rest[1], Vector2i.ZERO, "the other one stays: %s" % [rest])
+        var distance := maxi(absi(rest[0].x), absi(rest[0].y))
+        TestHelper.assert_eq(distance, 2, "it gets out of the crowd: %s" % [rest])
+        if has_water:
+            TestHelper.assert_eq(rest[0], Vector2i(2, 0), "and not into the water")
+
+
+func test_soldier_stopped_on_the_way_to_a_transport_does_not_stay_in_a_tank() -> void:
+    _setup()
+    var soldier := _spawn("GDI_LIGHT_INFANTRY", CELL + Vector2i(-2, 0))
+    var tank := _spawn("GDI_WOLVERINE", CELL)
+    _mc(soldier).board(tank.global_position)
+    for i in MAX_TICKS:
+        if _cell(soldier) == CELL:
+            break
+        SpatialHash.instance._physics_process(DT)
+        _mc(soldier).tick(DT)
+    TestHelper.assert_eq(_cell(soldier), CELL, "fixture: in the cell of the tank")
+    _mc(soldier).stop()
+    var units: Array[Node3D] = [soldier, tank]
+    var at_rest := _drive_all(units, 30.0)
+    var rest := _cell(soldier) - CELL
+    var tank_rest := _cell(tank) - CELL
+    _teardown()
+    TestHelper.assert_true(at_rest, "both come to rest")
+    TestHelper.assert_eq(tank_rest, Vector2i.ZERO, "the tank stays")
+    TestHelper.assert_true(rest != Vector2i.ZERO and rest.length() < 2.0, "beside it: %s" % rest)

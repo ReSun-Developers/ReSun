@@ -159,13 +159,18 @@ func _map_cells_around(cell: Vector2i, radius: int) -> Array[Vector2i]:
 
 func test_firing_position_stays_on_the_map() -> void:
     _setup()
-    # The last cell of the map in this direction, with the cells around it taken.
+    # The last cell of the map in this direction, with the cells around it taken, and also
+    # those a step farther that are in the order area.
     var edge := CENTER
     while BoundsSystem.is_in_map_bounds(edge + Vector2i(1, -1)):
         edge += Vector2i(1, -1)
     var mover := _mover(_spawn(JUMPJET, CENTER, 0))
     var free := mover.find_nearest_free_cell(edge)
-    _take(_map_cells_around(edge, 2))
+    var near := _map_cells_around(edge, 2)
+    for cell in _map_cells_around(edge, 3):
+        if BoundsSystem.is_in_order_area(cell) and cell not in near:
+            near.append(cell)
+    _take(near)
     var beside := mover.find_nearest_free_cell(edge)
     var on_map: bool = BoundsSystem.is_in_map_bounds(beside)
     var in_area: bool = BoundsSystem.is_in_order_area(beside)
@@ -346,3 +351,33 @@ func test_the_tolerance_does_not_add_to_the_range() -> void:
             var in_range := beyond < 0.01
             TestHelper.assert_eq(engaged, in_range or not hold_ground, "keeps target: " + label)
             TestHelper.assert_eq(drives, not in_range and not hold_ground, "drives: " + label)
+
+
+func test_group_ordered_to_attack_gets_into_range() -> void:
+    for id: String in [TANK, SOLDIER]:
+        _setup()
+        # The target does not fire back or move, and the shots do no harm.
+        var target := _spawn(BUGGY, CENTER, 1)
+        _entities.erase(target)
+        var attackers: Array[Node3D] = []
+        for i in 10:
+            var cell := CENTER + Vector2i(-16 - 2 * (i / 5), 2 * (i % 5) - 4)
+            attackers.append(_spawn(id, cell, 0))
+            _mover(attackers[i])._speed_jitter = 1.0
+            var channel := _combat(attackers[i])._channels[0]
+            channel.weapon = channel.weapon.duplicate()
+            channel.weapon.damage = 0
+        for attacker in attackers:
+            _combat(attacker).set_target(target)
+        for i in 60 * 25:
+            _tick()
+        var out_of_range := 0
+        var cells: Dictionary = {}
+        for attacker in attackers:
+            out_of_range += int(_combat(attacker)._fire_count == 0)
+            cells[_cell_of(attacker)] = true
+        target.free()
+        _teardown()
+        TestHelper.assert_eq(out_of_range, 0, "every %s has fired" % id)
+        if id == TANK:
+            TestHelper.assert_eq(cells.size(), 10, "from a cell of its own")
