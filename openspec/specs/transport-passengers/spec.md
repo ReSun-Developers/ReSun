@@ -45,7 +45,7 @@ The system SHALL store a boarded infantry as its actual node: TransportComponent
 - **THEN** SelectionManager drops the boarding node before detach so no stale selection entry remains
 
 ### Requirement: Unload via the deploy command
-The system SHALL unload a transport through the deploy command: the deploy hotkey on a selected transport, or hovering the selected transport and clicking when the DEPLOY cursor shows. The DEPLOY cursor SHALL show on hover-self only when `can_unload()` holds: the transport has passengers, is stationary, and stands on land (`get_land_type` is not water). Click-initiated unload SHALL additionally require the transport to be the only selected entity: with a mixed selection the click resolves to load or converge instead, while the deploy hotkey unloads regardless. Unload SHALL eject passengers one at a time, one per `GlobalRules.unload_interval` seconds, each re-added at the nearest free land cell.
+The system SHALL unload a transport through the deploy command: the deploy hotkey on a selected transport, or hovering the selected transport and clicking when the DEPLOY cursor shows. The DEPLOY cursor SHALL show on hover-self only when `can_unload()` holds: the transport has passengers, is stationary, and stands on land (`get_land_type` is not water). Click-initiated unload SHALL additionally require the transport to be the only selected entity: with a mixed selection the click resolves to load or converge instead, while the deploy hotkey unloads regardless. Unload SHALL eject passengers one at a time, one per `GlobalRules.unload_interval` seconds, each re-added at the nearest free land cell. A cell with a structure, a wall or an energy barrier that is on SHALL NOT count as free.
 
 #### Scenario: Deploy hotkey unloads selected transport
 - **WHEN** the player presses the deploy hotkey with a transport selected that satisfies `can_unload()`
@@ -74,6 +74,10 @@ The system SHALL unload a transport through the deploy command: the deploy hotke
 #### Scenario: Ejected passenger placement
 - **WHEN** a passenger is ejected
 - **THEN** it re-enters the scene tree at the nearest free land cell with its pre-boarding health, veterancy, and weapons restored
+
+#### Scenario: Unload beside a laser fence
+- **WHEN** a transport unloads beside a laser fence that is on
+- **THEN** no passenger is put into the cell of a section
 
 ### Requirement: Unload is interruptible
 The system SHALL cancel an in-progress unload when the player issues a move order to the transport or presses the stop command. Cancelling SHALL keep remaining passengers aboard and leave the transport free to receive new orders.

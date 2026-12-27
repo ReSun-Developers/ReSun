@@ -6,7 +6,7 @@ How walls and fences join what stands beside them: which neighbours count, when 
 ## Requirements
 
 ### Requirement: What a wall joins
-A structure or overlay whose `ArtData.connects_to` is not empty (a wall) SHALL join, on each of the four sides of its cell, a structure or wall whose art id is in that list. Diagonal cells SHALL NOT count. The owner SHALL NOT matter. A neighbour whose foundation is longer than wide, such as a gate, SHALL be joined at its two short ends only. Structures that do not block their cells SHALL be ignored.
+A structure or overlay whose `ArtData.connects_to` is not empty (a wall) SHALL join, on each of the four sides of its cell, a structure or wall whose art id is in that list. Diagonal cells SHALL NOT count. The owner SHALL NOT matter. A neighbour whose foundation is longer than wide, such as a gate, SHALL be joined at its two short ends only. Structures that do not block their cells SHALL be ignored. A laser fence between two posts is an exception: its sections and posts join along their run, whatever stands beside them (see `laser-fence`).
 
 #### Scenario: Line, corner, T and crossing
 - **WHEN** a wall has walls of its kind on any combination of its four sides

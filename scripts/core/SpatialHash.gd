@@ -31,6 +31,10 @@ var _building_cells: Dictionary = {}
 var _bib_cells: Dictionary = {}
 ## Cells of gates: cell_key -> GateComponent. They are in `_building_cells` as well.
 var _gate_cells: Dictionary[int, GateComponent] = {}
+## Cells of energy barriers, on or off. Those that are on are in `_building_cells` as well.
+var _energy_barriers: Dictionary[int, EnergyBarrierComponent] = {}
+## Number of map objects on a cell: trees, rocks, bridges and other overlays.
+var _map_objects: Dictionary[int, int] = {}
 var _reserved: Dictionary = {}
 var _resource_cells: Dictionary = {}
 var _shared_cell_counts: Dictionary = {}
@@ -720,7 +724,7 @@ func get_cell_occupancy(cell: Vector2i, level: int = 0, exclude: Node3D = null) 
     # Permanent facts are ground-only: buildings/bibs/resources never sit on a
     # deck, so a level > 0 query reports none of them and no ground terrain.
     if level == 0:
-        occ.building = _building_cells.has(key)
+        occ.building = _building_cells.has(key) or _energy_barriers.has(key)
         occ.bib = _bib_cells.has(key)
         occ.resource = _resource_cells.has(key)
         occ.terrain_buildable = TerrainSystem.is_cell_buildable(cell)
@@ -760,6 +764,15 @@ func is_cell_free_for_build(cell: Vector2i, level: int = 0, exclude: Node3D = nu
     if not occ.terrain_buildable or occ.building or occ.bib or occ.resource:
         return false
     return occ.units.is_empty()
+
+
+## True when a section of a laser fence may stand on `cell`: like a structure, but units
+## and resources do not count.
+func is_cell_free_for_fence(cell: Vector2i) -> bool:
+    var key := CellUtil.cell_key(cell)
+    if _building_cells.has(key) or _energy_barriers.has(key) or _bib_cells.has(key):
+        return false
+    return not _map_objects.has(key) and TerrainSystem.is_cell_buildable(cell)
 
 
 ## True when a produced or free unit may appear on `cell`: no building/bib, no
@@ -890,6 +903,36 @@ func has_gates() -> bool:
 
 func get_gate(cell: Vector2i) -> GateComponent:
     return _gate_cells.get(CellUtil.cell_key(cell))
+
+
+func register_energy_barrier(cell: Vector2i, barrier: EnergyBarrierComponent) -> void:
+    _energy_barriers[CellUtil.cell_key(cell)] = barrier
+
+
+## Keeps another barrier that has taken the cell since.
+func unregister_energy_barrier(cell: Vector2i, barrier: EnergyBarrierComponent) -> void:
+    if get_energy_barrier(cell) == barrier:
+        _energy_barriers.erase(CellUtil.cell_key(cell))
+
+
+func has_energy_barriers() -> bool:
+    return not _energy_barriers.is_empty()
+
+
+func get_energy_barrier(cell: Vector2i) -> EnergyBarrierComponent:
+    return _energy_barriers.get(CellUtil.cell_key(cell))
+
+
+func register_map_object(cell: Vector2i) -> void:
+    var key := CellUtil.cell_key(cell)
+    _map_objects[key] = _map_objects.get(key, 0) + 1
+
+
+func unregister_map_object(cell: Vector2i) -> void:
+    var key := CellUtil.cell_key(cell)
+    _map_objects[key] -= 1
+    if _map_objects[key] == 0:
+        _map_objects.erase(key)
 
 
 ## True when a building stands on the cell that is no gate the player's units can pass.

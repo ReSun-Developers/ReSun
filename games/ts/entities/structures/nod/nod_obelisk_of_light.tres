@@ -28,3 +28,5 @@ capturable = true
 adjacent = 2
 crewed = false
 explodes = false
+power = -150
+powered = true

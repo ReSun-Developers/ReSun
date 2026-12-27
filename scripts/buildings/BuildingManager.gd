@@ -17,6 +17,8 @@ var building_types: Array[EntityData] = []
 var _preview: Node3D = null
 var _building_preview: Node3D = null
 var _grid_overlay: PlacementGridOverlay = null
+## Cell -> the preview of a fence section that the previewed post would get there.
+var _section_previews: Dictionary[Vector2i, Node3D] = {}
 
 
 func _ready() -> void:
@@ -30,6 +32,8 @@ func _ready() -> void:
 ## map-loaded and deployed buildings register identically to runtime placements.
 func _on_entity_spawned(entity: Node3D, data: EntityData, player_id: int) -> void:
     if data == null or data.entity_type != EntityData.EntityType.BUILDING:
+        return
+    if data.is_fence_section():
         return
     _register_building_entity(entity, data, player_id)
 
@@ -125,6 +129,7 @@ func enter_build_mode(building_type: EntityData) -> void:
     # Re-set white even when the overlay survives a type switch mid-session —
     # _ensure_grid_overlay only populates it on creation.
     _ensure_grid_overlay()
+    _grid_overlay.set_extra_cells([])
     _grid_overlay.set_white_cells(_white_cells_in_bounds(building_type))
     _create_building_preview()
     _show_preview(true)
@@ -139,6 +144,7 @@ func exit_build_mode() -> void:
     for child in _preview.get_children():
         child.queue_free()
     _building_preview = null
+    _section_previews.clear()
     _grid_overlay = null
     build_mode_changed.emit(false, PlayerManager.get_local_player_id())
 
@@ -164,7 +170,8 @@ func can_place(building_type: EntityData, origin_cell: Vector2i) -> bool:
             return false
 
     # Cell availability + terrain height variation — canonical footprint check
-    if not FoundationComponent.footprint_buildable(building_type.foundation, origin_cell):
+    var is_free := _is_cell_free.bind(building_type)
+    if not FoundationComponent.footprint_buildable(building_type.foundation, origin_cell, is_free):
         return false
 
     # Adjacency requirement (EntityData.adjacent) — needs the building registry
@@ -334,12 +341,24 @@ func place_building(building_type: EntityData, origin_cell: Vector2i) -> bool:
     var max_height := _get_max_height(origin_cell, building_type.foundation)
     world_pos.y = max_height
 
+    FenceRun.clear_way(FoundationComponent.footprint_cells(building_type.foundation, origin_cell))
+
     # Entry through the seam: position and player before insertion, registration
     # (occupancy via FoundationComponent, registry/prereq/death via the spawn
     # event) owned by the seam and the registrar.
     var building := (
-        EntityFactory.spawn(
-            building_type.id, {"world_pos": world_pos, "player_id": pid, "parent": parent}
+        (
+            EntityFactory
+            . spawn(
+                building_type.id,
+                {
+                    "world_pos": world_pos,
+                    "player_id": pid,
+                    "parent": parent,
+                    # Its fence stays off until the post is finished.
+                    "opening": not building_type.fence_section.is_empty(),
+                }
+            )
         )
         as Node3D
     )
@@ -350,12 +369,16 @@ func place_building(building_type: EntityData, origin_cell: Vector2i) -> bool:
     # Level the terrain under the footprint after placement
     TerrainSystem.flatten_footprint(origin_cell, building_type.foundation)
 
+    var post := FencePostComponent.of(building)
+    if post:
+        post.connect_runs()
+
     building_placed.emit(building, building_type)
 
     # Play the placement buildup, if authored. It is only a visual: the building
     # is paid for and usable already.
     var art := building.get_node_or_null("ArtComponent") as ArtComponent
-    if art:
+    if art and not StructureTransitionComponent.is_active_on(building):
         art.play_buildup()
 
     _finish_placement(pid, building_type, was_ready)
@@ -376,8 +399,11 @@ func _get_max_height(origin: Vector2i, footprint: Vector2i) -> float:
     )
 
 
-func _is_cell_free(cell: Vector2i) -> bool:
-    return FoundationComponent.is_cell_buildable(cell)
+func _is_cell_free(cell: Vector2i, building_type: EntityData = null) -> bool:
+    if FoundationComponent.is_cell_buildable(cell):
+        return true
+    var pid := PlayerManager.get_local_player_id()
+    return building_type != null and FenceRun.gives_way_to(building_type, cell, pid)
 
 
 func _is_in_bounds(cell: Vector2i) -> bool:
@@ -423,7 +449,7 @@ func _resolve_highlight_cell_state(cell: Vector2i) -> int:
         if _upgrade_host_entry(current_building_type, cell).is_empty():
             return PlacementGridOverlay.CellState.BLOCKED
         return PlacementGridOverlay.CellState.FREE
-    if _is_in_play_area(cell) and _is_cell_free(cell):
+    if _is_in_play_area(cell) and _is_cell_free(cell, current_building_type):
         return PlacementGridOverlay.CellState.FREE
     return PlacementGridOverlay.CellState.BLOCKED
 
@@ -505,7 +531,7 @@ func _building_under_pointer(camera: Camera3D, screen_pos: Vector2) -> Dictionar
     return nearest
 
 
-func _update_preview_mesh(_valid: bool, origin_cell: Vector2i) -> void:
+func _update_preview_mesh(valid: bool, origin_cell: Vector2i) -> void:
     if not _preview or not current_building_type:
         return
 
@@ -547,27 +573,69 @@ func _update_preview_mesh(_valid: bool, origin_cell: Vector2i) -> void:
             _building_preview.position = world_pos
             WallConnections.refresh(_building_preview)
             _building_preview.visible = true
+    if not current_building_type.fence_section.is_empty():
+        _update_section_previews(valid, origin_cell)
+
+
+## Shows the runs a laser fence post would get at the cell: ghosts and green cells.
+func _update_section_previews(valid: bool, cell: Vector2i) -> void:
+    var found: Array[FenceRun] = []
+    if valid:
+        found = FenceRun.find(current_building_type, cell, PlayerManager.get_local_player_id())
+    var masks: Dictionary[Vector2i, int] = {}
+    var sides: Array[Vector2i] = []
+    var section_cells: Array[Vector2i] = []
+    for run in found:
+        sides.append(run.side)
+        section_cells.append_array(run.cells)
+        for section_cell in run.cells:
+            masks[section_cell] = run.section_mask()
+    _grid_overlay.set_extra_cells(section_cells)
+    if _building_preview:
+        (_building_preview.get_node("ArtComponent") as ArtComponent).join_sides(
+            FenceRun.mask_of(sides)
+        )
+    for shown: Vector2i in _section_previews.keys():
+        if not masks.has(shown):
+            _section_previews[shown].queue_free()
+            _section_previews.erase(shown)
+    for section_cell in masks:
+        if not _section_previews.has(section_cell):
+            var section := (
+                _spawn_preview(
+                    current_building_type.fence_section, FenceRun.section_position(section_cell)
+                )
+                as Node3D
+            )
+            if section == null:
+                continue
+            _section_previews[section_cell] = section
+        var art := _section_previews[section_cell].get_node("ArtComponent") as ArtComponent
+        art.join_sides(masks[section_cell])
 
 
 func _create_building_preview() -> void:
+    for section: Node3D in _section_previews.values():
+        section.queue_free()
+    _section_previews.clear()
     if _building_preview:
         _building_preview.queue_free()
         _building_preview = null
-    _building_preview = (
-        EntityFactory.spawn(current_building_type.id, {"detached": true, "parent": _preview})
+    _building_preview = _spawn_preview(current_building_type.id)
+
+
+func _spawn_preview(id: String, world_pos: Vector3 = Vector3.ZERO) -> Node3D:
+    var preview := (
+        EntityFactory.spawn(id, {"detached": true, "parent": _preview, "world_pos": world_pos})
         as Node3D
     )
-    if _building_preview:
-        _set_node_transparency(_building_preview, 0.75)
+    if preview:
+        _set_node_transparency(preview, 0.75)
         # The model may load asynchronously; re-apply transparency once it arrives.
-        var art := _building_preview.get_node_or_null("ArtComponent") as ArtComponent
+        var art := preview.get_node_or_null("ArtComponent") as ArtComponent
         if art:
-            art.model_loaded.connect(_on_preview_model_loaded)
-
-
-func _on_preview_model_loaded() -> void:
-    if is_instance_valid(_building_preview):
-        _set_node_transparency(_building_preview, 0.75)
+            art.model_loaded.connect(_set_node_transparency.bind(preview, 0.75))
+    return preview
 
 
 func _set_node_transparency(node: Node, alpha: float) -> void:

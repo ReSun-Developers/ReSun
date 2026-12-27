@@ -57,6 +57,18 @@ func get_dock_id() -> String:
     return _dock_id
 
 
+## True while `entity` turns or unloads on the pad of a refinery. Nobody may push it off
+## then: it would drive around without its container. A depot lets its unit go.
+static func is_unloading_entity(entity: Node) -> bool:
+    var client := entity.get_node_or_null("DockClientComponent") as DockClientComponent
+    return (
+        client != null
+        and client._state in [State.ROTATING, State.UNLOADING]
+        and is_instance_valid(client._target_host)
+        and client._target_host.has_node("DockUnloadComponent")
+    )
+
+
 func is_reserved() -> bool:
     return is_instance_valid(_reserved_host)
 

@@ -81,7 +81,7 @@ placement validation and preview rendering, so `BuildingManager.can_place` and
 
 ### Requirement: Occupancy follows world entry and exit
 
-Every solid BUILDING entity (`blocks_cells == true`) SHALL carry a `FoundationComponent` for its whole world lifetime, regardless of footprint size (including 1×1). A non-solid building (e.g. pavement, invisible light emitters) SHALL NOT register cells. A building's footprint cells SHALL be registered in `SpatialHash` exactly once when the building enters the world and unregistered when it leaves. Registration SHALL be driven by the component's lifecycle (entry and exit), not by individual placement callers or by the presence of a MovementController, so runtime-placed, map-loaded, and deployed buildings register identically. A detached entity SHALL NOT register. The non-bib foundation cells SHALL be registered as blocked building cells, and the bib cells SHALL be registered as bib cells excluded from blocked.
+Every solid BUILDING entity (`blocks_cells == true`) SHALL carry a `FoundationComponent` for its whole world lifetime, regardless of footprint size (including 1×1). A non-solid building (e.g. pavement, invisible light emitters) SHALL NOT register cells. A building's footprint cells SHALL be registered in `SpatialHash` exactly once when the building enters the world and unregistered when it leaves. Registration SHALL be driven by the component's lifecycle (entry and exit), not by individual placement callers or by the presence of a MovementController, so runtime-placed, map-loaded, and deployed buildings register identically. A detached entity SHALL NOT register. A structure with an `EnergyBarrierComponent` SHALL NOT register here: that component registers its cell while it is on. The non-bib foundation cells SHALL be registered as blocked building cells, and the bib cells SHALL be registered as bib cells excluded from blocked.
 
 #### Scenario: Building registers on entry
 - **WHEN** a building with a 3x3 foundation enters the world at a cell
@@ -110,3 +110,7 @@ Every solid BUILDING entity (`blocks_cells == true`) SHALL carry a `FoundationCo
 #### Scenario: Non-building with a StatsComponent does not register
 - **WHEN** an entity whose `StatsComponent.entity_type` is not BUILDING enters the world with a FoundationComponent
 - **THEN** it registers no building cells
+
+#### Scenario: Energy barrier
+- **WHEN** a section of a laser fence enters the world
+- **THEN** its cell does not block units before the barrier is switched on
