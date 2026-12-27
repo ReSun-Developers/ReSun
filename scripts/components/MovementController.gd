@@ -1764,8 +1764,12 @@ func find_nearest_free_cell(cell: Vector2i) -> Vector2i:
 
 
 ## True for an occupied cell and for a gate: a unit that waits in one keeps it open.
+## A bridge above a gate is free: the gate stands on the ground.
 func _is_no_place_to_stay(cell: Vector2i, level: int = -1) -> bool:
-    return SpatialHash.instance.get_gate(cell) != null or _is_cell_occupied(cell, level)
+    var query_level: int = level if level >= 0 else _level_on_cell(cell)
+    if query_level == 0 and SpatialHash.instance.get_gate(cell) != null:
+        return true
+    return _is_cell_occupied(cell, query_level)
 
 
 func _find_nearest_free_idle_cell(

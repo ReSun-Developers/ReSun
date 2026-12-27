@@ -26,6 +26,7 @@ const SOLDIER := "GDI_LIGHT_INFANTRY"
 const JUMPJET := "GDI_JUMPJET_INFANTRY"
 ## Start cells of a jumpjet: near enough to walk to the gate, and far enough to fly.
 const JUMPJET_STARTS: Array[Vector2i] = [Vector2i(40, 48), Vector2i(40, 67)]
+const DECK_HEIGHT: float = 4.0
 
 var _ts: Node = null
 var _sh: Node = null
@@ -484,6 +485,38 @@ func test_jumpjet_sent_to_a_taken_cell_does_not_land_in_the_gate():
         _teardown()
         TestHelper.assert_true(landed, "it lands, from %s" % start)
         TestHelper.assert_true(not GATE_CELLS.has(cell), "not in the gate, from %s" % start)
+
+
+## A bridge piece without a model, as SpatialHash reads it.
+class Deck:
+    extends Node3D
+
+    func get_bridge_cell_data() -> Dictionary:
+        return {"surface_height": DECK_HEIGHT, "is_end": false, "piece_id": "deck", "level": 1}
+
+
+func test_jumpjet_lands_on_a_bridge_above_a_gate():
+    for start in JUMPJET_STARTS:
+        for has_gate: bool in [false, true]:
+            _setup()
+            for y in range(-3, 4):
+                var deck := Deck.new()
+                deck.add_to_group("bridge")
+                _root.add_child(deck)
+                deck.global_position = CellUtil.cell_to_world(GATE_CENTRE + Vector2i(0, y))
+            if has_gate:
+                _spawn_gate()
+            var unit := _spawn(JUMPJET, start, 0)
+            var mover := unit.get_node("MovementController") as MovementController
+            mover.player_move(CellUtil.cell_to_world(GATE_CENTRE), null, _ts, 1)
+            var landed := _step_until(func() -> bool: return _has_landed(mover))
+            var cell := _cell(mover)
+            var height := unit.global_position.y
+            _teardown()
+            var label := "from %s, gate %s" % [start, has_gate]
+            TestHelper.assert_true(landed, "it lands, " + label)
+            TestHelper.assert_eq(cell, GATE_CENTRE, "where it was sent, " + label)
+            TestHelper.assert_eq(height, DECK_HEIGHT, "on the bridge, " + label)
 
 
 func test_gate_built_below_a_jumpjet_that_is_about_to_land():

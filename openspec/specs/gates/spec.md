@@ -32,7 +32,7 @@ A gate SHALL let units of its owner and of the owner's allies through, whether i
 - **THEN** the unit passes
 
 ### Requirement: Waiting at a gate
-A ground unit SHALL stop before it enters a gate cell while the gate is not fully open. If the gate lets it through, it SHALL ask the gate to open and go on when it is open or gone. Otherwise it SHALL plan a new path, and stop if there is none. A path that only touches the corner of a gate cell SHALL NOT hold a unit up. A stop order SHALL end the wait at once, and SHALL NOT lead a unit into a gate that is not open. Flying units and units that dig SHALL ignore gates. A unit that moves off a taken destination cell, infantry that is sent to a full cell and an attacker that looks for a place to fire from SHALL NOT choose a gate cell. A jumpjet SHALL NOT land in a gate cell, whoever owns the gate and whether it is open or not; an order to do so SHALL end at the nearest cell where it can land.
+A ground unit SHALL stop before it enters a gate cell while the gate is not fully open. If the gate lets it through, it SHALL ask the gate to open and go on when it is open or gone. Otherwise it SHALL plan a new path, and stop if there is none. A path that only touches the corner of a gate cell SHALL NOT hold a unit up. A stop order SHALL end the wait at once, and SHALL NOT lead a unit into a gate that is not open. Flying units and units that dig SHALL ignore gates. A unit that moves off a taken destination cell, infantry that is sent to a full cell and an attacker that looks for a place to fire from SHALL NOT choose a gate cell. A jumpjet SHALL NOT land in a gate cell, whoever owns the gate and whether it is open or not; an order to do so SHALL end at the nearest cell where it can land. A bridge above a gate is no gate cell.
 
 #### Scenario: Barrier still moving
 - **WHEN** an own unit reaches a gate that is opening
@@ -49,6 +49,10 @@ A ground unit SHALL stop before it enters a gate cell while the gate is not full
 #### Scenario: Jumpjet ordered onto a gate
 - **WHEN** a jumpjet is ordered onto a gate cell, or a gate is built below it before it lands
 - **THEN** it lands beside the gate
+
+#### Scenario: Jumpjet ordered onto a bridge above a gate
+- **WHEN** a jumpjet is ordered onto a bridge cell with a gate below it
+- **THEN** it lands on that cell of the bridge
 
 ### Requirement: Opening and closing
 A gate that is asked to open SHALL take `gate_travel_ticks` to open. The close delay SHALL count from the start of the opening and SHALL start again while any ground unit, own or enemy, stands in its cells and it is open. When the delay has passed the gate SHALL close in `gate_travel_ticks`. A gate that is asked while it closes, or that a ground unit is in while it closes, SHALL open again from where it is.
