@@ -223,6 +223,9 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 @export var dock: String = ""
 ## Whether this unit is a harvester (auto-seeks resources and docks when full).
 @export var harvester: bool = false
+## Entity whose model this harvester shows while its container is in the refinery (TS
+## `UnloadingHarvester`, RA2 `UnloadingClass`). Empty = it keeps its own.
+@export var unloading_class: String = ""
 ## Resource categories this harvester collects. Empty = every category.
 @export var harvestable_categories: PackedStringArray = []
 ## Maximum resource bales this unit can carry (raw units, not credit value).

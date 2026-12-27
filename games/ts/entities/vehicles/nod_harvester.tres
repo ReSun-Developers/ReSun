@@ -25,6 +25,7 @@ threat_posed = 0
 buildable = true
 prerequisite = PackedStringArray("NOD_REFINERY")
 harvester = true
+unloading_class = "NOD_HARVESTER_DOCKED"
 harvestable_categories = PackedStringArray("tiberium")
 dock = "NOD_REFINERY"
 storage = 28

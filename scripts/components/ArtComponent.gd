@@ -25,6 +25,8 @@ var _waiting_for: Array[String] = []
 var _resolved_model_path: String = ""
 var _entity_type: int = -1
 var _is_remappable: bool = false
+## Harvesters only: the art shown while a refinery has the container, or null.
+var _unloading_art: ArtData = null
 var _registered: bool = false
 ## True while the body is drawn by UnitMeshRenderer (or about to be) and the GLB
 ## tree is hidden. The tree then stays untinted: every tinted mesh takes space in
@@ -52,6 +54,8 @@ var _upgrades_outdated: bool = false
 ##  damaged_anim_name}
 var _clips: Array[Dictionary] = []
 var _clips_built: bool = false
+## Role -> share of its clip that is on display, see pose_clip(). 0 when not set.
+var _poses: Dictionary[AnimClipData.Role, float] = {}
 ## Clip lengths in seconds by "path::clip name", for the whole session.
 static var _clip_lengths: Dictionary = {}
 var _health: HealthComponent = null
@@ -102,6 +106,8 @@ func configure(data: EntityData) -> void:
     _entity_type = data.entity_type
     _entity_root = get_parent() as Node3D
     _is_remappable = data.art_data.is_remappable if data.art_data else false
+    var unloading := EntityFactory.get_entity_data(data.unloading_class)
+    _unloading_art = unloading.art_data if unloading else null
     _configured = true
     WallConnections.track(self, data)
     # Connect first: _build_clips runs on the synchronous (cache-hit/placeholder)
@@ -153,6 +159,7 @@ func _connect_siblings() -> void:
     _upgrade_host = UpgradeHostComponent.of(parent)
     if _upgrade_host and not _upgrade_host.upgrades_changed.is_connected(_on_upgrades_changed):
         _upgrade_host.upgrades_changed.connect(_on_upgrades_changed)
+    _connect_charge()
     _stats = parent.get_node_or_null("StatsComponent") as StatsComponent
     if _is_remappable and not Engine.is_editor_hint():
         if _stats and not _stats.player_id_changed.is_connected(refresh_team_color):
@@ -191,6 +198,8 @@ func _load_models() -> void:
     if art_data:
         _resolved_model_path = _resolve_path(art_data.model_path)
         var paths := EntityModels.of_art(art_data, _entity_type)
+        if _unloading_art:
+            paths.append_array(EntityModels.of_art(_unloading_art, _entity_type))
         BatchLoader.preload_batch(paths, true)
         _waiting_for = paths.filter(BatchLoader.is_pending)
     if _waiting_for.is_empty():
@@ -401,6 +410,7 @@ func _on_upgrades_changed() -> void:
     _turret_aim = get_parent().get_node_or_null("TurretComponent") as TurretComponent
     if _turret_aim and not _turret_aim.yaw_changed.is_connected(_on_turret_yaw_changed):
         _turret_aim.yaw_changed.connect(_on_turret_yaw_changed)
+    _connect_charge()
     _upgrades_outdated = true
     refresh_visual()
 
@@ -505,6 +515,21 @@ func _register(instance: Node3D) -> bool:
             _team_color(),
             art_data.body_clips() if art_data else ([] as Array[AnimClipData]),
         )
+    )
+
+
+## Draws a harvester with the model of its `EntityData.unloading_class`, or with its own
+## again. False when it has no such model to show; it then keeps its own.
+func show_unloading_body(on: bool) -> bool:
+    var art := _unloading_art if on else art_data
+    if art == null or not _registered:
+        return false
+    var path := _resolve_path(art.model_path)
+    if not BatchLoader.is_loaded(path):
+        return false
+    var offset := transform * _model_root.transform
+    return UnitMeshRenderer.set_body(
+        _entity_root, path, offset, art.is_remappable, art.body_clips()
     )
 
 
@@ -669,7 +694,7 @@ func _build_clips() -> void:
         if record.is_empty():
             continue
         record["anim_name"] = _configure_player(record.get("player"), entry)
-        if _has_damaged_variant(entry):
+        if entry.has_damaged_model():
             var damaged := _instantiate_clip(entry, entry.damaged_model_path)
             if not damaged.is_empty():
                 record["damaged_node"] = damaged.get("node")
@@ -682,14 +707,9 @@ func _build_clips() -> void:
         _apply_clip_state(record)
         if entry.role == AnimClipData.Role.DOOR or entry.role == AnimClipData.Role.SPECIAL:
             _rest_at_first_frame(record.get("player"), record.get("anim_name", ""))
+        elif entry.role == AnimClipData.Role.PRE_PRODUCTION:
+            _apply_pose(record)
     _sync_gate()
-
-
-func _has_damaged_variant(entry: AnimClipData) -> bool:
-    return (
-        entry.role in [AnimClipData.Role.ACTIVE, AnimClipData.Role.GATE]
-        and not entry.damaged_model_path.is_empty()
-    )
 
 
 ## Instantiates one clip scene as a child at its offset and finds its player.
@@ -809,8 +829,8 @@ static func _resolve_clip_name(player: AnimationPlayer, clip_name: String) -> St
     return String(list[0]) if not list.is_empty() else ""
 
 
-## ACTIVE, DOOR, SPECIAL and GATE clips are visible from the start (DOOR and SPECIAL
-## rest on their first frame); other one-shots stay hidden until triggered.
+## ACTIVE, DOOR, SPECIAL, GATE and PRE_PRODUCTION clips are visible from the start (all
+## but ACTIVE rest on their first frame); other one-shots stay hidden until triggered.
 func _role_starts_visible(role: AnimClipData.Role) -> bool:
     return (
         role
@@ -819,6 +839,7 @@ func _role_starts_visible(role: AnimClipData.Role) -> bool:
             AnimClipData.Role.DOOR,
             AnimClipData.Role.SPECIAL,
             AnimClipData.Role.GATE,
+            AnimClipData.Role.PRE_PRODUCTION,
         ]
     )
 
@@ -836,8 +857,10 @@ func _apply_clip_state(record: Dictionary) -> void:
     for key: String in ["node", "damaged_node"]:
         if is_instance_valid(record.get(key)):
             ModelLights.set_powered(record[key], powered)
-    if entry.role == AnimClipData.Role.GATE:
+    if entry.is_state_clip():
         _show_variant(record)
+        if entry.role == AnimClipData.Role.CHARGE and not record.get("shown", false):
+            _hide_clip(record)
         return
     if entry.role != AnimClipData.Role.ACTIVE:
         var one_shot: AnimationPlayer = record.get("player")
@@ -1056,10 +1079,10 @@ func _cover_with(record: Dictionary) -> void:
 ## `clip_finished` is emitted. False when the art has no such animation or has not
 ## loaded yet; nothing changes then and no signal follows, so do not wait for it.
 ## Gameplay must not wait for it in any case: a clip is only visual.
-## GATE clips are refused: the state of the gate alone poses them.
+## Clips that gameplay state sets (AnimClipData.STATE_ROLES) are refused.
 func play_clip(role: AnimClipData.Role, clip_name: String = "", loop: bool = false) -> bool:
     var plays := false
-    if role == AnimClipData.Role.GATE:
+    if role in AnimClipData.STATE_ROLES:
         return plays
     for record in _clips:
         if record["entry"].role != role:
@@ -1088,7 +1111,7 @@ func play_clip(role: AnimClipData.Role, clip_name: String = "", loop: bool = fal
 ## Ends what play_clip() started: a SPECIAL clip goes back to its first frame, any
 ## other is hidden.
 func rest_clip(role: AnimClipData.Role) -> void:
-    if role == AnimClipData.Role.GATE:
+    if role in AnimClipData.STATE_ROLES:
         return
     for record in _clips:
         if record["entry"].role != role:
@@ -1109,6 +1132,80 @@ func _on_named_clip_finished(anim_name: StringName, record: Dictionary) -> void:
         return
     record.erase("playing")
     clip_finished.emit(record["entry"].role, record["requested"])
+
+
+# --- Clips set by gameplay state ---------------------------------------------
+
+
+## Holds every clip of `role` at a share of its length, from 0 (first frame) to 1 (last
+## frame). Damaged models are posed along unseen, so a swap keeps the pose. Costs
+## nothing while the share stays the same.
+func pose_clip(role: AnimClipData.Role, share: float) -> void:
+    if _poses.get(role, 0.0) == share:
+        return
+    _poses[role] = share
+    for record in _clips:
+        if (record["entry"] as AnimClipData).role == role:
+            _apply_pose(record)
+
+
+func _apply_pose(record: Dictionary) -> void:
+    var share: float = _poses.get((record["entry"] as AnimClipData).role, 0.0)
+    for prefix: String in ["", "damaged_"]:
+        var player: AnimationPlayer = record.get(prefix + "player")
+        var anim_name: String = record.get(prefix + "anim_name", "")
+        if player == null or anim_name.is_empty():
+            continue
+        player.play(anim_name)
+        player.seek(share * player.get_animation(anim_name).length, true)
+        player.pause()
+
+
+## Seconds that the clip of `role` takes, or 0 when there is none on display: no such
+## clip or animation, not loaded yet, or the structure unfolds or folds up.
+func shown_clip_seconds(role: AnimClipData.Role) -> float:
+    var record := _first_role(role)
+    if record.is_empty() or not _cover.is_empty() or record["anim_name"].is_empty():
+        return 0.0
+    return clip_seconds(art_data, record["entry"])
+
+
+## An upgrade can bring its host the CombatComponent.
+func _connect_charge() -> void:
+    var combat := get_parent().get_node_or_null("CombatComponent") as CombatComponent
+    if combat and not combat.charge_started.is_connected(_on_charge_started):
+        combat.charge_started.connect(_on_charge_started)
+        combat.charge_ended.connect(_on_charge_ended)
+
+
+## Fits the CHARGE clip to the time the weapon needs. The damaged model runs along unseen.
+func _on_charge_started(_weapon: WeaponData, seconds: float) -> void:
+    for record in _clips:
+        if (record["entry"] as AnimClipData).role != AnimClipData.Role.CHARGE:
+            continue
+        for prefix: String in ["", "damaged_"]:
+            var player: AnimationPlayer = record.get(prefix + "player")
+            var anim_name: String = record.get(prefix + "anim_name", "")
+            if player and not anim_name.is_empty() and seconds > 0.0:
+                player.speed_scale = player.get_animation(anim_name).length / seconds
+                player.stop()
+                player.play(anim_name)
+                player.seek(0.0, true)
+        record["shown"] = true
+        _apply_clip_state(record)
+
+
+func _on_charge_ended(_weapon: WeaponData) -> void:
+    for record in _clips:
+        if (record["entry"] as AnimClipData).role == AnimClipData.Role.CHARGE:
+            record["shown"] = false
+            _hide_clip(record)
+
+
+func _hide_clip(record: Dictionary) -> void:
+    for key: String in ["node", "damaged_node"]:
+        if is_instance_valid(record.get(key)):
+            (record[key] as Node3D).visible = false
 
 
 # --- Gate --------------------------------------------------------------------

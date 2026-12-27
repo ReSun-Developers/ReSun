@@ -106,6 +106,35 @@ body. In the gate's `ArtData`, add one `AnimClipData` to `animations`: `role = G
 `clip_name` (`"open"`). `damaged_model_path` is the barrier shown at half health; it needs the same clip.
 The engine fits the clip to the gate's travel time, so its length does not matter.
 
+## Refineries
+
+A refinery can take the container off a harvester. That takes two GLBs besides the bodies:
+
+- The clamp with the container, one clip. It starts with the clamp parked and the container scaled to almost 0,
+  and ends with the container inside. By the second frame the container has its full size and stands exactly
+  where the harvester has it. The harvester faces away from the refinery on the dock cell
+  (`EntityData.dock_position` and `dock_rotation`). In the refinery's `ArtData`, add one `AnimClipData`:
+  `role = PRE_PRODUCTION`, `model_path`, `clip_name` (`"dock"`) and `loop = false`. `damaged_model_path` is the
+  model at half health; it needs the same clip.
+  The clamp is always visible, parked when nobody unloads. The role `SPECIAL` does not work here.
+- The harvester without its container, as the model of an entity of its own that is not buildable. The
+  harvester's `EntityData.unloading_class` names it.
+
+The clip plays at its own speed on the way in, holds its last frame, and plays backward. The unloading does not
+wait: with a small load the clip turns back before its end. Without one of the two models, the harvester keeps
+its container and unloads as before.
+
+## Charging weapons
+
+The glow of a weapon that charges, such as the crystal of the Obelisk, is a scene of its own with one clip from
+dark to fully charged. It shows only while the weapon charges and vanishes with the shot, so the body holds the
+dark look. In the structure's `ArtData`, add one `AnimClipData`: `role = CHARGE`, `model_path`, `clip_name`
+(`"charge"`) and `loop = false`. `damaged_model_path` works as above. The engine fits the clip to
+`WeaponData.charge_ticks`, 36 ticks or 1.2 seconds for the Obelisk.
+
+glTF cannot animate materials. Either animate the scale of glowing shells, or wrap the GLB in a `.tscn` whose
+`AnimationPlayer` changes the emission.
+
 ## Material
 
 One opaque Principled BSDF per model, with **Backface Culling** on (Blender exports the material as

@@ -13,6 +13,10 @@ class_name CombatComponent extends Node3D
 #   walk_frames, firing_frames, and the role-tagged animation clips, etc.
 
 signal weapon_fired(weapon: WeaponData, target: Node3D)
+## A weapon with `requires_charge` starts to charge, `seconds` before its shot.
+signal charge_started(weapon: WeaponData, seconds: float)
+## The charge is used for a shot, or lost.
+signal charge_ended(weapon: WeaponData)
 
 ## Instantiated for each shot when the weapon's projectile id resolves.
 const PROJECTILE_SCENE: PackedScene = preload("res://scenes/components/Projectile.tscn")
@@ -60,6 +64,8 @@ class FireChannel:
     var aimed: bool = false
     ## Wind-up accumulator for a SALVO fire_delay.
     var windup: float = 0.0
+    ## Seconds that a weapon with `requires_charge` has charged (-1 = it does not).
+    var charge: float = -1.0
     ## Active STAGGER burst: index of the next socket to fire (-1 = none).
     var burst_index: int = -1
     var burst_timer: float = 0.0
@@ -120,6 +126,7 @@ func configure(data: EntityData) -> void:
 ## Rebuilds firing channels from the given mount groups. A weapon not covered by
 ## a group becomes a body-mounted channel. Empty groups = all weapons body-mounted.
 func _build_channels(groups: Array[WeaponMountGroupData], art_data: ArtData) -> void:
+    _end_charges()
     _channels.clear()
     var covered: Dictionary = {}
     for group in groups:
@@ -307,10 +314,12 @@ func clear_target() -> void:
     _hold_ground = false
     _logged_unreachable = null
     _reset_channel_runtime()
+    _end_charges()
 
 
 ## Clears per-channel burst/wind-up state when the engagement changes. The rearm time
-## belongs to the weapon and stays.
+## belongs to the weapon and stays. So does a charge: it serves the next target as well,
+## and only the loss of any target in range gives it up.
 func _reset_channel_runtime() -> void:
     for channel in _channels:
         if channel.burst_index >= 0:
@@ -402,6 +411,7 @@ func _physics_process(delta: float) -> void:
     if _is_on_hold():
         # Hold fire and freeze the engagement — no acquisition, no shots, no
         # chase moves. The target is kept, so fire resumes afterwards.
+        _end_charges()
         return
     if not _attack_active:
         return
@@ -409,6 +419,7 @@ func _physics_process(delta: float) -> void:
         clear_target()
         return
     if not _target_in_range():
+        _end_charges()
         if _hold_ground:
             clear_target()
         else:
@@ -565,9 +576,14 @@ func _tick_channel(channel: FireChannel, delta: float, body_aligned: bool, close
         channel.windup = 0.0
         return
     if not _channel_in_range(channel):
+        _end_charge(channel)
         return
+    # A turret may lose its aim for a moment. That holds back the shot, not the charge.
+    var charged := _charge(channel, delta)
     if not channel.aimed:
         channel.windup = 0.0
+        return
+    if not charged:
         return
 
     # SALVO wind-up before the volley.
@@ -577,7 +593,34 @@ func _tick_channel(channel: FireChannel, delta: float, body_aligned: bool, close
             return
 
     channel.windup = 0.0
+    _end_charge(channel)
     _fire_channel(channel)
+
+
+## Charges the weapon once it is aimed. True when it may fire: charged, or a weapon that
+## needs no charge.
+func _charge(channel: FireChannel, delta: float) -> bool:
+    if not channel.weapon.requires_charge:
+        return true
+    var seconds := channel.weapon.charge_ticks / _logic_fps()
+    if channel.charge >= 0.0:
+        channel.charge += delta
+    elif channel.aimed:
+        channel.charge = 0.0
+        _play_report(channel.weapon.charge_sound)
+        charge_started.emit(channel.weapon, seconds)
+    return channel.charge >= seconds
+
+
+func _end_charge(channel: FireChannel) -> void:
+    if channel.charge >= 0.0:
+        channel.charge = -1.0
+        charge_ended.emit(channel.weapon)
+
+
+func _end_charges() -> void:
+    for channel in _channels:
+        _end_charge(channel)
 
 
 func _channel_in_range(channel: FireChannel) -> bool:
@@ -617,10 +660,14 @@ func _fire_socket(channel: FireChannel, index: int) -> void:
     _fire_weapon(channel.weapon, _target, muzzle, muzzle_basis)
 
 
+func _logic_fps() -> float:
+    var rules := GlobalRules.get_current()
+    return rules.logic_fps if rules else DEFAULT_LOGIC_FPS
+
+
 func _rof_seconds(weapon: WeaponData) -> float:
     var rules := GlobalRules.get_current()
-    var logic_fps: float = rules.logic_fps if rules else DEFAULT_LOGIC_FPS
-    var base := maxf(weapon.rate_of_fire, 0.001) / logic_fps
+    var base := maxf(weapon.rate_of_fire, 0.001) / _logic_fps()
     if not rules:
         return base
     var parent := get_parent()
@@ -668,7 +715,7 @@ func _fire_weapon(
     else:
         _apply_hitscan_damage(weapon, target)
     _fire_count += 1
-    _play_fire_sound(weapon)
+    _play_report(weapon.sound_report)
     _play_muzzle_fx(weapon, muzzle_origin, muzzle_basis)
     weapon_fired.emit(weapon, target)
 
@@ -719,8 +766,7 @@ func _apply_hitscan_damage(weapon: WeaponData, target: Node3D) -> void:
     )
 
 
-func _play_fire_sound(weapon: WeaponData) -> void:
-    var report := weapon.sound_report
+func _play_report(report: String) -> void:
     if report.is_empty():
         return
     AudioManager.play_report(report.split(",", false), global_position)

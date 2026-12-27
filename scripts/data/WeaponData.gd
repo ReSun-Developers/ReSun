@@ -43,8 +43,10 @@ class_name WeaponData extends Resource
 @export var burst: int = 1
 ## Lobber — projectile arcs upward then drops (artillery-style trajectory).
 @export var is_lobber: bool = false
-## Charges — weapon must charge before firing (e.g., Obelisk of Light).
+## Charges — weapon must charge before every shot (e.g., Obelisk of Light).
 @export var requires_charge: bool = false
+## Logic ticks from the start of the charge to the shot. Comes on top of `rate_of_fire`.
+@export var charge_ticks: int = 0
 ## Is laser — renders as a continuous laser beam instead of projectile.
 @export var is_laser: bool = false
 ## Splash radius in cells (0 = no splash damage).
@@ -55,6 +57,8 @@ class_name WeaponData extends Resource
 @export var fire_animation: String = ""
 ## Sound report(s) played when firing — comma-separated IDs (e.g., "INFGUN3,GOSTGUN1").
 @export var sound_report: String = ""
+## Sound(s) played when the weapon starts to charge — comma-separated IDs.
+@export var charge_sound: String = ""
 ## Ambient damage per tick — used for continuous-damage weapons (e.g., sonic, flame).
 ## Separate from per-shot damage; applied while the weapon is active.
 @export var ambient_damage: int = 0
@@ -93,7 +97,13 @@ func validate() -> PackedStringArray:
     if attack_range <= 0.0:
         errors.append("%s: range must be > 0" % id)
     for field: String in [
-        "minimum_range", "rate_of_fire", "speed", "burst", "splash_radius", "ambient_damage"
+        "minimum_range",
+        "rate_of_fire",
+        "speed",
+        "burst",
+        "splash_radius",
+        "ambient_damage",
+        "charge_ticks",
     ]:
         if get(field) < 0:
             errors.append("%s: %s must be >= 0" % [id, field])
