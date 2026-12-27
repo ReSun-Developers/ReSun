@@ -181,7 +181,7 @@ func rebuild() -> void:
         if mc and state == MovementController.State.IDLE:
             var level_key := CellUtil.cell_level_key(cell, entry_level)
             if shares:
-                _shared_cell_counts[level_key] = _shared_cell_counts.get(level_key, 0) + 1
+                _count_idle_sharer(entity_root, level_key)
             else:
                 _blocked_cells[level_key] = true
     _rebuild_pending = false
@@ -256,7 +256,7 @@ func _reconcile() -> void:
         _add_entry_to_grid(entry, key)
         if state == MovementController.State.IDLE:
             if shares:
-                _shared_cell_counts[level_key] = _shared_cell_counts.get(level_key, 0) + 1
+                _count_idle_sharer(entity_root, level_key)
             else:
                 _blocked_cells[level_key] = true
 
@@ -276,6 +276,13 @@ func _remove_entry_from_grid(entry: Dictionary, key: int) -> void:
     arr.erase(entry)
     if arr.is_empty():
         _grid.erase(key)
+
+
+## From here on the unit counts by standing there. A unit put down without a move
+## still holds the claim that kept its place until now, which would count it twice.
+func _count_idle_sharer(entity_root: Node3D, level_key: int) -> void:
+    _shared_cell_counts[level_key] = _shared_cell_counts.get(level_key, 0) + 1
+    CellReservation.instance.release_all(entity_root)
 
 
 func _decrement_shared(key: int) -> void:
