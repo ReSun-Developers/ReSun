@@ -1025,3 +1025,28 @@ func test_digging_vehicle_is_refused() -> void:
     TestHelper.assert_eq(_cell(apc), Vector2i(12, 0), "it comes up where it was sent")
     TestHelper.assert_true(_hook(carryall).can_pick_up(apc), "accepted again")
     _teardown()
+
+
+## A vehicle on the bib of its factory is still cut off at the hall's ceiling (ExitClip).
+## In the air nothing may be missing.
+func test_vehicle_picked_up_at_its_factory_is_whole() -> void:
+    _setup()
+    # The middle of a foundation with an even number of columns is between two cells.
+    var at := CellUtil.cell_to_world(CENTER + PICK_UP) + Vector3(1, 0, 0)
+    var info := {"world_pos": at, "player_id": 0, "parent": Engine.get_main_loop().root}
+    var factory := _ef.spawn("GDI_WAR_FACTORY", info) as Node3D
+    _entities.append(factory)
+    var carryall := _spawn(CARRYALL, HERE)
+    var titan := _spawn(TITAN, PICK_UP)
+    var exit := factory.get_node("ExitComponent") as ExitComponent
+    exit.on_unit_produced(titan)
+    var clip := titan.get_node("ExitClip") as ExitClip
+    exit._process(exit.exit_delay)
+    TestHelper.assert_true(
+        _tick_until(func() -> bool: return _cell(titan).x == PICK_UP.x + 2), "setup: on the bib"
+    )
+    clip._process(0.1)
+    TestHelper.assert_true(not clip.is_queued_for_deletion(), "setup: still cut on the bib")
+    _lift(carryall, titan)
+    TestHelper.assert_true(clip.is_queued_for_deletion(), "nothing cuts it on the hook")
+    _teardown()

@@ -429,12 +429,17 @@ func set_exit_clip(entity_root: Node3D, edge: Vector3, heights: Vector3) -> void
             ExitClipMesh.set_cut(mmi, edge, heights)
 
 
+## True while a unit in fog is drawn as it was last seen.
+func is_ghost(entity_root: Node3D) -> bool:
+    return _registry.get(entity_root, {}).get("fogged", false)
+
+
 ## Draws the unit as a whole again, together with the others of its kind. False when
 ## that has to wait: the unit is in fog, or its region has no free instance.
 func clear_exit_clip(entity_root: Node3D) -> bool:
-    var entry: Dictionary = _registry.get(entity_root, {})
-    if entry.get("fogged", false):
+    if is_ghost(entity_root):
         return false
+    var entry: Dictionary = _registry.get(entity_root, {})
     var done := true
     for part in _clippable_parts(entry):
         if _is_cut(part):

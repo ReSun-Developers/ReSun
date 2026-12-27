@@ -23,11 +23,15 @@ While a unit leaves a factory with a door, the system SHALL NOT draw the parts o
 
 ### Requirement: The cut ends with the exit
 
-The system SHALL draw the unit as a whole again when it is 2.5 world units past the edge of the ceiling, when it has left the foundation in another direction, or when the factory is destroyed, sold or undeployed. A unit that is a ghost in the fog SHALL keep the cut it was last seen with until it is visible again.
+The system SHALL draw the unit as a whole again when it is 2.5 world units past the edge of the ceiling, when it is beside or behind the foundation, when a Carryall has lifted it, or when the factory is destroyed, sold or undeployed. A unit that is a ghost in the fog SHALL keep the cut it was last seen with until it is visible again.
 
 #### Scenario: At the exit cell
 - **WHEN** the unit stands on the exit cell
 - **THEN** it is drawn together with the other units of its kind
+
+#### Scenario: Lifted off the bib
+- **WHEN** a Carryall picks the unit up before it is out
+- **THEN** the unit is drawn as a whole at once, wherever it is flown
 
 #### Scenario: Factory is lost
 - **WHEN** the factory is destroyed or starts to fold up while a unit is inside

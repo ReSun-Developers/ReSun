@@ -292,6 +292,18 @@ func test_unit_that_leaves_through_the_side_is_whole() -> void:
     _teardown()
 
 
+func test_unit_that_turns_aside_before_the_factory_is_whole() -> void:
+    _setup()
+    _produce()
+    _step(DOOR_SECONDS * 3.0)
+    _place(_unit, 1.0)
+    TestHelper.assert_true(_clip(_unit) != null, "still cut on the threshold")
+    _place(_unit, 1.0, 4.0)
+    TestHelper.assert_true(_clip(_unit) == null, "no cut beside the bib, for as long as it stays")
+    _assert_whole(_unit, "beside the bib")
+    _teardown()
+
+
 func test_turned_factory_and_raised_ground() -> void:
     _setup()
     _factory.rotation.y = PI / 2.0
@@ -458,6 +470,30 @@ func test_ghost_in_the_fog_keeps_its_cut() -> void:
     _clip(_unit)._process(0.1)
     TestHelper.assert_true(_clip(_unit) == null, "in sight again and out")
     _assert_whole(_unit, "in sight again")
+    _teardown()
+
+
+func test_placeholder_ghost_keeps_its_cut() -> void:
+    _setup()
+    (EntityFactory._entity_cache[UNIT] as EntityData).art_data.model_path = ""
+    _produce(1)
+    _step(0.1)
+    var box := (_unit.get_node("ArtComponent") as ArtComponent).get_model_root() as MeshInstance3D
+    var entry: Dictionary = _renderer._registry[_unit]
+    entry["fogged"] = true
+    var seen: Vector3 = box.get_instance_shader_parameter("exit_heights")
+    _clip(_unit)._process(0.5)
+    TestHelper.assert_eq(
+        box.get_instance_shader_parameter("exit_heights"), seen, "door opens unseen"
+    )
+    _unit.global_position = _factory.to_global(Vector3(5, 0, 0))
+    _clip(_unit)._process(1.0)
+    TestHelper.assert_true(_clip(_unit) != null, "waits for the ghost")
+    TestHelper.assert_true(box.material_override == null, "the ghost is still cut")
+    entry["fogged"] = false
+    _clip(_unit)._process(0.1)
+    TestHelper.assert_true(_clip(_unit) == null, "in sight again and out")
+    TestHelper.assert_true(box.material_override is StandardMaterial3D, "own material again")
     _teardown()
 
 

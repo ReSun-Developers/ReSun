@@ -80,14 +80,25 @@ func _exit_tree() -> void:
     _active.erase(get_parent())
 
 
+## A Carryall switches off what its load does not need. The cut stays where the factory is
+## and would hide the load on its flight.
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_DISABLED:
+        _finish()
+
+
 func _process(delta: float) -> void:
     _elapsed += delta
-    _is_out = _is_out or _has_left()
-    if not _is_out:
+    if _is_out or _has_left():
+        _finish()
+    else:
         _apply()
-        return
-    _restore_nodes()
+
+
+func _finish() -> void:
+    _is_out = true
     if UnitMeshRenderer.clear_exit_clip(get_parent()):
+        _restore_nodes()
         queue_free()
 
 
@@ -145,9 +156,9 @@ func _has_left() -> bool:
     if transition and transition.phase == StructureTransitionComponent.Phase.CLOSING:
         return true
     var past := _distance_past_edge()
-    # Behind the edge but not in the building: it went another way.
     var at := _frame.affine_inverse() * (get_parent() as Node3D).global_position
-    return past > CLEARANCE or (past < 0.0 and not _footprint.has_point(Vector2(at.x, at.z)))
+    var is_beside := at.z < _footprint.position.y or at.z > _footprint.end.y
+    return past > CLEARANCE or is_beside or at.x < _footprint.position.x
 
 
 func _distance_past_edge() -> float:
@@ -171,6 +182,9 @@ func _apply() -> void:
     for mesh in _meshes_under(get_parent().get_node_or_null("ArtComponent")):
         if not _nodes.has(mesh) and mesh.is_visible_in_tree():
             _nodes[mesh] = _swap_materials(mesh)
+            ExitClipMesh.set_cut(mesh, edge, heights)
+    if UnitMeshRenderer.is_ghost(get_parent()):
+        return
     for mesh in _nodes:
         if is_instance_valid(mesh):
             ExitClipMesh.set_cut(mesh, edge, heights)
