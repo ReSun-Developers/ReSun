@@ -111,15 +111,29 @@ func _upload_next(beam: Beam) -> void:
     if not _is_seen(beam):
         return
     var index := multimesh.visible_instance_count
-    var pose := Transform3D(Basis(Vector3.RIGHT, Vector3.UP, beam.to - beam.from), beam.from)
-    multimesh.set_instance_transform(index, pose)
+    multimesh.set_instance_transform(index, strip_pose(beam))
+    multimesh.set_instance_color(index, strip_core(beam))
+    multimesh.set_instance_custom_data(index, _strip_glow(beam))
+    multimesh.visible_instance_count = index + 1
+
+
+## Origin at the start, z axis from the start to the end.
+static func strip_pose(beam: Beam) -> Transform3D:
+    return Transform3D(Basis(Vector3.RIGHT, Vector3.UP, beam.to - beam.from), beam.from)
+
+
+## Colour of the core, with the strength of the beam as alpha.
+static func strip_core(beam: Beam) -> Color:
     var core := beam.core.srgb_to_linear()
     core.a = float(beam.ticks_left) / beam.ticks
-    multimesh.set_instance_color(index, core)
+    return core
+
+
+## Colour of the glow, with half the width of the beam as alpha.
+func _strip_glow(beam: Beam) -> Color:
     var glow := _vary(beam.glow, beam.spread).srgb_to_linear()
     glow.a = beam.half_width
-    multimesh.set_instance_custom_data(index, glow)
-    multimesh.visible_instance_count = index + 1
+    return glow
 
 
 ## Like the original: a beam is hidden only when both its ends are in the fog.

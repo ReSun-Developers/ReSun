@@ -137,6 +137,13 @@ func test_shot_draws_a_beam_from_the_muzzle_to_the_middle_of_the_target() -> voi
                 CellUtil.cell_to_world(TO_CELL) + Vector3(0, 1.2, 0),
                 "to the middle of the body"
             )
+            var strip := BeamRenderer.strip_pose(_beams()[0])
+            TestHelper.assert_eq(strip.origin, _beams()[0].from, "the strip begins there")
+            TestHelper.assert_true(
+                (strip * Vector3(0, 0, 1)).is_equal_approx(_beams()[0].to), "and ends there"
+            )
+            var core := BeamRenderer.strip_core(_beams()[0])
+            TestHelper.assert_eq(core, Color(1, 0, 0, 1), "red, at full strength")
     _teardown()
 
 
@@ -191,7 +198,7 @@ func test_beam_fades_out_over_its_ticks() -> void:
         TestHelper.assert_eq(_drawn(), 1, "drawn after %d ticks" % (tick + 1))
         if _beams().size() != 1:
             break
-        var now: float = float(_beams()[0].ticks_left) / _beams()[0].ticks
+        var now := BeamRenderer.strip_core(_beams()[0]).a
         TestHelper.assert_true(now < strength, "weaker after %d ticks" % (tick + 1))
         strength = now
     _ticks(1)
@@ -249,6 +256,29 @@ func test_many_beams_share_one_renderer_and_are_used_again() -> void:
     _teardown()
 
 
+## The world of the last match can still be there when the next one starts.
+func test_beams_go_away_with_their_match() -> void:
+    _setup()
+    var weapon := _laser("TEST_LINE")
+    var last := World.new()
+    _root.add_child(last)
+    FxSystem.play_laser(weapon, Vector3.ZERO, Vector3(5, 0, 0))
+    var old := FxSystem._beams
+    TestHelper.assert_true(last.is_ancestor_of(old), "beams belong to the match")
+    var next := World.new()
+    _root.add_child(next)
+    FxSystem.play_laser(weapon, Vector3.ZERO, Vector3(5, 0, 0))
+    TestHelper.assert_true(next.is_ancestor_of(FxSystem._beams), "the next match has its own")
+    TestHelper.assert_eq(_drawn(), 1, "without the beams of the last one")
+    last.free()
+    TestHelper.assert_true(not is_instance_valid(old), "which are gone with it")
+    _ticks(1)
+    TestHelper.assert_eq(_drawn(), 1, "the new beam stays")
+    next.free()
+    TestHelper.assert_true(not is_instance_valid(FxSystem._beams), "back in the menu: none left")
+    _teardown()
+
+
 func test_look_comes_from_the_weapon() -> void:
     _setup()
     var combat := _shooter(_laser("TEST_LINE"))
@@ -266,7 +296,11 @@ func test_look_comes_from_the_weapon() -> void:
         TestHelper.assert_eq(_beams()[0].glow, Color(0, 0, 1), "black glow = colour of the core")
         TestHelper.assert_eq(_beams()[1].glow, Color(0, 1, 0), "own glow")
         TestHelper.assert_eq(_beams()[1].spread, Color(0.5, 0.5, 0.5), "flicker")
-        TestHelper.assert_true(_beams()[1].half_width > _beams()[0].half_width, "thick variant")
+        var thin: Color = FxSystem._beams._strip_glow(_beams()[0])
+        var thick: Color = FxSystem._beams._strip_glow(_beams()[1])
+        # 34 and 44 leptons, 128 to a unit.
+        TestHelper.assert_true(is_equal_approx(thin.a, 0.265625), "thin variant: %s" % thin.a)
+        TestHelper.assert_true(is_equal_approx(thick.a, 0.34375), "thick variant: %s" % thick.a)
     _teardown()
 
 
