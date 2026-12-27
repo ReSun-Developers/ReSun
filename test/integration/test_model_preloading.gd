@@ -319,3 +319,39 @@ func test_broken_turret_and_clip_do_not_hold_the_body_back() -> void:
     TestHelper.assert_true(_shown(tower, BODY), "the body is drawn without them")
     TestHelper.assert_true(not _shown(tower, TURRET), "the broken turret is not")
     _teardown()
+
+
+# An enemy building that goes up in explored fog leaves only its body as a ghost,
+# whether its models were loaded before or arrive later.
+func test_clips_that_load_late_stay_hidden_in_fog() -> void:
+    _setup()
+    var rules := GlobalRules.get_current()
+    var fog_was := rules.fog_of_war
+    var shroud_was := rules.shroud_enabled
+    rules.fog_of_war = true
+    rules.shroud_enabled = true
+    var local := PlayerManager.get_local_player_id()
+    TestHelper.assert_true(PlayerManager.is_enemy(local, 1), "setup: player 1 is an enemy")
+    var cell := Vector2i(40, 40)
+    ShroudSystem.explore_area(local, cell, 3)
+    ShroudSystem.resolve_dirty()
+    BatchLoader.preload_path(BODY)
+    TestHelper.finish_model_loads()
+    var tower := EntityFactory.spawn(
+        TOWER, {"world_pos": CellUtil.cell_to_world(cell), "player_id": 1, "parent": _root}
+    )
+    TestHelper.assert_true(BatchLoader.is_pending(CLIP), "setup: the clip loads late")
+    TestHelper.finish_model_loads()
+    var depot := GhostDepot.get_instance()
+    TestHelper.assert_true(depot.has_ghost(tower), "setup: its body is a ghost")
+    TestHelper.assert_true(tower.find_child("clip", true, false) != null, "setup: it is there")
+    TestHelper.assert_true(not _shown(tower, CLIP), "the running clip is not seen through the fog")
+
+    ShroudSystem.register_revealer(local, cell, 5, 0.0, true)
+    ShroudSystem.resolve_dirty()
+    TestHelper.assert_true(not depot.has_ghost(tower), "a scout releases the ghost")
+    for path: String in [BODY, TURRET, CLIP]:
+        TestHelper.assert_true(_shown(tower, path), "and sees %s" % path.get_file())
+    rules.fog_of_war = fog_was
+    rules.shroud_enabled = shroud_was
+    _teardown()

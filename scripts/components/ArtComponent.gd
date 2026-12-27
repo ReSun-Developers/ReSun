@@ -377,6 +377,10 @@ func _maybe_freeze_into_depot(instance: Node3D) -> void:
             false,
         )
     )
+    # The clips are not part of the ghost. FogRenderer hides them with the entity, as
+    # it does when the models were there from the start.
+    if _entity_type == EntityData.EntityType.BUILDING:
+        FogRenderer._sync_building(_entity_root)
 
 
 ## Unit-type entities render through the UnitMeshRenderer MultiMesh buckets
