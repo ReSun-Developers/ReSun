@@ -1764,8 +1764,12 @@ func find_nearest_free_cell(cell: Vector2i) -> Vector2i:
 
 
 ## True for an occupied cell and for a gate: a unit that waits in one keeps it open.
+## A bridge above a gate is free: the gate stands on the ground.
 func _is_no_place_to_stay(cell: Vector2i, level: int = -1) -> bool:
-    return SpatialHash.instance.get_gate(cell) != null or _is_cell_occupied(cell, level)
+    var query_level: int = level if level >= 0 else _level_on_cell(cell)
+    if query_level == 0 and SpatialHash.instance.get_gate(cell) != null:
+        return true
+    return _is_cell_occupied(cell, query_level)
 
 
 func _find_nearest_free_idle_cell(
@@ -1804,11 +1808,11 @@ func _spiral_bounded(cell: Vector2i, bounded: bool, is_occupied: Callable) -> Ve
     )
 
 
-## True when a jumpjet cannot land on the cell: it is taken, or it is water or a cliff,
-## which no missing path keeps the jumpjet away from.
+## True when a jumpjet cannot land on the cell: it is taken or a gate, or it is water or a
+## cliff, which no missing path keeps the jumpjet away from.
 func _is_destination_unusable(cell: Vector2i, level: int = -1) -> bool:
     var query_level: int = level if level >= 0 else _level_on_cell(cell)
-    return not _can_land_on(cell, query_level) or _is_cell_occupied(cell, query_level)
+    return not _can_land_on(cell, query_level) or _is_no_place_to_stay(cell, query_level)
 
 
 func _can_land_on(cell: Vector2i, level: int) -> bool:

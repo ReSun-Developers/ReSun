@@ -3,6 +3,21 @@ extends Node
 # Map dimension persistence — JSON v4 map_size / visible_bounds round-trip
 
 var _ts: Node = null
+## The map as this suite found it. Later suites search for free cells inside its bounds.
+var _grid_before: Vector2i = TerrainSystem.grid_cells
+var _insets_before: Array[int] = [
+    BoundsSystem.left_inset,
+    BoundsSystem.right_inset,
+    BoundsSystem.top_inset,
+    BoundsSystem.bottom_inset,
+]
+
+
+## Not at the end of each test: a script error would skip it there.
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_PREDELETE:
+        TerrainSystem.init_grid(_grid_before.x, _grid_before.y)
+        BoundsSystem.apply_saved_bounds({"visible_bounds": _insets_before})
 
 
 func _bounds() -> Node:
