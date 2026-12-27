@@ -2,7 +2,8 @@
 // the mask are looked up by world position, so one material serves flat cells and slopes
 // without a seam. Set up by scripts/core/LatGround.gd.
 shader_type spatial;
-render_mode cull_disabled;
+// Burley as in every imported material, so the ground is lit like the cliffs and roads in it.
+render_mode cull_disabled, diffuse_burley;
 
 #include "res://shaders/maps/LatMask.gdshaderinc"
 
