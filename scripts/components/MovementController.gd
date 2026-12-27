@@ -583,8 +583,7 @@ func stop() -> void:
         return
     if _state == State.WAIT:
         var final_pos := _waypoints[_waypoints.size() - 1]
-        var dist := _parent.global_position.distance_to(final_pos)
-        if dist < 0.1:
+        if _ground_distance(_parent.global_position, final_pos) < 0.1:
             var final_cell := CellUtil.world_to_cell(final_pos)
             if _exact_target or not _is_cell_occupied(final_cell):
                 _finish_stop()
@@ -606,10 +605,10 @@ func stop() -> void:
                 else:
                     next_waypoint = CellUtil.cell_to_world(free_cell)
         else:
-            var dist_to_next := (next_waypoint - _parent.global_position).length()
-            if dist_to_next > CellUtil.CELL_SIZE:
-                var dir := (next_waypoint - _parent.global_position).normalized()
-                var candidate := _parent.global_position + dir * CellUtil.CELL_SIZE
+            var to_next := next_waypoint - _parent.global_position
+            to_next.y = 0.0
+            if to_next.length() > CellUtil.CELL_SIZE:
+                var candidate := _parent.global_position + to_next.limit_length(CellUtil.CELL_SIZE)
                 var candidate_cell := CellUtil.world_to_cell(candidate)
                 var current_cell := CellUtil.world_to_cell(_parent.global_position)
                 if candidate_cell != current_cell:
@@ -759,12 +758,12 @@ func _set_target_position(
             # caller asked to keep the zone (e.g. combat approach to a distant
             # target), matching the normal-move fly-when-far rule.
             if not fly_move and _locomotor_data.jumpjet_fly_distance > 0.0:
-                var fly_dist := _parent.global_position.distance_to(target)
+                var fly_dist := _ground_distance(_parent.global_position, target)
                 fly_move = fly_dist > _locomotor_data.jumpjet_fly_distance
         elif _vertical_state != VerticalState.GROUND:
             fly_move = true
         else:
-            var fly_dist := _parent.global_position.distance_to(target)
+            var fly_dist := _ground_distance(_parent.global_position, target)
             var fly_threshold: float = _locomotor_data.jumpjet_fly_distance
             fly_move = fly_threshold > 0.0 and fly_dist > fly_threshold
 
@@ -867,7 +866,7 @@ func _set_target_position(
                     path = PackedVector3Array([target])
                     path_levels = PackedInt32Array([end_level])
         elif _is_subterranean and _locomotor_data:
-            var dig_dist := _parent.global_position.distance_to(target)
+            var dig_dist := _ground_distance(_parent.global_position, target)
             var dig_threshold: float = _locomotor_data.subterranean_dig_distance
             if path.is_empty() or (dig_threshold > 0.0 and dig_dist > dig_threshold):
                 hybrid_fallback = true
@@ -1343,7 +1342,7 @@ func _handle_moving_movement(delta: float) -> void:
     var direction := steering_dir
 
     var final_pos := _waypoints[_waypoints.size() - 1]
-    var dist_to_final := parent_pos.distance_to(final_pos)
+    var dist_to_final := _ground_distance(parent_pos, final_pos)
     var repulsion_weight := clampf(dist_to_final / (cell_radius * 4.0), 0.0, 1.0)
 
     var parent_cell := CellUtil.world_to_cell(parent_pos)
@@ -1456,13 +1455,11 @@ func _handle_moving_movement(delta: float) -> void:
                 _state = State.WAIT
             return
 
-        # A jumpjet's Y is owned by the vertical state machine, so its arrival
-        # step is measured on the XZ plane. Leaving the hover height in the
-        # vector lets the Y difference consume the step budget and strand the
-        # unit short of the stop.
+        # The arrival is measured on the ground plane for every unit: hover units and
+        # jumpjets travel above the waypoint, and a waypoint set by `stop()` has no
+        # height at all. A height difference never closes, so it would strand the unit.
         var to_final := final_pos - _parent.global_position
-        if _is_jumpjet:
-            to_final.y = 0.0
+        to_final.y = 0.0
         var approach_step := to_final.limit_length(
             (
                 move_speed
@@ -1474,15 +1471,9 @@ func _handle_moving_movement(delta: float) -> void:
                 * delta
             )
         )
-        # Jumpjets hover above terrain, so arrival is measured on the XZ plane.
-        var arrival_dist: float = (
-            Vector2(approach_step.x, approach_step.z).length()
-            if _is_jumpjet
-            else approach_step.length()
-        )
-        if arrival_dist < 0.001:
+        if approach_step.length() < 0.001:
             if not _is_jumpjet:
-                _parent.global_position.y = _memoized_smooth_height(_parent.global_position)
+                _snap_to_terrain()
             if _is_jumpjet and _land_on_arrival and _vertical_state != VerticalState.GROUND:
                 _vertical_state = VerticalState.DESCENDING
             _end_move(CellUtil.world_to_cell(_parent.global_position), true)
@@ -1492,7 +1483,7 @@ func _handle_moving_movement(delta: float) -> void:
             if not _parent.is_inside_tree():
                 return
         else:
-            _parent.global_position += Vector3(approach_step.x, 0.0, approach_step.z)
+            _parent.global_position += approach_step
             _snap_to_terrain(delta)
     else:
         # A parameter/position mismatch (repulsion, tangent-vs-curve, lerp lag)
@@ -1554,29 +1545,25 @@ func _handle_wait(delta: float) -> void:
     if _exact_target or not _is_cell_occupied(final_cell):
         var cell_center := CellUtil.cell_to_world(final_cell)
         var wait_target := _sub_slot_position if _has_sub_slot else cell_center
-        if _is_jumpjet:
-            _parent.global_position.x = lerpf(_parent.global_position.x, wait_target.x, 0.3)
-            _parent.global_position.z = lerpf(_parent.global_position.z, wait_target.z, 0.3)
-        else:
-            _parent.global_position = _parent.global_position.lerp(wait_target, 0.3)
-        var wait_arrival_dist: float = (
-            (
-                Vector2(
-                    _parent.global_position.x - wait_target.x,
-                    _parent.global_position.z - wait_target.z,
-                )
-                . length()
-            )
-            if _is_jumpjet
-            else _parent.global_position.distance_to(wait_target)
-        )
-        if wait_arrival_dist < 0.05:
-            if not _is_jumpjet:
+        # The unit keeps its own height: the target is a point on the map, at height 0.
+        wait_target.y = _parent.global_position.y
+        _parent.global_position = _parent.global_position.lerp(wait_target, 0.3)
+        var has_arrived := _parent.global_position.distance_to(wait_target) < 0.05
+        if not _is_jumpjet:
+            if has_arrived:
                 _parent.global_position = wait_target
+            _snap_to_terrain()
+        if has_arrived:
             if _is_jumpjet and _land_on_arrival and _vertical_state != VerticalState.GROUND:
                 _vertical_state = VerticalState.DESCENDING
             _end_move(final_cell, true)
         return
+
+
+## Distance on the ground plane, for everything that asks how far a unit still has to
+## go: its height above a waypoint is no way to travel.
+static func _ground_distance(a: Vector3, b: Vector3) -> float:
+    return Vector2(a.x - b.x, a.z - b.z).length()
 
 
 func squaref(v: float) -> float:
@@ -2136,7 +2123,7 @@ func _update_ramp_speed(delta: float) -> void:
 
     if _locomotor_data.decelerate and not _waypoints.is_empty():
         # Decelerate: compute braking envelope from remaining distance
-        var dist_remaining := _waypoints[_waypoints.size() - 1].distance_to(_parent.global_position)
+        var dist_remaining := _ground_distance(get_target_position(), _parent.global_position)
         var decel_limit := sqrt(2.0 * _ramp_decel_rate * dist_remaining)
         # Only apply crawl floor while braking envelope is the limiting term.
         # This lets fresh moves start from 0, while still preventing Zeno creep near arrival.
