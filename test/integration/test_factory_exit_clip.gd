@@ -474,6 +474,23 @@ func test_door_that_is_partly_closed_reopens_from_there() -> void:
     _teardown()
 
 
+func test_faster_door_uncovers_the_next_unit_as_far_as_it_is_open() -> void:
+    _setup(
+        func(data: EntityData) -> void:
+            (data.art_data.animations[0] as AnimClipData).speed_scale = 2.0
+    )
+    _produce_from_queue()
+    _run_clips(DOOR_SECONDS)
+    _complete_exit()
+    _run_clips(DOOR_SECONDS * 0.375)
+    _produce_from_queue()
+    var door := _player(AnimClipData.Role.DOOR)
+    TestHelper.assert_eq(door.current_animation_position, DOOR_SECONDS * 0.25, "fixture: a quarter")
+    _assert_hidden(Vector3(-0.7, 0.1, 0), false, "feet, below the edge of the door")
+    _assert_hidden(Vector3(-0.7, 0.4, 0), true, "behind the door")
+    _teardown()
+
+
 ## Without a delay the factory is not busy, so units can overlap in the open doorway.
 func test_door_that_has_come_to_rest_open_stays_open() -> void:
     _setup(
