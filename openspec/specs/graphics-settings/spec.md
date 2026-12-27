@@ -7,11 +7,15 @@ Defines the global (all-games) graphics and display settings: the configurable r
 ## Requirements
 
 ### Requirement: Graphics settings schema
-The system SHALL expose these global graphics settings, shared across every game, with these allowed values: antialiasing mode (Off, MSAA 2x, MSAA 4x, SMAA, SMAA+MSAA), shadow quality (Off, Low, Medium, High), cloud shadows (on/off), GI mode (Off, SDFGI, High), tone-mapping mode (Linear, Reinhard, Filmic, ACES), exposure (a number, default 1.0), and texture quality (Low, Medium, High). The schema SHALL be defined in one place so the Options view and the applier cannot drift. Each field SHALL declare a human-readable label, a description, and the domain it belongs to.
+The system SHALL expose these global graphics settings, shared across every game, with these allowed values: antialiasing mode (Off, MSAA 2x, MSAA 4x, SMAA, SMAA+MSAA), shadow quality (Off, Low, Medium, High), cloud shadows (on/off), GI mode (Off, SDFGI, High), tone-mapping mode (Linear, Reinhard, Filmic, ACES), exposure (a number, default 1.0, that multiplies the exposure of the environment scene), and texture quality (Low, Medium, High). The schema SHALL be defined in one place so the Options view and the applier cannot drift. Each field SHALL declare a human-readable label, a description, and the domain it belongs to.
 
 #### Scenario: Fields are enumerable
 - **WHEN** the graphics settings schema is requested
 - **THEN** it lists every field above with its allowed values and current value
+
+#### Scenario: Neutral exposure
+- **WHEN** the exposure is 1.0
+- **THEN** the environment has the exposure of its scene, also after the settings were applied several times
 
 #### Scenario: Round-trip through the config file
 - **WHEN** each graphics field is set and saved, then reloaded
@@ -63,11 +67,15 @@ The antialiasing setting SHALL map to the viewport's multisample and screen-spac
 - **THEN** the viewport's screen-space AA is SMAA and its multisample mode is enabled
 
 ### Requirement: Quality presets apply atomically
-The system SHALL provide Low, Medium, High, and Ultra presets. Selecting a preset SHALL set every graphics field to that preset's value in one operation, then apply once; it SHALL NOT apply partially. Individual field edits SHALL be permitted independently of the active preset.
+The system SHALL provide Low, Medium, High, and Ultra presets. Selecting a preset SHALL set every graphics field to that preset's value in one operation, then apply once; it SHALL NOT apply partially. The presets SHALL differ in cost only: tone-mapping mode Reinhard, exposure 1.0 and GI Off are the same in all of them. Individual field edits SHALL be permitted independently of the active preset.
 
 #### Scenario: Preset sets all fields
 - **WHEN** the player selects the High preset
 - **THEN** every graphics field equals the High preset's defined value
+
+#### Scenario: Same look in every preset
+- **WHEN** the player switches between the presets during a match
+- **THEN** lit surfaces keep their colours and only antialiasing, cast shadows, cloud shadows and texture filtering change
 
 #### Scenario: Preset application is observable as one change
 - **WHEN** a preset is selected
@@ -120,7 +128,7 @@ The system SHALL load persisted graphics settings on boot and apply them to the 
 
 #### Scenario: Environment reflects persisted GI
 - **WHEN** the config file stores GI mode High and the game boots
-- **THEN** the world environment enables SDFGI with the High preset's settings
+- **THEN** the world environment enables SDFGI with the settings of GI mode High
 
 #### Scenario: Preset survives a mission/world swap
 - **WHEN** the match world is replaced and a new environment scene is instantiated
@@ -173,3 +181,33 @@ The system SHALL emit a change notification carrying the set of changed graphics
 #### Scenario: No spurious notification
 - **WHEN** the game boots and applies persisted settings once
 - **THEN** the notification fires for that application and not repeatedly on idle frames
+
+### Requirement: Default look comes from the environment and sun scenes
+The default look SHALL be authored in `DefaultWorldEnvironment01.tscn` and `DefaultSunLight01.tscn`, which maps, the Map Editor and the Asset Browser share: Reinhard tone mapping with white point 1.5 and exposure 1.3, colour saturation 1.17, SDFGI off, a sky energy of 0.96 (the engine applies it twice to the light of the sky, so it lights like 0.92), a sun energy of 0.95 and a shadow strength of 0.78. The applier SHALL NOT replace the white point, which every tone curve except Linear uses. Each instance of the environment scene SHALL start from the authored values.
+
+#### Scenario: Neutral grey
+- **WHEN** a grey box painted 128 stands on a map without cloud shadows, with any preset
+- **THEN** its top shows as about 148 and its wall facing +X as about 75, and ground of the same grey in its cast shadow shows as about 108
+
+#### Scenario: Next map
+- **WHEN** another map is loaded, also after the debug sliders changed the light of the previous one
+- **THEN** it has the default look
+
+### Requirement: Stored settings follow the default look
+Graphics settings are stored field by field, and before #663 every preset stored the tone-mapping mode Filmic, High stored GI SDFGI and Ultra stored GI High. The first load of settings stored before SHALL replace the tone-mapping mode Filmic, and a GI mode that equals the old one of the stored preset, by the new defaults, and store them. Any other stored value SHALL stay. This SHALL happen once, so that the old values chosen later are kept.
+
+#### Scenario: Unchanged old preset
+- **WHEN** the game loads settings that were stored by an old Low, Medium, High or Ultra
+- **THEN** the tone-mapping mode is Reinhard, GI is Off and the picker shows the same preset
+
+#### Scenario: Own choices
+- **WHEN** the stored tone-mapping mode is not Filmic, the exposure is not 1.0, or the GI mode is not the old one of the preset
+- **THEN** that value stays
+
+#### Scenario: Custom settings with old defaults
+- **WHEN** another field was changed by hand and the tone-mapping mode is still Filmic
+- **THEN** the changed field stays and the tone-mapping mode becomes Reinhard
+
+#### Scenario: Old value chosen later
+- **WHEN** the player selects Filmic after the settings were carried over, or as the first setting ever
+- **THEN** it is still selected after a restart

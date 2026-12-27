@@ -3,6 +3,8 @@ extends Node
 # GraphicsSettings unit tests — schema/presets, persistence, AA/shadow/env apply.
 
 const SCRATCH_CONFIG: String = "user://test_graphics_settings_scratch.cfg"
+const ENV_SCENE: PackedScene = preload("res://scenes/environment/DefaultWorldEnvironment01.tscn")
+const SUN_SCENE: PackedScene = preload("res://scenes/environment/DefaultSunLight01.tscn")
 
 
 func _get_gs() -> Node:
@@ -169,7 +171,7 @@ func test_preset_survives_reload():
     gs.apply_preset("ultra")
     gs._load()
     TestHelper.assert_eq(gs.current_preset(), "ultra", "preset name persisted")
-    TestHelper.assert_eq(gs.get_value("gi"), "high", "ultra GI persisted")
+    TestHelper.assert_eq(gs.get_value("shadow_quality"), "high", "ultra shadows persisted")
     TestHelper.assert_eq(gs.get_value("aa"), "smaa_msaa", "ultra AA persisted")
     _restore(gs, saved)
 
@@ -186,7 +188,7 @@ func test_preset_notifies_once():
     gs.apply_preset("high")
     gs.settings_changed.disconnect(cb)
     TestHelper.assert_eq(count[0], 1, "preset application fires one notification")
-    TestHelper.assert_eq(gs.get_value("gi"), "sdfgi", "high preset GI sdfgi")
+    TestHelper.assert_eq(gs.get_value("aa"), "smaa", "high preset antialiasing smaa")
     TestHelper.assert_eq(gs.get_value("cloud_shadows"), true, "high preset cloud shadows on")
     _restore(gs, saved)
 
@@ -378,6 +380,147 @@ func test_own_choices_are_not_carried_over():
     _restore(gs, saved)
 
 
+# The settings file as the game wrote it before #663: every field, for each preset.
+func _write_old_preset(preset: String, overrides := {}) -> void:
+    var fields: Array = {
+        "low": ["off", "off", false, "off", "low"],
+        "medium": ["msaa2x", "medium", true, "off", "medium"],
+        "high": ["smaa", "high", true, "sdfgi", "high"],
+        "ultra": ["smaa_msaa", "high", true, "high", "high"],
+    }[preset]
+    var stored := {
+        "preset": preset,
+        "aa": fields[0],
+        "shadow_quality": fields[1],
+        "cloud_shadows": fields[2],
+        "gi": fields[3],
+        "tonemap": "filmic",
+        "exposure": 1.0,
+        "texture_quality": fields[4],
+        "medium_shadows_carried_over": true,
+    }
+    stored.merge(overrides, true)
+    var cfg := ConfigFile.new()
+    for key: String in stored:
+        cfg.set_value("graphics", key, stored[key])
+    cfg.save(SCRATCH_CONFIG)
+
+
+func test_stored_presets_get_the_new_look():
+    var gs := _get_gs()
+    if gs == null:
+        TestHelper.fail("GraphicsSettings not injected")
+        return
+    var saved := _redirect(gs)
+    for preset: String in ["low", "medium", "high", "ultra"]:
+        _write_old_preset(preset)
+        # The second load reads what the first one stored.
+        for start in 2:
+            gs._load()
+            var at := "%s, start %d: " % [preset, start + 1]
+            TestHelper.assert_eq(gs.get_value("tonemap"), "reinhard", at + "new tone curve")
+            TestHelper.assert_eq(gs.get_value("gi"), "off", at + "no GI")
+            TestHelper.assert_eq(gs.get_value("exposure"), 1.0, at + "neutral exposure")
+            TestHelper.assert_eq(gs.matching_preset(), preset, at + "still shown as the preset")
+    _restore(gs, saved)
+
+
+func test_own_look_choices_are_kept():
+    var gs := _get_gs()
+    if gs == null:
+        TestHelper.fail("GraphicsSettings not injected")
+        return
+    var saved := _redirect(gs)
+    _write_old_preset("high", {"tonemap": "aces", "exposure": 1.4, "gi": "high"})
+    gs._load()
+    TestHelper.assert_eq(gs.get_value("tonemap"), "aces", "a chosen tone curve stays")
+    TestHelper.assert_eq(gs.get_value("exposure"), 1.4, "a chosen exposure stays")
+    TestHelper.assert_eq(gs.get_value("gi"), "high", "GI other than the preset's stays")
+    _write_old_preset("medium", {"gi": "sdfgi"})
+    gs._load()
+    TestHelper.assert_eq(gs.get_value("gi"), "sdfgi", "GI turned on over Medium stays")
+    TestHelper.assert_eq(gs.get_value("tonemap"), "reinhard", "its old default does not")
+    _write_old_preset("ultra", {"aa": "off"})
+    gs._load()
+    TestHelper.assert_eq(gs.get_value("aa"), "off", "a change elsewhere stays")
+    TestHelper.assert_eq(gs.get_value("tonemap"), "reinhard", "and does not keep the old curve")
+    TestHelper.assert_eq(gs.get_value("gi"), "off", "nor the old GI")
+    # The old values chosen now are a choice, with and without a file from before.
+    gs.set_value("tonemap", "filmic")
+    gs._load()
+    TestHelper.assert_eq(gs.get_value("tonemap"), "filmic", "Filmic chosen later is kept")
+    _remove_scratch()
+    gs._load()
+    gs.set_value("tonemap", "filmic")
+    gs._load()
+    TestHelper.assert_eq(gs.get_value("tonemap"), "filmic", "also as the first setting ever")
+    _restore(gs, saved)
+
+
+# Values of #663. They must not depend on the preset, its order or the map.
+func test_every_preset_gives_the_same_look():
+    var gs := _get_gs()
+    if gs == null:
+        TestHelper.fail("GraphicsSettings not injected")
+        return
+    var saved := _redirect(gs)
+    var tree := Engine.get_main_loop() as SceneTree
+    for map in 2:
+        var world_environment := ENV_SCENE.instantiate() as WorldEnvironment
+        var sun := SUN_SCENE.instantiate()
+        tree.root.add_child(world_environment)
+        tree.root.add_child(sun)
+        var env := world_environment.environment
+        var light := sun.get_node("DirectionalLight3D") as DirectionalLight3D
+        for preset: String in ["low", "ultra", "medium", "high", "low"]:
+            gs.apply_preset(preset)
+            gs.apply_all()
+            var at := "map %d, %s: " % [map + 1, preset]
+            TestHelper.assert_eq(env.tonemap_mode, Environment.TONE_MAPPER_REINHARDT, at + "curve")
+            TestHelper.assert_true(is_equal_approx(env.tonemap_exposure, 1.3), at + "exposure")
+            TestHelper.assert_true(is_equal_approx(env.tonemap_white, 1.5), at + "white")
+            TestHelper.assert_true(not env.sdfgi_enabled, at + "no SDFGI")
+            TestHelper.assert_true(env.adjustment_enabled, at + "colour adjustment")
+            TestHelper.assert_true(
+                is_equal_approx(env.adjustment_saturation, 1.17), at + "saturation"
+            )
+            TestHelper.assert_true(
+                is_equal_approx(env.background_energy_multiplier, 0.96), at + "sky energy"
+            )
+            TestHelper.assert_true(is_equal_approx(light.light_energy, 0.95), at + "sun energy")
+            TestHelper.assert_true(
+                is_equal_approx(light.shadow_opacity, 0.78), at + "shadow strength"
+            )
+            TestHelper.assert_eq(light.shadow_enabled, preset != "low", at + "cast shadows")
+        tree.root.remove_child(world_environment)
+        world_environment.free()
+        tree.root.remove_child(sun)
+        sun.free()
+    _restore(gs, saved)
+
+
+func test_exposure_setting_multiplies_the_exposure_of_the_scene():
+    var gs := _get_gs()
+    if gs == null:
+        TestHelper.fail("GraphicsSettings not injected")
+        return
+    var saved := _redirect(gs)
+    gs._load()
+    var tree := Engine.get_main_loop() as SceneTree
+    var world_environment := ENV_SCENE.instantiate() as WorldEnvironment
+    tree.root.add_child(world_environment)
+    var env := world_environment.environment
+    gs.set_value("exposure", 2.0)
+    TestHelper.assert_true(is_equal_approx(env.tonemap_exposure, 2.6), "2.0 doubles the 1.3")
+    gs.set_value("exposure", 0.5)
+    TestHelper.assert_true(is_equal_approx(env.tonemap_exposure, 0.65), "0.5 halves it")
+    gs.set_value("exposure", 1.0)
+    TestHelper.assert_true(is_equal_approx(env.tonemap_exposure, 1.3), "1.0 is the look again")
+    tree.root.remove_child(world_environment)
+    world_environment.free()
+    _restore(gs, saved)
+
+
 func test_environment_applies_gi_and_tonemap():
     var gs := _get_gs()
     if gs == null:
@@ -409,15 +552,14 @@ func test_preset_reapplies_when_environment_scene_loads():
     var saved := _redirect(gs)
     var tree := Engine.get_main_loop() as SceneTree
     gs.apply_preset("low")
-    var env_scene: PackedScene = load("res://scenes/environment/DefaultWorldEnvironment01.tscn")
-    var env_node: Node = env_scene.instantiate()
+    gs.set_value("gi", "sdfgi")
+    var env_node: Node = ENV_SCENE.instantiate()
     tree.root.add_child(env_node)
     var we := env_node as WorldEnvironment
     TestHelper.assert_true(
-        not we.environment.sdfgi_enabled, "low preset overrides SDFGI=true scene default on load"
+        we.environment.sdfgi_enabled, "GI turned on by hand overrides the scene default on load"
     )
-    var light_scene: PackedScene = load("res://scenes/environment/DefaultSunLight01.tscn")
-    var light_node: Node = light_scene.instantiate()
+    var light_node: Node = SUN_SCENE.instantiate()
     tree.root.add_child(light_node)
     var lights := light_node.find_children("*", "DirectionalLight3D", true, false)
     TestHelper.assert_true(not lights.is_empty(), "light scene has a DirectionalLight3D")

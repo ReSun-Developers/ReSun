@@ -20,6 +20,10 @@ const SECTION: String = "graphics"
 const PRESET_KEY: String = "preset"
 ## Set once the stored values were carried over to the current Medium (#580).
 const CARRIED_OVER_KEY: String = "medium_shadows_carried_over"
+## Set once the stored values were carried over to the default look of #663.
+const LOOK_CARRIED_OVER_KEY: String = "look_carried_over"
+## Marks an environment with the exposure of its scene, which the setting multiplies.
+const SCENE_EXPOSURE_META: StringName = &"scene_exposure"
 
 const DOMAIN_GRAPHICS: String = "graphics"
 const DOMAIN_DISPLAY: String = "display"
@@ -73,7 +77,8 @@ const SCHEMA: Dictionary = {
     "gi":
     {
         "label": "Global illumination",
-        "description": "SDFGI bounced light. Expensive; High raises the cascade count.",
+        "description":
+        "SDFGI bounced light. Costs drawing time and shows nothing at the game camera's distance.",
         "domain": DOMAIN_GRAPHICS,
         "values": ["off", "sdfgi", "high"],
         "option_labels": {"off": "Off", "sdfgi": "SDFGI", "high": "High"},
@@ -88,13 +93,13 @@ const SCHEMA: Dictionary = {
         "values": ["linear", "reinhard", "filmic", "aces"],
         "option_labels":
         {"linear": "Linear", "reinhard": "Reinhard", "filmic": "Filmic", "aces": "ACES"},
-        "default": "filmic",
+        "default": "reinhard",
         "restart_only": false,
     },
     "exposure":
     {
         "label": "Exposure",
-        "description": "Scene brightness multiplier.",
+        "description": "Brightness of the scene. 1.0 is the standard look.",
         "domain": DOMAIN_GRAPHICS,
         "values": "number",
         "min": 0.0,
@@ -136,6 +141,7 @@ const SCHEMA: Dictionary = {
     },
 }
 
+## Presets differ in cost only: GI, tone mapping and exposure are the same in all of them.
 const PRESETS: Dictionary = {
     "low":
     {
@@ -143,7 +149,7 @@ const PRESETS: Dictionary = {
         "shadow_quality": "off",
         "cloud_shadows": false,
         "gi": "off",
-        "tonemap": "filmic",
+        "tonemap": "reinhard",
         "exposure": 1.0,
         "texture_quality": "low",
     },
@@ -153,7 +159,7 @@ const PRESETS: Dictionary = {
         "shadow_quality": "medium",
         "cloud_shadows": true,
         "gi": "off",
-        "tonemap": "filmic",
+        "tonemap": "reinhard",
         "exposure": 1.0,
         "texture_quality": "medium",
     },
@@ -162,8 +168,8 @@ const PRESETS: Dictionary = {
         "aa": "smaa",
         "shadow_quality": "high",
         "cloud_shadows": true,
-        "gi": "sdfgi",
-        "tonemap": "filmic",
+        "gi": "off",
+        "tonemap": "reinhard",
         "exposure": 1.0,
         "texture_quality": "high",
     },
@@ -172,12 +178,16 @@ const PRESETS: Dictionary = {
         "aa": "smaa_msaa",
         "shadow_quality": "high",
         "cloud_shadows": true,
-        "gi": "high",
-        "tonemap": "filmic",
+        "gi": "off",
+        "tonemap": "reinhard",
         "exposure": 1.0,
         "texture_quality": "high",
     },
 }
+
+## What the presets stored before #663.
+const OLD_TONEMAP: String = "filmic"
+const OLD_PRESET_GI: Dictionary = {"low": "off", "medium": "off", "high": "sdfgi", "ultra": "high"}
 
 const SHADOW_ATLAS: Dictionary = {"off": 1024, "low": 1024, "medium": 2048, "high": 4096}
 ## The engine counts this bias in shadow map texels. A coarser map needs less of it,
@@ -255,7 +265,7 @@ func set_value(field: String, value: Variant) -> void:
     if _values.get(field) == checked:
         return
     _values[field] = checked
-    UserConfig.set_value(_config_path, SECTION, field, checked)
+    UserConfig.set_section(_config_path, SECTION, {field: checked, LOOK_CARRIED_OVER_KEY: true})
     _apply_fields(PackedStringArray([field]))
     settings_changed.emit(PackedStringArray([field]))
 
@@ -276,6 +286,7 @@ func apply_preset(name: String) -> void:
     _preset = name
     to_write[PRESET_KEY] = name
     to_write[CARRIED_OVER_KEY] = true
+    to_write[LOOK_CARRIED_OVER_KEY] = true
     UserConfig.set_section(_config_path, SECTION, to_write)
     _apply_fields(changed)
     settings_changed.emit(changed)
@@ -372,7 +383,11 @@ func _apply_environment() -> void:
         environment.sdfgi_cascades = 6
         environment.sdfgi_min_cell_size = 0.1
     environment.tonemap_mode = _tonemap_mode(String(get_value("tonemap")))
-    environment.tonemap_exposure = float(get_value("exposure"))
+    if not environment.has_meta(SCENE_EXPOSURE_META):
+        environment.set_meta(SCENE_EXPOSURE_META, environment.tonemap_exposure)
+    environment.tonemap_exposure = (
+        float(environment.get_meta(SCENE_EXPOSURE_META)) * float(get_value("exposure"))
+    )
 
 
 ## Window mode and size, applied live. Skipped under the headless driver where
@@ -443,11 +458,27 @@ func _load() -> void:
     if not cfg.has_section_key(SECTION, "resolution"):
         _values["resolution"] = _default_resolution()
     _preset = String(cfg.get_value(SECTION, PRESET_KEY, "low"))
+    if cfg.has_section(SECTION) and not cfg.has_section_key(SECTION, LOOK_CARRIED_OVER_KEY):
+        _carry_over_look()
     if (
         cfg.has_section_key(SECTION, PRESET_KEY)
         and not cfg.has_section_key(SECTION, CARRIED_OVER_KEY)
     ):
         _carry_over_medium()
+
+
+## Tone mapping and GI that still are what the stored preset set before #663 become what
+## it sets now. Any other value is the player's own choice and stays. Runs once, so that
+## choosing the old values afterwards stays possible.
+func _carry_over_look() -> void:
+    var carried := {}
+    if get_value("tonemap") == OLD_TONEMAP:
+        carried["tonemap"] = SCHEMA["tonemap"]["default"]
+    if get_value("gi") == OLD_PRESET_GI.get(_preset, "off"):
+        carried["gi"] = SCHEMA["gi"]["default"]
+    _values.merge(carried, true)
+    carried[LOOK_CARRIED_OVER_KEY] = true
+    UserConfig.set_section(_config_path, SECTION, carried)
 
 
 ## Medium used the shadow quality Low before #580, and settings are stored field by

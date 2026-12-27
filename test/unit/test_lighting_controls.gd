@@ -129,3 +129,66 @@ func test_fog_density_slider_drives_environment() -> void:
         )
     )
     _cleanup(map, hud)
+
+
+func _slider(hud: Node, slider_name: String) -> Slider:
+    var dbg := hud.get_node_or_null("DebugMenu") as Node
+    if not is_instance_valid(dbg):
+        return null
+    return (dbg.get("lighting_content") as Control).get_node_or_null(slider_name) as Slider
+
+
+func test_sliders_start_from_the_look_of_the_scene() -> void:
+    var map := _make_map()
+    var hud := _make_hud()
+    var light := map.get_node("LightPivot/DirectionalLight3D") as DirectionalLight3D
+    var env := (map.get_node("WorldEnvironment") as WorldEnvironment).environment
+    _open_lighting(hud.get_node("DebugMenu"))
+    # Values of #663. The engine applies the sky's energy twice, so 0.96 lights like 0.92.
+    var expected := {
+        "SunIntensitySlider": 0.95, "ShadowStrengthSlider": 0.78, "AmbientLightSlider": 0.96
+    }
+    for slider_name: String in expected:
+        var slider := _slider(hud, slider_name)
+        TestHelper.assert_true(
+            slider != null and is_equal_approx(slider.value, expected[slider_name]),
+            "%s starts at %s" % [slider_name, expected[slider_name]]
+        )
+    TestHelper.assert_true(is_equal_approx(light.light_energy, 0.95), "the sun keeps its energy")
+    TestHelper.assert_true(is_equal_approx(light.shadow_opacity, 0.78), "and its shadow strength")
+    TestHelper.assert_true(is_equal_approx(light.shadow_blur, 0.9), "and its shadow blur")
+    TestHelper.assert_true(
+        is_equal_approx(env.background_energy_multiplier, 0.96), "the sky keeps its energy"
+    )
+    _cleanup(map, hud)
+
+
+func test_ambient_slider_drives_the_sky_until_the_next_map() -> void:
+    var map := _make_map()
+    var hud := _make_hud()
+    var env := (map.get_node("WorldEnvironment") as WorldEnvironment).environment
+    _open_lighting(hud.get_node("DebugMenu"))
+    _slider(hud, "AmbientLightSlider").value = 0.5
+    TestHelper.assert_true(
+        is_equal_approx(env.background_energy_multiplier, 0.5), "the slider sets the sky's energy"
+    )
+    _cleanup(map, hud)
+    map = _make_map()
+    env = (map.get_node("WorldEnvironment") as WorldEnvironment).environment
+    TestHelper.assert_true(
+        is_equal_approx(env.background_energy_multiplier, 0.96), "a new map has the default again"
+    )
+    _cleanup(map)
+
+
+func test_shadow_slider_changes_only_the_strength() -> void:
+    var map := _make_map()
+    var hud := _make_hud()
+    var light := map.get_node("LightPivot/DirectionalLight3D") as DirectionalLight3D
+    _open_lighting(hud.get_node("DebugMenu"))
+    light.shadow_enabled = false
+    _slider(hud, "ShadowStrengthSlider").value = 0.4
+    TestHelper.assert_true(is_equal_approx(light.shadow_opacity, 0.4), "the strength follows")
+    TestHelper.assert_true(is_equal_approx(light.shadow_blur, 0.9), "the blur does not")
+    TestHelper.assert_true(not light.shadow_enabled, "shadows that a preset turned off stay off")
+    _cleanup(map, hud)
