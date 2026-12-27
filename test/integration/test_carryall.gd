@@ -34,10 +34,21 @@ var _ef: Node = null
 
 var _entities: Array[Node3D] = []
 var _saved_teams: Array[int] = []
+var _saved_grid_cells: Vector2i = Vector2i.ZERO
+var _saved_insets: Vector4i = Vector4i.ZERO
 
 
 func _setup() -> void:
+    # Orders are clamped to the visible bounds, and another file may have left its own.
+    _saved_grid_cells = BoundsSystem.grid_cells
+    _saved_insets = Vector4i(
+        BoundsSystem.left_inset,
+        BoundsSystem.right_inset,
+        BoundsSystem.top_inset,
+        BoundsSystem.bottom_inset
+    )
     _ts.init_grid(60, 60)
+    _set_bounds(Vector2i(60, 60), BoundsSystem.DEFAULT_VISIBLE_INSETS)
     _ts.clear()
     CellReservation.instance.clear()
     _saved_teams.clear()
@@ -66,8 +77,17 @@ func _teardown() -> void:
     ShroudSystem.cover_shroud(0)
     CellReservation.instance.clear()
     _ts.init_grid(50, 50)
+    _set_bounds(_saved_grid_cells, _saved_insets)
     _ts.clear()
     _sh.rebuild()
+
+
+func _set_bounds(grid: Vector2i, insets: Vector4i) -> void:
+    BoundsSystem.grid_cells = grid
+    BoundsSystem.left_inset = insets.x
+    BoundsSystem.right_inset = insets.y
+    BoundsSystem.top_inset = insets.z
+    BoundsSystem.bottom_inset = insets.w
 
 
 func _spawn(id: String, offset: Vector2i, player_id: int = 0) -> Node3D:
