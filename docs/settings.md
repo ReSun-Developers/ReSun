@@ -16,8 +16,8 @@ aa="off"
 shadow_quality="off"
 cloud_shadows=false
 gi="off"
-tonemap="filmic"
-exposure=1.0
+tonemap="reinhard"
+exposure=1.0            ; multiplies the exposure of the environment scene
 texture_quality="medium"
 window_mode="windowed"      ; windowed | borderless | fullscreen
 resolution="1920x1080"      ; window size when windowed
@@ -48,12 +48,19 @@ fields (`window_mode`, `resolution`) live in the same section but form a separat
 resolution applies immediately; the preset picker shows `Custom` whenever the
 quality fields match no named preset.
 
+The presets differ in cost only. The look (tone curve, exposure, sky and sun) is
+the same in all of them and is authored in `scenes/environment/`.
+
 ## Legacy migration
 
 Older builds stored camera settings under `[camera]` and `[keybinds]`. On load,
 `InputSettings` reads those keys as a fallback and copies legacy `[keybinds]`
 entries into `[input]` when the base section does not already define them, so an
 existing install keeps its bindings.
+
+Graphics settings are stored field by field. The keys `medium_shadows_carried_over`
+(#580) and `look_carried_over` (#663) mark that old preset defaults in the file were
+replaced by the current ones. That happens once and keeps values the player chose.
 
 ## Example
 

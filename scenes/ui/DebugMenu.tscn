@@ -108,6 +108,7 @@ text = "Sun Elevation"
 layout_mode = 2
 min_value = 0.0
 max_value = 90.0
+step = 0.1
 value = 36.0
 
 [node name="SunRotationLabel" type="Label" parent="Content/Panel/Margin/VBox/LightingContent"]
@@ -128,6 +129,7 @@ text = "Sun Intensity"
 layout_mode = 2
 min_value = 0.0
 max_value = 5.0
+step = 0.01
 value = 1.0
 
 [node name="ShadowStrengthLabel" type="Label" parent="Content/Panel/Margin/VBox/LightingContent"]
@@ -138,6 +140,7 @@ text = "Shadow Strength"
 layout_mode = 2
 min_value = 0.0
 max_value = 1.0
+step = 0.01
 value = 0.9
 
 [node name="AmbientLightLabel" type="Label" parent="Content/Panel/Margin/VBox/LightingContent"]
@@ -148,6 +151,7 @@ text = "Ambient Light"
 layout_mode = 2
 min_value = 0.0
 max_value = 2.0
+step = 0.01
 value = 1.0
 
 [node name="FogDensityLabel" type="Label" parent="Content/Panel/Margin/VBox/LightingContent"]
@@ -158,6 +162,7 @@ text = "Fog Density"
 layout_mode = 2
 min_value = 0.0
 max_value = 0.01
+step = 0.0001
 value = 0.001
 
 [node name="SkyRotationLabel" type="Label" parent="Content/Panel/Margin/VBox/LightingContent"]
@@ -179,6 +184,7 @@ text = "Glow Intensity"
 layout_mode = 2
 min_value = 0.0
 max_value = 2.0
+step = 0.01
 value = 0.1
 
 [node name="SunColorLabel" type="Label" parent="Content/Panel/Margin/VBox/LightingContent"]
