@@ -2260,6 +2260,10 @@ func _update_vertical(delta: float) -> void:
                 _parent.global_position.y = terrain_y
                 _vertical_state = VerticalState.GROUND
                 _land_on_arrival = false
+                var cell := CellUtil.world_to_cell(_parent.global_position)
+                var barrier := SpatialHash.instance.get_energy_barrier(cell)
+                if barrier:
+                    barrier.touch(_parent)
 
 
 func _apply_zone_desire(desired: VerticalState) -> void:

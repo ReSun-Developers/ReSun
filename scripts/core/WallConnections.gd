@@ -67,9 +67,10 @@ static func refresh(entity: Node3D) -> void:
         art.refresh_connections()
 
 
-## Shows the pieces of `body` that fit the neighbours of `cell`.
-static func show_pieces(body: Node3D, art: ArtData, cell: Vector2i) -> void:
-    var mask := _mask_at(cell, art)
+## Shows the pieces of `body` that fit the neighbours of `cell`, or the sides in
+## `joined_sides` when that is not negative.
+static func show_pieces(body: Node3D, art: ArtData, cell: Vector2i, joined_sides: int = -1) -> void:
+    var mask := joined_sides if joined_sides >= 0 else _mask_at(cell, art)
     for piece: Node3D in body.find_children("*__????", "Node3D", true, false):
         var fitting := String(piece.name).right(4)
         if fitting.is_valid_hex_number():

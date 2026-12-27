@@ -179,6 +179,21 @@ shapes, in place, and the engine shows those that fit. `ArtData.connects_to` lis
 - The damaged body needs the same shapes. Its pieces may be different ones.
 - A gate is joined at its two ends only and needs no pieces, nor does a tower.
 
+### Laser fence
+
+The fence is off when a post has no power or is not finished, and "off" must be visible. It takes two GLBs for
+the section:
+
+- The body is the look when off: rail, bed or emitters, without beams.
+- The beams are a GLB of their own. In the section's `ArtData`, add one `AnimClipData` to `animations`:
+  `role = ACTIVE`, `model_path`, and `hidden_offline = true`. It may have an animation, but does not need one.
+- Both need pieces for a run from north to south (`aaaa` or `f0f0`) and from west to east (`cccc` or `ff00`).
+  A section has only these two shapes. Emissive surfaces of the body are dark while the fence is off.
+
+The post is a wall model with one arm per side. An arm shows only where a run starts. Things that glow go in the
+body, where they are dark without power, or in an `ACTIVE` clip. A `BUILDUP` clip is optional; the fence stays
+off for as long as it plays.
+
 ## Export and import
 
 1. Export with **File → Export → glTF 2.0**, format GLB, default options. Images must be PNG: JPEG has no alpha.
