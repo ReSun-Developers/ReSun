@@ -179,9 +179,13 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 ## Whether units can reload ammunition at this building.
 # ponytail: schema-first, no consumer yet
 @export var unit_reload: bool = false
-## Upgrade IDs available at this building (e.g., ["WEAP_UPGRADE"]).
-# ponytail: schema-first, no consumer yet
-@export var upgrades: PackedStringArray = []
+## Number of upgrades this building takes (TS `Upgrades`). 0 = none.
+@export var upgrade_slots: int = 0
+## Entity id of the building this upgrade is placed on (TS `PowersUpBuilding`).
+## Empty = not an upgrade. An upgrade adds its power and its weapons to the host.
+## TS gives upgrades that exclude each other a positive `PowersUpToLevel`; here such
+## a host has a single slot.
+@export var powers_up_building: String = ""
 
 ## Factory — which production queue this entity belongs to (used for queue routing).
 @export_group("Factory")
@@ -372,6 +376,7 @@ func validate() -> PackedStringArray:
         errors.append("EntityData: id is empty")
     if (
         strength <= 0
+        and not is_upgrade()
         and entity_type != EntityType.TERRAIN
         and entity_type != EntityType.OVERLAY
         and entity_type != EntityType.SMUDGE
@@ -384,7 +389,7 @@ func validate() -> PackedStringArray:
     for weapon in weapons:
         if weapon and weapon.id.is_empty():
             errors.append("%s: weapon has empty id" % id)
-    if buildable and strength <= 0:
+    if buildable and strength <= 0 and not is_upgrade():
         errors.append("%s: buildable building must have strength > 0" % id)
     var rules := GlobalRules.get_current()
     if rules:
@@ -437,6 +442,11 @@ func resolved_mount_groups() -> Array[WeaponMountGroupData]:
         group.socket_ids = PackedStringArray([sole.id])
         groups.append(group)
     return groups
+
+
+## True for an add-on that is plugged into a host building.
+func is_upgrade() -> bool:
+    return not powers_up_building.is_empty()
 
 
 func has_special_abilities() -> bool:

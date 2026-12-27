@@ -176,6 +176,10 @@ static func load_map_into(path: String, parent: Node) -> Array[Dictionary]:
             if rotation_y != 0.0:
                 if entity_data and entity_data.entity_type != EntityData.EntityType.BUILDING:
                     _apply_rotation_with_slope(entity, rotation_y)
+        for upgrade_id: String in entry_dict.get("upgrades", []):
+            var host := UpgradeHostComponent.of(entity)
+            if host == null or not host.install(EntityFactory.get_entity_data(upgrade_id)):
+                push_warning("MapLoader: %s does not take upgrade %s" % [entity_id, upgrade_id])
         var current_health: int = entry_dict.get("current_health", 0)
         if current_health > 0:
             var hp := entity.get_node_or_null("HealthComponent") as HealthComponent

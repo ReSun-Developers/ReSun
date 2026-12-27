@@ -6,4 +6,5 @@
 script = ExtResource("1_script")
 id = "GDI_COMPONENT_TOWER"
 is_remappable = true
+power_up1_loc = Vector3(0, 3, 0)
 placeholder_size = Vector3(2.0, 3.0, 2.0)

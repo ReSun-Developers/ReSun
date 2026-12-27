@@ -37,6 +37,10 @@ var _shows_damaged: bool = false
 ## and fog ghost.
 var _turrets: Dictionary[String, Node3D] = {}
 var _turret_aim: TurretComponent = null
+var _upgrade_host: UpgradeHostComponent = null
+## Nodes of the installed upgrades, by slot. Children of the body, like the turrets.
+var _upgrade_nodes: Array[UpgradeVisual] = []
+var _upgrades_outdated: bool = false
 
 ## Instantiated animation clips. Each record:
 ## {entry: AnimClipData, node, player, anim_name, damaged_node, damaged_player,
@@ -140,6 +144,9 @@ func _connect_siblings() -> void:
     _turret_aim = parent.get_node_or_null("TurretComponent") as TurretComponent
     if _turret_aim and not _turret_aim.yaw_changed.is_connected(_on_turret_yaw_changed):
         _turret_aim.yaw_changed.connect(_on_turret_yaw_changed)
+    _upgrade_host = UpgradeHostComponent.of(parent)
+    if _upgrade_host and not _upgrade_host.upgrades_changed.is_connected(_on_upgrades_changed):
+        _upgrade_host.upgrades_changed.connect(_on_upgrades_changed)
     _stats = parent.get_node_or_null("StatsComponent") as StatsComponent
     if _is_remappable and not Engine.is_editor_hint():
         if _stats and not _stats.player_id_changed.is_connected(refresh_team_color):
@@ -291,6 +298,7 @@ func refresh_visual() -> void:
             body.visible = _cover.is_empty()
         return
     _shows_damaged = _is_damaged and _ensure_damaged_body()
+    _redraw_upgrades()
     _mount_turrets()
     _model_root.visible = _cover.is_empty() and not _shows_damaged
     if is_instance_valid(_damaged_root):
@@ -375,6 +383,12 @@ func _mount_turrets() -> void:
         if _turrets[socket_id].get_parent() != body:
             _turrets[socket_id].reparent(body, false)
         _pose_turret(socket_id, _turret_aim.get_yaw(socket_id))
+    for slot in _upgrade_nodes.size():
+        if _upgrade_nodes[slot].get_parent() != body:
+            _upgrade_nodes[slot].reparent(body, false)
+        _upgrade_nodes[slot].transform = (
+            _entity_to_body() * Transform3D(Basis(), art_data.upgrade_position(slot))
+        )
 
 
 func _on_turret_yaw_changed(socket_id: String) -> void:
@@ -386,8 +400,39 @@ func _on_turret_yaw_changed(socket_id: String) -> void:
 
 ## Sockets are relative to the entity, and a body may have an offset of its own.
 func _pose_turret(socket_id: String, yaw: float) -> void:
-    var to_body := (transform * get_model_root().transform).affine_inverse()
-    _turrets[socket_id].transform = to_body * art_data.get_socket(socket_id).local_transform(yaw)
+    var pose := _turret_aim.get_socket(socket_id).local_transform(yaw)
+    _turrets[socket_id].transform = _entity_to_body() * pose
+
+
+func _entity_to_body() -> Transform3D:
+    return (transform * get_model_root().transform).affine_inverse()
+
+
+## An upgrade can bring the host other weapons, and with them another turret.
+func _on_upgrades_changed() -> void:
+    _turret_aim = get_parent().get_node_or_null("TurretComponent") as TurretComponent
+    if _turret_aim and not _turret_aim.yaw_changed.is_connected(_on_turret_yaw_changed):
+        _turret_aim.yaw_changed.connect(_on_turret_yaw_changed)
+    _upgrades_outdated = true
+    refresh_visual()
+
+
+## Called only while the body is no fog ghost, which must not show a new upgrade.
+func _redraw_upgrades() -> void:
+    if not _upgrades_outdated:
+        return
+    _upgrades_outdated = false
+    for node: Node3D in _upgrade_nodes + _turrets.values():
+        node.free()
+    _upgrade_nodes.clear()
+    _turrets.clear()
+    for upgrade in _upgrade_host.get_upgrades():
+        var node := UpgradeVisual.create(upgrade.art_data)
+        _upgrade_nodes.append(node)
+        get_model_root().add_child(node)
+        _apply_team_color(node)
+        ModelLights.cap_ranges(node)
+    _add_turrets()
 
 
 ## A model that finishes loading while its entity is already fogged parents

@@ -49,6 +49,14 @@ A turret that yaws is its own GLB:
 - On a structure the same turret also stands on the damaged body, so keep the mounting point there.
   Emission and lights in the turret follow the power of the structure like those of the body.
 
+A building upgrade (the tower's weapons, the plant's turbine) is its own GLB with its own art data:
+
+- Its origin is put at the slot of the host: `power_up1_loc` to `power_up3_loc` in the host's art, in
+  engine axes and world units from the centre of the host's footprint. The first upgrade gets the first
+  slot.
+- A weapon's art has its turret as a socket. The pivot is relative to the origin of the upgrade.
+- An animation inside the GLB loops when the upgrade's art lists an `IDLE` clip without a `model_path`.
+
 ## Unit animation
 
 A unit's body can be animated with a skeleton, by animating objects, or both. The engine samples the

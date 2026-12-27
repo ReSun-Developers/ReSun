@@ -149,18 +149,18 @@ func _place_anywhere_active() -> bool:
 
 
 func can_place(building_type: EntityData, origin_cell: Vector2i) -> bool:
+    # An upgrade cannot stand on its own, so no cheat places it without a host.
+    if building_type.is_upgrade():
+        return not _upgrade_host_entry(building_type, origin_cell).is_empty()
+
     # Cheat mode: place anywhere (skip cell checks, keep bounds check)
     if _place_anywhere_active():
         return _is_in_bounds(origin_cell)
 
     # Bounds and play area — BuildingManager-only knowledge
-    for dx in building_type.foundation.x:
-        for dz in building_type.foundation.y:
-            var cell := origin_cell + Vector2i(dx, dz)
-            if not _is_in_bounds(cell):
-                return false
-            if not _is_in_play_area(cell):
-                return false
+    for cell in FoundationComponent.footprint_cells(building_type.foundation, origin_cell):
+        if not _is_in_bounds(cell) or not _is_in_play_area(cell):
+            return false
 
     # Cell availability + terrain height variation — canonical footprint check
     if not FoundationComponent.footprint_buildable(building_type.foundation, origin_cell):
@@ -240,16 +240,74 @@ func _adjacent_reachable_cells(building_type: EntityData) -> Dictionary:
     )
 
 
-## White region clamped to the map — out-of-bounds cells never render.
+## White region clamped to the map — out-of-bounds cells never render. An upgrade
+## can only go on the structures that take it.
 func _white_cells_in_bounds(building_type: EntityData) -> Array[Vector2i]:
     var cells: Array[Vector2i] = []
+    if building_type.is_upgrade():
+        for entry in _buildings:
+            if _takes_upgrade(entry, building_type):
+                var foundation: Vector2i = entry["type"].foundation
+                cells.append_array(FoundationComponent.footprint_cells(foundation, entry["origin"]))
+        return cells
     for cell in _adjacent_reachable_cells(building_type):
         if _is_in_bounds(cell):
             cells.append(cell)
     return cells
 
 
+func _takes_upgrade(entry: Dictionary, upgrade: EntityData) -> bool:
+    if not is_instance_valid(entry.get("node")):
+        return false
+    var host := UpgradeHostComponent.of(entry["node"])
+    return host != null and host.accepts(upgrade, PlayerManager.get_local_player_id())
+
+
+## Registry entry of the local player's structure over `cell` that takes `upgrade`,
+## or {}.
+func _upgrade_host_entry(upgrade: EntityData, cell: Vector2i) -> Dictionary:
+    for entry in _buildings:
+        if not _takes_upgrade(entry, upgrade):
+            continue
+        if Rect2i(entry["origin"], entry["type"].foundation).has_point(cell):
+            return entry
+    return {}
+
+
+## Plugs an upgrade into the structure over `cell`: charged like a building, but it
+## never becomes an entity of its own.
+func _place_upgrade(upgrade: EntityData, cell: Vector2i) -> bool:
+    var entry := _upgrade_host_entry(upgrade, cell)
+    if entry.is_empty():
+        return false
+    var pid := PlayerManager.get_local_player_id()
+    var was_ready: bool = ProductionManager.is_ready_to_place(pid, upgrade.id)
+    if not was_ready and not _charge(pid, upgrade):
+        return false
+    UpgradeHostComponent.of(entry["node"]).install(upgrade)
+    TriggerEngine.notify_built(TriggerEngine.house_for_player(pid), upgrade.id)
+    _finish_placement(pid, upgrade, was_ready)
+    return true
+
+
+func _charge(pid: int, building_type: EntityData) -> bool:
+    if EconomyManager.deduct(pid, building_type.cost, "build:%s" % building_type.id):
+        return true
+    push_warning("[BuildingManager] Insufficient funds for %s" % building_type.id)
+    return false
+
+
+## Resumes the production queue and uses up the ready entry of a paid building.
+func _finish_placement(pid: int, building_type: EntityData, was_ready: bool) -> void:
+    ProductionManager.clear_waiting_for_placement(pid)
+    if was_ready:
+        ProductionManager.consume_ready_building(pid, building_type.id)
+
+
 func place_building(building_type: EntityData, origin_cell: Vector2i) -> bool:
+    if building_type.is_upgrade():
+        return _place_upgrade(building_type, origin_cell)
+
     var pid := PlayerManager.get_local_player_id()
     # A production-paid building committing through any placement path (build
     # mode or the cheat ghost) must not charge twice; its ready entry is
@@ -265,11 +323,8 @@ func place_building(building_type: EntityData, origin_cell: Vector2i) -> bool:
         return false
 
     # Deduct cost unless already paid via the production queue
-    if not was_ready:
-        var reason := "build:%s" % building_type.id
-        if not EconomyManager.deduct(pid, building_type.cost, reason):
-            push_warning("[BuildingManager] Insufficient funds for %s" % building_type.id)
-            return false
+    if not was_ready and not _charge(pid, building_type):
+        return false
 
     var world_pos := _cell_origin_to_world(origin_cell, building_type.foundation)
     var max_height := _get_max_height(origin_cell, building_type.foundation)
@@ -299,11 +354,7 @@ func place_building(building_type: EntityData, origin_cell: Vector2i) -> bool:
     if art:
         art.play_buildup()
 
-    # Resume production queue for this player
-    ProductionManager.clear_waiting_for_placement(pid)
-    if was_ready:
-        ProductionManager.consume_ready_building(pid, building_type.id)
-
+    _finish_placement(pid, building_type, was_ready)
     return true
 
 
@@ -364,6 +415,10 @@ func _ensure_grid_overlay() -> void:
 func _resolve_highlight_cell_state(cell: Vector2i) -> int:
     if not _is_in_bounds(cell):
         return PlacementGridOverlay.CellState.HIDDEN
+    if current_building_type and current_building_type.is_upgrade():
+        if _upgrade_host_entry(current_building_type, cell).is_empty():
+            return PlacementGridOverlay.CellState.BLOCKED
+        return PlacementGridOverlay.CellState.FREE
     if _is_in_play_area(cell) and _is_cell_free(cell):
         return PlacementGridOverlay.CellState.FREE
     return PlacementGridOverlay.CellState.BLOCKED
@@ -383,21 +438,64 @@ func _update_preview_position() -> void:
     if not camera:
         return
 
-    var hit: Variant = TerrainSystem.mouse_ray_to_terrain(camera, mouse_pos)
-    if hit == null:
+    var pointed: Variant = pointed_origin(current_building_type, camera, mouse_pos)
+    if pointed == null:
         _preview.visible = false
         return
-    var hit_pos := hit as Vector3
-
-    var mouse_cell := CellUtil.world_to_cell(hit_pos)
-    var origin_cell := (
-        mouse_cell
-        - Vector2i(current_building_type.foundation.x >> 1, current_building_type.foundation.y >> 1)
-    )
+    var origin_cell := pointed as Vector2i
 
     var valid := can_place(current_building_type, origin_cell)
     _update_preview_mesh(valid, origin_cell)
     _preview.visible = true
+
+
+## Origin cell for `building_type` at a screen position, or null off the terrain. An
+## upgrade goes on the structure the pointer is on, whose walls hide the ground
+## behind them.
+func pointed_origin(building_type: EntityData, camera: Camera3D, screen_pos: Vector2) -> Variant:
+    if building_type.is_upgrade():
+        var entry := _building_under_pointer(camera, screen_pos)
+        if not entry.is_empty():
+            return entry["origin"]
+    var hit: Variant = TerrainSystem.mouse_ray_to_terrain(camera, screen_pos)
+    if hit == null:
+        return null
+    return EntityPlacer.building_origin_for(building_type, hit as Vector3)
+
+
+## Where `upgrade` would sit on the structure over `cell`, or null when none takes it.
+func upgrade_position_at(upgrade: EntityData, cell: Vector2i) -> Variant:
+    var entry := _upgrade_host_entry(upgrade, cell)
+    if entry.is_empty():
+        return null
+    var art: ArtData = entry["type"].art_data
+    var slot := UpgradeHostComponent.of(entry["node"]).get_upgrades().size()
+    var offset := art.upgrade_position(slot) if art else Vector3.ZERO
+    return (entry["node"] as Node3D).global_transform * offset
+
+
+## Registry entry of the nearest structure whose box the pointer ray enters, or {}.
+func _building_under_pointer(camera: Camera3D, screen_pos: Vector2) -> Dictionary:
+    var from := camera.project_ray_origin(screen_pos)
+    var direction := camera.project_ray_normal(screen_pos)
+    var nearest := {}
+    var nearest_distance := INF
+    for entry in _buildings:
+        var node := entry.get("node") as Node3D
+        var data := entry.get("type") as EntityData
+        if not is_instance_valid(node) or data == null:
+            continue
+        var size := Vector3(
+            data.foundation.x * CellUtil.CELL_SIZE,
+            data.height,
+            data.foundation.y * CellUtil.CELL_SIZE
+        )
+        var corner := node.global_position - Vector3(size.x, 0.0, size.z) * 0.5
+        var hit: Variant = AABB(corner, size).intersects_ray(from, direction)
+        if hit != null and from.distance_to(hit) < nearest_distance:
+            nearest = entry
+            nearest_distance = from.distance_to(hit)
+    return nearest
 
 
 func _update_preview_mesh(_valid: bool, origin_cell: Vector2i) -> void:
@@ -405,6 +503,14 @@ func _update_preview_mesh(_valid: bool, origin_cell: Vector2i) -> void:
         return
 
     _ensure_grid_overlay()
+    if current_building_type.is_upgrade():
+        var entry := _upgrade_host_entry(current_building_type, origin_cell)
+        if not entry.is_empty():
+            _grid_overlay.set_cursor(entry["origin"], entry["type"].foundation)
+            if _building_preview:
+                _building_preview.position = upgrade_position_at(current_building_type, origin_cell)
+                _building_preview.visible = true
+            return
     (
         _grid_overlay
         . set_cursor(
@@ -482,16 +588,9 @@ func _try_place_building(screen_pos: Vector2) -> void:
     if not camera:
         return
 
-    var hit: Variant = TerrainSystem.mouse_ray_to_terrain(camera, screen_pos)
-    if hit == null:
+    var origin_cell: Variant = pointed_origin(current_building_type, camera, screen_pos)
+    if origin_cell == null:
         return
-    var hit_pos := hit as Vector3
-
-    var mouse_cell := CellUtil.world_to_cell(hit_pos)
-    var origin_cell := (
-        mouse_cell
-        - Vector2i(current_building_type.foundation.x >> 1, current_building_type.foundation.y >> 1)
-    )
     if not place_building(current_building_type, origin_cell):
         # TODO: play invalid placement SFX
         push_warning("[BuildingManager] Cannot place here")
@@ -519,7 +618,8 @@ func _get_camera_3d() -> Camera3D:
 
 
 ## Sells a building. One with a BUILDUP clip folds up first and stays a normal,
-## destructible structure until then; the sale commits when it is folded up.
+## destructible structure until then; the sale commits when it is folded up. As long
+## as it has upgrades, each sale takes out and refunds the newest one instead.
 ## Returns false when the sale is refused.
 func sell_building(building_node: Node3D) -> bool:
     var idx := _find_building_index(building_node)
@@ -535,7 +635,23 @@ func sell_building(building_node: Node3D) -> bool:
     # sell order generator.
     if owner_id < 0 or owner_id != PlayerManager.get_local_player_id():
         return false
+    var host := UpgradeHostComponent.of(building_node)
+    if host and not host.get_upgrades().is_empty():
+        if StructureTransitionComponent.is_active_on(building_node):
+            return false
+        _refund(owner_id, host.remove_last())
+        return true
     return StructureTransitionComponent.fold_up(building_node, _commit_sale.bind(building_node))
+
+
+## Pays the rules-configurable share of the cost back to `owner_id`.
+func _refund(owner_id: int, entity_data: EntityData) -> void:
+    var rules := GlobalRules.get_current()
+    var refund_pct: float = rules.refund_percent if rules else 0.5
+    var refund: int = int(entity_data.cost * refund_pct)
+    EconomyManager.add(
+        owner_id, refund, "sell:%s" % entity_data.id, EconomyManager.get_default_category(), true
+    )
 
 
 func _commit_sale(building_node: Node3D) -> void:
@@ -545,13 +661,7 @@ func _commit_sale(building_node: Node3D) -> void:
     var entry: Dictionary = _buildings[idx]
     var entity_data: EntityData = entry.get("type") as EntityData
     var owner_id := _building_owner(building_node, entry)
-    # Refund a rules-configurable share of the cost to the building's owner.
-    var rules := GlobalRules.get_current()
-    var refund_pct: float = rules.refund_percent if rules else 0.5
-    var refund: int = int(entity_data.cost * refund_pct)
-    EconomyManager.add(
-        owner_id, refund, "sell:%s" % entity_data.id, EconomyManager.get_default_category(), true
-    )
+    _refund(owner_id, entity_data)
     # Unregister from prerequisite system for the owner.
     PrerequisiteSystem.unregister_building(owner_id, entity_data)
     TriggerEngine.notify_removed(
