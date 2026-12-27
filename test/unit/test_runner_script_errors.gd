@@ -4,6 +4,7 @@ extends Node
 # because a test that fails on purpose cannot run inside this suite.
 
 const CASES_DIR := "res://test/fixtures/runner/"
+const LEFTOVERS_DIR := "res://test/fixtures/runner_leftovers/"
 const BROKEN_DIR := "user://runner_broken_suite/"
 
 
@@ -24,7 +25,7 @@ func test_script_errors_decide_the_result() -> void:
         else:
             continue
         judged += 1
-    TestHelper.assert_eq(judged, 9, "every case has a verdict")
+    TestHelper.assert_eq(judged, 11, "every case has a verdict")
     TestHelper.assert_true(
         log_text.contains(
             (
@@ -37,6 +38,32 @@ func test_script_errors_decide_the_result() -> void:
     TestHelper.assert_true(
         log_text.contains("message: 'the test ran no assertion'"), "an empty test says why it fails"
     )
+
+
+## Every fixture test passes; the errors come outside of them. The last file also
+## defers a quit(), which must not replace the runner's exit code.
+func test_errors_outside_the_tests_fail_the_run() -> void:
+    var output: Array = []
+    var exit_code := _run(LEFTOVERS_DIR, output)
+    var log_text: String = output[0]
+
+    TestHelper.assert_eq(exit_code, 1, "a run with errors outside its tests exits with 1")
+    for case_name in ["test_passes_then_free_fails", "test_passes_then_deferred_calls_fail"]:
+        TestHelper.assert_true(_has_result(log_text, "ok", case_name), case_name)
+    for error in [
+        "'new' in base 'GDScript'. Expected 1 argument",
+        "'missing_on_free'",
+        "'missing_in_deferred_call'",
+        "'missing_on_exit_tree'",
+    ]:
+        var line := RegEx.create_from_string("(?m)^      message: .*" + error.replace("'", "''"))
+        TestHelper.assert_true(line.search(log_text) != null, "reported: " + error)
+
+
+func test_folder_without_tests_fails_the_run() -> void:
+    var output: Array = []
+    TestHelper.assert_eq(_run("res://test/no_such_folder/", output), 1, "nothing ran")
+    TestHelper.assert_true(output[0].contains("no test ran"), "the run says why it fails")
 
 
 func test_unparsable_suite_fails_the_run() -> void:

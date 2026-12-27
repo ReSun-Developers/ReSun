@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Script errors fail the test
-The runner SHALL fail a `test_*` method for every script error raised while it runs, whether in the test or in code it calls, and SHALL report the error's text, file and line. This SHALL hold in headless runs and in every output format. Errors reported with `push_error()`, warnings, and engine errors SHALL NOT fail a test, because the code runs on after them.
+The runner SHALL fail a `test_*` method for every script error raised while it runs, whether in the test or in code it calls, and SHALL report the error's text, file and line. A call that the engine could not make, such as a signal handler with the wrong number of arguments, SHALL count the same. This SHALL hold in headless runs and in every output format. Errors reported with `push_error()`, warnings, and other engine errors SHALL NOT fail a test, because the code runs on after them.
 
 #### Scenario: Error after a passed assertion
 - **WHEN** a test passes one assertion and then hits a script error
@@ -14,6 +14,17 @@ The runner SHALL fail a `test_*` method for every script error raised while it r
 #### Scenario: Pushed error
 - **WHEN** a test makes the code call `push_error()` and all assertions pass
 - **THEN** the test is reported PASS
+
+### Requirement: Script errors outside the tests fail the run
+The runner SHALL fail the run for script errors that belong to no test: while it creates or frees a suite, and in calls and node deletions that the tests deferred to the end of the frame. It SHALL report them with their text, file and line. A `quit()` from a test SHALL NOT change the exit code.
+
+#### Scenario: Suite cannot be created
+- **WHEN** the runner cannot create a suite because its `_init()` needs an argument
+- **THEN** the error is reported and the run exits with a non-zero code
+
+#### Scenario: Deferred error
+- **WHEN** a test passes and a call it deferred hits a script error after the last test
+- **THEN** the error is reported and the run exits with a non-zero code
 
 ### Requirement: Expected script errors are announced
 `TestHelper.expect_script_error(text)` SHALL announce one script error whose text contains `text`. An announced error SHALL count as a passed assertion. An announced error that does not occur SHALL fail the test.
@@ -31,7 +42,7 @@ The runner SHALL fail a `test_*` method for every script error raised while it r
 - **THEN** the test is reported FAIL
 
 ### Requirement: Tests and suites that check nothing fail
-The runner SHALL fail a `test_*` method that ends without an assertion. A test file that cannot be loaded or parsed SHALL fail the run and SHALL be named in the output.
+The runner SHALL fail a `test_*` method that ends without an assertion, and one that stops at an `await`, because no frame passes between tests and the rest would never run. A test file that cannot be loaded or parsed SHALL fail the run and SHALL be named in the output. A run without any test SHALL fail.
 
 #### Scenario: No assertion
 - **WHEN** a test method ends without an assertion

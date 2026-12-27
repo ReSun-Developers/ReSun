@@ -36,6 +36,20 @@ func test_fails_no_assertion() -> void:
     pass
 
 
+func test_fails_handler_with_wrong_arguments() -> void:
+    var node := Node.new()
+    node.child_order_changed.connect(_needs_an_argument)
+    node.add_child(Node.new())
+    node.free()
+    TestHelper.assert_true(true)
+
+
+func test_fails_await() -> void:
+    TestHelper.assert_true(true)
+    await (Engine.get_main_loop() as SceneTree).process_frame
+    TestHelper.fail("never reached, and nobody would notice")
+
+
 func test_passes_after_failed_tests() -> void:
     TestHelper.assert_true(true)
 
@@ -48,6 +62,10 @@ func test_passes_announced_error() -> void:
 func test_passes_push_error() -> void:
     push_error("wrong data on purpose")
     TestHelper.assert_true(true)
+
+
+func _needs_an_argument(_node: Node) -> void:
+    pass
 
 
 func _raise_script_error() -> void:

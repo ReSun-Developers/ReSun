@@ -117,7 +117,8 @@ Test files use `TestHelper` class (`test/test_helper.gd`) with static assertions
 - `TestHelper.expect_script_error(text)` — announces one script error that the test provokes on purpose
 
 The runner fails a test that raises a script error, in its own code or in the code it calls, and a test
-that ends without an assertion. `push_error()` does not fail a test. The suite object itself is **not**
+that ends without an assertion. `push_error()` does not fail a test. The whole run is one frame: a test
+that stops at an `await` fails, and an error in a call that a test deferred fails the run. The suite object itself is **not**
 in the scene tree: add nodes that need `_ready()` or `get_tree()` to `(Engine.get_main_loop() as SceneTree).root` and `free()` them at the end.
 
 The runner auto-injects autoloads as shorthand vars: `_ts` (TerrainSystem), `_sh` (SpatialHash), `_sm` (SelectionManager), `_bm` (BuildingManager), `_em` (EconomyManager), `_pm` (PlayerManager), `_am` (AudioManager), `_ss` (ShroudSystem).
