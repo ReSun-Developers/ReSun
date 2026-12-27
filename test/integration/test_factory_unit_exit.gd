@@ -400,6 +400,7 @@ func test_unit_that_stops_on_the_bib_is_out_and_stays_there() -> void:
     _mover(unit)._finish_stop()
     _run(DT * 3)
     TestHelper.assert_eq(_units.size(), 2, "the next one comes")
+    _run(EXIT_SECONDS)
     TestHelper.assert_eq(_cell(unit).x, HOME.x + 3, "the first one obeys")
     _teardown()
 

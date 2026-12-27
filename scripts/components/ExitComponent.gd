@@ -155,7 +155,6 @@ func _finish_exit(unit: Node3D) -> void:
     _is_leaving = false
     _delay_timer = 0.0
     _rally_component = null
-    _next_goal = null
     if unit and goal != null:
         var mc := _mover_of(unit)
         if mc:
