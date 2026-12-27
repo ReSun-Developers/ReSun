@@ -25,12 +25,18 @@ func _exit_tree() -> void:
     _set_depot(null)
 
 
+## True from the order to go to a depot until the unit is whole or the order ends.
+static func has_order(entity: Node) -> bool:
+    var repair := entity.get_node_or_null("RepairClientComponent") as RepairClientComponent
+    # Asked this way because `_depot` may be gone already.
+    return repair != null and repair.is_processing()
+
+
 ## Ends the errand for a player order that replaces it.
 static func abandon(entity: Node) -> void:
-    var repair := entity.get_node_or_null("RepairClientComponent") as RepairClientComponent
-    # Asked this way because `_depot` may be gone already, and the client must not
-    # stop the new order one frame later.
-    if repair and repair.is_processing():
+    # Also when the depot is gone: the client must not stop the new order one frame later.
+    if has_order(entity):
+        var repair := entity.get_node("RepairClientComponent") as RepairClientComponent
         repair._set_depot(null)
         repair._client.cancel()
 

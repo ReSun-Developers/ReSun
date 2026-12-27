@@ -14,6 +14,8 @@ const RIFLE: String = "GDI_LIGHT_INFANTRY"
 const MEDIC: String = "GDI_MEDIC"
 const REPAIRER: String = "NOD_MOBILE_REPAIR_VEHICLE"
 const TICK_TANK: String = "NOD_TICK_TANK"
+const HOVER: String = "GDI_HOVER_MLRS"
+const CARRYALL: String = "GDI_CARRYALL"
 const ARM: String = "res://__depot_arm__.tscn"
 const LIGHTS: String = "res://__depot_lights__.tscn"
 const UNLOADING: int = DockClientComponent.State.UNLOADING
@@ -114,7 +116,7 @@ func _spawn(
 
 ## `guard` lets idle units look for targets by themselves.
 func _tick(frames: int, guard: bool = false) -> void:
-    var bodies: Array[String] = ["MovementController", "CombatComponent"]
+    var bodies: Array[String] = ["MovementController", "CombatComponent", "CarryallComponent"]
     if guard:
         bodies.append("GuardComponent")
     for i in frames:
@@ -125,7 +127,8 @@ func _tick(frames: int, guard: bool = false) -> void:
                 continue
             for part in bodies:
                 var body := entity.get_node_or_null(part)
-                if body:
+                # A unit on the hook of a Carryall is switched off.
+                if body and body.can_process():
                     body._physics_process(DT)
             for part in [
                 "DockHostComponent",
@@ -136,7 +139,7 @@ func _tick(frames: int, guard: bool = false) -> void:
                 "DeployComponent",
             ]:
                 var component := entity.get_node_or_null(part)
-                if component and component.is_processing():
+                if component and component.is_processing() and component.can_process():
                     component._process(DT)
             if entity.has_node("DockRepairComponent"):
                 for player in entity.find_children("*", "AnimationPlayer", true, false):
@@ -167,6 +170,10 @@ func _state(entity: Node3D) -> int:
 
 func _host(depot: Node3D) -> DockHostComponent:
     return depot.get_node("DockHostComponent") as DockHostComponent
+
+
+func _load(carryall: Node3D) -> Node3D:
+    return (carryall.get_node("CarryallComponent") as CarryallComponent).get_load()
 
 
 func _repair(depot: Node3D) -> DockRepairComponent:
@@ -681,6 +688,123 @@ func test_deploy_order_on_the_pad_ends_the_repair_and_frees_the_depot() -> void:
     TestHelper.assert_eq(_missing(tank), missing, "without any more repair")
     TestHelper.assert_eq(_host(depot).current_docker, null, "the depot is free")
     _teardown()
+
+
+func test_hover_vehicle_is_repaired_and_leaves() -> void:
+    _setup()
+    var depot := _spawn(DEPOT, Vector2i.ZERO)
+    var hover := _spawn(HOVER, Vector2i(8, 0), 50)
+    var tank := _spawn(TANK, Vector2i(8, 3), DAMAGE)
+    _click([hover], depot)
+    _click([tank], depot)
+    TestHelper.assert_eq(_state(tank), QUEUED, "setup: the tank comes second")
+    _tick(3000)
+    TestHelper.assert_eq(_missing(hover), 0, "the hover vehicle is whole")
+    TestHelper.assert_true(not _on_plate(hover), "and made room: %s" % _cell(hover))
+    TestHelper.assert_eq(_missing(tank), 0, "the next one had its turn")
+    TestHelper.assert_eq(_host(depot).current_docker, null, "the depot is free")
+    _teardown()
+
+
+# --- Carryall -----------------------------------------------------------------
+
+
+## Sends the Carryall for `unit` and flies it to `offset`, where it stands on its own again.
+func _airlift(carryall: Node3D, unit: Node3D, offset: Vector2i, how: String) -> void:
+    TestHelper.assert_true(
+        _tick_until(func() -> bool: return _load(carryall) == unit, 1200), "%s: lifted" % how
+    )
+    _click([carryall], null, offset)
+    TestHelper.assert_true(
+        _tick_until(func() -> bool: return _load(carryall) == null, 1800), "%s: set down" % how
+    )
+    TestHelper.assert_eq(_cell(unit), offset, "%s: where it was ordered to" % how)
+
+
+func test_carryall_takes_a_vehicle_away_from_the_depot() -> void:
+    for how: String in ["waiting", "driving in", "under repair"]:
+        for id: String in [TANK, HARVESTER]:
+            var what := "%s, %s" % [id, how]
+            _setup()
+            var depot := _spawn(DEPOT, Vector2i.ZERO)
+            # From far away the next unit gets the pad before the Carryall is there.
+            var start := Vector2i(3, -6) if id == TANK else Vector2i(-22, -2)
+            var carryall := _spawn(CARRYALL, start)
+            var first: Node3D = null
+            if how == "waiting":
+                first = _start_repair(depot)
+            var unit := _spawn(id, Vector2i(9, 0), DAMAGE)
+            _click([unit], depot)
+            var next := _spawn(TANK, Vector2i(9, 4), DAMAGE)
+            _click([next], depot)
+            var client := unit.get_node("DockClientComponent") as DockClientComponent
+            var host := _host(depot)
+            match how:
+                "waiting":
+                    TestHelper.assert_eq(_state(unit), QUEUED, "%s: setup" % what)
+                "driving in":
+                    _tick(30)
+                    TestHelper.assert_eq(
+                        _state(unit), DockClientComponent.State.MOVING, "%s: setup" % what
+                    )
+                "under repair":
+                    TestHelper.assert_true(
+                        _tick_until(func() -> bool: return _repair(depot).is_repairing, 900),
+                        "%s: setup" % what
+                    )
+                    _tick(STEP_TICKS + 5)
+            var missing := _missing(unit)
+            var cursor := _click([carryall], unit).cursor
+            TestHelper.assert_eq(cursor, CursorState.Type.TOTE, "%s: it can be lifted" % what)
+            TestHelper.assert_true(
+                host.current_docker != client and client not in host.queue,
+                "%s: it gave its place up at once" % what
+            )
+            _airlift(carryall, unit, Vector2i(-7, 5), what)
+            _tick(3000)
+            TestHelper.assert_eq(_missing(unit), missing, "%s: no more repair" % what)
+            TestHelper.assert_eq(_cell(unit), Vector2i(-7, 5), "%s: it does not go back" % what)
+            var others := 1
+            if first:
+                others = 2
+                TestHelper.assert_eq(_missing(first), 0, "%s: the first one is whole" % what)
+            TestHelper.assert_eq(_missing(next), 0, "%s: the next one is served" % what)
+            var stats := unit.get_node("StatsComponent") as StatsComponent
+            var step_cost := DockRepairComponent.step_cost(stats.cost, _health(unit).max_health)
+            @warning_ignore("integer_division")
+            var paid := (DAMAGE - missing + STEP - 1) / STEP * step_cost
+            TestHelper.assert_eq(
+                _credits(), CREDITS - others * PRICE - paid, "%s: only the steps are paid" % what
+            )
+            TestHelper.assert_eq(host.current_docker, null, "%s: the depot is free" % what)
+            _teardown()
+
+
+func test_order_to_the_depot_calls_the_carryall_off() -> void:
+    for how: String in ["free way", "no way out"]:
+        _setup()
+        var depot := _spawn(DEPOT, Vector2i.ZERO)
+        var carryall := _spawn(CARRYALL, Vector2i(-9, 0))
+        var tank := _spawn(TANK, Vector2i(9, 0), DAMAGE)
+        if how == "no way out":
+            for x in [-1, 0, 1]:
+                for z in [-1, 0, 1]:
+                    if x != 0 or z != 0:
+                        _ts.set_land_type(CENTER + Vector2i(9 + x, z), "water")
+        _click([carryall], tank)
+        _tick(30)
+        TestHelper.assert_true(tank.has_meta(CarryallComponent.CARRIER_META), "%s: setup" % how)
+        TestHelper.assert_eq(
+            _click([tank], depot).cursor, CursorState.Type.ENTER, "%s: the depot order" % how
+        )
+        _tick(1)
+        TestHelper.assert_true(
+            not tank.has_meta(CarryallComponent.CARRIER_META), "%s: the Carryall lets go" % how
+        )
+        _tick(1800)
+        TestHelper.assert_eq(_load(carryall), null, "%s: it lifts nothing" % how)
+        TestHelper.assert_eq(_missing(tank) == 0, how == "free way", "%s: repaired" % how)
+        _teardown()
 
 
 # --- Arm and lights -----------------------------------------------------------

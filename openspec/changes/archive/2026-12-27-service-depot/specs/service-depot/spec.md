@@ -42,11 +42,15 @@ A depot SHALL repair one unit at a time. Other units SHALL wait near it and take
 
 ### Requirement: End of the repair
 
-A move, stop, deploy or attack order, and for a harvester an order to a field or a refinery, SHALL end the repair and free the depot. When the depot is sold or destroyed, its units SHALL be free for other orders. In both cases the health gained so far SHALL stay, and no more credits SHALL be taken.
+A move, stop, deploy or attack order, for a harvester an order to a field or a refinery, and an aircraft ordered to lift the unit, SHALL end the repair and free the depot, also for a unit that waits or is on its way. When the depot is sold or destroyed, its units SHALL be free for other orders. In both cases the health gained so far SHALL stay, and no more credits SHALL be taken.
 
 #### Scenario: Move order
 - **WHEN** a unit under repair is ordered to move
 - **THEN** it leaves and does not come back
+
+#### Scenario: Lifted by a Carryall
+- **WHEN** a Carryall is ordered to a unit that waits, drives in or is under repair
+- **THEN** the next unit is served, no more credits are taken for the lifted one, and it does not go back after it is set down
 
 #### Scenario: Depot sold or destroyed
 - **WHEN** the depot goes away while one unit is on it and another one waits
