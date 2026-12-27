@@ -669,6 +669,7 @@ func test_shipped_walls_name_their_neighbours() -> void:
     var expected := {
         "GDI_WALL": ["GDI_WALL", "GDI_GATE_A", "GDI_GATE_B", "GDI_COMPONENT_TOWER"],
         "NOD_WALL": ["NOD_WALL", "NOD_GATE_A", "NOD_GATE_B", "GDI_COMPONENT_TOWER"],
+        "GDI_SANDBAGS": ["GDI_SANDBAGS", "GDI_GATE_A", "GDI_GATE_B", "GDI_COMPONENT_TOWER"],
         "NOD_LASER_FENCE": ["NOD_LASER_FENCE", "NOD_LASER_FENCE_POST"],
         "NOD_LASER_FENCE_POST": ["NOD_LASER_FENCE", "NOD_LASER_FENCE_POST"],
     }
@@ -681,36 +682,90 @@ func test_shipped_walls_name_their_neighbours() -> void:
             )
 
 
-## Each turn puts the four kinds on other sides, so every kind meets the tower from
-## every side, and one tower always has walls of both factions.
+## Each turn puts the kinds on other sides, so every kind meets the tower from every
+## side, and one tower always has walls of both factions.
 func test_component_tower_joins_the_walls_of_both_factions() -> void:
-    var kinds: Array[String] = ["GDI_WALL", "NOD_WALL", "GDI_WALL_OVERLAY", "NOD_WALL_OVERLAY"]
+    var kinds: Array[String] = [
+        "GDI_WALL", "NOD_WALL", "GDI_WALL_OVERLAY", "NOD_WALL_OVERLAY", "GDI_SANDBAGS"
+    ]
     var sides: Array[Vector2i] = [NORTH, EAST, SOUTH, WEST]
     _setup()
     _use_shipped(kinds + ["GDI_COMPONENT_TOWER"])
     TestHelper.assert_true(PlayerManager.is_enemy(0, 2), "player 2 is an enemy")
     for tower_owner: int in [0, 2]:
-        for turn in 4:
+        for turn in kinds.size() * 4:
+            var turned: Array[String] = []
+            for i in 4:
+                turned.append(kinds[(turn / 4 + i) % kinds.size()])
             var walls: Array[Node3D] = []
             for i in 4:
-                walls.append(_spawn(kinds[i], CELL + sides[(i + turn) % 4], 0))
-                _assert_arms(walls[i], [], "%s: no tower yet" % kinds[i])
+                walls.append(_spawn(turned[i], CELL + sides[(i + turn) % 4], 0))
+                _assert_arms(walls[i], [], "%s: no tower yet" % turned[i])
             var tower := _spawn("GDI_COMPONENT_TOWER", CELL, tower_owner)
             for i in 4:
                 var side := sides[(i + turn) % 4]
-                var msg := "%s at %s of a tower of player %d" % [kinds[i], side, tower_owner]
+                var msg := "%s at %s of a tower of player %d" % [turned[i], side, tower_owner]
                 _assert_arms(walls[i], [-side], msg)
             tower.free()
             for i in 4:
-                _assert_arms(walls[i], [], "%s: the tower is gone" % kinds[i])
+                _assert_arms(walls[i], [], "%s: the tower is gone" % turned[i])
                 walls[i].free()
+    _teardown()
+
+
+## As in the original, sandbags and concrete walls are different walls (#637).
+func test_sandbags_join_sandbags_and_tower_but_no_other_wall() -> void:
+    var partners: Array[String] = ["GDI_SANDBAGS", "GDI_COMPONENT_TOWER"]
+    var strangers: Array[String] = [
+        "GDI_WALL", "NOD_WALL", "GDI_WALL_OVERLAY", "NOD_WALL_OVERLAY", "NOD_LASER_FENCE_POST"
+    ]
+    _setup()
+    _use_shipped(partners + strangers)
+    for side: Vector2i in [NORTH, EAST, SOUTH, WEST]:
+        var bags := _spawn("GDI_SANDBAGS", CELL)
+        for id in partners:
+            var partner := _spawn(id, CELL + side, 2)
+            _assert_arms(bags, [side], "sandbags join %s at %s" % [id, side])
+            partner.free()
+        for id in strangers:
+            var stranger := _spawn(id, CELL + side)
+            _assert_arms(bags, [], "sandbags do not join %s at %s" % [id, side])
+            _assert_arms(stranger, [], "%s does not join sandbags" % id)
+            stranger.free()
+        bags.free()
+    _teardown()
+
+
+func test_sandbags_join_the_ends_of_gdi_gates_only() -> void:
+    var gates: Array[String] = ["GDI_GATE_A", "GDI_GATE_B", "NOD_GATE_A", "NOD_GATE_B"]
+    _setup()
+    _use_shipped(gates + ["GDI_SANDBAGS"])
+    for id in gates:
+        var size: Vector2i = _ef.get_entity_data(id).foundation
+        var along: Vector2i = EAST if size.x > size.y else SOUTH
+        var across: Vector2i = SOUTH if size.x > size.y else EAST
+        _spawn(id, CELL)
+        var before := _spawn("GDI_SANDBAGS", CELL - along)
+        var after := _spawn("GDI_SANDBAGS", CELL + along * 3)
+        var beside := _spawn("GDI_SANDBAGS", CELL + along + across)
+        var is_gdi := id.begins_with("GDI")
+        _assert_arms(before, [along] if is_gdi else [], "%s: sandbags before it" % id)
+        _assert_arms(after, [-along] if is_gdi else [], "%s: sandbags after it" % id)
+        _assert_arms(beside, [], "%s: sandbags beside it" % id)
+        for node in _root.get_children():
+            node.free()
     _teardown()
 
 
 func test_laser_fence_and_post_join_only_each_other() -> void:
     var fences: Array[String] = ["NOD_LASER_FENCE", "NOD_LASER_FENCE_POST"]
     var strangers: Array[String] = [
-        "GDI_COMPONENT_TOWER", "GDI_WALL", "NOD_WALL", "GDI_WALL_OVERLAY", "NOD_WALL_OVERLAY"
+        "GDI_COMPONENT_TOWER",
+        "GDI_WALL",
+        "NOD_WALL",
+        "GDI_WALL_OVERLAY",
+        "NOD_WALL_OVERLAY",
+        "GDI_SANDBAGS",
     ]
     _setup()
     _use_shipped(fences + strangers)

@@ -27,6 +27,10 @@ const DIRECTION_ROTATIONS: Dictionary = {
 ## Per-theater art override: theater id -> alternative GLB path. Theaters not
 ## listed use `model_path`.
 @export var theater_overrides: Dictionary = {}
+## Names of the model's materials that show the ground and take the LAT textures.
+## All others (cliff, water, shore, road) keep their own art. Read from the art
+## entry whose model holds the terrain tiles ("clear01").
+@export var ground_materials: PackedStringArray = []
 ## Minimap color for this terrain element. This is the primary terrain color
 ## (our stand-in for the tile art's radar color). TRANSPARENT (default) = fall
 ## back to the cell's LandType color. See `minimap_color`.

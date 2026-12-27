@@ -3,6 +3,12 @@ extends Node
 signal cell_changed(cell_key: String, cell_data: Dictionary)
 signal grid_initialized
 signal cell_tag_changed(cell: Vector2i, tag_id: String)
+## The painted land type or its layer changed. Loading a map does not send it for
+## every cell; `grid_initialized` follows then.
+signal land_type_changed(cell: Vector2i)
+## A stamp or a removed pin may have changed the cliffs on the borders of this cell.
+## Loading a map does not send it; `grid_initialized` follows then.
+signal cliffs_changed(cell: Vector2i)
 
 const HEIGHT_STEP: float = 0.815
 const MAX_HEIGHT: int = 10
@@ -11,6 +17,8 @@ const DEFAULT_GRID_CELLS: Vector2i = Vector2i(50, 50)
 const DEFAULT_LAND_TYPE: String = "clear"
 ## Land type reported for cells occupied by a resource crystal.
 const RESOURCE_LAND_TYPE: String = "resource"
+## Highest layer the ground texture can store.
+const MAX_LAND_LAYER: int = 65535
 
 var grid_cells: Vector2i = DEFAULT_GRID_CELLS:
     set(value):
@@ -21,10 +29,17 @@ var _vertex_grid: Array = []
 var _cells: Dictionary = {}
 ## Sparse per-cell land type overlay: cell_key -> land type id. Absent = DEFAULT_LAND_TYPE.
 var _land_types: Dictionary = {}
+## Which LAT lies on top: cell_key -> layer, set by paint_land_type. A cell without an
+## entry has the priority of its LAT. Persisted as "land_layers" in map JSON.
+var _land_layers: Dictionary = {}
 ## Cliff-stamp pins: cell_key -> pinned TerrainObject id. Pinned cells render
 ## their pinned object regardless of height-derived resolution and lock their
 ## vertices against height edits. Persisted as "cell_pins" in map JSON.
 var _cell_pins: Dictionary = {}
+## Corner heights [nw, ne, se, sw] that a stamp gives its cells. Both sides of a cliff
+## face have their own here, while the vertex grid has one height for both. Persisted as
+## "pin_corners" in map JSON.
+var _stamped_corners: Dictionary[Vector2i, Array] = {}
 ## Cell tags: cell_key -> opaque scripting tag id. Sparse overlay binding cells
 ## to mission tag ids (e.g. a reveal region or bridge cells). Queried by the
 ## trigger engine to resolve a tag id to its cells and back. Persisted as
@@ -123,6 +138,7 @@ func _init_vertex_grid() -> void:
         _vertex_grid[vx] = row
     _height_snapshot.clear()
     _cell_pins.clear()
+    _stamped_corners.clear()
     _cell_tags.clear()
     height_snapshot_generation += 1
 
@@ -181,7 +197,9 @@ func clear() -> void:
     _init_vertex_grid()
     _cells.clear()
     _land_types.clear()
+    _land_layers.clear()
     _cell_pins.clear()
+    _stamped_corners.clear()
     _cell_tags.clear()
 
 
@@ -377,12 +395,88 @@ func get_painted_land_type(cell: Vector2i) -> String:
 
 
 ## Assigns a land type to a cell. Assigning the default land type clears the override.
-func set_land_type(cell: Vector2i, land_type_id: String) -> void:
+## This writes the data as given: `layer` -1 means that the placing order is unknown.
+## To place a LAT on the ground, use paint_land_type.
+func set_land_type(cell: Vector2i, land_type_id: String, layer: int = -1) -> void:
     var key: int = CellUtil.cell_key(cell)
-    if land_type_id == DEFAULT_LAND_TYPE or land_type_id.is_empty():
+    var land_id := "" if land_type_id == DEFAULT_LAND_TYPE else land_type_id
+    if land_id == _land_types.get(key, "") and layer == _land_layers.get(key, -1):
+        return
+    if land_id.is_empty():
         _land_types.erase(key)
     else:
-        _land_types[key] = land_type_id
+        _land_types[key] = land_id
+    if layer < 0:
+        _land_layers.erase(key)
+    else:
+        _land_layers[key] = mini(layer, MAX_LAND_LAYER)
+    land_type_changed.emit(cell)
+
+
+## Whether a LAT can be placed on this cell: any other LAT and any slope can take it,
+## surfaces with their own tiles (water, cliff, road) cannot.
+func can_paint_land_type(cell: Vector2i) -> bool:
+    if not CellUtil.is_in_diamond(cell, grid_cells):
+        return false
+    var land_type := _painted_land_type(cell)
+    return land_type != null and land_type.is_lat
+
+
+## Places a LAT on one or more cells, on top of what lies around them: the new cells
+## hold the edge towards other LATs, and cells next to the same LAT join it. Used for
+## one stroke of a brush or one placement. Cells that cannot take a LAT are skipped.
+## Returns the cells that have it now.
+func paint_land_type(cells: Array[Vector2i], land_type_id: String) -> Array[Vector2i]:
+    var placed: Dictionary[Vector2i, bool] = {}
+    var rules := GlobalRules.get_current()
+    var land_type := rules.get_land_type(land_type_id) if rules != null else null
+    if land_type == null or not land_type.is_lat:
+        push_warning("TerrainSystem: '%s' is not a LAT" % land_type_id)
+        return []
+    for cell in cells:
+        if can_paint_land_type(cell):
+            placed[cell] = true
+    var layer := 0
+    for cell in placed:
+        for z in range(cell.y - 1, cell.y + 2):
+            for x in range(cell.x - 1, cell.x + 2):
+                var neighbour := Vector2i(x, z)
+                if placed.has(neighbour) or not CellUtil.is_in_diamond(neighbour, grid_cells):
+                    continue
+                var on_top := 0 if _land_type_or_default(neighbour) == land_type_id else 1
+                layer = maxi(layer, get_land_layer(neighbour) + on_top)
+    for cell in placed:
+        set_land_type(cell, land_type_id, layer)
+    return placed.keys()
+
+
+## Layer of a cell's land type: where two different ones meet, the higher layer lies
+## on top and holds the edge. Falls back to the priority of the LAT.
+func get_land_layer(cell: Vector2i) -> int:
+    var layer: int = _land_layers.get(CellUtil.cell_key(cell), -1)
+    if layer >= 0:
+        return layer
+    var land_type := _painted_land_type(cell)
+    return land_type.lat_priority if land_type != null else 0
+
+
+## Every cell whose ground differs from untouched default ground.
+func get_land_cells() -> Array[Vector2i]:
+    var keys: Dictionary = _land_types.duplicate()
+    keys.merge(_land_layers)
+    var cells: Array[Vector2i] = []
+    for key: int in keys:
+        cells.append(CellUtil.cell_from_key(key))
+    return cells
+
+
+func _land_type_or_default(cell: Vector2i) -> String:
+    return _land_types.get(CellUtil.cell_key(cell), DEFAULT_LAND_TYPE)
+
+
+func _painted_land_type(cell: Vector2i) -> LandType:
+    var rules := GlobalRules.get_current()
+    return rules.get_land_type(_land_type_or_default(cell)) if rules != null else null
 
 
 func get_cell_max_height(cell: Vector2i) -> float:
@@ -811,6 +905,9 @@ func unpin_cell(cell: Vector2i) -> bool:
     _cell_pins.erase(key)
     if _cells.has(key):
         cell_changed.emit(key, _cells[key])
+    if _stamped_corners.erase(cell):
+        for changed: Vector2i in [cell, cell + Vector2i.LEFT, cell + Vector2i.UP]:
+            cliffs_changed.emit(changed)
     return true
 
 
@@ -822,6 +919,37 @@ func get_pin(cell: Vector2i) -> String:
 ## True when the cell carries a pin (locked against height edits).
 func is_cell_pinned(cell: Vector2i) -> bool:
     return _cell_pins.has(CellUtil.cell_key_str(cell))
+
+
+## Whether a cliff stands on the border between a cell and its neighbour to the east
+## (`Vector2i.RIGHT`) or south (`Vector2i.DOWN`): the ground of the two does not meet along
+## the whole border. A slope goes on across a border, so it never counts, however steep.
+func has_cliff_towards(cell: Vector2i, side: Vector2i) -> bool:
+    var other := cell + side
+    if not _stamped_corners.has(cell) and not _stamped_corners.has(other):
+        return false
+    if not CellUtil.is_in_diamond(cell, grid_cells):
+        return false
+    if not CellUtil.is_in_diamond(other, grid_cells):
+        return false
+    var here := _surface_corners(cell)
+    var there := _surface_corners(other)
+    if side == Vector2i.RIGHT:
+        return here[1] != there[0] or here[2] != there[3]
+    return here[3] != there[0] or here[2] != there[1]
+
+
+## The cells on both sides of whose borders a cliff can stand.
+func get_stamped_cells() -> Array[Vector2i]:
+    return _stamped_corners.keys()
+
+
+## Corner heights [nw, ne, se, sw] of the ground that a cell shows.
+func _surface_corners(cell: Vector2i) -> Array:
+    if _stamped_corners.has(cell):
+        return _stamped_corners[cell]
+    var corners := _snapshot_corners(cell)
+    return [corners[0], corners[1], corners[3], corners[2]]
 
 
 ## A vertex is editable when no cell sharing it is pinned: raising or lowering
@@ -936,6 +1064,7 @@ func stamp_terrain_object(obj: TerrainObject, origin: Vector2i) -> void:
         var cell := Vector2i(int(parts[0]), int(parts[1]))
         if CellUtil.is_in_diamond(cell, grid_cells):
             compute_and_emit_cell(cell)
+            cliffs_changed.emit(cell)
 
 
 ## Convenience: resolves `id` via TerrainCatalog and stamps it. Returns false when
@@ -954,6 +1083,7 @@ func _apply_object_cell(obj: TerrainObject, local_key: String, cell: Vector2i) -
     var corners := obj.corners_at(local_key)
     if corners.size() == 4:
         _apply_cell_corners(cell, corners)
+        _stamped_corners[cell] = corners
     var land := obj.land_type_at(local_key)
     if not land.is_empty() and land != DEFAULT_LAND_TYPE:
         set_land_type(cell, land)
@@ -991,11 +1121,12 @@ func _stamp_cell_for(_obj: TerrainObject, origin: Vector2i, local_key: String) -
     return cell
 
 
-## Rebuilds stamped objects after import from their pins. `cell_pins` stores only
-## `cell -> object_id`, so each object's origin is recovered by finding the
-## object-local cell whose translation maps the whole footprint onto cells pinned
-## to the same id; then the authored land/corners are re-applied. A pin set that
-## does not cover a full footprint (e.g. a hand-pinned single cliff cell) is left
+## Rebuilds stamped objects after import from their pins, for maps without
+## `pin_corners` (older ones or written by hand); a cell that has its corners stays as
+## it was saved. `cell_pins` stores only `cell -> object_id`, so each object's origin is
+## recovered by finding the object-local cell whose translation maps the whole footprint
+## onto cells pinned to the same id; then the authored land/corners are re-applied. A pin
+## set that does not cover a full footprint (e.g. a hand-pinned single cliff cell) is left
 ## untouched.
 func _restore_pinned_objects() -> void:
     if _cell_pins.is_empty():
@@ -1006,6 +1137,8 @@ func _restore_pinned_objects() -> void:
         if parts.size() != 2:
             continue
         var pinned_cell := Vector2i(int(parts[0]), int(parts[1]))
+        if _stamped_corners.has(pinned_cell):
+            continue
         var object_id := String(_cell_pins[pin_key])
         if object_id.is_empty():
             continue
@@ -1250,17 +1383,28 @@ func export_to_json(path: String, extra_data: Dictionary = {}) -> void:
     }
     if not _cell_pins.is_empty():
         data["cell_pins"] = _cell_pins.duplicate()
+    if not _stamped_corners.is_empty():
+        var corners_out: Dictionary = {}
+        for cell in _stamped_corners:
+            corners_out[CellUtil.cell_key_str(cell)] = _stamped_corners[cell]
+        data["pin_corners"] = corners_out
     if not _cell_tags.is_empty():
         data["cell_tags"] = _cell_tags.duplicate()
     var land_out: Dictionary = {}
+    var layers_out: Dictionary = {}
     for cx in extent.x:
         for cz in extent.y:
             var land_cell := Vector2i(cx, cz)
             var land_id := get_painted_land_type(land_cell)
             if not land_id.is_empty():
                 land_out[CellUtil.cell_key_str(land_cell)] = land_id
+            var land_key := CellUtil.cell_key(land_cell)
+            if _land_layers.has(land_key):
+                layers_out[CellUtil.cell_key_str(land_cell)] = _land_layers[land_key]
     if not land_out.is_empty():
         data["land_types"] = land_out
+    if not layers_out.is_empty():
+        data["land_layers"] = layers_out
     data["visible_bounds"] = [
         int(BoundsSystem.left_inset),
         int(BoundsSystem.right_inset),
@@ -1281,8 +1425,10 @@ func import_from_json(path: String) -> void:
         cell_changed.emit(key, {})
     _cells.clear()
     _cell_pins.clear()
+    _stamped_corners.clear()
     _cell_tags.clear()
     _land_types.clear()
+    _land_layers.clear()
     var file: FileAccess = FileAccess.open(path, FileAccess.READ)
     if not file:
         return
@@ -1324,6 +1470,17 @@ func import_from_json(path: String) -> void:
             if not pin_id.is_empty() and CellUtil.is_in_diamond(pin_cell, grid_cells):
                 _cell_pins[CellUtil.cell_key_str(pin_cell)] = pin_id
 
+    var json_corners: Variant = data.get("pin_corners", {})
+    if json_corners is Dictionary:
+        for corner_key in json_corners:
+            var corner_parts: PackedStringArray = String(corner_key).split(",")
+            if corner_parts.size() != 2:
+                continue
+            var corner_cell := Vector2i(int(corner_parts[0]), int(corner_parts[1]))
+            var corners := _json_corners(json_corners[corner_key])
+            if is_cell_pinned(corner_cell) and not corners.is_empty():
+                _stamped_corners[corner_cell] = corners
+
     var json_land: Variant = data.get("land_types", {})
     if json_land is Dictionary:
         for land_key in json_land:
@@ -1336,6 +1493,17 @@ func import_from_json(path: String) -> void:
             var land_id := _json_string(json_land[land_key])
             if not land_id.is_empty() and land_id != DEFAULT_LAND_TYPE:
                 _land_types[CellUtil.cell_key(land_cell)] = land_id
+
+    var json_layers: Variant = data.get("land_layers", {})
+    if json_layers is Dictionary:
+        for layer_key in json_layers:
+            var layer_parts: PackedStringArray = String(layer_key).split(",")
+            var layer: Variant = json_layers[layer_key]
+            if layer_parts.size() != 2 or typeof(layer) != TYPE_FLOAT:
+                continue
+            var layer_cell := Vector2i(int(layer_parts[0]), int(layer_parts[1]))
+            if CellUtil.is_in_diamond(layer_cell, grid_cells):
+                _land_layers[CellUtil.cell_key(layer_cell)] = clampi(int(layer), 0, MAX_LAND_LAYER)
 
     var json_tags: Variant = data.get("cell_tags", {})
     if json_tags is Dictionary:
@@ -1351,7 +1519,7 @@ func import_from_json(path: String) -> void:
                 continue
             _cell_tags[CellUtil.cell_key_str(tag_cell)] = tag_id
 
-    # Pins carry no geometry, so rebuild stamped objects from their pinned ids.
+    # A pin without corners carries no geometry, so rebuild its object from the id.
     _restore_pinned_objects()
 
     for cx in extent.x:
@@ -1384,6 +1552,17 @@ static func _json_string(value: Variant) -> String:
     if typeof(value) == TYPE_STRING:
         return value as String
     return ""
+
+
+## Four corner heights from a JSON field, or an empty array when it is anything else.
+static func _json_corners(value: Variant) -> Array[int]:
+    var corners: Array[int] = []
+    if value is Array and value.size() == 4:
+        for height: Variant in value:
+            if typeof(height) != TYPE_FLOAT:
+                return []
+            corners.append(clampi(int(height), 0, MAX_HEIGHT))
+    return corners
 
 
 func _make_slope(variant: int, direction: String, height: int, corners: Array) -> Dictionary:

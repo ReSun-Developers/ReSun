@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="GroundArtData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/GroundArtData.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "pavement"
+texture_base = "res://games/ts/assets/textures/ground/pavement"

@@ -3,12 +3,17 @@ extends Node
 ## TerrainCatalog autoload — the global registry for terrain content, mirroring
 ## EntityFactory's data sets. Scans the active game's registered data-set layers
 ## (each layer's terrain_objects/, art/terrain/, and theaters/ dirs) and caches
-## TerrainObject, TerrainArtData, and TheaterData by id. Owns the active theater
+## TerrainObject, TerrainArtData, GroundArtData and TheaterData by id. Owns the active theater
 ## (selected from the map JSON by MapLoader) and the resolve_art mesh-resolution
 ## choke point shared by the renderer and collision.
 
+## The active theater is another one than before; its art has to be resolved again.
+signal theater_changed
+
 var _objects: Dictionary = {}
 var _art: Dictionary = {}
+## GroundArtData by the LandType id it serves.
+var _ground_art: Dictionary = {}
 var _theaters: Dictionary = {}
 var _active_theater: TheaterData = null
 var _data_sets: Array[String] = []
@@ -44,6 +49,7 @@ func _on_game_changed(_def: GameDefinition) -> void:
 func reset_content() -> void:
     _objects.clear()
     _art.clear()
+    _ground_art.clear()
     _theaters.clear()
     _data_sets.clear()
     _active_theater = null
@@ -102,6 +108,8 @@ func _scan_directory(path: String) -> void:
                 _objects[resource.id] = resource
             elif resource is TerrainArtData:
                 _art[resource.id] = resource
+            elif resource is GroundArtData:
+                _ground_art[resource.id] = resource
             elif resource is TheaterData:
                 _theaters[resource.id] = resource
         elif dir.current_is_dir() and not file_name.begins_with("."):
@@ -120,6 +128,11 @@ func get_art(art_id: String) -> TerrainArtData:
     return _art.get(art_id) as TerrainArtData
 
 
+## Ground texture of a LAT, or null when it has none.
+func get_ground_art(land_type_id: String) -> GroundArtData:
+    return _ground_art.get(land_type_id) as GroundArtData
+
+
 ## TheaterData registered under `theater_id`, or null.
 func get_theater(theater_id: String) -> TheaterData:
     return _theaters.get(theater_id) as TheaterData
@@ -130,6 +143,13 @@ func get_theater(theater_id: String) -> TheaterData:
 func register_art(art: TerrainArtData) -> void:
     if art and not art.id.is_empty():
         _art[art.id] = art
+
+
+## Registers a GroundArtData directly (runtime content registration). Overwrites
+## the ground texture of the same LAT.
+func register_ground_art(art: GroundArtData) -> void:
+    if art and not art.id.is_empty():
+        _ground_art[art.id] = art
 
 
 ## Registers a TheaterData directly (runtime content registration). Overwrites
@@ -157,6 +177,13 @@ func get_all_theaters() -> Dictionary:
 ## Selects the active theater by id. Unknown ids fall back to the first
 ## registered theater and emit a warning; an empty id clears the selection.
 func set_active_theater(theater_id: String) -> void:
+    var previous := get_active_theater_id()
+    _select_theater(theater_id)
+    if get_active_theater_id() != previous:
+        theater_changed.emit()
+
+
+func _select_theater(theater_id: String) -> void:
     if theater_id.is_empty():
         _active_theater = null
         return

@@ -8,3 +8,5 @@ id = "crystal"
 display_name = "Crystal"
 color = Color(0.6, 0.8, 0.9, 1)
 group = "Crystal"
+is_lat = true
+lat_priority = 5
