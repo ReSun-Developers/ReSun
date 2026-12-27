@@ -4,7 +4,7 @@ class_name CombatComponent extends Node3D
 # TODO: Combat system is incomplete. When implemented, this component needs to:
 # - Resolve WeaponData.projectile → ProjectileData for trajectory/visuals
 # - Resolve WeaponData.warhead → WarheadData for damage type, armor multipliers, effects
-# - Apply WeaponData.ambient_damage for continuous-damage weapons (sonic, flame)
+# - Apply WeaponData.ambient_damage for sonic and flame weapons
 # - Check ProjectileData.targets_air / targets_ground for valid targets
 # - Use ProjectileData.homing_turn_rate, arm_delay, sub_projectile_count
 # - Use WarheadData.armor_damage_multipliers for per-armor damage calculation
@@ -188,14 +188,15 @@ func get_current_weapon() -> WeaponData:
 func get_effective_damage(weapon: WeaponData) -> int:
     if not weapon:
         return 0
+    var damage := weapon.ambient_damage if weapon.is_railgun else weapon.damage
     var stats := get_parent().get_node_or_null("StatsComponent") as StatsComponent
     if not stats or stats.veteran_level <= 0:
-        return weapon.damage
+        return damage
     var rules := GlobalRules.get_current()
     if not rules:
-        return weapon.damage
+        return damage
     var mult := rules.get_veteran_combat_multiplier(stats.veteran_level)
-    return roundi(weapon.damage * mult)
+    return roundi(damage * mult)
 
 
 func get_weapon_count() -> int:
@@ -647,6 +648,10 @@ func _fire_channel(channel: FireChannel) -> void:
         _fire_weapon(channel.weapon, _target, _muzzle(channel, ""))
         channel.cooldown = _rof_seconds(channel.weapon)
         return
+    if channel.fire_mode == WeaponMountGroupData.FireMode.ALTERNATE:
+        _fire_socket(channel, (channel.attacks - 1) % channel.socket_ids.size())
+        channel.cooldown = _rof_seconds(channel.weapon)
+        return
     if channel.fire_mode == WeaponMountGroupData.FireMode.STAGGER and channel.socket_ids.size() > 1:
         channel.burst_index = 1
         channel.burst_timer = maxf(channel.fire_delay, 0.0)
@@ -684,6 +689,9 @@ func _logic_fps() -> float:
 func _rof_seconds(weapon: WeaponData) -> float:
     var rules := GlobalRules.get_current()
     var base := maxf(weapon.rate_of_fire, 0.001) / _logic_fps()
+    # As in the original: the trail has to be gone first, and a rank shortens neither.
+    if weapon.is_railgun:
+        return maxf(base, weapon.rail_ticks / _logic_fps())
     if not rules:
         return base
     var parent := get_parent()
@@ -722,7 +730,9 @@ func _fire_weapon(weapon: WeaponData, target: Node3D, muzzle: Transform3D = NO_M
     if muzzle == NO_MUZZLE:
         muzzle = WeaponMuzzle.resolve(get_parent() as Node3D, _art_data, 0)
     var projectile_data: ProjectileData = _resolve_projectile(weapon)
-    if projectile_data:
+    if weapon.is_railgun:
+        _fire_railgun(weapon, target, muzzle.origin)
+    elif projectile_data:
         _spawn_projectile(projectile_data, weapon, target, muzzle.origin)
     else:
         _apply_hitscan_damage(weapon, target, muzzle.origin)
@@ -769,6 +779,14 @@ func _apply_hitscan_damage(
         weapon, get_parent() as Node3D, get_effective_damage(weapon), target, _engagement_pos()
     )
     FxSystem.play_laser(weapon, muzzle_origin, impact.beam_end())
+
+
+func _fire_railgun(weapon: WeaponData, target: Node3D, from: Vector3) -> void:
+    var damage := get_effective_damage(weapon)
+    var end := RailgunShot.fire(
+        weapon, get_parent() as Node3D, damage, target, _engagement_pos(), from
+    )
+    FxSystem.play_rail(weapon, from, end)
 
 
 func _play_report(report: String) -> void:

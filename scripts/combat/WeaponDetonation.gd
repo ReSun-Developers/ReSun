@@ -19,12 +19,9 @@ class Impact:
 
     ## Where a beam ends: the middle of the body it hits, or the point on the ground.
     func beam_end() -> Vector3:
-        if not is_instance_valid(victim):
+        if not WeaponDetonation.has_body(victim):
             return position
-        var hitbox := victim.get_node_or_null("HitboxComponent") as HitboxComponent
-        if hitbox == null:
-            return position
-        return victim.global_position + Vector3.UP * hitbox.size.y * 0.5
+        return WeaponDetonation.body_middle(victim)
 
 
 ## Resolves one weapon impact. `target` is the entity target, or null for a
@@ -69,9 +66,7 @@ static func detonate(
         if health:
             impact.entity_hit = true
             resolved_damageable = true
-            impact.damage += health.take_damage(
-                _damage_for(weapon, base_damage, victim), weapon.warhead, shooter, impact_pos
-            )
+            impact.damage += _damage(weapon, shooter, base_damage, victim, impact_pos)
     var warhead := _warhead(weapon.warhead)
     if warhead != null and SpatialHash.instance != null:
         var exclude: Node3D = victim if impact.entity_hit else null
@@ -97,6 +92,41 @@ static func detonate(
     if impact.damage > 0 or not resolved_damageable:
         _play_impact(weapon.warhead, impact_pos)
     return impact
+
+
+## Direct hit on one of the victims of a beam: armor, rank, kill credit and the impact
+## report as for any other shot. Returns the damage done.
+static func strike(weapon: WeaponData, shooter: Node3D, base_damage: int, victim: Node3D) -> int:
+    var impact_pos := _entity_impact_pos(victim, shooter, Vector3.INF)
+    var damage := _damage(weapon, shooter, base_damage, victim, impact_pos)
+    if damage > 0:
+        _play_impact(weapon.warhead, impact_pos)
+    return damage
+
+
+## The middle of the body, where beams end, or the feet of an entity without a hitbox.
+static func body_middle(entity: Node3D) -> Vector3:
+    if not has_body(entity):
+        return entity.global_position
+    var hitbox := entity.get_node("HitboxComponent") as HitboxComponent
+    return entity.global_position + Vector3.UP * hitbox.size.y * 0.5
+
+
+## True when `entity` is there and has a hitbox.
+static func has_body(entity: Node3D) -> bool:
+    return is_instance_valid(entity) and entity.get_node_or_null("HitboxComponent") != null
+
+
+## The one place where a weapon takes health.
+static func _damage(
+    weapon: WeaponData, shooter: Node3D, base_damage: int, victim: Node3D, impact_pos: Vector3
+) -> int:
+    var health := victim.get_node_or_null("HealthComponent") as HealthComponent
+    if health == null:
+        return 0
+    return health.take_damage(
+        _damage_for(weapon, base_damage, victim), weapon.warhead, shooter, impact_pos
+    )
 
 
 ## A repair always has full strength: armour and rank do not change it. The damage

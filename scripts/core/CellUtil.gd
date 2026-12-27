@@ -3,6 +3,8 @@ class_name CellUtil
 const CELL_SIZE: float = 2.0
 const SQRT2: float = 1.41421356237
 const CELL_KEY_OFFSET: int = 512
+## How closely a line is looked at for the cells under it, in cells.
+const LINE_STEP: float = 0.125
 
 
 # Centered coordinate system: diamond center at world origin (0,0,0).
@@ -84,6 +86,21 @@ static func cell_level_key(cell: Vector2i, level: int) -> int:
 ## String form of `cell_level_key` ("x,y,level"), matching "x,y" at level 0.
 static func cell_level_key_str(cell: Vector2i, level: int) -> String:
     return "%d,%d,%d" % [cell.x, cell.y, level]
+
+
+## The cells under the straight line between two world points, in its order: one point of
+## the line in each of them, the first being `from`.
+static func points_in_cells(from: Vector3, to: Vector3) -> PackedVector3Array:
+    var points := PackedVector3Array([from])
+    var cell := world_to_cell(from)
+    var steps := ceili(from.distance_to(to) / (LINE_STEP * CELL_SIZE))
+    for i in range(1, steps + 1):
+        var point := from.lerp(to, float(i) / steps)
+        var next := world_to_cell(point)
+        if next != cell:
+            cell = next
+            points.append(point)
+    return points
 
 
 static func heuristic(a: Vector2i, b: Vector2i) -> float:

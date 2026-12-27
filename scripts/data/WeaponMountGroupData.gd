@@ -9,6 +9,8 @@ enum FireMode {
     SALVO,
     ## Fire sockets in order, each fire_delay seconds after the previous.
     STAGGER,
+    ## Fire one socket per attack, the next one with the next attack.
+    ALTERNATE,
 }
 
 ## Index into EntityData.weapons this group fires.
@@ -16,7 +18,8 @@ enum FireMode {
 ## Socket ids that fire this weapon. More than one id = one weapon fired from
 ## several turrets (e.g. twin rocket pods).
 @export var socket_ids: PackedStringArray = PackedStringArray()
-## SALVO = all sockets together; STAGGER = one after another.
+## SALVO = all sockets together; STAGGER = one after another; ALTERNATE = in turn, one per
+## attack, for a weapon whose attack is a single shot (TS `Burst=1`).
 @export var fire_mode: FireMode = FireMode.SALVO
 ## Seconds. SALVO: wind-up before the volley (0 = immediate). STAGGER: gap
 ## between consecutive sockets.

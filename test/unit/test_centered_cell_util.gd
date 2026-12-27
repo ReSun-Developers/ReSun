@@ -255,3 +255,40 @@ func _assert_vec3_approx(got: Vector3, expected: Vector3, message: String) -> vo
             message,
         )
     )
+
+
+func test_line_gives_one_point_in_each_cell_under_it() -> void:
+    TerrainSystem.init_grid(20, 20)
+    for case: Array in [
+        [Vector2i(10, 10), Vector2i(14, 10), 5],
+        [Vector2i(14, 10), Vector2i(10, 10), 5],
+        [Vector2i(10, 10), Vector2i(10, 10), 1],
+        [Vector2i(10, 10), Vector2i(10, 13), 4],
+    ]:
+        var from := CellUtil.cell_to_world(case[0])
+        var to := CellUtil.cell_to_world(case[1]) + Vector3(0, 1, 0)
+        var points := CellUtil.points_in_cells(from, to)
+        TestHelper.assert_eq(points.size(), case[2], "cells from %s to %s" % [case[0], case[1]])
+        TestHelper.assert_eq(points[0], from, "begins at the start")
+        TestHelper.assert_eq(CellUtil.world_to_cell(points[-1]), case[1], "ends in the last cell")
+        var on_line := true
+        for point in points:
+            on_line = (
+                on_line
+                and (
+                    Geometry3D.get_closest_point_to_segment(point, from, to).distance_to(point)
+                    < 0.001
+                )
+            )
+        TestHelper.assert_true(on_line, "all on the line")
+
+
+func test_slanted_line_leaves_no_gap_between_its_cells() -> void:
+    TerrainSystem.init_grid(20, 20)
+    var points := CellUtil.points_in_cells(
+        CellUtil.cell_to_world(Vector2i(8, 10)), CellUtil.cell_to_world(Vector2i(15, 13))
+    )
+    for i in range(1, points.size()):
+        var step := CellUtil.world_to_cell(points[i]) - CellUtil.world_to_cell(points[i - 1])
+        TestHelper.assert_true(maxi(absi(step.x), absi(step.y)) == 1, "neighbours: %s" % step)
+    TestHelper.assert_true(points.size() >= 8, "seven columns further")

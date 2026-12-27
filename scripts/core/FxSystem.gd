@@ -31,6 +31,10 @@ const PARTICLE_DURATION_CEILING: float = 2.0
 const LASER_HALF_WIDTH: float = 34.0 / 128.0
 const BIG_LASER_HALF_WIDTH: float = 44.0 / 128.0
 
+## The straight core of a railgun shot is thin and lasts 10 ticks, as in the original.
+const RAIL_HALF_WIDTH: float = 24.0 / 128.0
+const RAIL_CORE_TICKS: int = 10
+
 ## Live effects: each entry is
 ## {node: Node3D, time_left: float, age: float, frozen: bool, ignore_fog: bool}.
 var _active: Array[Dictionary] = []
@@ -117,16 +121,12 @@ func play_impact(damage_type: String, position: Vector3) -> void:
 func play_laser(weapon: WeaponData, from: Vector3, to: Vector3) -> void:
     if weapon == null or not weapon.is_laser:
         return
-    var host := _effect_parent()
-    if host == null:
+    var beams := _beam_renderer()
+    if beams == null:
         return
-    if not is_instance_valid(_beams) or _beams.get_parent() != host:
-        _beams = BeamRenderer.new()
-        _beams.name = "Beams"
-        host.add_child(_beams)
     # Black means no colour of its own, as in the original.
     var has_glow := weapon.laser_outer_color.get_luminance() > 0.0
-    _beams.add(
+    beams.add(
         from,
         to,
         weapon.laser_inner_color,
@@ -135,6 +135,36 @@ func play_laser(weapon: WeaponData, from: Vector3, to: Vector3) -> void:
         BIG_LASER_HALF_WIDTH if weapon.is_big_laser else LASER_HALF_WIDTH,
         weapon.laser_duration
     )
+
+
+## Shows the shot of a railgun: a short flash along the line and a spiral that stays.
+func play_rail(weapon: WeaponData, from: Vector3, to: Vector3) -> void:
+    var beams := _beam_renderer()
+    if weapon == null or beams == null:
+        return
+    beams.add_spiral(
+        from,
+        to,
+        weapon.rail_spiral_color,
+        weapon.rail_spiral_fade_color,
+        weapon.rail_spiral_radius,
+        weapon.rail_spiral_turn,
+        weapon.rail_ticks
+    )
+    var core := weapon.rail_core_color
+    beams.add(from, to, core, core, Color.BLACK, RAIL_HALF_WIDTH, RAIL_CORE_TICKS)
+
+
+## The renderer of the running match, or null when there is nothing to draw in.
+func _beam_renderer() -> BeamRenderer:
+    var host := _effect_parent()
+    if host == null:
+        return null
+    if not is_instance_valid(_beams) or _beams.get_parent() != host:
+        _beams = BeamRenderer.new()
+        _beams.name = "Beams"
+        host.add_child(_beams)
+    return _beams
 
 
 func active_count() -> int:

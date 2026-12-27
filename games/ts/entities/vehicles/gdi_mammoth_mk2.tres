@@ -18,7 +18,7 @@ fire_delay = 0.0
 script = ExtResource("3_group")
 weapon_index = 1
 socket_ids = PackedStringArray("rail_l", "rail_r")
-fire_mode = 0
+fire_mode = 2
 fire_delay = 0.0
 
 [resource]
