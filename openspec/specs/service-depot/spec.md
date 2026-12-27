@@ -31,7 +31,7 @@ A depot SHALL repair the unit on its pad every `ceil(unit_repair_rate * 900)` lo
 
 ### Requirement: One unit at a time
 
-A depot SHALL repair one unit at a time. Other units SHALL wait near it and take their turn in the order in which they came. A unit that loses its slot while it is still damaged SHALL ask for it again.
+A depot SHALL repair one unit at a time. Other units SHALL wait near it and take their turn in the order in which they came. A unit that loses its slot while it is still damaged SHALL ask for it again. When a unit gets the slot, idle units of the depot's owner that stand on the depot SHALL drive off it; units of other players SHALL NOT be moved.
 
 #### Scenario: Three units
 - **WHEN** three damaged units are sent to one depot
@@ -40,6 +40,10 @@ A depot SHALL repair one unit at a time. Other units SHALL wait near it and take
 #### Scenario: Long way
 - **WHEN** the depot gives the slot away before the unit has arrived
 - **THEN** the unit still gets its repair
+
+#### Scenario: Pad is taken
+- **WHEN** a unit was stopped on the pad, or units are parked on the depot, and a damaged unit is sent there
+- **THEN** they make room and the damaged unit is repaired
 
 ### Requirement: End of the repair
 

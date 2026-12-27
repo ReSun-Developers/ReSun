@@ -28,8 +28,36 @@ var _arm: DepotArm = null
 
 func _ready() -> void:
     _host = get_parent().get_node_or_null("DockHostComponent") as DockHostComponent
+    if _host:
+        _host.docker_docked.connect(_clear_plate)
     _arm = DepotArm.new(_art())
     set_process(false)
+
+
+## Sends idle own units off the plate when the next unit gets the slot. One that was
+## stopped or parked there would keep everyone else out.
+func _clear_plate(docker: Node) -> void:
+    var depot := get_parent() as Node3D
+    var foundation := depot.get_node_or_null("FoundationComponent") as FoundationComponent
+    if foundation == null or SpatialHash.instance == null:
+        return
+    var pad := CellUtil.world_to_cell(_host.get_dock_world_position())
+    var origin := CellUtil.world_to_cell_origin(depot.global_position, foundation.foundation)
+    for cell in foundation.get_foundation_cells(origin):
+        for entry in SpatialHash.instance.get_entries(cell):
+            var unit := entry.node as Node3D
+            var movement := entry.mc as MovementController
+            if movement == null or unit == docker.get_parent() or not movement.is_idle():
+                continue
+            if movement.is_airborne_jumpjet() or DeployComponent.is_entity_transitioning(unit):
+                continue
+            if not DockHostComponent.owners_match(unit, depot):
+                continue
+            # Straight outwards, so that several units do not head for the same cell.
+            var out := pad + (cell - pad) * 2
+            if cell == pad or not _host.is_cell_available(out):
+                out = _host.find_wait_cell()
+            movement.return_to(CellUtil.cell_to_world(out), 0)
 
 
 ## Called by the client that has arrived on the pad.

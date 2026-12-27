@@ -191,6 +191,16 @@ func _click(
     return resolution
 
 
+## The stop hotkey for one unit.
+func _stop(unit: Node3D) -> void:
+    _sm.deselect_all()
+    _sm.add_entity(unit.get_node("SelectComponent") as SelectComponent)
+    var mouse := MouseHandler.new()
+    mouse.selection_manager = _sm
+    mouse.apply_selection_hotkey(true)
+    mouse.free()
+
+
 ## A depot with a damaged tank on it, some steps into the repair.
 func _start_repair(depot: Node3D) -> Node3D:
     var tank := _spawn(TANK, Vector2i(6, 0), DAMAGE)
@@ -381,10 +391,7 @@ func test_new_order_ends_the_repair() -> void:
         elif how == "attack":
             _click([tank], _spawn(RIFLE, Vector2i(14, 0), 0, 1))
         else:
-            var mouse := MouseHandler.new()
-            mouse.selection_manager = _sm
-            mouse.apply_selection_hotkey(true)
-            mouse.free()
+            _stop(tank)
         _tick(900)
         TestHelper.assert_eq(
             _on_plate(tank), how == "stop", "%s: where it stands: %s" % [how, _cell(tank)]
@@ -396,6 +403,56 @@ func test_new_order_ends_the_repair() -> void:
         if how == "move":
             TestHelper.assert_eq(_cell(tank), Vector2i(9, 4), "it arrives and does not turn back")
         _teardown()
+
+
+func test_units_on_the_plate_make_room_for_the_next_one() -> void:
+    # Stopped in the middle of its own repair.
+    _setup()
+    var depot := _spawn(DEPOT, Vector2i.ZERO)
+    var stopped := _start_repair(depot)
+    _stop(stopped)
+    _tick(30)
+    TestHelper.assert_eq(_cell(stopped), Vector2i.ZERO, "it stands on the pad")
+    var hurt := _spawn(TANK, Vector2i(6, 0), DAMAGE)
+    _click([hurt], depot)
+    _tick(1500)
+    TestHelper.assert_eq(_missing(hurt), 0, "the next one is repaired all the same")
+    TestHelper.assert_true(not _on_plate(stopped), "the first one made room")
+    TestHelper.assert_eq(_missing(stopped), DAMAGE - 3 * STEP, "and got nothing more")
+    _teardown()
+    # Whole units parked on all free cells.
+    _setup()
+    depot = _spawn(DEPOT, Vector2i.ZERO)
+    var parked: Array[Node3D] = []
+    for x in [-1, 0, 1]:
+        for z in [-1, 0, 1]:
+            if Vector2i(x, z) != Vector2i(-1, 0):
+                parked.append(_spawn(TANK, Vector2i(x, z)))
+    var bystander := _spawn(TANK, Vector2i(4, 4))
+    hurt = _spawn(TANK, Vector2i(6, 0), DAMAGE)
+    _tick(60)
+    for unit in parked:
+        TestHelper.assert_true(_on_plate(unit), "they may stand there while nobody comes")
+    _click([hurt], depot)
+    _tick(3000)
+    TestHelper.assert_eq(_missing(hurt), 0, "a full plate does not keep it out")
+    for unit in parked:
+        TestHelper.assert_true(not _on_plate(unit), "off the plate: %s" % _cell(unit))
+    TestHelper.assert_eq(_cell(bystander), Vector2i(4, 4), "others are left alone")
+    _teardown()
+
+
+func test_unit_of_another_player_is_not_moved() -> void:
+    _setup()
+    var depot := _spawn(DEPOT, Vector2i.ZERO)
+    var enemy := _spawn(HARVESTER, Vector2i(1, 1), 0, 1)
+    var own := _spawn(HARVESTER, Vector2i(1, -1))
+    var hurt := _spawn(TANK, Vector2i(6, 0), DAMAGE)
+    _click([hurt], depot)
+    _tick(300)
+    TestHelper.assert_true(not _on_plate(own), "the own one goes")
+    TestHelper.assert_eq(_cell(enemy), Vector2i(1, 1), "the enemy stays")
+    _teardown()
 
 
 # --- Arm and lights -----------------------------------------------------------
