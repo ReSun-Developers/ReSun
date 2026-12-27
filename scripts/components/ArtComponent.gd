@@ -1,8 +1,9 @@
 @tool
 class_name ArtComponent extends Node3D
 
-## Emitted once the model mesh has been added as a child — for both the
-## cache-hit path and a completed background load.
+## Emitted once the model mesh, or the placeholder for one that cannot be loaded,
+## has been added as a child — for both the cache-hit path and a completed
+## background load.
 signal model_loaded
 ## Emitted when a BUILDUP clip finishes and the normal art is revealed.
 signal buildup_finished
@@ -15,7 +16,8 @@ const DAMAGED_HEALTH_THRESHOLD: float = 0.5
 
 var _foundation: Vector2i = Vector2i(1, 1)
 var _configured: bool = false
-var _waiting_for_path: String = ""
+## Models that are still loading; the entity is drawn when all of them are done.
+var _waiting_for: Array[String] = []
 ## Resolved (theater-applied) path of the base model currently loading/loaded.
 var _resolved_model_path: String = ""
 var _entity_type: int = -1
@@ -37,6 +39,10 @@ var _shows_damaged: bool = false
 ## and fog ghost.
 var _turrets: Dictionary[String, Node3D] = {}
 var _turret_aim: TurretComponent = null
+var _upgrade_host: UpgradeHostComponent = null
+## Nodes of the installed upgrades, by slot. Children of the body, like the turrets.
+var _upgrade_nodes: Array[UpgradeVisual] = []
+var _upgrades_outdated: bool = false
 
 ## Instantiated animation clips. Each record:
 ## {entry: AnimClipData, node, player, anim_name, damaged_node, damaged_player,
@@ -54,13 +60,20 @@ var _buildup_requested: bool = false
 ## or {} while the structure shows itself.
 var _cover: Dictionary = {}
 var _transition: StructureTransitionComponent = null
+var _gate: GateComponent = null
 
 
 ## A unit that comes back into the tree, such as a passenger that leaves its
 ## transport, needs a new instance: _exit_tree() gave up the old one. A model that
-## stayed behind as a fog ghost is not a child anymore.
+## stayed behind as a fog ghost is not a child anymore. One that left while its
+## model was still loading starts over.
 func _enter_tree() -> void:
-    if not is_node_ready() or not is_instance_valid(_model_root):
+    if not is_node_ready():
+        return
+    if _configured and _model_root == null:
+        _load_models()
+        return
+    if not is_instance_valid(_model_root):
         return
     if _eligible_for_instancing() and _model_root.get_parent() == self:
         _instanced = not _resolved_model_path.is_empty()
@@ -72,18 +85,12 @@ func _ready() -> void:
         return
     if _configured:
         return
-    if art_data and not art_data.model_path.is_empty():
-        _try_load_model()
-    else:
-        _add_placeholder()
+    _load_models()
 
 
 func _exit_tree() -> void:
     _unregister_with_renderer()
-    if not _waiting_for_path.is_empty():
-        if BatchLoader.model_loaded.is_connected(_on_batch_model_loaded):
-            BatchLoader.model_loaded.disconnect(_on_batch_model_loaded)
-        _waiting_for_path = ""
+    _stop_waiting()
 
 
 func configure(data: EntityData) -> void:
@@ -97,11 +104,7 @@ func configure(data: EntityData) -> void:
     # Connect first: _build_clips runs on the synchronous (cache-hit/placeholder)
     # path and must see the real power/damaged state, not the defaults.
     _connect_siblings()
-    _preload_body_models()
-    if art_data and not art_data.model_path.is_empty():
-        _try_load_model()
-    else:
-        _add_placeholder()
+    _load_models()
 
 
 ## Wires the sibling components that drive gated and one-shot clips. Signal up:
@@ -138,9 +141,15 @@ func _connect_siblings() -> void:
     _transition = StructureTransitionComponent.of(parent)
     if _transition and not _transition.phase_changed.is_connected(_sync_transition):
         _transition.phase_changed.connect(_sync_transition)
+    _gate = parent.get_node_or_null("GateComponent") as GateComponent
+    if _gate and not _gate.state_changed.is_connected(_sync_gate):
+        _gate.state_changed.connect(_sync_gate)
     _turret_aim = parent.get_node_or_null("TurretComponent") as TurretComponent
     if _turret_aim and not _turret_aim.yaw_changed.is_connected(_on_turret_yaw_changed):
         _turret_aim.yaw_changed.connect(_on_turret_yaw_changed)
+    _upgrade_host = UpgradeHostComponent.of(parent)
+    if _upgrade_host and not _upgrade_host.upgrades_changed.is_connected(_on_upgrades_changed):
+        _upgrade_host.upgrades_changed.connect(_on_upgrades_changed)
     _stats = parent.get_node_or_null("StatsComponent") as StatsComponent
     if _is_remappable and not Engine.is_editor_hint():
         if _stats and not _stats.player_id_changed.is_connected(refresh_team_color):
@@ -171,73 +180,55 @@ func _team_color() -> float:
     return TeamColor.for_player(_stats.player_id if _stats else -1)
 
 
-func _try_load_model() -> void:
-    if art_data == null or art_data.model_path.is_empty():
+## Draws the entity at once when its models are in memory. Otherwise BatchLoader
+## gets the missing ones first: a body without its turret or clips would need a
+## blocking load, or show them late.
+func _load_models() -> void:
+    _stop_waiting()
+    if art_data:
+        _resolved_model_path = _resolve_path(art_data.model_path)
+        var paths := EntityModels.of_art(art_data, _entity_type)
+        BatchLoader.preload_batch(paths, true)
+        _waiting_for = paths.filter(BatchLoader.is_pending)
+    if _waiting_for.is_empty():
+        _finish_loading()
         return
-    var path := _resolve_path(art_data.model_path)
-    _resolved_model_path = path
-    # 1. Check BatchLoader cache — instant hit
-    var cached := BatchLoader.get_scene(path)
-    if cached != null:
-        _finalize_model(cached)
-        return
-    # 2. Check if BatchLoader is already loading this path — wait for signal
-    if BatchLoader.is_in_flight(path):
-        _wait_for_model(path)
-        return
-    # 3. Fallback: fire our own threaded request
-    _load_model_fallback(path)
+    BatchLoader.model_loaded.connect(_on_batch_model_loaded)
+    BatchLoader.model_failed.connect(_on_batch_model_loaded)
 
 
-func _wait_for_model(path: String) -> void:
-    _waiting_for_path = path
-    if not BatchLoader.model_loaded.is_connected(_on_batch_model_loaded):
-        BatchLoader.model_loaded.connect(_on_batch_model_loaded)
-
-
-func _on_batch_model_loaded(path: String) -> void:
-    if path != _waiting_for_path:
-        return
+func _stop_waiting() -> void:
+    _waiting_for.clear()
     if BatchLoader.model_loaded.is_connected(_on_batch_model_loaded):
         BatchLoader.model_loaded.disconnect(_on_batch_model_loaded)
-    _waiting_for_path = ""
-    var scene := BatchLoader.get_scene(path)
-    if scene != null and is_instance_valid(self):
-        _finalize_model(scene)
+        BatchLoader.model_failed.disconnect(_on_batch_model_loaded)
 
 
-func _load_model_fallback(path: String) -> void:
-    if not ResourceLoader.exists(path):
-        push_warning("ArtComponent: model not found: %s" % path)
+## BatchLoader is done with `path`, successfully or not.
+func _on_batch_model_loaded(path: String) -> void:
+    if path not in _waiting_for:
         return
-    var err := ResourceLoader.load_threaded_request(path)
-    if err != OK:
-        push_warning("ArtComponent: failed to request model: %s" % path)
-        return
-    _waiting_for_path = path
-    # Poll via _process for the fallback path
-    set_process(true)
+    _waiting_for.erase(path)
+    if _waiting_for.is_empty():
+        _stop_waiting()
+        _finish_loading()
 
 
-func _process(_delta: float) -> void:
-    if Engine.is_editor_hint() or _waiting_for_path.is_empty():
-        return
-    var path := _waiting_for_path
-    var status := ResourceLoader.load_threaded_get_status(path)
-    if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-        return
-    _waiting_for_path = ""
-    set_process(false)
-    if status != ResourceLoader.THREAD_LOAD_LOADED:
-        push_warning("ArtComponent: failed to load model: %s" % path)
-        return
-    var scene := ResourceLoader.load_threaded_get(path) as PackedScene
-    if scene == null:
-        push_warning("ArtComponent: loaded resource is not a PackedScene: %s" % path)
-        return
-    if not is_instance_valid(self):
-        return
-    _finalize_model(scene)
+## Shows the model, or the placeholder if a last, direct load does not get it either.
+func _finish_loading() -> void:
+    if not _resolved_model_path.is_empty():
+        var scene := BatchLoader.get_scene(_resolved_model_path)
+        # Many entities can wait for one broken file: only the first tries it.
+        if scene == null and not BatchLoader.is_unavailable(_resolved_model_path):
+            scene = _load_clip_scene(_resolved_model_path)
+        if scene != null:
+            _finalize_model(scene)
+            return
+        BatchLoader.report_unavailable(_resolved_model_path)
+    # From here on like an entity without a model: UnitMeshRenderer bakes by path.
+    _resolved_model_path = ""
+    _add_placeholder()
+    model_loaded.emit.call_deferred()
 
 
 func _finalize_model(scene: PackedScene) -> void:
@@ -306,27 +297,13 @@ func refresh_visual() -> void:
             body.visible = _cover.is_empty()
         return
     _shows_damaged = _is_damaged and _ensure_damaged_body()
+    _redraw_upgrades()
     _mount_turrets()
     _model_root.visible = _cover.is_empty() and not _shows_damaged
     if is_instance_valid(_damaged_root):
         _damaged_root.visible = _cover.is_empty() and _shows_damaged
     refresh_connections()
     ModelLights.set_powered(get_model_root(), _power_online)
-
-
-## Queues the damaged body and the turrets, so that they are in the cache of
-## BatchLoader when the structure needs them.
-func _preload_body_models() -> void:
-    if art_data == null or _eligible_for_instancing():
-        return
-    var paths: Array[String] = [art_data.damaged_model_path]
-    for socket in art_data.sockets:
-        if socket:
-            paths.append(socket.model_path)
-    for path in paths:
-        path = _resolve_path(path)
-        if not path.is_empty() and ResourceLoader.exists(path):
-            BatchLoader.preload_path(path)
 
 
 func _ensure_damaged_body() -> bool:
@@ -391,6 +368,12 @@ func _mount_turrets() -> void:
         if _turrets[socket_id].get_parent() != body:
             _turrets[socket_id].reparent(body, false)
         _pose_turret(socket_id, _turret_aim.get_yaw(socket_id))
+    for slot in _upgrade_nodes.size():
+        if _upgrade_nodes[slot].get_parent() != body:
+            _upgrade_nodes[slot].reparent(body, false)
+        _upgrade_nodes[slot].transform = (
+            _entity_to_body() * Transform3D(Basis(), art_data.upgrade_position(slot))
+        )
 
 
 func _on_turret_yaw_changed(socket_id: String) -> void:
@@ -402,8 +385,39 @@ func _on_turret_yaw_changed(socket_id: String) -> void:
 
 ## Sockets are relative to the entity, and a body may have an offset of its own.
 func _pose_turret(socket_id: String, yaw: float) -> void:
-    var to_body := (transform * get_model_root().transform).affine_inverse()
-    _turrets[socket_id].transform = to_body * art_data.get_socket(socket_id).local_transform(yaw)
+    var pose := _turret_aim.get_socket(socket_id).local_transform(yaw)
+    _turrets[socket_id].transform = _entity_to_body() * pose
+
+
+func _entity_to_body() -> Transform3D:
+    return (transform * get_model_root().transform).affine_inverse()
+
+
+## An upgrade can bring the host other weapons, and with them another turret.
+func _on_upgrades_changed() -> void:
+    _turret_aim = get_parent().get_node_or_null("TurretComponent") as TurretComponent
+    if _turret_aim and not _turret_aim.yaw_changed.is_connected(_on_turret_yaw_changed):
+        _turret_aim.yaw_changed.connect(_on_turret_yaw_changed)
+    _upgrades_outdated = true
+    refresh_visual()
+
+
+## Called only while the body is no fog ghost, which must not show a new upgrade.
+func _redraw_upgrades() -> void:
+    if not _upgrades_outdated:
+        return
+    _upgrades_outdated = false
+    for node: Node3D in _upgrade_nodes + _turrets.values():
+        node.free()
+    _upgrade_nodes.clear()
+    _turrets.clear()
+    for upgrade in _upgrade_host.get_upgrades():
+        var node := UpgradeVisual.create(upgrade.art_data)
+        _upgrade_nodes.append(node)
+        get_model_root().add_child(node)
+        _apply_team_color(node)
+        ModelLights.cap_ranges(node)
+    _add_turrets()
 
 
 ## A model that finishes loading while its entity is already fogged parents
@@ -431,6 +445,10 @@ func _maybe_freeze_into_depot(instance: Node3D) -> void:
             false,
         )
     )
+    # The clips are not part of the ghost. FogRenderer hides them with the entity, as
+    # it does when the models were there from the start.
+    if _entity_type == EntityData.EntityType.BUILDING:
+        FogRenderer._sync_building(_entity_root)
 
 
 ## Unit-type entities render through the UnitMeshRenderer MultiMesh buckets
@@ -472,12 +490,11 @@ func _register(instance: Node3D) -> bool:
     if renderer == null:
         return false
     var model_offset := transform * instance.transform
-    var key := _resolved_model_path if not _resolved_model_path.is_empty() else art_data.model_path
     return (
         renderer
         . register(
             _entity_root,
-            key,
+            _resolved_model_path,
             instance,
             model_offset,
             _is_remappable,
@@ -649,7 +666,7 @@ func _build_clips() -> void:
         if record.is_empty():
             continue
         record["anim_name"] = _configure_player(record.get("player"), entry)
-        if entry.role == AnimClipData.Role.ACTIVE and not entry.damaged_model_path.is_empty():
+        if _has_damaged_variant(entry):
             var damaged := _instantiate_clip(entry, entry.damaged_model_path)
             if not damaged.is_empty():
                 record["damaged_node"] = damaged.get("node")
@@ -662,6 +679,14 @@ func _build_clips() -> void:
         _apply_clip_state(record)
         if entry.role == AnimClipData.Role.DOOR:
             _rest_at_first_frame(record.get("player"), record.get("anim_name", ""))
+    _sync_gate()
+
+
+func _has_damaged_variant(entry: AnimClipData) -> bool:
+    return (
+        entry.role in [AnimClipData.Role.ACTIVE, AnimClipData.Role.GATE]
+        and not entry.damaged_model_path.is_empty()
+    )
 
 
 ## Instantiates one clip scene as a child at its offset and finds its player.
@@ -710,8 +735,8 @@ static func _measure_clip(path: String, clip_name: String) -> float:
     return length
 
 
-## Cached first, then a synchronous load — clip GLBs are small and resolve at
-## model-finalize time, not per frame.
+## Cached first. The synchronous load is the last resort: for a model that failed in
+## the background, and for the length of a clip that nobody loaded ahead of time.
 static func _load_clip_scene(path: String) -> PackedScene:
     var cached := BatchLoader.get_scene(path)
     if cached != null:
@@ -781,10 +806,10 @@ static func _resolve_clip_name(player: AnimationPlayer, clip_name: String) -> St
     return String(list[0]) if not list.is_empty() else ""
 
 
-## ACTIVE and DOOR clips are visible from the start (idle shows the door's first
-## frame); other one-shots stay hidden until triggered.
+## ACTIVE, DOOR and GATE clips are visible from the start (idle shows the door's
+## first frame); other one-shots stay hidden until triggered.
 func _role_starts_visible(role: AnimClipData.Role) -> bool:
-    return role == AnimClipData.Role.ACTIVE or role == AnimClipData.Role.DOOR
+    return role in [AnimClipData.Role.ACTIVE, AnimClipData.Role.DOOR, AnimClipData.Role.GATE]
 
 
 ## Applies the current power and damaged state to one clip record. ACTIVE clips
@@ -800,6 +825,9 @@ func _apply_clip_state(record: Dictionary) -> void:
     for key: String in ["node", "damaged_node"]:
         if is_instance_valid(record.get(key)):
             ModelLights.set_powered(record[key], powered)
+    if entry.role == AnimClipData.Role.GATE:
+        _show_variant(record)
+        return
     if entry.role != AnimClipData.Role.ACTIVE:
         var one_shot: AnimationPlayer = record.get("player")
         var is_producing := (
@@ -817,13 +845,7 @@ func _apply_clip_state(record: Dictionary) -> void:
             if one_shot != null and one_shot.is_playing():
                 one_shot.pause()
         return
-    var damaged_node: Node3D = record.get("damaged_node")
-    var use_damaged := _is_damaged and is_instance_valid(damaged_node)
-    var node: Node3D = record.get("node")
-    if is_instance_valid(node):
-        node.visible = _cover.is_empty() and not use_damaged
-    if is_instance_valid(damaged_node):
-        damaged_node.visible = _cover.is_empty() and use_damaged
+    var use_damaged := _show_variant(record)
     _set_player_running(
         record.get("player"), record.get("anim_name", ""), powered and not use_damaged
     )
@@ -832,6 +854,19 @@ func _apply_clip_state(record: Dictionary) -> void:
         record.get("damaged_anim_name", ""),
         powered and use_damaged,
     )
+
+
+## Shows the intact or the damaged model of a clip and returns whether it is the
+## damaged one.
+func _show_variant(record: Dictionary) -> bool:
+    var damaged_node: Node3D = record.get("damaged_node")
+    var use_damaged := _is_damaged and is_instance_valid(damaged_node)
+    var node: Node3D = record.get("node")
+    if is_instance_valid(node):
+        node.visible = _cover.is_empty() and not use_damaged
+    if is_instance_valid(damaged_node):
+        damaged_node.visible = _cover.is_empty() and use_damaged
+    return use_damaged
 
 
 ## Rests a door clip on its first frame while idle. A never-played player shows
@@ -997,6 +1032,35 @@ func _cover_with(record: Dictionary) -> void:
     refresh_visual()
     for clip in _clips:
         _apply_clip_state(clip)
+
+
+# --- Gate --------------------------------------------------------------------
+
+
+## Moves the barrier with the gate, forward to open and backward to close. The
+## damaged barrier moves along unseen, so a swap keeps the pose.
+func _sync_gate() -> void:
+    if _gate == null:
+        return
+    for record in _clips:
+        if (record["entry"] as AnimClipData).role == AnimClipData.Role.GATE:
+            _pose_gate(record.get("player"), record.get("anim_name", ""))
+            _pose_gate(record.get("damaged_player"), record.get("damaged_anim_name", ""))
+
+
+## Starts at the travelled share, because the models may finish loading late.
+func _pose_gate(player: AnimationPlayer, anim_name: String) -> void:
+    if player == null or anim_name.is_empty():
+        return
+    var length := player.get_animation(anim_name).length
+    player.speed_scale = length / _gate.travel_seconds()
+    if _gate.state == GateComponent.State.CLOSING:
+        player.play_backwards(anim_name)
+    else:
+        player.play(anim_name)
+    player.seek(_gate.progress() * length, true)
+    if not _gate.is_travelling():
+        player.pause()
 
 
 # --- Structure transition ----------------------------------------------------

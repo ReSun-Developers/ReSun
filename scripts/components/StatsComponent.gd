@@ -75,6 +75,12 @@ func add_kill_experience(victim_cost: int) -> void:
     _recompute_rank()
 
 
+## Takes over the experience, and with it the rank, of the entity this one replaces.
+func set_experience(value: float) -> void:
+    experience = value
+    _recompute_rank()
+
+
 func is_infantry() -> bool:
     return entity_type == EntityData.EntityType.INFANTRY
 

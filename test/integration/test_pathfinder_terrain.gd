@@ -5,8 +5,6 @@ extends Node
 var _ts: Node = null
 var _sh: Node = null
 var _ef: Node = null
-var _test_passed := 0
-var _test_failed := 0
 var _root: Node = null
 var _spawned_bridges: Array[Node3D] = []
 
@@ -56,8 +54,7 @@ func test_find_path_returns_array():
 
 func test_wheeled_detours_around_resource_cell():
     if _ts == null:
-        _test_failed += 1
-        print("    FAIL: TerrainSystem not injected")
+        TestHelper.fail("TerrainSystem not injected")
         return
     _ts.init_grid(32, 32)
     var wheel := Locomotor.new()
@@ -75,18 +72,13 @@ func test_wheeled_detours_around_resource_cell():
             break
     _ts.clear()
     # Crossing costs 2.0×; a one-cell detour is cheaper, so wheeled routes around.
-    if path.size() > 0 and not crossed_resource:
-        _test_passed += 1
-        print("    PASS: wheeled unit detours around resource cell (%d waypoints)" % path.size())
-    else:
-        _test_failed += 1
-        print("    FAIL: crossed_resource=%s, size=%d" % [crossed_resource, path.size()])
+    TestHelper.assert_true(path.size() > 0, "wheeled unit finds a path")
+    TestHelper.assert_true(not crossed_resource, "wheeled unit detours around the resource cell")
 
 
 func test_hover_crosses_resource_cell():
     if _ts == null:
-        _test_failed += 1
-        print("    FAIL: TerrainSystem not injected")
+        TestHelper.fail("TerrainSystem not injected")
         return
     _ts.init_grid(32, 32)
     var hover := Locomotor.new()
@@ -104,20 +96,13 @@ func test_hover_crosses_resource_cell():
             break
     _ts.clear()
     # Hover takes no resource penalty (1.0), so the straight line crosses the cell.
-    if path.size() > 0 and crossed_resource:
-        _test_passed += 1
-        print(
-            "    PASS: hover unit crosses resource cell at no penalty (%d waypoints)" % path.size()
-        )
-    else:
-        _test_failed += 1
-        print("    FAIL: crossed_resource=%s, size=%d" % [crossed_resource, path.size()])
+    TestHelper.assert_true(path.size() > 0, "hover unit finds a path")
+    TestHelper.assert_true(crossed_resource, "hover unit crosses the resource cell at no penalty")
 
 
 func test_foot_blocked_by_water():
     if _ts == null:
-        _test_failed += 1
-        print("    FAIL: TerrainSystem not injected")
+        TestHelper.fail("TerrainSystem not injected")
         return
     _ts.init_grid(32, 32)
     # Water wall at grid-index x=19, z in 14..21 (gap at z>=22 so a route exists).
@@ -138,18 +123,13 @@ func test_foot_blocked_by_water():
         _ts.set_land_type(Vector2i(19, z), "clear")
     _ts.clear()
     # Foot has no water speed -> water is impassable, the path routes around it.
-    if path.size() > 0 and not crossed_water:
-        _test_passed += 1
-        print("    PASS: foot unit routes around impassable water (%d waypoints)" % path.size())
-    else:
-        _test_failed += 1
-        print("    FAIL: crossed_water=%s, size=%d" % [crossed_water, path.size()])
+    TestHelper.assert_true(path.size() > 0, "foot unit finds a path")
+    TestHelper.assert_true(not crossed_water, "foot unit routes around impassable water")
 
 
 func test_bib_cell_does_not_block_path():
     if _ts == null:
-        _test_failed += 1
-        print("    FAIL: TerrainSystem not injected")
+        TestHelper.fail("TerrainSystem not injected")
         return
     _ts.init_grid(32, 32)
     var start := Vector3(2.0, 0.0, 2.0)
@@ -165,12 +145,7 @@ func test_bib_cell_does_not_block_path():
         and CellUtil.world_to_cell(with_bib[with_bib.size() - 1], _ts.grid_cells) == end_cell
     )
     _ts.clear()
-    if reached:
-        _test_passed += 1
-        print("    PASS: bib cell does not block movement")
-    else:
-        _test_failed += 1
-        print("    FAIL: reached=%s, size=%d" % [reached, with_bib.size()])
+    TestHelper.assert_true(reached, "bib cell does not block movement")
 
 
 func test_find_path_empty_for_same_cell():

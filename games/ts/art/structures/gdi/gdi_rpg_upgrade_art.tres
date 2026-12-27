@@ -1,9 +1,17 @@
-[gd_resource type="Resource" script_class="ArtData" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ArtData" load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/ArtData.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/data/SocketData.gd" id="3_socket"]
+
+[sub_resource type="Resource" id="socket_main"]
+script = ExtResource("3_socket")
+id = "main"
+pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+barrel_length = 1.0
 
 [resource]
 script = ExtResource("1_script")
 id = "GDI_RPG_UPGRADE"
 is_remappable = true
+sockets = Array[ExtResource("3_socket")]([SubResource("socket_main")])
 placeholder_size = Vector3(2.0, 2.0, 2.0)

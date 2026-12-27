@@ -95,7 +95,7 @@ class_name ArtData extends Resource
 # ponytail: schema-first, no consumer yet
 @export var active_anim_four: String = ""
 
-## Power-up animations (played when building is powered on).
+## Building upgrades on this host. The visual is the upgrade's own art.
 @export_group("Power-Up Animations")
 # ponytail: schema-first, no consumer yet
 @export var power_up1_anim: String = ""
@@ -103,12 +103,10 @@ class_name ArtData extends Resource
 @export var power_up2_anim: String = ""
 # ponytail: schema-first, no consumer yet
 @export var power_up3_anim: String = ""
-## Power-up location offsets in voxels.
-# ponytail: schema-first, no consumer yet
+## Where the origin of the first, second and third installed upgrade goes, in world
+## units from this entity's origin (TS `PowerUp1LocXX`/`YY`/`ZZ`).
 @export var power_up1_loc: Vector3 = Vector3.ZERO
-# ponytail: schema-first, no consumer yet
 @export var power_up2_loc: Vector3 = Vector3.ZERO
-# ponytail: schema-first, no consumer yet
 @export var power_up3_loc: Vector3 = Vector3.ZERO
 ## Power-up Y-sort flags.
 # ponytail: schema-first, no consumer yet
@@ -230,6 +228,12 @@ func body_clips() -> Array[AnimClipData]:
     return animations.filter(
         func(clip: AnimClipData) -> bool: return clip != null and clip.is_body_clip()
     )
+
+
+## Position of the upgrade in `slot`. As in TS, a fourth and later one is at the origin.
+func upgrade_position(slot: int) -> Vector3:
+    var positions: Array[Vector3] = [power_up1_loc, power_up2_loc, power_up3_loc]
+    return positions[slot] if slot < positions.size() else Vector3.ZERO
 
 
 ## Returns the socket with the given id, or null.
