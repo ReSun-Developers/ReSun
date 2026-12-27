@@ -185,3 +185,25 @@ func test_soldiers_placed_in_one_frame_get_places_of_their_own() -> void:
         TestHelper.assert_eq(count_at_once, places, "counted at once, ticked=%s" % ticked)
         TestHelper.assert_eq(count, places, "counted once each, ticked=%s" % ticked)
         TestHelper.assert_true(full, "the cell is full, ticked=%s" % ticked)
+
+
+## The claim that is gone now also kept vehicles away from the soldier's cell.
+func test_vehicle_ordered_onto_a_soldier_stops_beside_it() -> void:
+    for way: String in ["placed", "unloaded", "produced"]:
+        _setup()
+        var soldier := _enter(way)
+        var cell := _cell_of(soldier)
+        var tank := _spawn("GDI_WOLVERINE", cell + Vector2i(0, 9))
+        SelectionManager.deselect_all()
+        SelectionManager.add_entity(tank.get_node("SelectComponent") as SelectComponent)
+        SelectionManager.request_move(CellUtil.cell_to_world(cell))
+        SelectionManager._process(DT)
+        var started := _mover(tank).is_moving()
+        _tick_until_idle(tank)
+        var gap := _cell_of(tank) - cell
+        var stays := is_instance_valid(soldier) and _cell_of(soldier) == cell
+        SelectionManager.deselect_all()
+        _teardown()
+        TestHelper.assert_true(started, "fixture: the vehicle has an order, " + way)
+        TestHelper.assert_true(stays, "the soldier stays where it is, " + way)
+        TestHelper.assert_eq(maxi(absi(gap.x), absi(gap.y)), 1, "it stops beside it, " + way)
