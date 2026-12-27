@@ -292,7 +292,7 @@ func test_dock_cell_reservation_is_released() -> void:
 
 
 ## Everyone from the lost refinery arrives at the other one. The first in line needs
-## longer than the host's timeout, so it has to give the slot back and line up again.
+## longer than the host's timeout, but it keeps the slot while it drives (#565).
 func test_all_harvesters_of_a_lost_refinery_deliver() -> void:
     _setup()
     var refinery := _spawn(REFINERY, SITE_A)
@@ -319,7 +319,7 @@ func test_all_harvesters_of_a_lost_refinery_deliver() -> void:
     )
     _teardown()
     TestHelper.assert_eq(queued, 2, "fixture: two harvesters queue at the lost refinery")
-    TestHelper.assert_true(timeouts[0] > 0, "fixture: one gave its slot back on the way")
+    TestHelper.assert_eq(timeouts[0], 0, "nobody loses the slot on the way")
     TestHelper.assert_eq(left, [0.0, 0.0, 0.0], "every harvester unloads at the other refinery")
 
 

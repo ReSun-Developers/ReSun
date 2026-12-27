@@ -107,6 +107,8 @@ func _ready() -> void:
     OrderSystem.generator_changed.connect(_sync_action_buttons)
     # Placing mode refreshes the grid (all entities shown while armed).
     EntityPlacer.placing_mode_changed.connect(_on_placing_mode_changed)
+    # A placed upgrade is no new structure, so nothing else reports it.
+    BuildingManager.build_mode_changed.connect(_on_build_mode_changed)
 
     PrerequisiteSystem.prerequisites_changed.connect(_on_prerequisites_changed)
 
@@ -243,14 +245,29 @@ func _get_current_entities() -> Array[EntityData]:
     var types: Array = []
     if _current_tab >= 0 and _current_tab < _tabs.size():
         types = _tabs[_current_tab]["entity_types"]
+    return sort_buildables(_get_buildable(types), _tab_types)
+
+
+func _get_buildable(types: Array) -> Array[EntityData]:
     var result: Array[EntityData] = []
     var player_id := PlayerManager.get_local_player_id()
     for etype in types:
         var all := EntityFactory.get_all_by_type(etype as EntityData.EntityType)
         for data in all:
-            if PrerequisiteSystem.evaluate_build(player_id, data).enabled:
+            if _is_listed(player_id, data):
                 result.append(data)
-    return sort_buildables(result, _tab_types)
+    return result
+
+
+## What the player has already ordered stays, or it could be neither placed nor
+## cancelled once its prerequisite is lost.
+func _is_listed(player_id: int, data: EntityData) -> bool:
+    return (
+        PrerequisiteSystem.evaluate_build(player_id, data).enabled
+        or ProductionManager.is_ready_to_place(player_id, data.id)
+        or ProductionManager.is_ready_to_spawn(player_id, data.id)
+        or ProductionManager.get_queue_count(player_id, data) > 0
+    )
 
 
 ## Returns a copy sorted into sidebar order: entity type group (rank derived
@@ -606,28 +623,13 @@ func _on_prerequisites_changed(_player_id: int) -> void:
     _prewarm_available_models()
 
 
+## Loads the models of everything the player can build, on every tab, before the
+## first one is placed.
 func _prewarm_available_models() -> void:
-    var paths: PackedStringArray = []
-    for entity_data in _get_current_entities():
-        if entity_data.art_data and not entity_data.art_data.model_path.is_empty():
-            var mp: String = entity_data.art_data.model_path
-            if not BatchLoader.is_loaded(mp) and mp not in paths:
-                paths.append(mp)
-        # Also pre-warm deploy/undeploy target models.
-        for target_id in [entity_data.deploys_into, entity_data.undeploys_into]:
-            if target_id.is_empty():
-                continue
-            var target_data := EntityFactory.get_entity_data(target_id)
-            if (
-                target_data
-                and target_data.art_data
-                and not target_data.art_data.model_path.is_empty()
-            ):
-                var tp: String = target_data.art_data.model_path
-                if not BatchLoader.is_loaded(tp) and tp not in paths:
-                    paths.append(tp)
-    if not paths.is_empty():
-        BatchLoader.preload_batch(paths)
+    var available: Array[EntityData] = []
+    for types: Array in _tab_types:
+        available.append_array(_get_buildable(types))
+    BatchLoader.preload_batch(EntityModels.of_entities(available))
 
 
 func _on_production_started(_queue_key: String) -> void:
@@ -685,6 +687,10 @@ func _sync_action_buttons() -> void:
 
 
 func _on_placing_mode_changed(_active: bool) -> void:
+    _queue_refresh()
+
+
+func _on_build_mode_changed(_active: bool, _player_id: int) -> void:
     _queue_refresh()
 
 

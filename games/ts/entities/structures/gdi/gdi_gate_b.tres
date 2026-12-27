@@ -27,3 +27,4 @@ adjacent = 4
 crewed = false
 explodes = false
 toggle_power = false
+gate = true
