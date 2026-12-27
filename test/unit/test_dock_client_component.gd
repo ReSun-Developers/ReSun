@@ -2,6 +2,16 @@ extends Node
 
 # DockClientComponent tests — state machine, dock sequence, thin client behavior
 
+
+## Records the moves a dock client asks for instead of driving.
+class _RecordingMovement:
+    extends MovementController
+    var requested: Array[Vector3] = []
+
+    func move_to(target: Vector3) -> void:
+        requested.append(target)
+
+
 var _cancelled_emitted := false
 var _undocked_emitted := false
 var _failed_emitted := false
@@ -45,7 +55,7 @@ func _make_entity_with_client(dock_id: String = "GDI_REFINERY") -> Node3D:
     var entity := Node3D.new()
     entity.name = "TestHarvester"
 
-    var mc := MovementController.new()
+    var mc := _RecordingMovement.new()
     mc.name = "MovementController"
     entity.add_child(mc)
 
@@ -144,7 +154,7 @@ func test_seek_dock_transitions_to_queued_when_host_occupied():
 
 func test_seek_dock_emits_failed_when_no_host():
     var entity := _make_entity_with_client()
-    add_child(entity)
+    (Engine.get_main_loop() as SceneTree).root.add_child(entity)
 
     var client := entity.get_node("DockClientComponent") as DockClientComponent
     _failed_emitted = false
@@ -162,6 +172,7 @@ func test_seek_dock_emits_failed_when_no_host():
             ),
         )
     )
+    entity.free()
 
 
 func test_on_slot_available_moves_to_docked_when_queued():
@@ -484,60 +495,34 @@ func test_on_dock_cancelled_does_not_emit_signal():
 # --- Scatter recovery ---
 
 
-func test_queued_arrived_reroutes_to_wait_cell():
+func test_queued_arrived_goes_to_wait_cell_and_stays():
+    TerrainSystem.init_grid(50, 50)
+    var tree := Engine.get_main_loop() as SceneTree
     var entity := _make_entity_with_client()
-    add_child(entity)
+    tree.root.add_child(entity)
     var host_entity := _make_dock_host()
-    add_child(host_entity)
+    host_entity.position = CellUtil.cell_to_world(Vector2i(25, 25))
+    tree.root.add_child(host_entity)
 
     var client := entity.get_node("DockClientComponent") as DockClientComponent
+    var mc := entity.get_node("MovementController") as _RecordingMovement
+    var dock := host_entity.get_node("DockHostComponent") as DockHostComponent
     client._queued_host = host_entity
     client._state = DockClientComponent.State.QUEUED
 
-    # Simulate scatter arrival at wrong cell
-    client._on_arrived(Vector3.ZERO)
-
-    # Should have issued a move to the wait cell
-    (
-        TestHelper
-        . assert_true(
-            client._state == DockClientComponent.State.QUEUED,
-            (
-                "queued _on_arrived re-routes to wait cell: state = %d (expected QUEUED)"
-                % client.get_state()
-            ),
-        )
-    )
-
-
-func test_queued_arrived_stays_at_wait_cell():
-    var entity := _make_entity_with_client()
-    add_child(entity)
-    var host_entity := _make_dock_host()
-    add_child(host_entity)
-
-    var client := entity.get_node("DockClientComponent") as DockClientComponent
-    client._queued_host = host_entity
-    client._state = DockClientComponent.State.QUEUED
-
-    # Place entity at the dock's wait cell so it's already correct
-    var dock := host_entity.get_node_or_null("DockHostComponent") as DockHostComponent
-    if dock:
-        var wait_cell := dock.find_wait_cell()
-        entity.global_position = CellUtil.cell_to_world(wait_cell)
-
+    # Scattered to a cell away from the dock.
+    entity.global_position = CellUtil.cell_to_world(Vector2i(30, 25))
+    var expected: Array[Vector3] = [CellUtil.cell_to_world(dock.find_wait_cell())]
     client._on_arrived(entity.global_position)
+    TestHelper.assert_eq(mc.requested, expected, "a scattered unit is sent to the wait cell")
 
-    (
-        TestHelper
-        . assert_true(
-            client._state == DockClientComponent.State.QUEUED,
-            (
-                "queued _on_arrived stays when already at wait cell: state = %d (expected QUEUED)"
-                % client.get_state()
-            ),
-        )
-    )
+    entity.global_position = expected[0]
+    client._on_arrived(entity.global_position)
+    TestHelper.assert_eq(mc.requested, expected, "no further move from the wait cell")
+    TestHelper.assert_eq(client.get_state(), DockClientComponent.State.QUEUED, "stays queued")
+
+    entity.free()
+    host_entity.free()
 
 
 func test_queued_arrived_no_host_does_nothing():
