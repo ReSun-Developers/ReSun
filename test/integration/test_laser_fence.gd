@@ -669,8 +669,13 @@ func test_sections_do_not_extend_the_base() -> void:
 # --- Shots -------------------------------------------------------------------
 
 
+## "FlatMissile" is guided but not high. All shipped guided ones are both.
 func _projectile(id: String) -> ProjectileData:
-    return GlobalRules.get_current().get_projectile(id)
+    if id != "FlatMissile":
+        return GlobalRules.get_current().get_projectile(id)
+    var missile: ProjectileData = _projectile("HeatSeeker").duplicate()
+    missile.is_high_arc = false
+    return missile
 
 
 ## Fires over the fence and returns the health the target has lost, and where it went off.
@@ -716,7 +721,7 @@ func test_which_shots_a_fence_stops() -> void:
         TestHelper.assert_true(_shoot(shell, 0)["damage"] > 0, "the owner's %s passes" % shell)
         TestHelper.assert_true(_shoot(shell, 1)["damage"] > 0, "an ally's %s passes" % shell)
         TestHelper.assert_true(_shoot(shell, 3, 4.0)["damage"] > 0, "a high %s passes" % shell)
-    for id: String in ["HeatSeeker", "Lobbed", "LLine", "Invisible"]:
+    for id: String in ["HeatSeeker", "FlatMissile", "Lobbed", "LLine", "Invisible"]:
         TestHelper.assert_true(_shoot(id, 3)["damage"] > 0, "%s passes" % id)
     _set_online(west, false)
     TestHelper.assert_true(_shoot("Cannon", 3)["damage"] > 0, "a shell passes a fence that is off")
@@ -819,6 +824,25 @@ func test_looks_of_the_fence() -> void:
     _teardown()
 
 
+func test_model_that_loads_after_the_run_appears() -> void:
+    _setup()
+    var model: PackedScene = BatchLoader._cache[SECTION_MODEL]
+    BatchLoader._cache.erase(SECTION_MODEL)
+    BatchLoader._in_flight[SECTION_MODEL] = true
+    _post(WEST)
+    _post(EAST)
+    BatchLoader._in_flight.erase(SECTION_MODEL)
+    BatchLoader._cache[SECTION_MODEL] = model
+    var section := _section(CENTRE)
+    var art := section.get_node("ArtComponent") as ArtComponent
+    TestHelper.assert_eq(_visible_parts(section).has("bed"), false, "not loaded yet")
+    art._on_batch_model_loaded(SECTION_MODEL)
+    TestHelper.assert_eq(
+        _visible_parts(section), ["beam_x__cccc", "bed", "bed_x__cccc"], "body and beams fit"
+    )
+    _teardown()
+
+
 func test_run_that_appears_or_goes_under_fog() -> void:
     var rules := GlobalRules.get_current()
     var saved := [rules.fog_of_war, rules.shroud_enabled]
@@ -848,9 +872,13 @@ func test_run_that_appears_or_goes_under_fog() -> void:
     var seen := _section(CENTRE)
     _kill(west)
     TestHelper.assert_eq(_sections(), [], "the run is gone")
-    TestHelper.assert_true(depot.has_ghost(seen), "the player still sees it")
+    var ghost_body := (seen.get_node("ArtComponent") as ArtComponent).get_model_root()
+    seen.free()
+    TestHelper.assert_true(is_instance_valid(ghost_body), "the player still sees it")
+    TestHelper.assert_true(ghost_body.is_visible_in_tree(), "the player still sees it")
     var key: int = look.call()
-    TestHelper.assert_true(not depot.has_ghost(seen), "until they look again")
+    var is_gone := not is_instance_valid(ghost_body) or ghost_body.is_queued_for_deletion()
+    TestHelper.assert_true(is_gone, "until they look again")
     look_away.call(key)
     _teardown()
     depot.release_all()

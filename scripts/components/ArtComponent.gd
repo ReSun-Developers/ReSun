@@ -698,9 +698,6 @@ func _build_clips() -> void:
         if is_instance_valid(node):
             node.visible = _role_starts_visible(entry.role)
         _clips.append(record)
-        for key: String in ["node", "damaged_node"]:
-            if is_instance_valid(record.get(key)):
-                _show_connections(record[key])
         _apply_clip_state(record)
         if entry.role == AnimClipData.Role.DOOR:
             _rest_at_first_frame(record.get("player"), record.get("anim_name", ""))

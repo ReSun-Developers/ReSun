@@ -147,7 +147,6 @@ func remove(destroyed: bool) -> void:
         if destroyed:
             var data := EntityFactory.get_entity_data(_first.data.fence_section)
             AudioManager.play_random(data.sound_die.split(",", false), section.global_position)
-        GhostDepot.capture_entity(section)
         section.queue_free()
     sections.clear()
     for post: FencePostComponent in [_first, _second]:
