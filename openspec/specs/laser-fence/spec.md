@@ -1,7 +1,7 @@
 # laser-fence Specification
 
 ## Purpose
-TBD - created by archiving change laser-fence. Update Purpose after archive.
+Laser fences: posts, and the free sections that appear between two posts of one owner and go with them.
 
 ## Requirements
 

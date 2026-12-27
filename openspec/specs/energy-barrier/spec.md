@@ -1,7 +1,7 @@
 # energy-barrier Specification
 
 ## Purpose
-TBD - created by archiving change laser-fence. Update Purpose after archive.
+A cell that is switched on and off: solid, deadly and closed to low shells while on, no obstacle while off.
 
 ## Requirements
 
