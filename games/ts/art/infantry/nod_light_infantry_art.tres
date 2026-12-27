@@ -6,4 +6,5 @@
 script = ExtResource("1_script")
 id = "NOD_LIGHT_INFANTRY"
 is_remappable = true
+primary_fire_offset = Vector3(0, 0.6641, -0.625)
 placeholder_size = Vector3(0.4, 1.0, 0.4)

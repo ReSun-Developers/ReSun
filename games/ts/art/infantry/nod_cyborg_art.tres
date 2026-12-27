@@ -6,4 +6,5 @@
 script = ExtResource("1_script")
 id = "NOD_CYBORG"
 is_remappable = true
+primary_fire_offset = Vector3(0.2344, 0.9375, -0.5469)
 placeholder_size = Vector3(0.4, 1.0, 0.4)

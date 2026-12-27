@@ -49,6 +49,24 @@ A turret that yaws is its own GLB:
 - On a structure the same turret also stands on the damaged body, so keep the mounting point there.
   Emission and lights in the turret follow the power of the structure like those of the body.
 
+### Muzzles
+
+Shots, muzzle flashes and beams start at the muzzle, a point in the art data. The model needs no node for it: the
+game logic uses the point, and it must not depend on whether a model is loaded. Measure the middle of the
+barrel's end in the model and give it in engine axes, Blender `(x, y, z)` becoming `(x, z, -y)`.
+
+| Weapon | Fields |
+|---|---|
+| on a socket | `SocketData.barrel_length` is the distance from the pivot to the end of the barrel, straight ahead. `muzzle_offset` is how far the barrel is to the right (x) and above (y) the pivot. |
+| in the body | `ArtData.primary_fire_offset` for the first weapon, `secondary_fire_offset` for the others, from the unit's origin to the end of the barrel. Leave `primary_barrel_length` at 0. |
+
+- A weapon with `WeaponData.burst` above 1 fires every second shot from the other side (-x). So give one barrel of a
+  pair, with x not 0, and place the pair symmetrically.
+- Two weapons on one turret with different muzzles need two sockets with the same pivot and one
+  `EntityData.weapon_mount_groups` entry each. The socket without a model still turns.
+- Until a model is measured, the values are those of the original `ART.INI`: `PrimaryFireFLH=F,L,H` becomes
+  `Vector3(-L, H, -F) / 128`.
+
 A building upgrade (the tower's weapons, the plant's turbine) is its own GLB with its own art data:
 
 - Its origin is put at the slot of the host: `power_up1_loc` to `power_up3_loc` in the host's art, in

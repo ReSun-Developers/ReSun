@@ -6,3 +6,4 @@
 script = ExtResource("1_script")
 id = "NOD_BANSHEE"
 placeholder_size = Vector3(2.0, 0.5, 2.0)
+primary_fire_offset = Vector3(-0.25, 0, 0)

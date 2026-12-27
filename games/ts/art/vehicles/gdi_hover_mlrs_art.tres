@@ -6,4 +6,5 @@
 script = ExtResource("1_script")
 id = "GDI_HOVER_MLRS"
 is_remappable = true
+primary_fire_offset = Vector3(-0.25, 1, 0)
 placeholder_size = Vector3(1.5, 1.0, 2.0)

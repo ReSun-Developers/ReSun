@@ -6,4 +6,6 @@
 script = ExtResource("1_script")
 id = "NOD_TICK_TANK"
 is_remappable = true
+primary_fire_offset = Vector3(0, 0.7812, -0.5)
+primary_barrel_length = 1.0625
 placeholder_size = Vector3(1.5, 1.0, 2.0)

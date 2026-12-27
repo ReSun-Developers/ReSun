@@ -9,8 +9,8 @@ class_name CombatComponent extends Node3D
 # - Use ProjectileData.homing_turn_rate, arm_delay, sub_projectile_count
 # - Use WarheadData.armor_damage_multipliers for per-armor damage calculation
 # - Apply WarheadData.sets_on_fire, WarheadData.rocks_target, WarheadData.produces_sparks
-# - Use ArtData fields: primary_fire_offset, barrel_length, sequence,
-#   walk_frames, firing_frames, and the role-tagged animation clips, etc.
+# - Use ArtData fields: sequence, walk_frames, firing_frames, and the role-tagged
+#   animation clips, etc.
 
 signal weapon_fired(weapon: WeaponData, target: Node3D)
 ## A weapon with `requires_charge` starts to charge, `seconds` before its shot.
@@ -43,6 +43,8 @@ const CHASE_RETRY_BACKOFF: float = 0.5
 ## MovementController (0.001); without this it would never fire from there.
 const RANGE_TOLERANCE: float = 0.01
 
+const NO_MUZZLE := Transform3D(Basis.IDENTITY, Vector3.INF)
+
 @export_group("Combat")
 @export var weapons: Array[WeaponData] = []
 @export var elite_weapons: Array[WeaponData] = []
@@ -54,6 +56,10 @@ const RANGE_TOLERANCE: float = 0.01
 ## several weapons / turrets on independent schedules.
 class FireChannel:
     var weapon: WeaponData = null
+    ## Position of the weapon in `weapons`.
+    var weapon_index: int = 0
+    ## Attacks so far. Their number says which barrel of a pair is next.
+    var attacks: int = 0
     ## Empty = body-mounted (whole body faces the target).
     var socket_ids: PackedStringArray = PackedStringArray()
     ## true = sockets yaw to aim; false = body must face the target.
@@ -72,6 +78,7 @@ class FireChannel:
 
 
 var _channels: Array[FireChannel] = []
+var _art_data: ArtData = null
 var _target: Node3D = null
 ## Engagement point in world space — the source of truth for a ground
 ## engagement (no entity) and the fallback for an entity one. Read through
@@ -128,6 +135,7 @@ func configure(data: EntityData) -> void:
 func _build_channels(groups: Array[WeaponMountGroupData], art_data: ArtData) -> void:
     _end_charges()
     _channels.clear()
+    _art_data = art_data
     var covered: Dictionary = {}
     for group in groups:
         if group == null or group.weapon_index < 0 or group.weapon_index >= weapons.size():
@@ -137,6 +145,7 @@ func _build_channels(groups: Array[WeaponMountGroupData], art_data: ArtData) -> 
             continue
         var channel := FireChannel.new()
         channel.weapon = weapon
+        channel.weapon_index = group.weapon_index
         channel.socket_ids = group.socket_ids
         channel.fire_mode = group.fire_mode
         channel.fire_delay = group.fire_delay
@@ -148,6 +157,7 @@ func _build_channels(groups: Array[WeaponMountGroupData], art_data: ArtData) -> 
             continue
         var body_channel := FireChannel.new()
         body_channel.weapon = weapons[i]
+        body_channel.weapon_index = i
         _channels.append(body_channel)
 
 
@@ -632,8 +642,9 @@ func _channel_in_range(channel: FireChannel) -> bool:
 ## Fires a channel's socket(s) per its fire discipline. SALVO and single-socket
 ## groups fire immediately; STAGGER schedules the rest of the burst.
 func _fire_channel(channel: FireChannel) -> void:
+    channel.attacks += 1
     if channel.socket_ids.is_empty():
-        _fire_weapon(channel.weapon, _target)
+        _fire_weapon(channel.weapon, _target, _muzzle(channel, ""))
         channel.cooldown = _rof_seconds(channel.weapon)
         return
     if channel.fire_mode == WeaponMountGroupData.FireMode.STAGGER and channel.socket_ids.size() > 1:
@@ -651,13 +662,18 @@ func _fire_channel(channel: FireChannel) -> void:
 
 
 func _fire_socket(channel: FireChannel, index: int) -> void:
-    var muzzle := Vector3.INF
-    var muzzle_basis := Basis()
-    if _turret and index < channel.socket_ids.size():
-        var muzzle_xform := _turret.get_muzzle_world_transform(channel.socket_ids[index])
-        muzzle = muzzle_xform.origin
-        muzzle_basis = muzzle_xform.basis
-    _fire_weapon(channel.weapon, _target, muzzle, muzzle_basis)
+    var socket_id := channel.socket_ids[index] if index < channel.socket_ids.size() else ""
+    _fire_weapon(channel.weapon, _target, _muzzle(channel, socket_id))
+
+
+## The shots of a burst come from both sides in turn (TS: the lateral FLH is negated for
+## every odd shot). Each attack is a single shot so far, so the side changes per attack.
+func _muzzle(channel: FireChannel, socket_id: String) -> Transform3D:
+    var burst := maxi(channel.weapon.burst, 1)
+    var mirrored := ((channel.attacks - 1) % burst) % 2 == 1
+    return WeaponMuzzle.resolve(
+        get_parent() as Node3D, _art_data, channel.weapon_index, _turret, socket_id, mirrored
+    )
 
 
 func _logic_fps() -> float:
@@ -701,33 +717,19 @@ func _is_facing_target(delta: float) -> bool:
     return _rotation_completed
 
 
-func _fire_weapon(
-    weapon: WeaponData,
-    target: Node3D,
-    muzzle_origin: Vector3 = Vector3.INF,
-    muzzle_basis: Basis = Basis()
-) -> void:
-    if not muzzle_origin.is_finite():
-        muzzle_origin = _body_muzzle_origin(weapon)
+## `muzzle` is where the shot starts. Without it, that is the body's first muzzle.
+func _fire_weapon(weapon: WeaponData, target: Node3D, muzzle: Transform3D = NO_MUZZLE) -> void:
+    if muzzle == NO_MUZZLE:
+        muzzle = WeaponMuzzle.resolve(get_parent() as Node3D, _art_data, 0)
     var projectile_data: ProjectileData = _resolve_projectile(weapon)
     if projectile_data:
-        _spawn_projectile(projectile_data, weapon, target, muzzle_origin)
+        _spawn_projectile(projectile_data, weapon, target, muzzle.origin)
     else:
         _apply_hitscan_damage(weapon, target)
     _fire_count += 1
     _play_report(weapon.sound_report)
-    _play_muzzle_fx(weapon, muzzle_origin, muzzle_basis)
+    _play_muzzle_fx(weapon, muzzle)
     weapon_fired.emit(weapon, target)
-
-
-## Body-mounted muzzle: the entity transform composed with the weapon's local
-## fire offset (FLH), so the offset rotates with the body. Per-unit ArtData FLH
-## belongs to #326.
-func _body_muzzle_origin(weapon: WeaponData) -> Vector3:
-    var shooter := get_parent() as Node3D
-    if shooter == null:
-        return global_transform * weapon.fire_offset
-    return shooter.global_transform * weapon.fire_offset
 
 
 ## Resolves weapon.projectile through the GlobalRules registry; null when the
@@ -772,14 +774,13 @@ func _play_report(report: String) -> void:
     AudioManager.play_report(report.split(",", false), global_position)
 
 
-## Plays the weapon's one-shot muzzle effect at the world muzzle transform
-## (origin + socket yaw for turret mounts, identity basis for body mounts), so
+## Plays the weapon's one-shot muzzle effect at the muzzle, turned with it, so
 ## directional particle effects fire along the barrel. Fog gating lives in
 ## FxSystem.
-func _play_muzzle_fx(weapon: WeaponData, muzzle_origin: Vector3, muzzle_basis: Basis) -> void:
+func _play_muzzle_fx(weapon: WeaponData, muzzle: Transform3D) -> void:
     if weapon == null or weapon.muzzle_fx == null:
         return
-    FxSystem.play(weapon.muzzle_fx, Transform3D(muzzle_basis, muzzle_origin))
+    FxSystem.play(weapon.muzzle_fx, muzzle)
 
 
 func _move_toward_target(force: bool = false) -> void:

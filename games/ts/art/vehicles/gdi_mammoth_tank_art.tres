@@ -6,4 +6,7 @@
 script = ExtResource("1_script")
 id = "GDI_MAMMOTH_TANK"
 is_remappable = true
+primary_fire_offset = Vector3(-0.25, 0.75, -0.3125)
+primary_barrel_length = 1.5
+secondary_fire_offset = Vector3(-0.625, 0.9375, 0.25)
 placeholder_size = Vector3(1.5, 1.0, 2.0)

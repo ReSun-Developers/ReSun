@@ -7,7 +7,8 @@
 script = ExtResource("3_socket")
 id = "main"
 pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
-barrel_length = 1.0
+barrel_length = 1.1875
+muzzle_offset = Vector3(-0.3906, 0, 0)
 
 [resource]
 script = ExtResource("1_script")

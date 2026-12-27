@@ -6,4 +6,5 @@
 script = ExtResource("1_script")
 id = "GDI_TITAN"
 placeholder_size = Vector3(1.5, 1.0, 2.0)
+primary_fire_offset = Vector3(0.3906, 0.7812, -1.8281)
 is_remappable = true

@@ -160,17 +160,6 @@ func get_socket_world_transform(socket_id: String) -> Transform3D:
     return _entity.global_transform * socket.local_transform(get_yaw(socket_id))
 
 
-## World transform of the socket muzzle: the socket transform extended by
-## barrel_length along its forward axis.
-func get_muzzle_world_transform(socket_id: String) -> Transform3D:
-    var socket := get_socket(socket_id)
-    if socket == null:
-        return get_socket_world_transform(socket_id)
-    var muzzle := get_socket_world_transform(socket_id)
-    muzzle.origin += -muzzle.basis.z * socket.barrel_length
-    return muzzle
-
-
 ## Desired socket yaw (entity-local radians) that points the socket forward at
 ## the target, or NAN when the target is vertically above/below the socket.
 func _desired_yaw(socket: SocketData, target_pos: Vector3) -> float:

@@ -6,4 +6,5 @@
 script = ExtResource("1_script")
 id = "NOD_MOBILE_REPAIR_VEHICLE"
 is_remappable = true
+primary_fire_offset = Vector3(0, 0.8203, -0.8594)
 placeholder_size = Vector3(1.5, 1.0, 2.0)

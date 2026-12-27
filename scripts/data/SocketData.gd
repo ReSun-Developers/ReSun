@@ -19,6 +19,10 @@ class_name SocketData extends Resource
 ## Barrel length in world units from the pivot along its forward axis, used to
 ## place the muzzle.
 @export var barrel_length: float = 0.0
+## Where the barrel starts, in world units from the pivot in the axes of the socket (x =
+## right, y = up). It turns with the socket. For a barrel beside or above the pivot; a
+## weapon with `burst` > 1 fires every second shot from the other side (-x).
+@export var muzzle_offset: Vector3 = Vector3.ZERO
 
 @export_group("Visual")
 ## Size of the box drawn when there is no turret model or it cannot be loaded

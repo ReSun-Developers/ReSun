@@ -6,3 +6,4 @@
 script = ExtResource("1_script")
 id = "NOD_HARPY"
 placeholder_size = Vector3(1.2, 0.5, 1.8)
+primary_fire_offset = Vector3(-0.25, 0, 0)

@@ -39,22 +39,19 @@ class_name ArtData extends Resource
 ## Named attachment points on this art (turret hardpoints). Behavior data
 ## references them by id through EntityData weapon mount groups.
 @export var sockets: Array[SocketData] = []
-## Length of the gun barrel in voxels — affects muzzle flash position.
-# ponytail: schema-first, no consumer yet
-@export var barrel_length: float = 0.0
 
-## Fire offsets — muzzle positions in voxels (Front-Length-Height) relative to entity origin.
-## Front = forward distance, Length = lateral offset, Height = vertical offset.
+## Muzzles of weapons that are not on a socket, in world units from the entity's origin and
+## in engine axes: x = right, y = up, -z = forward. The TS value `PrimaryFireFLH=F,L,H` is
+## in leptons, 128 to a unit, and its positive L is on the left: Vector3(-L, H, -F) / 128.
 @export_group("Fire Offsets")
-# ponytail: schema-first, no consumer yet
+## Muzzle of the first weapon. A weapon with `burst` > 1 fires every second shot from the
+## other side (-x).
 @export var primary_fire_offset: Vector3 = Vector3.ZERO
-# ponytail: schema-first, no consumer yet
+## Muzzle of every other weapon.
 @export var secondary_fire_offset: Vector3 = Vector3.ZERO
-## Barrel length for primary weapon (overrides global barrel_length for this weapon).
-# ponytail: schema-first, no consumer yet
+## Length of the barrel in front of `primary_fire_offset` (TS `PBarrelLength` / 128).
 @export var primary_barrel_length: float = 0.0
-## Barrel length for secondary weapon.
-# ponytail: schema-first, no consumer yet
+## Length of the barrel in front of `secondary_fire_offset` (TS `SBarrelLength` / 128).
 @export var secondary_barrel_length: float = 0.0
 
 ## Animations

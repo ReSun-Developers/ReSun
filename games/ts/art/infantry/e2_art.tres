@@ -6,4 +6,5 @@
 script = ExtResource("1_script")
 id = "GDI_DISC_THROWER"
 is_remappable = true
+primary_fire_offset = Vector3(0, 0.7812, -0.4688)
 placeholder_size = Vector3(0.4, 1.0, 0.4)

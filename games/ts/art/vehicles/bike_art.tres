@@ -6,4 +6,5 @@
 script = ExtResource("1_script")
 id = "NOD_ATTACK_CYCLE"
 is_remappable = true
+primary_fire_offset = Vector3(-0.375, 0.375, 0)
 placeholder_size = Vector3(0.8, 0.6, 1.5)

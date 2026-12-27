@@ -6,4 +6,5 @@
 script = ExtResource("1_script")
 id = "NOD_LASER_TURRET"
 is_remappable = true
+primary_fire_offset = Vector3(0, 1.6875, 0)
 placeholder_size = Vector3(2.0, 2.0, 2.0)
