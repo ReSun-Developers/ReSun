@@ -99,6 +99,12 @@ func _process_rotation(delta: float) -> void:
     if not dock:
         _cancel_dock()
         return
+    var repair := _target_host.get_node_or_null("DockRepairComponent") as DockRepairComponent
+    if repair:
+        # A depot takes the unit the way it stands.
+        _state = State.UNLOADING
+        repair.begin_repair()
+        return
     var entity := get_parent() as Node3D
     if not entity:
         return

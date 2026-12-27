@@ -395,6 +395,13 @@ func test_busy_or_covered_vehicle_is_refused() -> void:
     TestHelper.assert_true(not hook.can_pick_up(mcv), "not while it deploys")
     deploy._state = state
 
+    var harvester := _spawn(HARVESTER, Vector2i(4, -4))
+    TestHelper.assert_true(hook.can_pick_up(harvester), "a harvester is accepted")
+    var client := harvester.get_node("DockClientComponent") as DockClientComponent
+    client._state = DockClientComponent.State.UNLOADING
+    TestHelper.assert_true(not hook.can_pick_up(harvester), "not while it unloads")
+    client._state = DockClientComponent.State.IDLE
+
     var cells: Array[Vector2i] = [CENTER + PICK_UP]
     _sh.register_building_cells(cells)
     TestHelper.assert_true(not hook.can_pick_up(apc), "not inside a structure")

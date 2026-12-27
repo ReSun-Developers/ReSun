@@ -95,6 +95,7 @@ func apply_selection_hotkey(is_stop: bool) -> void:
             if harvest:
                 harvest.cancel_harvest(true)
                 acted = true
+            RepairClientComponent.abandon(entity)
             if transport:
                 transport.cancel_unload()
                 acted = true

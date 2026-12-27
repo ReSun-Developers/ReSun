@@ -215,6 +215,7 @@ func _seek_dock_or_arm_retry(entity_parent: Node3D, specific_host: Node3D = null
 
 func set_target_node(node: Node3D) -> void:
     if node and node.get_node_or_null("ResourceComponent"):
+        RepairClientComponent.abandon(get_parent())
         _player_commanded = true
         _given_up.clear()
         _release_resource_cell()
@@ -235,6 +236,7 @@ func cancel_harvest(_from_player: bool = false) -> void:
 
 func set_target_refinery(node: Node3D) -> void:
     if node and node.get_node_or_null("DockHostComponent") and dock_client:
+        RepairClientComponent.abandon(get_parent())
         # Enter DELIVERING so the undock/failed/cancelled handlers resume the
         # loop afterwards — without this a player-ordered dock leaves the
         # harvester stuck idle after unloading.
@@ -455,7 +457,10 @@ func get_order_for_target(
             queued,
             func(): set_target_node(target),
         )
-    if target.get_node_or_null("DockHostComponent"):
+    if (
+        target.get_node_or_null("DockHostComponent")
+        and not target.get_node_or_null("DockRepairComponent")
+    ):
         # Only enter same-owner docks; foreign docks fall through to other generators.
         if DockHostComponent.owners_match(get_parent(), target):
             return OrderResult.new(

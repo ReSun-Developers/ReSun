@@ -60,6 +60,12 @@ const FREE_UNIT_COMPONENT_SCRIPT: GDScript = preload(
 const DOCK_UNLOAD_COMPONENT_SCRIPT: GDScript = preload(
     "res://scripts/components/DockUnloadComponent.gd"
 )
+const DOCK_REPAIR_COMPONENT_SCRIPT: GDScript = preload(
+    "res://scripts/components/DockRepairComponent.gd"
+)
+const REPAIR_CLIENT_COMPONENT_SCRIPT: GDScript = preload(
+    "res://scripts/components/RepairClientComponent.gd"
+)
 const DEPLOY_COMPONENT_SCRIPT: GDScript = preload("res://scripts/components/DeployComponent.gd")
 const STRUCTURE_TRANSITION_COMPONENT_SCRIPT: GDScript = preload(
     "res://scripts/components/StructureTransitionComponent.gd"
@@ -295,6 +301,7 @@ func _add_components(entity: Node3D, data: EntityData) -> void:
     _add_dock_host_component(entity, data)
     _add_dock_client_component(entity, data)
     _add_dock_unload_component(entity, data)
+    _add_repair_components(entity, data)
     _add_free_unit_component(entity, data)
     _add_deploy_component(entity, data)
     _add_structure_transition_component(entity, data)
@@ -700,7 +707,7 @@ func _add_dock_host_component(entity: Node3D, data: EntityData) -> void:
 
 
 func _add_dock_client_component(entity: Node3D, data: EntityData) -> void:
-    if not data.dock.is_empty():
+    if not data.dock.is_empty() or _uses_depot(data):
         var component := Node.new()
         component.name = "DockClientComponent"
         component.set_script(DOCK_CLIENT_COMPONENT_SCRIPT)
@@ -715,6 +722,26 @@ func _add_dock_unload_component(entity: Node3D, data: EntityData) -> void:
         component.set_script(DOCK_UNLOAD_COMPONENT_SCRIPT)
         entity.add_child(component)
         component.owner = entity
+
+
+## Vehicles and aircraft can go to a service depot; infantry cannot.
+func _uses_depot(data: EntityData) -> bool:
+    return data.entity_type in [EntityData.EntityType.VEHICLE, EntityData.EntityType.AIRCRAFT]
+
+
+func _add_repair_components(entity: Node3D, data: EntityData) -> void:
+    if data.unit_repair:
+        var host := Node.new()
+        host.name = "DockRepairComponent"
+        host.set_script(DOCK_REPAIR_COMPONENT_SCRIPT)
+        entity.add_child(host)
+        host.owner = entity
+    if _uses_depot(data):
+        var client := Node.new()
+        client.name = "RepairClientComponent"
+        client.set_script(REPAIR_CLIENT_COMPONENT_SCRIPT)
+        entity.add_child(client)
+        client.owner = entity
 
 
 func _add_free_unit_component(entity: Node3D, data: EntityData) -> void:

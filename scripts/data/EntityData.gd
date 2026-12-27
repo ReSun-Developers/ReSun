@@ -138,6 +138,8 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 @export var dock_rotation: float = 0.0
 ## Whether this building has a dock for unloading cargo.
 @export var dock_unload: bool = false
+## Whether this building repairs the vehicle or aircraft on its dock (service depot).
+@export var unit_repair: bool = false
 ## Resource categories this dock accepts (e.g. ["tiberium"]). Empty = accepts all.
 @export var accepted_resource_categories: PackedStringArray = []
 
