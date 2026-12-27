@@ -42,6 +42,9 @@ var _bridge_cells: Dictionary = {}
 ## Pooled per-entity entries (entity root -> entry dict). Shared with `_grid`.
 var _entry_map: Dictionary = {}
 var _rebuild_pending := false
+## Counts the changes of the building cells, for consumers that keep something derived
+## from them.
+var building_generation: int = 0
 ## Perf-guard counter: group scans performed by the rebuild path. The per-frame
 ## `_reconcile()` must never increment it (test/unit/test_perf_guard.gd asserts
 ## this). ponytail: only catches scans routed through these scan sites.
@@ -826,6 +829,7 @@ func get_reserved() -> Dictionary:
 ## building at its centre cell. Consumers treat this as a set: they read keys
 ## and never values.
 func register_building_cells(cells: Array[Vector2i], node: Node3D = null) -> void:
+    building_generation += 1
     for cell in cells:
         var key := CellUtil.cell_key(cell)
         # A later node-less registration (placement preview, deploy transition)
@@ -861,6 +865,7 @@ func has_resource_cell(cell: Vector2i) -> bool:
 
 
 func unregister_building_cells(cells: Array[Vector2i]) -> void:
+    building_generation += 1
     for cell in cells:
         _building_cells.erase(CellUtil.cell_key(cell))
 

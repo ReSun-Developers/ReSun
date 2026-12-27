@@ -38,6 +38,11 @@ const WAIT_SCATTER_SECONDS: float = 15.0 / 60.0
 const WAIT_MIN_SECONDS: float = 10.0 / 60.0
 const WAIT_MAX_SECONDS: float = 25.0 / 60.0
 
+## How long a unit stands before units that block its way, and how often it looks whether
+## they have gone (the original's PathDelay=.01 minutes and its ten retries).
+const PATH_RETRY_SECONDS: float = 0.6
+const MAX_PATH_RETRIES: int = 10
+
 static var _scattered_this_frame: Dictionary = {}
 static var _last_physics_frame: int = -1
 
@@ -87,6 +92,8 @@ var _state: State = State.IDLE:
     set(value):
         var was_in_motion := is_in_motion()
         _state = value
+        if value != State.WAIT:
+            _path_retries = 0
         if is_in_motion() != was_in_motion:
             motion_changed.emit(is_in_motion())
 var _vertical_state: VerticalState = VerticalState.GROUND
@@ -112,6 +119,18 @@ var _parent: Node3D
 var _wait_time: float = 0.0
 var _wait_threshold: float = 1.0
 var _repair_time: float = 0.0
+## Above 0 while the unit stands in WAIT because units closed its way: the number of
+## times it has looked. Its waypoints are still those of the closed way. Above
+## MAX_PATH_RETRIES the order is over and the unit only moves to the middle of its cell.
+var _path_retries: int = 0
+## The cell that closed the way, as (x, y, level).
+var _obstacle: Vector3i = Vector3i.ZERO
+## Where the unit stands meanwhile.
+var _stand_position: Vector3 = Vector3.ZERO
+var _is_giving_way_up: bool = false
+## The last closed cell ahead that turned out not to be in the way, and its path, as
+## (x, y, path generation).
+var _harmless_cell: Vector3i = Vector3i.MIN
 var _speed_jitter: float = 1.0
 var _rotation_yaw: float = 0.0
 
@@ -582,6 +601,9 @@ func stop() -> void:
         _finish_stop()
         return
     if _state == State.WAIT:
+        if _path_retries > 0:
+            _finish_stop()
+            return
         var final_pos := _waypoints[_waypoints.size() - 1]
         if _ground_distance(_parent.global_position, final_pos) < 0.1:
             var final_cell := CellUtil.world_to_cell(final_pos)
@@ -889,6 +911,14 @@ func _set_target_position(
         # hold a slot on that cell until the unit's next order.
         release_sub_slot()
         _scatter_blockers()
+        if _is_giving_way_up:
+            return
+        # The old path must not lead the unit into the obstacle. Only a unit inside a
+        # building, a factory for example, keeps it: that is its way out.
+        if is_moving() and not _is_in_building():
+            if internal and _wait_for_way():
+                return
+            _give_way_up()
         pathfinding_failed.emit()
         return
 
@@ -1106,6 +1136,8 @@ func _greedy_or_search_path(
     end_level: int = 0,
 ) -> Dictionary:
     const GREEDY_BUDGET: int = 64
+    # Cells that another unit's end may be closer without being worth the way.
+    const DEAD_END_TOLERANCE: float = 2.0
     if terrain == null:
         terrain = Pathfinder._get_terrain_system()
     var start_cell := CellUtil.world_to_cell(_parent.global_position)
@@ -1149,6 +1181,27 @@ func _greedy_or_search_path(
     var search_start: Vector3 = (
         _parent.global_position if prefix.is_empty() else CellUtil.cell_to_world(current)
     )
+    var dead_end: Dictionary = {}
+    # On a taken cell, such as that of a transport, no way ever ends. The nearest place is
+    # the aim then, so every unit has to look for it.
+    var can_share := (
+        not unblock_buildings and not blocked.has(CellUtil.cell_level_key(target_cell, end_level))
+    )
+    if can_share:
+        dead_end = DeadEnds.find(
+            _locomotor_data, current, current_level, target_cell, end_level, blocked
+        )
+    if not dead_end.is_empty():
+        # Another unit has just found out that there is no way. Go where it was sent, or
+        # stay here when that is not closer.
+        var end_cell: Vector2i = dead_end["cell"]
+        if (
+            CellUtil.heuristic(current, target_cell)
+            <= CellUtil.heuristic(end_cell, target_cell) + DEAD_END_TOLERANCE
+        ):
+            return {"path": prefix, "levels": prefix_levels}
+        target = CellUtil.cell_to_world(end_cell)
+        end_level = dead_end["level"]
     var rest: Dictionary = (
         Pathfinder
         . find_path_detailed(
@@ -1165,6 +1218,23 @@ func _greedy_or_search_path(
     )
     var rest_path: PackedVector3Array = rest["path"]
     var rest_levels: PackedInt32Array = rest["levels"]
+    if dead_end.is_empty() and can_share and current != target_cell:
+        var end := current if rest_path.is_empty() else CellUtil.world_to_cell(rest_path[-1])
+        if end != target_cell:
+            var reached_level := current_level if rest_path.is_empty() else rest_levels[-1]
+            (
+                DeadEnds
+                . add(
+                    _locomotor_data,
+                    current,
+                    current_level,
+                    target_cell,
+                    end_level,
+                    end,
+                    reached_level,
+                    blocked,
+                )
+            )
     if prefix.is_empty():
         return {"path": rest_path, "levels": rest_levels}
     var combined := prefix
@@ -1311,6 +1381,10 @@ func _handle_moving_movement(delta: float) -> void:
         seg_length = Vector2(seg_begin.x - seg_end.x, seg_begin.z - seg_end.z).length()
     if seg_length < 0.01:
         seg_length = 0.01
+
+    if _is_way_closed(seg):
+        _retarget(_waypoints[_waypoints.size() - 1], not _land_on_arrival, _destination_level())
+        return
 
     if seg + 1 < _waypoints.size() - 1:
         _repair_time += delta
@@ -1518,8 +1592,147 @@ func _handle_moving_movement(delta: float) -> void:
     _last_position = _parent.global_position
 
 
+func _is_in_building() -> bool:
+    var cell := CellUtil.world_to_cell(_parent.global_position)
+    return _surface_level == 0 and _is_building_cell(cell)
+
+
+func _is_building_cell(cell: Vector2i) -> bool:
+    return SpatialHash.instance.get_building_cells().has(CellUtil.cell_key(cell))
+
+
+## True when a building stands on the path half a cell ahead, so that it was built after
+## the path was planned. Infantry walks straight over many cells, so for it this also
+## finds a parked vehicle. Others have a waypoint in every cell, and the path repair
+## looks at that.
+func _is_way_closed(seg: int) -> bool:
+    if _surface_level > 0 or _waypoint_level(seg + 1) > 0 or _hybrid_active or is_flying_mover():
+        return false
+    var pos := _parent.global_position
+    var last := _waypoints.size() - 1
+    var next := _waypoints[mini(seg + 1, last)]
+    var to_next := next - pos
+    to_next.y = 0.0
+    var cell := CellUtil.world_to_cell(pos + to_next.limit_length(CellUtil.CELL_SIZE * 0.5))
+    if not _is_building_cell(cell):
+        # A taken destination is no closed way: the unit settles beside it.
+        if (
+            not _shares_cell
+            or not SpatialHash.instance.is_cell_blocked(cell)
+            or cell == CellUtil.world_to_cell(_waypoints[last])
+        ):
+            return false
+    var probe := Vector3i(cell.x, cell.y, _path_generation)
+    if probe == _harmless_cell or _is_in_building():
+        return false
+    # A unit that cuts a corner touches a building beside its path. A new path would do
+    # the same, so only the cells of the path itself count.
+    var from := CellUtil.world_to_cell(_waypoints[seg])
+    if not Pathfinder.has_line_of_sight(from, CellUtil.world_to_cell(next), _build_blocked_cells()):
+        return true
+    _harmless_cell = probe
+    return false
+
+
+## Lets the unit stand on its cell while units block its way. False when there is nothing
+## to wait for: a building is in the way, the unit has waited long enough, or another
+## unit has its cell.
+func _wait_for_way() -> bool:
+    if _path_retries == 0:
+        var level := _waypoint_level(_spline_segment() + 1)
+        var obstacle := CellUtil.world_to_cell(get_target_position())
+        for cell in get_remaining_path_cells(2):
+            if _is_cell_occupied(cell, level):
+                obstacle = cell
+                break
+        if level == 0 and _is_building_cell(obstacle):
+            return false
+        _obstacle = Vector3i(obstacle.x, obstacle.y, level)
+    if _path_retries >= MAX_PATH_RETRIES or not _take_stand():
+        return false
+    if _path_retries == 0:
+        _wait_time = 0.0
+        _ramp_speed = 0.0
+        _state = State.WAIT
+        _path_retries = 1
+    return true
+
+
+## Finds the unit a place on its own cell. False when others have taken it.
+func _take_stand() -> bool:
+    var cell := CellUtil.world_to_cell(_parent.global_position)
+    if _is_cell_occupied(cell, _surface_level):
+        return false
+    _stand_position = CellUtil.cell_to_world(cell)
+    if _shares_cell:
+        _assign_sub_slot_at_cell(cell)
+        _stand_position = _sub_slot_position
+        return _has_sub_slot
+    return true
+
+
+func _handle_closed_way(delta: float) -> void:
+    var to_stand := _stand_position - _parent.global_position
+    to_stand.y = 0.0
+    _parent.global_position += to_stand.limit_length(move_speed * delta)
+    _snap_to_terrain(delta)
+    if _path_retries > MAX_PATH_RETRIES:
+        if to_stand.length() < 0.001:
+            _finish_stop()
+        return
+    if _wait_time < PATH_RETRY_SECONDS:
+        return
+    _wait_time = 0.0
+    _path_retries += 1
+    if _path_retries > MAX_PATH_RETRIES:
+        _give_way_up()
+        pathfinding_failed.emit()
+        return
+    # A new search is only worth its cost when the obstacle has moved.
+    if _is_cell_occupied(Vector2i(_obstacle.x, _obstacle.y), _obstacle.z):
+        return
+    DeadEnds.clear()
+    _retarget(_waypoints[_waypoints.size() - 1], not _land_on_arrival, _destination_level())
+
+
+## Ends the order: the unit comes to rest on its cell, or beside it when others are there.
+func _give_way_up() -> void:
+    if not _take_stand():
+        var cell := CellUtil.world_to_cell(_parent.global_position)
+        var free := _find_free_cell_in_sight(cell, _surface_level)
+        if free != cell:
+            var old_path := _path_generation
+            _is_giving_way_up = true
+            _retarget(CellUtil.cell_to_world(free), false, _surface_level)
+            _is_giving_way_up = false
+            if _path_generation != old_path:
+                return
+        _stand_position = _parent.global_position
+    _waypoints = PackedVector3Array([_parent.global_position, _stand_position])
+    _waypoint_levels = PackedInt32Array([_surface_level, _surface_level])
+    _spline_t = 0.0
+    _bake_spline()
+    _state = State.WAIT
+    _path_retries = MAX_PATH_RETRIES + 1
+
+
+## Nearest free cell without a building between, so that it is on the same side of a wall.
+func _find_free_cell_in_sight(cell: Vector2i, level: int) -> Vector2i:
+    var buildings: Dictionary = SpatialHash.instance.get_building_cells() if level == 0 else {}
+    var is_unusable := func(c: Vector2i) -> bool:
+        return (
+            _is_cell_occupied(c, level)
+            or (_shares_cell and _is_cell_unavailable_for_sub_slot(c, level))
+            or not Pathfinder.has_line_of_sight(cell, c, buildings)
+        )
+    return CellUtil.spiral_first_free(cell, 4, is_unusable)
+
+
 func _handle_wait(delta: float) -> void:
     _wait_time += delta
+    if _path_retries > 0:
+        _handle_closed_way(delta)
+        return
     if _is_jumpjet:
         _update_vertical(delta)
 
