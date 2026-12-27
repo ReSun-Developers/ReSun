@@ -161,9 +161,12 @@ static func capture_entity(entity: Node3D) -> void:
 ## True when the local player considers `entity` fogged (enemy or player-less,
 ## explored cell, not visible) and the fog layer is active. A structure counts with
 ## its whole foundation, as in FogRenderer. An entity outside the tree has no
-## position yet; FogRenderer freezes it when it enters.
+## position yet; FogRenderer freezes it when it enters. A detached one, such as a
+## placement preview, is not part of the world and never becomes a ghost.
 static func is_frozen_candidate(entity: Node3D) -> bool:
     if not is_instance_valid(entity) or not entity.is_inside_tree():
+        return false
+    if entity.has_meta("detached"):
         return false
     if not ShroudSystem.is_fog_enabled():
         return false

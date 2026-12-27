@@ -376,9 +376,12 @@ func _process(_delta: float) -> void:
     var batch: int = 8
     while _pending_index < _pending_moves.size() and batch > 0:
         var data: Array = _pending_moves[_pending_index]
+        _pending_index += 1
+        # The unit may have died, or boarded a transport, since the order was queued.
+        if not is_instance_valid(data[0]) or not (data[0] as SelectComponent).is_inside_tree():
+            continue
         var pending_level: int = int(data[2]) if data.size() > 2 else 0
         _execute_move(data[0] as SelectComponent, data[1] as Vector3, pending_level)
-        _pending_index += 1
         batch -= 1
     if _pending_index >= _pending_moves.size():
         _guard_area_pending = false
@@ -560,6 +563,9 @@ func _find_sharer_cell(target_position: Vector3, level: int = 0) -> Vector2i:
             # A `level > 0` stand-off spot must sit on a live deck: without one
             # the level-aware A* has no `(cell, level)` surface to reach.
             if level > 0 and not SpatialHash.instance.has_bridge_on_cell(cell, level):
+                return true
+            # Infantry that waits in a gate would keep it open.
+            if level == 0 and SpatialHash.instance.get_gate(cell) != null:
                 return true
             if CellReservation.instance.is_cell_full(cell, level):
                 return true

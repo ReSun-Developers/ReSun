@@ -590,10 +590,10 @@ func test_orders_harvester_enemy_refinery_no_enter_order():
     var enemy_refinery := _make_refinery_target(local_id + 1)
     var gen := _get_generator()
     var orders := gen.get_orders(enemy_refinery, Vector2i.ZERO, enemy_refinery.global_position, {})
-    for order in orders:
-        TestHelper.assert_true(
-            order.cursor != CursorState.Type.ENTER, "enemy refinery must not produce ENTER order"
-        )
+    var enter_orders := orders.filter(
+        func(order: OrderResult) -> bool: return order.cursor == CursorState.Type.ENTER
+    )
+    TestHelper.assert_eq(enter_orders.size(), 0, "enemy refinery must not produce ENTER order")
     _teardown_selection([harvester])
     enemy_refinery.free()
 

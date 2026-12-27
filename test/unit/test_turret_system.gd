@@ -355,6 +355,127 @@ func test_stagger_spaces_socket_shots():
     target.free()
 
 
+## Shots of a STAGGER group with `sockets` barrels in 10 s when a new attack order
+## comes every `order_every` seconds (0 = only the first), on one or two targets.
+func _count_stagger_shots(sockets: int, delay: float, order_every: float, ground: bool) -> int:
+    var ids: Array = ["a", "b", "c"].slice(0, sockets)
+    var groups: Array[WeaponMountGroupData] = [
+        _make_mount(0, ids, WeaponMountGroupData.FireMode.STAGGER, delay)
+    ]
+    var art := _make_art(ids.map(func(id: String) -> SocketData: return _make_socket(id)))
+    # Rearms in 1 s.
+    var entity := _make_entity(_make_data(art, [_make_weapon()], groups))
+    var combat := entity.get_node("CombatComponent") as CombatComponent
+    var targets: Array[Node3D] = [_make_target(), _make_target()]
+    for target in targets:
+        target.position = Vector3(0, 0, -5)
+    var fired := [0]
+    combat.weapon_fired.connect(func(_w: WeaponData, _t: Node3D) -> void: fired[0] += 1)
+    var next_order := 0.0
+    var orders := 0
+    for tick in 10 * 60:
+        if orders == 0 or (order_every > 0.0 and tick / 60.0 >= next_order):
+            next_order += order_every
+            if ground:
+                combat.set_ground_target(targets[0].position)
+            else:
+                combat.set_target(targets[orders % 2])
+            orders += 1
+        combat._physics_process(1.0 / 60.0)
+    entity.free()
+    for target in targets:
+        target.free()
+    return fired[0]
+
+
+func test_new_orders_do_not_speed_up_a_stagger_group():
+    for sockets: int in [2, 3]:
+        # A gap shorter and one longer than the rearm time.
+        for delay: float in [0.3, 1.5]:
+            var single := _count_stagger_shots(sockets, delay, 0.0, false)
+            TestHelper.assert_true(single >= 6, "fixture: one order keeps firing, %d" % single)
+            for every: float in [0.05, 0.35, 0.7, 1.0]:
+                for ground: bool in [false, true]:
+                    var shots := _count_stagger_shots(sockets, delay, every, ground)
+                    TestHelper.assert_true(
+                        shots > 0 and shots <= single,
+                        (
+                            "%d sockets, gap %.1f, order every %.2f s, ground=%s: %d, one order %d"
+                            % [sockets, delay, every, ground, shots, single]
+                        )
+                    )
+
+
+func test_cancelled_burst_still_rearms():
+    var groups: Array[WeaponMountGroupData] = [
+        _make_mount(0, ["l", "r"], WeaponMountGroupData.FireMode.STAGGER, 0.3)
+    ]
+    for cleared: bool in [false, true]:
+        var art := _make_art([_make_socket("l"), _make_socket("r")])
+        var entity := _make_entity(_make_data(art, [_make_weapon()], groups))
+        var combat := entity.get_node("CombatComponent") as CombatComponent
+        var target := _make_target()
+        var other := _make_target()
+        target.position = Vector3(0, 0, -5)
+        other.position = Vector3(0, 0, -5)
+        var hit: Array[Node3D] = []
+        combat.weapon_fired.connect(func(_w: WeaponData, t: Node3D) -> void: hit.append(t))
+        combat.set_target(target)
+        combat._physics_process(0.05)
+        if cleared:
+            combat.clear_target()
+        combat.set_target(other)
+        for i in 18:
+            combat._physics_process(0.05)
+        var early := hit.duplicate()
+        for i in 10:
+            combat._physics_process(0.05)
+        TestHelper.assert_eq(early, [target], "0.9 s: rest cancelled, rearms, cleared=%s" % cleared)
+        TestHelper.assert_eq(hit, [target, other], "1.4 s: next burst, cleared=%s" % cleared)
+        entity.free()
+        target.free()
+        other.free()
+
+
+## A shot that kills ends the engagement in the middle of the shot.
+func test_kill_during_a_burst_rearms_like_any_other_burst():
+    var groups: Array[WeaponMountGroupData] = [
+        _make_mount(0, ["l", "r"], WeaponMountGroupData.FireMode.STAGGER, 0.3)
+    ]
+    # Cooldown left after the burst: the open gap counts when the first shot kills.
+    for killing_shot: int in [1, 2]:
+        var art := _make_art([_make_socket("l"), _make_socket("r")])
+        var entity := _make_entity(_make_data(art, [_make_weapon()], groups))
+        var combat := entity.get_node("CombatComponent") as CombatComponent
+        var target := _make_target()
+        var other := _make_target()
+        target.position = Vector3(0, 0, -5)
+        other.position = Vector3(0, 0, -5)
+        var shots: Array[float] = []
+        var clock: Array[float] = [0.0]
+        combat.weapon_fired.connect(
+            func(_w: WeaponData, _t: Node3D) -> void:
+                shots.append(clock[0])
+                if shots.size() == killing_shot:
+                    combat.clear_target()
+        )
+        combat.set_target(target)
+        for i in 60:
+            clock[0] += 0.05
+            combat._physics_process(0.05)
+            if not combat.is_engaged():
+                combat.set_target(other)
+        var wait := shots[killing_shot] - shots[killing_shot - 1]
+        var expected := 1.3 if killing_shot == 1 else 1.0
+        TestHelper.assert_true(
+            absf(wait - expected) < 0.08,
+            "shot %d kills: next one after %.2f s, expected %.1f" % [killing_shot, wait, expected]
+        )
+        entity.free()
+        target.free()
+        other.free()
+
+
 func test_independent_groups_fire_separately():
     var art := _make_art([_make_socket("a"), _make_socket("b")])
     var groups: Array[WeaponMountGroupData] = [

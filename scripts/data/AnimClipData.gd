@@ -16,6 +16,10 @@ class_name AnimClipData extends Resource
 ## the animations of the GLB by name (ArtComponent.play_clip), so one entry is enough
 ## for all of them. PRODUCTION, PRE_PRODUCTION and CHARGE are hidden at rest.
 ##
+## A GATE clip shows the barrier of a gate, from closed to open. It plays forward to
+## open and backward to close, and its length is fitted to
+## `EntityData.gate_travel_ticks`, so `speed_scale` has no effect. Power has none either.
+##
 ## Only one animation of the GLB is played at a time. In Blender, export the scene with
 ## "Split Animation by Object" off, or only one part will move.
 ##
@@ -53,7 +57,7 @@ const BODY_ROLES: Array[Role] = [Role.IDLE, Role.MOVE, Role.FIRE, Role.DIE]
 ## Animation to play inside the GLB. Empty plays the player's first animation, or
 ## for a body clip the one named after its role ("idle", "move", "fire", "die").
 @export var clip_name: String = ""
-## Damaged-variant GLB shown in place of this clip at low health (ACTIVE only).
+## Damaged-variant GLB shown in place of this clip at low health (ACTIVE and GATE only).
 @export var damaged_model_path: String = ""
 
 @export_group("Playback")

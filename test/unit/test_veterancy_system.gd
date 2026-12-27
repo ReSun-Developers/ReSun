@@ -2,6 +2,8 @@ extends Node
 
 # VeterancySystem kill-credit tests — gates, formula, clamp and attribution.
 
+const PROJECTILE_SCENE: PackedScene = preload("res://scenes/components/Projectile.tscn")
+
 
 func _setup() -> Node3D:
     var pm := get_node_or_null("/root/PlayerManager")
@@ -159,11 +161,27 @@ func test_only_fatal_blow_credited():
 func test_freed_killer_credits_nobody():
     var c := _setup()
     var killer := _entity("killer", EntityData.EntityType.INFANTRY, 100, 1)
-    killer.free()
+    var comrade := _entity("comrade", EntityData.EntityType.INFANTRY, 100, 1)
     var victim := _entity("victim", EntityData.EntityType.INFANTRY, 100, 0)
+    c.add_child(killer)
+    c.add_child(comrade)
     c.add_child(victim)
-    _kill(victim, killer)
-    TestHelper.assert_true(true, "freed killer handled without error")
+    var weapon := WeaponData.new()
+    weapon.damage = 9999
+    weapon.warhead = "SA"
+    var shot := PROJECTILE_SCENE.instantiate() as ProjectileController
+    shot.setup(ProjectileData.new(), weapon, killer, victim)
+    c.add_child(shot)
+    var health := victim.get_node("HealthComponent") as HealthComponent
+    var killers: Array[Node3D] = []
+    health.killed.connect(func(by: Node3D) -> void: killers.append(by))
+
+    killer.free()  # dies while the shot is in flight
+    shot._detonate_on(victim)
+
+    var nobody: Array[Node3D] = [null]
+    TestHelper.assert_eq(killers, nobody, "the victim dies without a known killer")
+    TestHelper.assert_eq(_stats(comrade).experience, 0.0, "nobody else earns the kill")
     _teardown(c)
 
 

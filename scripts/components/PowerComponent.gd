@@ -3,8 +3,15 @@ class_name PowerComponent extends Node
 
 ## Emitted when the owning player's grid crosses the low-power boundary.
 signal power_state_changed(is_online: bool)
+## Emitted when the output or drain changes, e.g. by a building upgrade.
+signal power_changed
 
-@export var power: int = 0
+@export var power: int = 0:
+    set(value):
+        if value == power:
+            return
+        power = value
+        power_changed.emit()
 ## Data flag: this structure requires power to function (shuts down in low power).
 @export var powered: bool = false
 
