@@ -24,7 +24,7 @@ const FORMS: Dictionary = {
     ARTILLERY: DUG_IN_ARTILLERY,
     "GDI_MOBILE_SENSOR_ARRAY": "GDI_DEPLOYED_SENSOR_ARRAY",
     "NOD_MOBILE_SENSOR_ARRAY": "NOD_DEPLOYED_SENSOR_ARRAY",
-    "NOD_ICBM": "GDI_DEPLOYED_ICBM",
+    "NOD_ICBM": "NOD_DEPLOYED_ICBM",
 }
 ## Where the original turns each vehicle before it unfolds: TickTank, SensorArray
 ## and ICBMLauncher to the lower right of the screen, Artillary to the upper right.
@@ -565,6 +565,14 @@ func test_deployed_form_is_worth_as_much_as_its_vehicle() -> void:
         TestHelper.assert_eq(form.strength, vehicle.strength, "%s: hit points" % id)
         TestHelper.assert_true(not form.buildable, "%s: not for sale in the sidebar" % form.id)
     TestHelper.assert_true(not _ef.get_entity_data("NOD_ICBM").buildable, "missions only")
+    TestHelper.assert_eq(
+        _ef.get_entity_data(FORMS["NOD_ICBM"]).owner,
+        PackedStringArray(["Nod"]),
+        "the ICBM launcher stays a Nod unit when deployed (#637)"
+    )
+    TestHelper.assert_true(
+        _ef.get_entity_data("GDI_DEPLOYED_ICBM") == null, "there is no GDI launcher"
+    )
     TestHelper.assert_eq(
         _ef.get_entity_data("NOD_DEPLOYED_SENSOR_ARRAY").owner,
         PackedStringArray(["Nod"]),

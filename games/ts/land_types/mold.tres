@@ -8,3 +8,5 @@ id = "mold"
 display_name = "Mold"
 color = Color(0.5, 0.3, 0.55, 1)
 group = "Mold"
+is_lat = true
+lat_priority = 4

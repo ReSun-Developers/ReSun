@@ -8,3 +8,5 @@ id = "green"
 display_name = "Green"
 color = Color(0.2, 0.5, 0.2, 1)
 group = "Green"
+is_lat = true
+lat_priority = 3

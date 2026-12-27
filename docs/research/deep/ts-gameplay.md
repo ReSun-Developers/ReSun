@@ -245,13 +245,14 @@ terrain but not a separate object. Enemy buildings block adjacency (cannot build
 concrete walls, faction Gates (`GAGATE_A/B`, `NAGATE_A/B`) that open for own units, Nod Laser Fence
 (`NAPOST` posts + auto-spanned `NAFNCE` sections), and GDI Firestorm Wall (`GAFSDF` sections powered
 by `GAFIRE`).
-**Data keys.** `[GASAND] Strength=250`, `Armor=light`, `Cost=5`, `Repairable=false`;
-`[GAWALL] Strength=225`, `Armor=concrete`, `Cost=10`, `Selectable=no`, `GuardRange=5`;
+**Data keys.** `[GASAND] Strength=250`, `Armor=light`, `Cost=25`, `TechLevel=-1`, `Crushable=yes`, `Repairable=false`;
+`[GAWALL]`/`[NAWALL] Strength=150` (225 in `FIRESTRM.INI`), `Armor=concrete`, `Cost=50`, `TechLevel=6`,
+`Selectable=no`, `GuardRange=5`;
 `[GAGATE_A/B] Strength=350`, `Cost=250`, `Gate`; `[NAPOST] Strength=300`, `GuardRange=10`
 (max intra-post distance), `Power=-25`; `[NAFNCE] Strength=800`, `Cost=0`, `LegalTarget=false`;
 `[GAFSDF] Strength=200`, `Prerequisite=GAFIRE`, `Power=-2`, `Cost=50`;
 `[General] WallBuildSpeedCoefficient=.5`, `WallOwner` / `Wall=yes`.
-**Numbers.** Sandbags 250 HP, walls 225, gates 350, fence post 300, fence section 800, firestorm
+**Numbers.** Sandbags 250 HP, walls 150 (Firestorm 225), gates 350, fence post 300, fence section 800, firestorm
 section 200. Wall build speed = 0.5× normal (`WallBuildSpeedCoefficient=.5`). Gate open/close via
 `Gate` + `GateCloseDelay`. `GDIGateOne=GAGATE_A`, `GDIGateTwo=GAGATE_B`, `NodGateOne=NAGATE_A`,
 `NodGateTwo=NAGATE_B`, `WallTower=GACTWR`.
@@ -560,7 +561,8 @@ Weapon damage/ROF/range are in §4.7.
 | Drop Pod Node | GAPLUG4 | 1000 | — | wood | −20 | GAPLUG | `SuperWeapon=DropPodSpecial` |
 | Firestorm Generator | GAFIRE | 2000 | 800 | heavy | −200 | GATECH | `SuperWeapon=FirestormSpecial`, TechLevel 9 |
 | Firestorm Wall Section | GAFSDF | 50 | 200 | concrete | −2 | GAFIRE | blocks projectiles, `Selectable=no` |
-| Concrete Wall | GAWALL | 10 | 225 | concrete | 0 | GAPILE | `Selectable=no`, `Repairable=false` |
+| Sandbags | GASAND | 25 | 250 | light | 0 | BARRACKS | `Owner=GDI,NOD`, `TechLevel=-1`, `Crushable=yes`, `Selectable=no` |
+| Concrete Wall | GAWALL | 50 | 150 (FS 225) | concrete | 0 | GAPILE | `Selectable=no`, `Repairable=false` |
 | Gate | GAGATE_A/B | 250 | 350 | heavy | 0 | GAPILE | opens for own units |
 | Pavement | GAPAVE | 75 | 150 | concrete | 0 | BARRACKS | speeds vehicles, `Selectable=no` |
 | Deployed Sensor Array | GADPSA | 950 | 600 | wood | 0 | (LPST) | `SensorArray=yes`, `CloakRadiusInCells=25`, undeploys to LPST |
@@ -595,7 +597,7 @@ Weapon damage/ROF/range are in §4.7.
 | EMP Cannon | NAPULS | 1000 | 500 | heavy | −150 | Radar | `SuperWeapon=EMPulseSpecial`, `Primary=EMPulseWeapon`, `Owner=Nod,GDI` |
 | Laser Fence Post | NAPOST | 200 | 300 | concrete | −25 | NAAPWR | `GuardRange=10` sets fence span, `BaseNormal=no` |
 | Laser Fence Section | NAFNCE | 0 | 800 | concrete | 0 | — | auto-spawned, `Selectable=no`, `LegalTarget=false` |
-| Concrete Wall | NAWALL | 10 | 225 | concrete | 0 | NAHAND | `Selectable=no` |
+| Concrete Wall | NAWALL | 50 | 150 (FS 225) | concrete | 0 | NAHAND | `Selectable=no` |
 | Gate | NAGATE_A/B | 250 | 350 | heavy | 0 | NAHAND | opens for own units |
 | Obelisk of Darkness (FS) | AAOB | 1500 | 1000 | concrete | −200 | NTPYRA | `Primary=AALaserFire` (anti-air), campaign |
 | Nod Pyramid (FS) | NTPYRA | 1500 | 1500 | heavy | −40 | NATECH,NATMPL | `Prerequisite` for AAOB/ICBM/DEFENDER, campaign |

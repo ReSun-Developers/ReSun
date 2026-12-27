@@ -6,4 +6,4 @@
 script = ExtResource("1_script")
 id = "GDI_WALL"
 connects_to = PackedStringArray("GDI_WALL", "GDI_GATE_A", "GDI_GATE_B", "GDI_COMPONENT_TOWER")
-placeholder_size = Vector3(2.0, 1.0, 2.0)
+placeholder_size = Vector3(2.0, 1.5, 2.0)
