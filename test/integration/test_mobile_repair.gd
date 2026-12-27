@@ -45,6 +45,10 @@ func _teardown() -> void:
                 entity.get_parent().remove_child(entity)
             entity.free()
     _entities.clear()
+    # Shots still in flight; later suites count the projectiles under the root.
+    for child in Engine.get_main_loop().root.get_children():
+        if child is ProjectileController:
+            child.free()
     for id in 3:
         _pm.get_player_data(id).team_id = _saved_teams[id]
     ShroudSystem.cover_shroud(0)
