@@ -1,10 +1,25 @@
-[gd_resource type="Resource" script_class="ArtData" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ArtData" load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/ArtData.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/data/AnimClipData.gd" id="2_clip"]
+
+[sub_resource type="Resource" id="idle"]
+script = ExtResource("2_clip")
+role = 11
+
+[sub_resource type="Resource" id="move"]
+script = ExtResource("2_clip")
+role = 12
+
+[sub_resource type="Resource" id="fire"]
+script = ExtResource("2_clip")
+role = 13
 
 [resource]
 script = ExtResource("1_script")
 id = "NOD_ATTACK_CYCLE"
+model_path = "res://games/ts/assets/models/vehicles/nod/nod_attack_cycle.glb"
 is_remappable = true
 primary_fire_offset = Vector3(-0.375, 0.375, 0)
 placeholder_size = Vector3(0.8, 0.6, 1.5)
+animations = Array[ExtResource("2_clip")]([SubResource("idle"), SubResource("move"), SubResource("fire")])

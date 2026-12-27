@@ -1,11 +1,32 @@
-[gd_resource type="Resource" script_class="ArtData" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ArtData" load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/ArtData.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/data/AnimClipData.gd" id="2_clip"]
+
+[sub_resource type="Resource" id="turbine"]
+script = ExtResource("2_clip")
+model_path = "res://games/ts/assets/models/structures/gdi/gdi_power_plant_turbine.glb"
+offset = Vector3(1.05, 0.4, -1.05)
+
+[sub_resource type="Resource" id="lights"]
+script = ExtResource("2_clip")
+model_path = "res://games/ts/assets/models/structures/gdi/gdi_power_plant_lights.tscn"
+damaged_model_path = "res://games/ts/assets/models/structures/gdi/gdi_power_plant_lights_damaged.tscn"
+
+[sub_resource type="Resource" id="buildup"]
+script = ExtResource("2_clip")
+role = 5
+model_path = "res://games/ts/assets/models/structures/gdi/gdi_power_plant_buildup.glb"
+speed_scale = 1.8
+loop = false
 
 [resource]
 script = ExtResource("1_script")
 id = "GDI_POWER_PLANT"
 is_remappable = true
-power_up1_loc = Vector3(1, 2, 1)
-power_up2_loc = Vector3(-1, 2, 1)
+model_path = "res://games/ts/assets/models/structures/gdi/gdi_power_plant.glb"
+damaged_model_path = "res://games/ts/assets/models/structures/gdi/gdi_power_plant_damaged.glb"
+animations = Array[ExtResource("2_clip")]([SubResource("turbine"), SubResource("lights"), SubResource("buildup")])
+power_up1_loc = Vector3(1.05, 0.4, 1.05)
+power_up2_loc = Vector3(-1.05, 0.4, 1.05)
 placeholder_size = Vector3(4.0, 2.0, 4.0)

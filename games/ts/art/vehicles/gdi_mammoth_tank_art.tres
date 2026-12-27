@@ -1,12 +1,36 @@
-[gd_resource type="Resource" script_class="ArtData" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ArtData" load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/ArtData.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/data/AnimClipData.gd" id="2_clip"]
+[ext_resource type="Script" path="res://scripts/data/SocketData.gd" id="3_socket"]
+
+[sub_resource type="Resource" id="idle"]
+script = ExtResource("2_clip")
+role = 11
+
+[sub_resource type="Resource" id="move"]
+script = ExtResource("2_clip")
+role = 12
+
+[sub_resource type="Resource" id="fire"]
+script = ExtResource("2_clip")
+role = 13
+
+[sub_resource type="Resource" id="socket_main"]
+script = ExtResource("3_socket")
+id = "main"
+pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.655, 0.12)
+barrel_length = 1.86
+model_path = "res://games/ts/assets/models/vehicles/gdi/gdi_mammoth_tank_turret.glb"
 
 [resource]
 script = ExtResource("1_script")
 id = "GDI_MAMMOTH_TANK"
+model_path = "res://games/ts/assets/models/vehicles/gdi/gdi_mammoth_tank.glb"
 is_remappable = true
 primary_fire_offset = Vector3(-0.25, 0.75, -0.3125)
 primary_barrel_length = 1.5
 secondary_fire_offset = Vector3(-0.625, 0.9375, 0.25)
 placeholder_size = Vector3(1.5, 1.0, 2.0)
+animations = Array[ExtResource("2_clip")]([SubResource("idle"), SubResource("move"), SubResource("fire")])
+sockets = Array[ExtResource("3_socket")]([SubResource("socket_main")])

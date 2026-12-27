@@ -88,6 +88,12 @@ func _click_ground(units: Array[Node3D], offset: Vector2i) -> void:
 func _swap(yard: Node3D) -> Node3D:
     var deploy := yard.get_node("DeployComponent") as DeployComponent
     TestHelper.assert_true(deploy.is_transitioning(), "the yard accepted the order")
+    # It folds up first; the runner does not advance the match clock.
+    var folding := StructureTransitionComponent.of(yard)
+    while folding and folding.phase == StructureTransitionComponent.Phase.CLOSING:
+        folding._on_tick(0)
+        if folding._elapsed >= folding._duration:
+            break
     var snap := deploy._snapshot_entity(yard)
     snap["was_selected"] = true
     var before := _alive(MCV)

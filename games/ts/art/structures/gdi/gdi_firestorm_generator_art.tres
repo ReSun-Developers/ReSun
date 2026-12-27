@@ -1,9 +1,28 @@
-[gd_resource type="Resource" script_class="ArtData" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ArtData" load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/ArtData.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/data/AnimClipData.gd" id="2_clip"]
+
+[sub_resource type="Resource" id="plasma"]
+script = ExtResource("2_clip")
+model_path = "res://games/ts/assets/models/structures/gdi/gdi_firestorm_generator_plasma.glb"
+
+[sub_resource type="Resource" id="lights"]
+script = ExtResource("2_clip")
+model_path = "res://games/ts/assets/models/structures/gdi/gdi_firestorm_generator_lights.tscn"
+damaged_model_path = "res://games/ts/assets/models/structures/gdi/gdi_firestorm_generator_lights_damaged.tscn"
+
+[sub_resource type="Resource" id="buildup"]
+script = ExtResource("2_clip")
+role = 5
+model_path = "res://games/ts/assets/models/structures/gdi/gdi_firestorm_generator_buildup.glb"
+loop = false
 
 [resource]
 script = ExtResource("1_script")
 id = "GDI_FIRESTORM_GENERATOR"
+model_path = "res://games/ts/assets/models/structures/gdi/gdi_firestorm_generator.glb"
+damaged_model_path = "res://games/ts/assets/models/structures/gdi/gdi_firestorm_generator_damaged.glb"
 is_remappable = true
 placeholder_size = Vector3(6.0, 2.0, 4.0)
+animations = Array[ExtResource("2_clip")]([SubResource("plasma"), SubResource("lights"), SubResource("buildup")])

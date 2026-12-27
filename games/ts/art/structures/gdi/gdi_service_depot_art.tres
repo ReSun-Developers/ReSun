@@ -1,9 +1,35 @@
-[gd_resource type="Resource" script_class="ArtData" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ArtData" load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/ArtData.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/data/AnimClipData.gd" id="2_clip"]
+
+[sub_resource type="Resource" id="floor_lights"]
+script = ExtResource("2_clip")
+role = 3
+model_path = "res://games/ts/assets/models/structures/gdi/gdi_service_depot_floor_lights.glb"
+
+[sub_resource type="Resource" id="arm"]
+script = ExtResource("2_clip")
+role = 7
+model_path = "res://games/ts/assets/models/structures/gdi/gdi_service_depot_arm.glb"
+clip_name = "extend"
+
+[sub_resource type="Resource" id="lights"]
+script = ExtResource("2_clip")
+model_path = "res://games/ts/assets/models/structures/gdi/gdi_service_depot_lights.tscn"
+damaged_model_path = "res://games/ts/assets/models/structures/gdi/gdi_service_depot_lights_damaged.tscn"
+
+[sub_resource type="Resource" id="buildup"]
+script = ExtResource("2_clip")
+role = 5
+model_path = "res://games/ts/assets/models/structures/gdi/gdi_service_depot_buildup.glb"
+loop = false
 
 [resource]
 script = ExtResource("1_script")
 id = "GDI_SERVICE_DEPOT"
+model_path = "res://games/ts/assets/models/structures/gdi/gdi_service_depot.glb"
+damaged_model_path = "res://games/ts/assets/models/structures/gdi/gdi_service_depot_damaged.glb"
 is_remappable = true
 placeholder_size = Vector3(6.0, 2.0, 6.0)
+animations = Array[ExtResource("2_clip")]([SubResource("floor_lights"), SubResource("arm"), SubResource("lights"), SubResource("buildup")])

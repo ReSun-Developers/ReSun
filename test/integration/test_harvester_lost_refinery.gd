@@ -25,9 +25,15 @@ var _ef: Node = null
 
 var _entities: Array[Node3D] = []
 var _cancels: int = 0
+var _refinery_art: ArtData = null
 
 
 func _setup() -> void:
+    # The refinery of the game folds up when it is sold; here only where a test says so.
+    var data: EntityData = _ef.get_entity_data(REFINERY)
+    _refinery_art = data.art_data
+    data.art_data = _refinery_art.duplicate() as ArtData
+    data.art_data.animations = []
     _ts.init_grid(60, 60)
     _ts.clear()
     CellReservation.instance.clear()
@@ -37,6 +43,7 @@ func _setup() -> void:
 
 
 func _teardown() -> void:
+    (_ef.get_entity_data(REFINERY) as EntityData).art_data = _refinery_art
     BatchLoader._cache.erase(CLIP)
     for entity in _entities:
         if is_instance_valid(entity):

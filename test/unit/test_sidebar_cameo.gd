@@ -118,7 +118,9 @@ func test_nod_power_plant_art_wires_model_and_cameo_paths():
     var art: ArtData = load("res://games/ts/art/structures/nod/nod_power_plant_art.tres")
     TestHelper.assert_true(art != null, "nod power plant art resource loads")
     TestHelper.assert_eq(
-        art.model_path, "res://games/ts/assets/models/nod_power_plant01.gltf", "model path wired"
+        art.model_path,
+        "res://games/ts/assets/models/structures/nod/nod_power_plant.glb",
+        "model path wired"
     )
     TestHelper.assert_eq(
         art.cameo_path,

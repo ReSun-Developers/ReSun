@@ -1,19 +1,28 @@
-[gd_resource type="Resource" script_class="ArtData" load_steps=4 format=3]
+[gd_resource type="Resource" script_class="ArtData" load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/ArtData.gd" id="1_script"]
-[ext_resource type="Script" path="res://scripts/data/SocketData.gd" id="2_socket"]
+[ext_resource type="Script" path="res://scripts/data/AnimClipData.gd" id="2_clip"]
+[ext_resource type="Script" path="res://scripts/data/SocketData.gd" id="3_socket"]
 
-[sub_resource type="Resource" id="Socket_main"]
-script = ExtResource("2_socket")
+[sub_resource type="Resource" id="buildup"]
+script = ExtResource("2_clip")
+role = 5
+model_path = "res://games/ts/assets/models/structures/nod/nod_deployed_tick_tank_buildup.glb"
+loop = false
+
+[sub_resource type="Resource" id="socket_main"]
+script = ExtResource("3_socket")
 id = "main"
-pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
-yaw_free = true
-barrel_length = 1.4375
-placeholder_size = Vector3(0.5, 0.3, 0.9)
+pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.015, 0.88, 0)
+barrel_length = 0.94
+model_path = "res://games/ts/assets/models/structures/nod/nod_deployed_tick_tank_turret.glb"
 
 [resource]
 script = ExtResource("1_script")
 id = "NOD_DEPLOYED_TICK_TANK"
+model_path = "res://games/ts/assets/models/structures/nod/nod_deployed_tick_tank.glb"
+damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_deployed_tick_tank_damaged.glb"
 is_remappable = true
 placeholder_size = Vector3(2.0, 0.5, 2.0)
-sockets = [SubResource("Socket_main")]
+animations = Array[ExtResource("2_clip")]([SubResource("buildup")])
+sockets = Array[ExtResource("3_socket")]([SubResource("socket_main")])

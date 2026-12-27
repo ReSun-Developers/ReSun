@@ -6,13 +6,15 @@
 [sub_resource type="Resource" id="socket_main"]
 script = ExtResource("3_socket")
 id = "main"
-pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
-barrel_length = 1.1875
+pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.28, 0)
+barrel_length = 0.62
+model_path = "res://games/ts/assets/models/structures/gdi/gdi_sam_upgrade_turret.glb"
 muzzle_offset = Vector3(-0.3906, 0, 0)
 
 [resource]
 script = ExtResource("1_script")
 id = "GDI_SAM_UPGRADE"
+model_path = "res://games/ts/assets/models/structures/gdi/gdi_sam_upgrade.glb"
 is_remappable = true
-sockets = Array[ExtResource("3_socket")]([SubResource("socket_main")])
 placeholder_size = Vector3(2.0, 2.0, 2.0)
+sockets = Array[ExtResource("3_socket")]([SubResource("socket_main")])
