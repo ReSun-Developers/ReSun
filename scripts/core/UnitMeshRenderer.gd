@@ -358,15 +358,16 @@ func _release_sockets(socket_entries: Array) -> void:
 func set_exit_clip(entity_root: Node3D, edge: Vector3, heights: Vector3) -> void:
     var entry: Dictionary = _registry.get(entity_root, {})
     for part in _clippable_parts(entry):
-        var is_new: bool = not part.has("unclipped")
+        var is_new := not _is_cut(part)
         if is_new:
-            var key: String = part[_key_name(part)]
-            var clipped := "%s|exit:%d" % [key, entity_root.get_instance_id()]
-            if not _move_to_bucket(part, clipped, ExitClipMesh.of(part["mesh"])):
+            var whole: Dictionary = {"key": part[_key_name(part)], "mesh": part["mesh"]}
+            var key := "%s|exit:%d" % [whole["key"], entity_root.get_instance_id()]
+            if not _move_to_bucket(part, key, ExitClipMesh.of(part["mesh"])):
                 continue
-            part["unclipped"] = key
+            part.merge({"whole": whole, "exit_key": key}, true)
         if is_new or not entry["fogged"]:
             var mmi: MultiMeshInstance3D = _buckets[part["region"]][part[_key_name(part)]]["mmi"]
+            mmi.material_override = ExitClipMesh.override_for(part["mesh"])
             ExitClipMesh.set_cut(mmi, edge, heights)
 
 
@@ -378,15 +379,16 @@ func clear_exit_clip(entity_root: Node3D) -> bool:
         return false
     var done := true
     for part in _clippable_parts(entry):
-        if not part.has("unclipped"):
-            continue
-        var whole := ExitClipMesh.source_of(part["mesh"])
-        # Null: the unit has got another mesh in the meantime.
-        if whole == null or _move_to_bucket(part, part["unclipped"], whole):
-            part.erase("unclipped")
-        else:
-            done = false
+        if _is_cut(part):
+            var whole: Dictionary = part["whole"]
+            done = _move_to_bucket(part, whole["key"], whole["mesh"]) and done
     return done
+
+
+## Whether an instance is in the bucket that set_exit_clip() made for it. A unit that got
+## another model since then is not.
+func _is_cut(part: Dictionary) -> bool:
+    return part.get("exit_key", "") == part[_key_name(part)]
 
 
 ## The body and the sockets of a unit that are drawn as instances.

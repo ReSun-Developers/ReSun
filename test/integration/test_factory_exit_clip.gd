@@ -195,8 +195,10 @@ func _drawn_by(unit: Node3D) -> Array[GeometryInstance3D]:
 
 
 func _shader_of(node: GeometryInstance3D) -> Shader:
-    var mesh: Mesh = (node as MultiMeshInstance3D).multimesh.mesh
-    var material := mesh.surface_get_material(0) as ShaderMaterial
+    var material := node.material_override as ShaderMaterial
+    if material == null:
+        var mesh: Mesh = (node as MultiMeshInstance3D).multimesh.mesh
+        material = mesh.surface_get_material(0) as ShaderMaterial
     return material.shader if material else null
 
 
@@ -496,6 +498,41 @@ func test_cut_materials_look_like_their_originals() -> void:
     TestHelper.assert_eq(animated.shader, TeamColor.ANIMATED_SHADER, "the original stays")
     var foreign := ShaderMaterial.new()
     TestHelper.assert_eq(ExitClipMesh.material_for(foreign), foreign, "foreign shaders stay")
+
+
+func test_unit_with_two_materials_is_cut_as_a_whole() -> void:
+    _setup()
+    var mesh := ModelBaker._bake_cache[UNIT_PATH]["mesh"] as ArrayMesh
+    var red := StandardMaterial3D.new()
+    red.albedo_color = Color.RED
+    mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(0))
+    mesh.surface_set_material(1, red)
+    _produce()
+    var node := _drawn_by(_unit)[0] as MultiMeshInstance3D
+    TestHelper.assert_eq(node.multimesh.mesh.get_surface_count(), 2, "both surfaces")
+    TestHelper.assert_true(node.material_override == null, "each with its own material")
+    for surface in 2:
+        var cut := node.multimesh.mesh.surface_get_material(surface) as ShaderMaterial
+        TestHelper.assert_true(
+            cut != null and cut.shader in ExitClipMesh._SHADERS.values(), "surface can be cut"
+        )
+    TestHelper.assert_eq(mesh.surface_get_material(1), red, "the model itself does not change")
+    _place(_unit, 5.0)
+    node = _drawn_by(_unit)[0] as MultiMeshInstance3D
+    TestHelper.assert_eq(node.multimesh.mesh, mesh, "its own mesh again")
+    _teardown()
+
+
+func test_unit_that_got_another_model_keeps_it() -> void:
+    _setup()
+    _produce()
+    var entry: Dictionary = _renderer._registry[_unit]
+    var other: ArrayMesh = ModelBaker._bake_cache[GUN_PATH]["mesh"]
+    _renderer._move_to_bucket(entry, "other", other)
+    _place(_unit, 5.0)
+    TestHelper.assert_eq(entry["mesh"], other, "the new model stays")
+    _assert_whole(_unit, "new model")
+    _teardown()
 
 
 # --- Selection ---------------------------------------------------------------

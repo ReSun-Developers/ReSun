@@ -39,6 +39,8 @@ var _nodes: Dictionary[MeshInstance3D, Array] = {}
 ## Starts to clip `unit`, which `factory` has just placed in its hall. `door` is the
 ## model of the factory's DOOR clip or null. Does nothing for a factory without a door.
 static func begin(unit: Node3D, factory: Node3D, door: Node3D) -> void:
+    if unit == null:
+        return
     var art := (factory.get_node("ArtComponent") as ArtComponent).art_data
     var exit := factory.get_node("ExitComponent") as ExitComponent
     var has_edge := art != null and art.exit_edge.y > 0.0

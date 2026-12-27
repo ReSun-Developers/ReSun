@@ -1,31 +1,36 @@
 class_name ExitClipMesh
 
-## Copies of meshes and materials that can be cut off by ExitClip.gdshaderinc, for units
+## Meshes and materials that can be cut off by ExitClip.gdshaderinc, for units
 ## on their way out of a factory.
 
 const _SHADERS: Dictionary[Shader, Shader] = {
     TeamColor.SHADER: preload("res://shaders/entities/ExitClipTeamColor.gdshader"),
     TeamColor.ANIMATED_SHADER: preload("res://shaders/entities/ExitClipAnimatedTeamColor.gdshader"),
 }
-## The copy and its original know each other, so a copy lives as long as its original.
-const _COPY_META := &"exit_clip_copy"
-const _SOURCE_META := &"exit_clip_source"
+const _MESH_META := &"exit_clip_mesh"
+const _MATERIAL_META := &"exit_clip_material"
 
 
+## The mesh to draw a cut unit with. A mesh with one surface is drawn as it is, with
+## override_for(): a copy means to read the whole mesh back from the graphics card.
 static func of(mesh: ArrayMesh) -> ArrayMesh:
-    if not mesh.has_meta(_COPY_META):
+    if mesh.get_surface_count() == 1:
+        return mesh
+    if not mesh.has_meta(_MESH_META):
         var copy := mesh.duplicate() as ArrayMesh
         for surface in copy.get_surface_count():
             copy.surface_set_material(surface, material_for(mesh.surface_get_material(surface)))
-        # Weak, or neither of them would ever be freed.
-        copy.set_meta(_SOURCE_META, weakref(mesh))
-        mesh.set_meta(_COPY_META, copy)
-    return mesh.get_meta(_COPY_META)
+        mesh.set_meta(_MESH_META, copy)
+    return mesh.get_meta(_MESH_META)
 
 
-## Null for a mesh that is no copy.
-static func source_of(copy: ArrayMesh) -> ArrayMesh:
-    return copy.get_meta(_SOURCE_META).get_ref() if copy.has_meta(_SOURCE_META) else null
+## The material that has to replace the one of of(mesh), or null.
+static func override_for(mesh: ArrayMesh) -> Material:
+    if mesh.get_surface_count() != 1:
+        return null
+    if not mesh.has_meta(_MATERIAL_META):
+        mesh.set_meta(_MATERIAL_META, material_for(mesh.surface_get_material(0)))
+    return mesh.get_meta(_MATERIAL_META)
 
 
 ## A new material that looks like `material`. One with a foreign shader is returned as
