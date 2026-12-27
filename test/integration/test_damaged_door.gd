@@ -63,7 +63,9 @@ func _teardown() -> void:
     rules.shroud_enabled = _shroud_was
 
 
-func _rising_model(part: String, length: float) -> PackedScene:
+func _rising_model(
+    part: String, length: float, clip_names: Array[String] = ["open", "salvo"]
+) -> PackedScene:
     var root := Node3D.new()
     var panel := MeshInstance3D.new()
     panel.name = part
@@ -72,7 +74,7 @@ func _rising_model(part: String, length: float) -> PackedScene:
     root.add_child(panel)
     panel.owner = root
     var library := AnimationLibrary.new()
-    for clip_name: String in ["open", "salvo"]:
+    for clip_name in clip_names:
         var clip := Animation.new()
         clip.length = length
         var track := clip.add_track(Animation.TYPE_POSITION_3D)
@@ -206,6 +208,10 @@ func test_closed_door_swaps_at_half_health() -> void:
     _assert_height("Door", true, 0.0, "at half health")
     _run(SECONDS)
     _assert_height("Door", true, 0.0, "nobody comes out")
+    for player: AnimationPlayer in _art(_factory).find_children(
+        "*", "AnimationPlayer", true, false
+    ):
+        TestHelper.assert_true(not player.is_playing(), "a door at rest costs no time")
     _set_health(51)
     _assert_height("Door", false, 0.0, "repaired")
     _teardown()
@@ -277,6 +283,45 @@ func test_clip_under_the_door_swaps_too() -> void:
     _start_exit()
     _run(0.25)
     _assert_height("Under", true, RISE, "next unit through the open door")
+    _teardown()
+
+
+func test_clip_under_the_door_of_a_factory_that_is_damaged_already() -> void:
+    _setup()
+    _set_health(30)
+    _start_exit()
+    _run(0.25)
+    _assert_height("Under", true, 0.5, "with the first unit")
+    _teardown()
+
+
+## The models can arrive when the factory has stood and been shot at for a while.
+func test_door_that_loads_after_the_damage_is_closed() -> void:
+    _setup(
+        func(_data: EntityData) -> void:
+            BatchLoader._cache.erase(DOOR)
+            BatchLoader._in_flight[DOOR] = true
+    )
+    _set_health(30)
+    TestHelper.assert_true(_seen(_factory, "Door") == null, "fixture: the door is not there yet")
+    BatchLoader._in_flight.erase(DOOR)
+    BatchLoader._cache[DOOR] = _rising_model("Door", SECONDS)
+    BatchLoader.model_loaded.emit(DOOR)
+    _assert_height("Door", true, 0.0, "loaded")
+    _teardown()
+
+
+func test_damaged_door_with_an_animation_of_another_name() -> void:
+    _setup(
+        func(_data: EntityData) -> void:
+            BatchLoader._cache[DOOR_DAMAGED] = _rising_model("DoorDamaged", SECONDS, ["bent"])
+    )
+    _start_exit()
+    _run(0.25)
+    _set_health(30)
+    _assert_height("Door", true, 0.5, "damaged")
+    _run(0.25)
+    _assert_height("Door", true, 1.0, "goes on")
     _teardown()
 
 
@@ -391,6 +436,9 @@ func test_buildup_hides_the_damaged_door() -> void:
         _art(factory)._finish_buildup()
     for part: String in ["Door", "Under"]:
         _assert_height(part, true, 0.5, "structure is complete")
+    _art(_factory).play_buildup()
+    for part: String in ["Door", "Under"]:
+        TestHelper.assert_true(_seen(_factory, part) == null, "damaged %s hidden" % part)
     _teardown()
 
 
