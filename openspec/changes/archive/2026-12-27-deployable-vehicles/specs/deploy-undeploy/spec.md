@@ -52,3 +52,14 @@ A cell with a bridge deck SHALL NOT be a valid deploy cell for a deployed vehicl
 #### Scenario: Deploy on a bridge
 - **WHEN** a Tick Tank on a high bridge is ordered to deploy
 - **THEN** it does not unfold on the ground below, and uses the nearest valid cell without a deck, if there is one
+
+### Requirement: One unit per deploy cell
+A cell SHALL NOT be chosen for a deploy while another unit with an accepted deploy order has chosen a foundation that covers it. The hold SHALL end when that unit unfolds, is stopped or leaves the world. A unit that cannot reach its cell because it was taken on the way SHALL choose again, and SHALL be commandable when there is no other cell.
+
+#### Scenario: Column of tanks
+- **WHEN** six Tick Tanks in two rows are ordered to deploy while they drive
+- **THEN** all six unfold, each on its own cell
+
+#### Scenario: One free cell for two tanks
+- **WHEN** two Tick Tanks are ordered to deploy and only one cell in reach is free
+- **THEN** the first one deploys there, and the second one is refused and follows the next order

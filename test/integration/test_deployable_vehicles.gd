@@ -455,6 +455,57 @@ func test_vehicle_on_a_bridge_does_not_dig_in_below_it() -> void:
     _teardown()
 
 
+# --- Several at once ---------------------------------------------------------
+
+
+func test_two_tanks_never_choose_the_same_cell() -> void:
+    _setup()
+    var hole := Vector2i(0, 2)
+    _block(8, hole)
+    var first := _spawn(TANK)
+    var second := _spawn(TANK, Vector2i(1, 0))
+    TestHelper.assert_true(_deployer(first).execute_deploy(first), "the first takes the only cell")
+    TestHelper.assert_true(not _deployer(second).execute_deploy(second), "the second is refused")
+    TestHelper.assert_true(not _deployer(second).is_transitioning(), "and takes orders")
+    _deployer(first).cancel_deploy()
+    TestHelper.assert_true(_deployer(second).execute_deploy(second), "after a stop it is free")
+    TestHelper.assert_eq(_deployer(second)._target_cell, CENTER + hole, "the same cell")
+    second.free()
+    TestHelper.assert_true(_deployer(first).execute_deploy(first), "a dead tank holds no cell")
+    _teardown()
+
+
+func test_mcv_keeps_its_whole_footprint_clear_of_a_deploying_tank() -> void:
+    _setup()
+    var mcv := _spawn(MCV)
+    var tank := _spawn(TANK, Vector2i(3, 0))
+    TestHelper.assert_true(_deployer(mcv).execute_deploy(mcv), "the MCV deploys on its cell")
+    # The closest free cell of the tank belongs to the yard.
+    for x in range(2, 10):
+        for z in range(-6, 7):
+            _ts.set_cell_type(CENTER + Vector2i(x, z), "rock")
+    TestHelper.assert_true(_deployer(tank).execute_deploy(tank), "there is room for the tank")
+    var step: Vector2i = (_deployer(tank)._target_cell - CENTER).abs()
+    TestHelper.assert_true(maxi(step.x, step.y) > 1, "outside the 3x3 cells of the yard")
+    _teardown()
+
+
+func test_tank_whose_cell_is_taken_on_the_way_digs_in_elsewhere() -> void:
+    _setup()
+    var unit := _spawn(TANK)
+    for x in range(-2, 3):
+        for z in range(-2, 3):
+            _ts.set_cell_type(CENTER + Vector2i(x, z), "rock")
+    TestHelper.assert_true(_deployer(unit).execute_deploy(unit), "it heads for a free cell")
+    var taken := _deployer(unit)._target_cell
+    TestHelper.assert_true(taken != CENTER, "which is not its own")
+    _spawn(DUG_IN_TANK, taken - CENTER)
+    _run_until_swap(unit)
+    TestHelper.assert_true(_deployer(unit)._target_cell != taken, "it chooses another one")
+    TestHelper.assert_eq(_cell_of(unit), _deployer(unit)._target_cell, "and stands on it")
+    _teardown()
+
+
 # --- Not a base building -----------------------------------------------------
 
 
