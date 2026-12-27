@@ -343,6 +343,27 @@ static func _evaluate_transition(
     }
 
 
+## True when the ground lets `locomotor` step from `from` to its neighbour `to`.
+## Ignores units and buildings.
+static func can_step(from: Vector2i, to: Vector2i, locomotor: Locomotor) -> bool:
+    var terrain := _get_terrain_system()
+    if terrain == null or locomotor == null:
+        return true
+    var step: Dictionary = _evaluate_transition(
+        terrain,
+        locomotor,
+        _cell_height(terrain, from),
+        from,
+        0,
+        to,
+        0,
+        float(locomotor.climb_tolerance) * terrain.HEIGHT_STEP,
+        locomotor.is_fly or locomotor.is_jumpjet,
+        null,
+    )
+    return step["allowed"]
+
+
 ## Terrain passability for a unit's locomotor. Fly/hover pass everything; others
 ## pass only positive-speed land types. Intact ice provides footing on water,
 ## but only when the active game enables the breakable-ice mechanic.

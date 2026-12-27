@@ -6,6 +6,7 @@ const SELECT_COMPONENT_SCENE: PackedScene = preload("res://scenes/components/Sel
 
 var _sm: Node = null
 var _ts: Node = null
+var _pm: Node = null
 
 
 func _overlay() -> Node:
@@ -432,9 +433,8 @@ func test_veteran_insignia_visible_for_local_player():
     if overlay == null:
         TestHelper.fail("SelectionOverlay autoload not present")
         return
-    var pm := get_node_or_null("/root/PlayerManager")
     _sm.deselect_all()
-    var fixture := _make_ranked_unit(1, pm.get_local_player_id())
+    var fixture := _make_ranked_unit(1, _pm.get_local_player_id())
     var cam := _ensure_camera()
     TestHelper.assert_eq(_collected_rank(overlay, fixture), 1, "local veteran rank is visible")
     _sm.deselect_all()
@@ -450,9 +450,8 @@ func test_rookie_has_no_insignia():
     if overlay == null:
         TestHelper.fail("SelectionOverlay autoload not present")
         return
-    var pm := get_node_or_null("/root/PlayerManager")
     _sm.deselect_all()
-    var fixture := _make_ranked_unit(0, pm.get_local_player_id())
+    var fixture := _make_ranked_unit(0, _pm.get_local_player_id())
     var cam := _ensure_camera()
     TestHelper.assert_eq(_collected_rank(overlay, fixture), 0, "rookie shows no insignia")
     _sm.deselect_all()
@@ -468,10 +467,9 @@ func test_enemy_rank_hidden():
     if overlay == null:
         TestHelper.fail("SelectionOverlay autoload not present")
         return
-    var pm := get_node_or_null("/root/PlayerManager")
-    pm._local_player_id = 0
-    pm.get_player_data(0).team_id = 1
-    pm.get_player_data(99).team_id = 2
+    _pm._local_player_id = 0
+    _pm.get_player_data(0).team_id = 1
+    _pm.get_player_data(99).team_id = 2
     _sm.deselect_all()
     var fixture := _make_ranked_unit(2, 99)
     var cam := _ensure_camera()
@@ -479,6 +477,8 @@ func test_enemy_rank_hidden():
     _sm.deselect_all()
     fixture["entity"].free()
     cam.free()
+    _pm._players.clear()
+    _pm._init_defaults()
 
 
 func test_selected_structure_consumer_has_no_power_label():

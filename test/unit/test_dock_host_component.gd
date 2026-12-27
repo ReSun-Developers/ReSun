@@ -340,7 +340,7 @@ func test_find_wait_cell_excludes_bib_cells():
     SpatialHash.instance.register_bib_cells(bib_cells)
 
     # find_wait_cell should skip the bib cell and return a non-bib cell
-    var wait_cell := host.find_wait_cell(1)
+    var wait_cell := host.find_wait_cell()
 
     # Clean up
     SpatialHash.instance._bib_cells.erase(CellUtil.cell_key(Vector2i(5, 6)))

@@ -35,7 +35,9 @@ func _is_sellable_building(entity: Node3D) -> bool:
     # Only the acting (local) player may sell their own buildings.
     if stats.player_id != PlayerManager.get_local_player_id():
         return false
-    if StructureTransitionComponent.is_active_on(entity):
+    var data := EntityFactory.get_entity_data(stats.id)
+    var is_vehicle := data != null and data.is_deployed_vehicle()
+    if is_vehicle or StructureTransitionComponent.is_active_on(entity):
         return false
     var health := entity.get_node_or_null("HealthComponent") as HealthComponent
     if health and health.current_health <= 0:
