@@ -203,6 +203,10 @@ func execute_unload() -> void:
     _eject_next()
 
 
+func is_unloading() -> bool:
+    return _unloading
+
+
 ## Cancel a pending unload; remaining passengers stay aboard.
 func cancel_unload() -> void:
     _unloading = false

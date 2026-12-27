@@ -354,6 +354,8 @@ func _physics_process(delta: float) -> void:
     if Engine.is_editor_hint():
         return
     _resolve_siblings()
+    if is_instance_valid(_target) and CarryallComponent.is_carried(_target):
+        clear_target()
     if _is_on_hold():
         # Hold fire and freeze the engagement — no acquisition, no shots, no
         # chase moves. The target is kept, so fire resumes afterwards.
