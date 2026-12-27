@@ -49,12 +49,39 @@ func _on_node_removed(node: Node) -> void:
 func _register(pc: PowerComponent) -> void:
     var pid := _owner_id(pc)
     _registry[pc] = {"pid": pid, "power": pc.power}
+    _follow_changes(pc)
     _touch_player(pid)
     # Landing into an existing deficit: the boundary fan-out only fires on a
     # state change, so a newly registered powered structure would otherwise
     # keep its default online state while the rest of the base is dark.
     if pid >= 0 and pc.powered and is_low_power(pid):
         pc.set_online(false)
+
+
+## A registered structure can get an upgrade or another owner.
+func _follow_changes(pc: PowerComponent) -> void:
+    var on_change := _refresh.bind(pc)
+    if pc.power_changed.is_connected(on_change):
+        return
+    pc.power_changed.connect(on_change)
+    var stats := pc.get_parent().get_node_or_null("StatsComponent") as StatsComponent
+    if stats:
+        stats.player_id_changed.connect(on_change)
+
+
+func _refresh(pc: PowerComponent) -> void:
+    if not _registry.has(pc):
+        return
+    var old_pid := int(_registry[pc]["pid"])
+    var pid := _owner_id(pc)
+    var was_low := is_low_power(old_pid)
+    _registry[pc] = {"pid": pid, "power": pc.power}
+    _touch_player(pid)
+    if old_pid == pid:
+        return
+    _touch_player(old_pid)
+    if pc.powered and is_low_power(pid) != was_low:
+        pc.set_online(not is_low_power(pid))
 
 
 func _unregister(pc: PowerComponent) -> void:

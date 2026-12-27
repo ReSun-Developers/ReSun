@@ -112,6 +112,9 @@ static func load_map_into(path: String, parent: Node) -> Array[Dictionary]:
 
         var entry_player_id: int = entry_dict.get("player_id", -1)
         var entity_data := EntityFactory.get_entity_data(entity_id)
+        if entity_data and entity_data.is_upgrade():
+            push_warning("MapLoader: upgrade %s is no entity, list it at its host" % entity_id)
+            continue
         var cell_str: String = entry_dict.get("cell", "")
         var has_cell := false
         var cell := Vector2i.ZERO
@@ -176,6 +179,12 @@ static func load_map_into(path: String, parent: Node) -> Array[Dictionary]:
             if rotation_y != 0.0:
                 if entity_data and entity_data.entity_type != EntityData.EntityType.BUILDING:
                     _apply_rotation_with_slope(entity, rotation_y)
+        var upgrades: Variant = entry_dict.get("upgrades", [])
+        for upgrade_id: Variant in upgrades if upgrades is Array else [upgrades]:
+            var host := UpgradeHostComponent.of(entity)
+            var upgrade := EntityFactory.get_entity_data(str(upgrade_id))
+            if host == null or not host.install(upgrade):
+                push_warning("MapLoader: %s does not take upgrade %s" % [entity_id, upgrade_id])
         var current_health: int = entry_dict.get("current_health", 0)
         if current_health > 0:
             var hp := entity.get_node_or_null("HealthComponent") as HealthComponent

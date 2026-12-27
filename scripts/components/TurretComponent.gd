@@ -100,6 +100,10 @@ func get_sockets() -> Array[SocketData]:
     return _art_data.sockets if _art_data else []
 
 
+func get_socket(socket_id: String) -> SocketData:
+    return _art_data.get_socket(socket_id) if _art_data else null
+
+
 func get_yaw(socket_id: String) -> float:
     return _yaws.get(socket_id, 0.0)
 
@@ -109,7 +113,7 @@ func get_yaw(socket_id: String) -> float:
 ## socket yaw is within the angle threshold. A zero rotation speed holds the
 ## socket at its rest orientation unless the target is already within tolerance.
 func slew(socket_id: String, target_pos: Vector3, delta: float) -> bool:
-    var socket := _get_socket(socket_id)
+    var socket := get_socket(socket_id)
     if socket == null or not is_instance_valid(_entity):
         return true
     if not socket.yaw_free:
@@ -126,7 +130,7 @@ func slew(socket_id: String, target_pos: Vector3, delta: float) -> bool:
 ## Slews the socket back to its rest orientation (chassis forward) and reports
 ## whether it is aligned. Used when the entity has no order target.
 func realign(socket_id: String, delta: float) -> bool:
-    var socket := _get_socket(socket_id)
+    var socket := get_socket(socket_id)
     if socket == null or not is_instance_valid(_entity):
         return true
     if not socket.yaw_free:
@@ -150,7 +154,7 @@ func _slew_yaw_to(socket_id: String, desired: float, delta: float) -> bool:
 ## World transform of the socket with its current yaw applied. The pivot
 ## position is fixed; only orientation rotates.
 func get_socket_world_transform(socket_id: String) -> Transform3D:
-    var socket := _get_socket(socket_id)
+    var socket := get_socket(socket_id)
     if socket == null or not is_instance_valid(_entity):
         return Transform3D.IDENTITY
     return _entity.global_transform * socket.local_transform(get_yaw(socket_id))
@@ -159,18 +163,12 @@ func get_socket_world_transform(socket_id: String) -> Transform3D:
 ## World transform of the socket muzzle: the socket transform extended by
 ## barrel_length along its forward axis.
 func get_muzzle_world_transform(socket_id: String) -> Transform3D:
-    var socket := _get_socket(socket_id)
+    var socket := get_socket(socket_id)
     if socket == null:
         return get_socket_world_transform(socket_id)
     var muzzle := get_socket_world_transform(socket_id)
     muzzle.origin += -muzzle.basis.z * socket.barrel_length
     return muzzle
-
-
-func _get_socket(socket_id: String) -> SocketData:
-    if _art_data == null:
-        return null
-    return _art_data.get_socket(socket_id)
 
 
 ## Desired socket yaw (entity-local radians) that points the socket forward at
