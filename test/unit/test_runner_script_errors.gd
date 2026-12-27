@@ -25,7 +25,7 @@ func test_script_errors_decide_the_result() -> void:
         else:
             continue
         judged += 1
-    TestHelper.assert_eq(judged, 11, "every case has a verdict")
+    TestHelper.assert_eq(judged, 12, "every case has a verdict")
     TestHelper.assert_true(
         log_text.contains(
             (

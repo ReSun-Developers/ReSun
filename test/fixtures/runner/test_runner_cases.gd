@@ -50,6 +50,11 @@ func test_fails_await() -> void:
     TestHelper.fail("never reached, and nobody would notice")
 
 
+func test_fails_endless_recursion() -> void:
+    TestHelper.assert_true(true)
+    _recurse()
+
+
 func test_passes_after_failed_tests() -> void:
     TestHelper.assert_true(true)
 
@@ -62,6 +67,10 @@ func test_passes_announced_error() -> void:
 func test_passes_push_error() -> void:
     push_error("wrong data on purpose")
     TestHelper.assert_true(true)
+
+
+func _recurse() -> void:
+    _recurse()
 
 
 func _needs_an_argument(_node: Node) -> void:

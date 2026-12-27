@@ -14,6 +14,7 @@ class ScriptErrorLog:
     extends Logger
 
     var _errors: Array[String] = []
+    var _overflowed := false
     var _mutex := Mutex.new()  # the engine may log from any thread
 
     func _log_error(
@@ -27,6 +28,13 @@ class ScriptErrorLog:
         _script_backtraces: Array[ScriptBacktrace]
     ) -> void:
         var text := rationale if rationale != "" else code
+        # After an endless recursion the engine cannot call this logger. What
+        # arrives is its complaint about each frame of the unwound stack.
+        if text.begins_with("Stack underflow"):
+            _mutex.lock()
+            _overflowed = true
+            _mutex.unlock()
+            return
         if error_type != ERROR_TYPE_SCRIPT and not text.begins_with("Error calling"):
             return
         _mutex.lock()
@@ -37,6 +45,9 @@ class ScriptErrorLog:
         _mutex.lock()
         var out := _errors.duplicate()
         _errors.clear()
+        if _overflowed:
+            out.append("stack overflow, see the log")
+        _overflowed = false
         _mutex.unlock()
         return out
 

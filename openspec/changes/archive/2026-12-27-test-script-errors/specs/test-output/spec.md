@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Script errors fail the test
-The runner SHALL fail a `test_*` method for every script error raised while it runs, whether in the test or in code it calls, and SHALL report the error's text, file and line. A call that the engine could not make, such as a signal handler with the wrong number of arguments, SHALL count the same. This SHALL hold in headless runs and in every output format. Errors reported with `push_error()`, warnings, and other engine errors SHALL NOT fail a test, because the code runs on after them.
+The runner SHALL fail a `test_*` method for every script error raised while it runs, whether in the test or in code it calls, and SHALL report the error's text, file and line. A call that the engine could not make, such as a signal handler with the wrong number of arguments, SHALL count the same, and so SHALL a stack overflow. This SHALL hold in headless runs and in every output format. Errors reported with `push_error()`, warnings, and other engine errors SHALL NOT fail a test, because the code runs on after them.
 
 #### Scenario: Error after a passed assertion
 - **WHEN** a test passes one assertion and then hits a script error

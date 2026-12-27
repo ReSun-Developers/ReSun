@@ -16,6 +16,8 @@ One engine message counts: "Error calling ...". The engine prints it when a sign
 
 The engine may call the logger from any thread. The collected errors are behind a mutex, and the runner takes them after each test.
 
+After an endless recursion the engine has no stack left to call the logger. It does report "Stack underflow" while the frames unwind, so the runner takes that as the sign of an overflow.
+
 ## Errors outside the tests
 
 All tests run in one frame. Deferred calls and queued deletions of the tests run when it ends, so the runner takes stock in a deferred call of its own, which comes after them. It is the last frame: `_process()` of nodes that tests leave behind never runs. Until the result is known the exit code is 1.
