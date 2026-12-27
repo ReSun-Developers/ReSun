@@ -77,6 +77,11 @@ func report_unavailable(path: String) -> void:
     _failed[path] = true
 
 
+## True after report_unavailable(), until `path` loads after all.
+func is_unavailable(path: String) -> bool:
+    return _failed.get(path, false)
+
+
 func _fail(path: String) -> void:
     if not _failed.has(path):
         push_warning("BatchLoader: failed to load model: %s" % path)

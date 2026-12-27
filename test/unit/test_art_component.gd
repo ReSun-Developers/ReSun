@@ -237,6 +237,28 @@ func test_waiting_component_shows_the_placeholder_when_every_load_fails():
     DirAccess.remove_absolute(path)
 
 
+func test_many_components_try_a_broken_model_once():
+    var path := "user://art_broken_for_many.tscn"
+    _write_broken(path)
+    # The engine writes this for every load that fails.
+    var messages := MessageCounter.new("Failed loading resource: " + path)
+    OS.add_logger(messages)
+    var entities: Array[Node3D] = []
+    var comps: Array[ArtComponent] = []
+    for i in 5:
+        entities.append(Node3D.new())
+        comps.append(_make_component(entities[i]))
+        comps[i].configure(_make_data(path))
+        TestHelper.assert_true(comps[i].get_model_root() == null, "setup: %d is waiting" % i)
+    TestHelper.finish_model_loads()
+    OS.remove_logger(messages)
+    for i in 5:
+        TestHelper.assert_true(comps[i].get_model_root() != null, "entity %d has a placeholder" % i)
+        entities[i].free()
+    TestHelper.assert_eq(messages.errors, 2, "one load in the background and one direct load")
+    DirAccess.remove_absolute(path)
+
+
 func test_unit_with_a_missing_model_draws_its_placeholder():
     var entity := Node3D.new()
     var comp := _make_component(entity)

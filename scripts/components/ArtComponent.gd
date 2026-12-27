@@ -205,7 +205,10 @@ func _on_batch_model_loaded(path: String) -> void:
 ## Shows the model, or the placeholder if a last, direct load does not get it either.
 func _finish_loading() -> void:
     if not _resolved_model_path.is_empty():
-        var scene := _load_clip_scene(_resolved_model_path)
+        var scene := BatchLoader.get_scene(_resolved_model_path)
+        # Many entities can wait for one broken file: only the first tries it.
+        if scene == null and not BatchLoader.is_unavailable(_resolved_model_path):
+            scene = _load_clip_scene(_resolved_model_path)
         if scene != null:
             _finalize_model(scene)
             return
