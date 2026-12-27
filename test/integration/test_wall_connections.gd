@@ -50,6 +50,8 @@ var _root: Node3D = null
 var _saved_rules: Array = []
 var _saved_insets: Array = []
 var _saved_buildings: Array = []
+## Shipped entities that _use_shipped() replaced, by id.
+var _shipped: Dictionary[String, EntityData] = {}
 
 
 func _tree() -> SceneTree:
@@ -138,6 +140,8 @@ func _teardown() -> void:
         ghost.free()
     for id: String in ENTITIES:
         _ef._entity_cache.erase(id)
+    _ef._entity_cache.merge(_shipped, true)
+    _shipped.clear()
     BatchLoader._cache.erase(WALL_MODEL)
     BatchLoader._cache.erase(DAMAGED_MODEL)
     _bm._buildings.assign(_saved_buildings)
@@ -153,6 +157,23 @@ func _teardown() -> void:
     TerrainSystem.clear()
     if FileAccess.file_exists(MAP):
         DirAccess.remove_absolute(ProjectSettings.globalize_path(MAP))
+
+
+## Gives shipped entities the test model, so that the shape their data leads to can be
+## seen whatever art they ship with.
+func _use_shipped(ids: Array) -> void:
+    for id: String in ids:
+        var data: EntityData = _ef.get_entity_data(id)
+        _shipped[id] = data
+        var art := ArtData.new()
+        art.id = data.art_data.id
+        art.connects_to = data.art_data.connects_to
+        # Only what joins something needs pieces: a tower keeps its placeholder.
+        if not art.connects_to.is_empty():
+            art.model_path = WALL_MODEL
+        var copy := data.duplicate() as EntityData
+        copy.art_data = art
+        _ef._entity_cache[id] = copy
 
 
 ## Spawns with the footprint origin on `cell`.
@@ -642,12 +663,12 @@ func test_map_editor_loads_a_map_over_the_old_one() -> void:
 # --- Shipped data ------------------------------------------------------------
 
 
-## The rules of the original: gates and the component tower join GDI walls, Nod walls
-## only their own gates, and a laser fence its posts.
+## Both walls join their own gates and the component tower. In the original a Nod wall
+## does not join the tower; the project decided that it does. A laser fence has its posts.
 func test_shipped_walls_name_their_neighbours() -> void:
     var expected := {
         "GDI_WALL": ["GDI_WALL", "GDI_GATE_A", "GDI_GATE_B", "GDI_COMPONENT_TOWER"],
-        "NOD_WALL": ["NOD_WALL", "NOD_GATE_A", "NOD_GATE_B"],
+        "NOD_WALL": ["NOD_WALL", "NOD_GATE_A", "NOD_GATE_B", "GDI_COMPONENT_TOWER"],
         "NOD_LASER_FENCE": ["NOD_LASER_FENCE", "NOD_LASER_FENCE_POST"],
         "NOD_LASER_FENCE_POST": ["NOD_LASER_FENCE", "NOD_LASER_FENCE_POST"],
     }
@@ -658,3 +679,53 @@ func test_shipped_walls_name_their_neighbours() -> void:
             TestHelper.assert_eq(
                 _ef.get_entity_data(other).art_data.id, other, "%s is an art id" % other
             )
+
+
+## Each turn puts the four kinds on other sides, so every kind meets the tower from
+## every side, and one tower always has walls of both factions.
+func test_component_tower_joins_the_walls_of_both_factions() -> void:
+    var kinds: Array[String] = ["GDI_WALL", "NOD_WALL", "GDI_WALL_OVERLAY", "NOD_WALL_OVERLAY"]
+    var sides: Array[Vector2i] = [NORTH, EAST, SOUTH, WEST]
+    _setup()
+    _use_shipped(kinds + ["GDI_COMPONENT_TOWER"])
+    TestHelper.assert_true(PlayerManager.is_enemy(0, 2), "player 2 is an enemy")
+    for tower_owner: int in [0, 2]:
+        for turn in 4:
+            var walls: Array[Node3D] = []
+            for i in 4:
+                walls.append(_spawn(kinds[i], CELL + sides[(i + turn) % 4], 0))
+                _assert_arms(walls[i], [], "%s: no tower yet" % kinds[i])
+            var tower := _spawn("GDI_COMPONENT_TOWER", CELL, tower_owner)
+            for i in 4:
+                var side := sides[(i + turn) % 4]
+                var msg := "%s at %s of a tower of player %d" % [kinds[i], side, tower_owner]
+                _assert_arms(walls[i], [-side], msg)
+            tower.free()
+            for i in 4:
+                _assert_arms(walls[i], [], "%s: the tower is gone" % kinds[i])
+                walls[i].free()
+    _teardown()
+
+
+func test_laser_fence_and_post_join_only_each_other() -> void:
+    var fences: Array[String] = ["NOD_LASER_FENCE", "NOD_LASER_FENCE_POST"]
+    var strangers: Array[String] = [
+        "GDI_COMPONENT_TOWER", "GDI_WALL", "NOD_WALL", "GDI_WALL_OVERLAY", "NOD_WALL_OVERLAY"
+    ]
+    _setup()
+    _use_shipped(fences + strangers)
+    for id in fences:
+        for side: Vector2i in [NORTH, EAST, SOUTH, WEST]:
+            for stranger in strangers:
+                var fence := _spawn(id, CELL)
+                var other := _spawn(stranger, CELL + side)
+                _assert_arms(fence, [], "%s with %s at %s" % [id, stranger, side])
+                _assert_arms(other, [], "%s with %s beside it" % [stranger, id])
+                for partner_id in fences:
+                    var partner := _spawn(partner_id, CELL - side)
+                    _assert_arms(fence, [-side], "%s joins %s only" % [id, partner_id])
+                    _assert_arms(partner, [side], "%s joins %s back" % [partner_id, id])
+                    partner.free()
+                other.free()
+                fence.free()
+    _teardown()

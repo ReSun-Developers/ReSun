@@ -9,7 +9,7 @@ A wall cell always shows the same model. A line of walls has gaps, corners do no
 - `ArtData.connects_to` names the art ids a wall joins on its four sides. The wall's model consists of pieces, and each piece says in its name with which neighbours it shows.
 - Building, selling or destroying something updates the walls next to it, and only those.
 - The placement previews and the map editor show the joined shape. A fog ghost keeps the shape that was last seen.
-- The GDI wall joins its two gates and the component tower, the Nod wall its two gates, and the laser fence its posts.
+- The GDI wall and the Nod wall each join their two gates and the component tower. The laser fence and its posts join only each other.
 
 ## Capabilities
 

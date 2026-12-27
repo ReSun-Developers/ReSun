@@ -6,7 +6,7 @@ Sources: `rules.ini` (`[General]` with `GDIGateOne/Two`, `NodGateOne/Two`, `Wall
 
 - Every wall cell has four bits, one per side. A side counts when the same kind of wall stands there. The owner does not matter: walls of an enemy join too. Diagonals never count.
 - A gate is joined at its two ends only.
-- The component tower joins GDI walls from all four sides. Nod walls do not join it.
+- The component tower joins GDI walls from all four sides. Nod walls do not join it. The project decided otherwise: here the tower joins every kind of wall. Laser fences are not walls in this sense: they and their posts join only each other.
 - A change updates the four cells around it.
 
 ## A list of names instead of rules

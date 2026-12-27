@@ -22,7 +22,11 @@ A structure or overlay whose `ArtData.connects_to` is not empty (a wall) SHALL j
 
 #### Scenario: Tower
 - **WHEN** walls stand on all four sides of a component tower
-- **THEN** each GDI wall joins it, and a Nod wall does not
+- **THEN** each of them joins it, GDI walls and Nod walls alike
+
+#### Scenario: Laser fence
+- **WHEN** a laser fence or its post stands beside a component tower or a wall
+- **THEN** neither joins the other; fences and posts join only each other
 
 #### Scenario: Tower on a wall
 - **WHEN** a map has a tower and a wall on the same cell and one of them is destroyed
