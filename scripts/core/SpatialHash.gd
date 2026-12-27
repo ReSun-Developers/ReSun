@@ -790,12 +790,14 @@ func is_cell_free_for_unit_exit(cell: Vector2i, level: int = 0, exclude: Node3D 
     return occ.shared_count < CellSubPositions.get_slot_count()
 
 
-## True when tiberium may seed `cell`: buildable terrain, no building/bib. Units
-## are ignored (tiberium grows under units). Mirrors the original TS
-## `CellClass::Can_Tiberium_Germinate`. Ground-scoped.
+## True when tiberium may seed `cell`: buildable terrain whose land type allows
+## resources, no building/bib. Units are ignored (tiberium grows under units).
+## Mirrors the original TS `CellClass::Can_Tiberium_Germinate`. Ground-scoped.
 func is_cell_free_for_resource(cell: Vector2i, level: int = 0) -> bool:
     var occ := get_cell_occupancy(cell, level)
-    return occ.terrain_buildable and not occ.building and not occ.bib
+    if not occ.terrain_buildable or occ.building or occ.bib:
+        return false
+    return TerrainSystem.allows_resources(cell)
 
 
 ## Level-scoped cell reservation. Keys are `CellUtil.cell_level_key`; level 0 is

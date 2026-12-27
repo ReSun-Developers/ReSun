@@ -7,7 +7,7 @@ Load a JSON map file into the running scene: restore terrain vertices and cells,
 ## Requirements
 
 ### Requirement: MapLoader reads JSON v3 with entities
-`MapLoader.gd` SHALL read a JSON map file and restore both terrain data and entities. Each entity SHALL enter the world through the `EntityFactory` spawn seam, with the player id assigned before insertion, so loaded buildings register identically to runtime placements. When loading into the map editor, entities SHALL be spawned detached so they register no live occupancy.
+`MapLoader.gd` SHALL read a JSON map file and restore both terrain data and entities. Each entity SHALL enter the world through the `EntityFactory` spawn seam, with the player id assigned before insertion, so loaded buildings register identically to runtime placements. When loading into the map editor, entities SHALL be spawned detached so they register no live occupancy. An entry of a terrain modifier SHALL change the ground of its foundation and create no entity.
 
 #### Scenario: Load terrain
 - **WHEN** MapLoader reads a JSON file with `"vertices"` and `"cells"`
@@ -28,6 +28,10 @@ Load a JSON map file into the running scene: restore terrain vertices and cells,
 #### Scenario: Empty entities array
 - **WHEN** the `"entities"` array is empty or missing
 - **THEN** MapLoader skips entity creation (no error)
+
+#### Scenario: Pavement listed as an entity
+- **WHEN** the `"entities"` array holds a terrain modifier
+- **THEN** its foundation cells get the land type and no entity is created
 
 ### Requirement: MapEditor saves entities to JSON
 The MapEditor SHALL serialize tracked entities into the `"entities"` array on save.

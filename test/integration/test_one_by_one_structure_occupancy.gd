@@ -143,15 +143,15 @@ func test_non_solid_one_by_one_building_does_not_block() -> void:
         TestHelper.fail("EntityFactory/SpatialHash not injected")
         return
     _setup()
-    var pavement := _spawn("GDI_PAVEMENT")
-    var spawned: bool = pavement != null
+    var light := _spawn("CIV_INVISIBLE_RED_LIGHT")
+    var spawned: bool = light != null
     var occ: SpatialHash.CellOccupancy = _sh.get_cell_occupancy(CELL)
     var build_free: bool = _sh.is_cell_free_for_build(CELL)
     var exit_free: bool = _sh.is_cell_free_for_unit_exit(CELL)
     var listed: bool = _sh.get_blocked_cells().has(CellUtil.cell_key(CELL))
     _teardown()
-    TestHelper.assert_true(spawned, "pavement spawns")
-    TestHelper.assert_true(not occ.building, "pavement registers no building occupancy")
-    TestHelper.assert_true(build_free, "pavement cell stays buildable")
-    TestHelper.assert_true(exit_free, "pavement cell stays walkable")
-    TestHelper.assert_true(not listed, "pavement cell is not a blocked cell")
+    TestHelper.assert_true(spawned, "light spawns")
+    TestHelper.assert_true(not occ.building, "light registers no building occupancy")
+    TestHelper.assert_true(build_free, "light cell stays buildable")
+    TestHelper.assert_true(exit_free, "light cell stays walkable")
+    TestHelper.assert_true(not listed, "light cell is not a blocked cell")

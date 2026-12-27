@@ -128,6 +128,14 @@ static func load_map_into(path: String, parent: Node) -> Array[Dictionary]:
                         var h: int = cell_data.get("max_height", cell_data.get("height", 0))
                         world_pos.y = float(h) * TerrainSystem.HEIGHT_STEP
 
+        if entity_data and entity_data.is_terrain_modifier():
+            if has_cell:
+                TerrainSystem.paint_land_type(
+                    FoundationComponent.footprint_cells(entity_data.foundation, cell),
+                    entity_data.to_land_type
+                )
+            continue
+
         # Editor loads detach: entities render but register no live occupancy.
         # Detected by the map editor's content store (`_painted_entities`), not
         # the `is_map_editor` meta, which non-editor callers also set to skip

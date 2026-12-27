@@ -21,3 +21,10 @@ class_name LandType extends Resource
 ## Land type ids this one meets without an edge (e.g. pavement and paved road).
 ## Naming the other side once is enough.
 @export var joins: PackedStringArray = []
+
+@export_group("Rules")
+## Whether resources (tiberium) can start to grow here (TS `AllowTiberium`).
+## Resources that the map puts here stay and grow.
+@export var allows_resources: bool = true
+## Whether subterranean units can dig in and come up here (TS `AllowBurrowing`).
+@export var allows_burrowing: bool = true

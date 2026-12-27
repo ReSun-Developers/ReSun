@@ -7,7 +7,7 @@ LandType is the surface-identity registry: each terrain surface type (clear, rou
 ## Requirements
 
 ### Requirement: LandType resource class
-The system SHALL provide a `LandType.gd` resource class defining a terrain surface type's identity and editor presentation. Properties SHALL include `id: String`, `display_name: String`, `color: Color` (editor/debug), and `group: String` (editor bottom-bar tileset grouping, default empty). Surface identity is the only functional property — all movement behavior for a surface is defined by per-locomotor terrain speeds, not by the LandType itself. `group` is presentation-only and SHALL have no gameplay effect. For the ground look a LandType SHALL also carry `is_lat: bool` (default false: a surface with its own tiles), `lat_priority: int` (default 0) and `joins: PackedStringArray` (land types met without an edge; naming one side is enough).
+The system SHALL provide a `LandType.gd` resource class defining a terrain surface type's identity and editor presentation. Properties SHALL include `id: String`, `display_name: String`, `color: Color` (editor/debug), and `group: String` (editor bottom-bar tileset grouping, default empty). All movement behavior for a surface is defined by per-locomotor terrain speeds, not by the LandType itself. `group` is presentation-only and SHALL have no gameplay effect. For the ground look a LandType SHALL also carry `is_lat: bool` (default false: a surface with its own tiles), `lat_priority: int` (default 0) and `joins: PackedStringArray` (land types met without an edge; naming one side is enough). Two rules SHALL belong to the ground itself: `allows_resources: bool` (default true: resources can start to grow, TS `AllowTiberium`) and `allows_burrowing: bool` (default true: subterranean units can dig in and come up, TS `AllowBurrowing`).
 
 #### Scenario: Create clear land type
 - **WHEN** a LandType resource is created with `id = "clear"`, `display_name = "Clear"`, `color = Color(0.4, 0.7, 0.3)`
@@ -24,6 +24,10 @@ The system SHALL provide a `LandType.gd` resource class defining a terrain surfa
 #### Scenario: The seven LATs
 - **WHEN** the land types of Tiberian Sun are loaded
 - **THEN** `clear`, `rough`, `sand`, `pavement`, `green`, `crystal` and `mold` have `is_lat` set, and `water`, `cliff`, `road`, `railroad` and `resource` do not
+
+#### Scenario: Rules of pavement
+- **WHEN** the land types of Tiberian Sun are loaded
+- **THEN** `pavement` has `allows_resources` and `allows_burrowing` off
 
 ### Requirement: LandType registry in GlobalRules
 GlobalRules SHALL contain a `land_types: Dictionary` mapping land type id strings to `LandType` resources, SHALL expose `get_land_type(id: String) -> LandType`, and SHALL support unlimited user-defined types. The dictionary SHALL be customizable — modders can register new `.tres` files (e.g. a "lava" type). The shipped registry SHALL additionally include the editor LAT paint types `sand`, `pavement`, `green`, `crystal`, and `mold`, each with an id, display name, editor color, and group.
@@ -52,11 +56,15 @@ GlobalRules SHALL contain a `land_types: Dictionary` mapping land type id string
 - **THEN** `get_land_type("resource")` returns the `resource` LandType resource
 
 ### Requirement: New land types ship with locomotor speeds
-Every locomotor whose `terrain_speeds` lists `clear` SHALL list the five editor LAT paint types (`sand`, `pavement`, `green`, `crystal`, `mold`) at clear's multiplier. LAT `crystal` is a ground surface and SHALL NOT be conflated with tiberium resource entities. Painting any of these types SHALL NOT block ground units.
+Every locomotor whose `terrain_speeds` lists `clear` SHALL list `sand`, `green`, `crystal` and `mold` at clear's multiplier, and `pavement` at road's, because the original's pavement tiles are road ground. LAT `crystal` is a ground surface and SHALL NOT be conflated with tiberium resource entities. Painting any of these types SHALL NOT block ground units.
 
 #### Scenario: Passability parity with clear
 - **WHEN** a ground locomotor lists `clear` at a multiplier
-- **THEN** it lists `sand`, `pavement`, `green`, `crystal`, and `mold` at the same multiplier and passes all five
+- **THEN** it lists `sand`, `green`, `crystal` and `mold` at the same multiplier and passes them
+
+#### Scenario: Pavement is as fast as a road
+- **WHEN** a ground locomotor lists `road` at a multiplier
+- **THEN** it lists `pavement` at the same multiplier
 
 ### Requirement: Painted land type overlay persists in map JSON
 `TerrainSystem` SHALL persist the sparse painted land-type overlay: assigning a non-default land type SHALL record it, assigning the default (`clear`) or an empty id SHALL clear the override, and `export_to_json` SHALL write only the non-default overrides as a `"land_types"` object. `import_from_json` SHALL restore the overlay, and a map without the key SHALL load with no overrides. Known layers SHALL be written as a `"land_layers"` object (cell -> number), also for cells of the default land type, and restored on import; a malformed entry SHALL be skipped.
