@@ -93,6 +93,9 @@ static func load_map_into(path: String, parent: Node) -> Array[Dictionary]:
         if entity_data and entity_data.is_upgrade():
             push_warning("MapLoader: upgrade %s is no entity, list it at its host" % entity_id)
             continue
+        if entity_data and entity_data.is_fence_section():
+            push_warning("MapLoader: %s appears by itself between its posts" % entity_id)
+            continue
         var cell_str: String = entry_dict.get("cell", "")
         var has_cell := false
         var cell := Vector2i.ZERO
@@ -169,6 +172,10 @@ static func load_map_into(path: String, parent: Node) -> Array[Dictionary]:
             if hp:
                 hp.current_health = current_health
         result.append({"key": cell_str, "node": entity, "data": entry_dict})
+
+    var nodes: Array[Node3D] = []
+    nodes.assign(result.map(func(loaded: Dictionary) -> Node3D: return loaded["node"]))
+    FencePostComponent.connect_all(nodes)
 
     if not parent.has_meta("is_map_editor"):
         _frame_camera_to_local_start(json)

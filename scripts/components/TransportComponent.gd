@@ -263,7 +263,7 @@ func _readd_passenger_at_free_cell(passenger: Node3D) -> void:
         mc.place_at_sub_slot(target_cell)
 
 
-## Ring search (r=1..3) for an in-bounds land cell without an entity on it;
+## Ring search (r=1..3) for an in-bounds land cell without a unit or structure on it;
 ## falls back to the center cell itself (transport's own cell).
 func _find_free_land_cell_near(center: Vector2i) -> Vector2i:
     for radius in range(1, 4):
@@ -281,9 +281,12 @@ func _is_free_land_cell(cell: Vector2i) -> bool:
     var land_type := TerrainSystem.get_land_type(cell)
     if land_type == "" or land_type == WATER_LAND_TYPE:
         return false
-    if SpatialHash.instance and SpatialHash.instance.is_any_entity_on_cell(cell):
+    if SpatialHash.instance == null:
+        return true
+    # Not into a wall or a laser fence: from there it could go to either side.
+    if SpatialHash.instance.get_building_cells().has(CellUtil.cell_key(cell)):
         return false
-    return true
+    return not SpatialHash.instance.is_any_entity_on_cell(cell)
 
 
 func _is_transport_moving() -> bool:

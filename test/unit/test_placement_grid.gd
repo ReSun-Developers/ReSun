@@ -458,3 +458,35 @@ func test_outside_white_cursor_cells_turn_red_for_adjacent_ghosts() -> void:
             "unconstrained ghost ignores white membership",
         )
     )
+
+
+func test_extra_cells_are_green_and_drawn() -> void:
+    TerrainSystem.init_grid(8, 8)
+    _seed_fixture_cells()
+    TerrainSystem.set_vertex(5, 5, 1)
+    var overlay := PlacementGridOverlay.new()
+    _bm.add_child(overlay)
+    # Free or not, white or not, near or far: the caller has checked them.
+    overlay.cell_state_resolver = func(_cell: Vector2i) -> int:
+        return PlacementGridOverlay.CellState.BLOCKED
+    overlay.set_white_cells([Vector2i(1, 0)])
+    var extra: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(8, 0), Vector2i(4, 4)]
+    overlay.set_extra_cells(extra)
+    TestHelper.assert_eq(overlay._multimesh.instance_count, 0, "nothing without a cursor")
+    overlay.set_cursor(Vector2i(0, 0), Vector2i(1, 1))
+    var colors: Dictionary = overlay.compute_cell_colors()
+    TestHelper.assert_eq(
+        colors[Vector2i(0, 0)], PlacementGridOverlay.RED_COLOR, "the footprint wins"
+    )
+    for cell: Vector2i in extra.slice(1):
+        TestHelper.assert_eq(colors[cell], PlacementGridOverlay.GREEN_COLOR, "%s is green" % cell)
+    TestHelper.assert_eq(overlay._multimesh.instance_count, 3, "flat cells are drawn")
+    TestHelper.assert_eq(overlay._patch_in_use.keys(), [Vector2i(4, 4)], "and the slope")
+    overlay.set_extra_cells([Vector2i(8, 0)])
+    TestHelper.assert_eq(overlay._multimesh.instance_count, 3, "footprint, white and extra cell")
+    TestHelper.assert_true(overlay._patch_in_use.is_empty(), "the slope is gone")
+    overlay.clear()
+    overlay.set_cursor(Vector2i(0, 0), Vector2i(1, 1))
+    TestHelper.assert_eq(overlay.compute_cell_colors().size(), 1, "clear removes them")
+    _bm.remove_child(overlay)
+    overlay.free()

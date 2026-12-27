@@ -69,6 +69,9 @@ const BODY_ROLES: Array[Role] = [Role.IDLE, Role.MOVE, Role.FIRE, Role.DIE]
 @export var offset: Vector3 = Vector3.ZERO
 ## Whether the owning structure must be online for this clip to run.
 @export var requires_power: bool = true
+## Hides an ACTIVE clip while the structure is offline or its energy barrier is off, such
+## as the beams of a laser fence. Needs `requires_power`.
+@export var hidden_offline: bool = false
 
 
 func is_body_clip() -> bool:

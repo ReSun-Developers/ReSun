@@ -51,6 +51,7 @@ const VANILLA_ADJACENT := {
     "GAGATE_B": 4,
     "NAGATE_A": 4,
     "NAGATE_B": 4,
+    "NAPOST": 3,
 }
 
 

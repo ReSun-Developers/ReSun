@@ -658,6 +658,7 @@ func _finish_stop() -> void:
 ## Shared arrival tail for stop, moving arrival, and wait arrival. `announce`
 ## distinguishes a completed move (trigger offer + arrived signal) from a stop.
 func _end_move(release_cell: Vector2i, announce: bool) -> void:
+    var was_underground := is_underground()
     _has_sub_slot = false
     _hybrid_active = false
     _landing_retries = 0
@@ -668,6 +669,8 @@ func _end_move(release_cell: Vector2i, announce: bool) -> void:
     # An aircraft keeps its landing place until its next flight.
     if not _is_fly:
         CellReservation.instance.release_all(_parent)
+    if was_underground:
+        _touch_energy_barrier()
     if debug_show_path:
         DebugVisualizer.clear_path(get_path())
     if not announce:
@@ -908,7 +911,10 @@ func _set_target_position(
         _apply_zone_desire(desired_zone)
 
     _land_on_arrival = _is_jumpjet and hybrid_fallback and not keep_zone
+    var was_underground := is_underground()
     _hybrid_active = hybrid_fallback
+    if was_underground and not is_underground():
+        _touch_energy_barrier()
 
     if path.is_empty():
         # The destination booked above will never be reached; a kept claim would
@@ -2303,6 +2309,15 @@ func _update_vertical(delta: float) -> void:
                 _parent.global_position.y = terrain_y
                 _vertical_state = VerticalState.GROUND
                 _land_on_arrival = false
+                _touch_energy_barrier()
+
+
+## For a unit that comes to the ground from above or below, which no blocked cell stops.
+func _touch_energy_barrier() -> void:
+    var cell := CellUtil.world_to_cell(_parent.global_position)
+    var barrier := SpatialHash.instance.get_energy_barrier(cell)
+    if barrier:
+        barrier.touch(_parent)
 
 
 func _apply_zone_desire(desired: VerticalState) -> void:

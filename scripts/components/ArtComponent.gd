@@ -64,6 +64,8 @@ var _buildup_requested: bool = false
 var _cover: Dictionary = {}
 var _transition: StructureTransitionComponent = null
 var _gate: GateComponent = null
+## Sides a fence joins, as bits like in WallConnections, or -1 to look at the neighbours.
+var _joined_sides: int = -1
 
 
 ## A unit that comes back into the tree, such as a passenger that leaves its
@@ -144,6 +146,11 @@ func _connect_siblings() -> void:
     _transition = StructureTransitionComponent.of(parent)
     if _transition and not _transition.phase_changed.is_connected(_sync_transition):
         _transition.phase_changed.connect(_sync_transition)
+    var barrier := EnergyBarrierComponent.of(parent)
+    if barrier:
+        if not barrier.state_changed.is_connected(_on_power_state_changed):
+            barrier.state_changed.connect(_on_power_state_changed)
+        _power_online = barrier.is_on
     _gate = parent.get_node_or_null("GateComponent") as GateComponent
     if _gate and not _gate.state_changed.is_connected(_sync_gate):
         _gate.state_changed.connect(_sync_gate)
@@ -274,11 +281,26 @@ func refresh_connections(ghost_too: bool = false) -> void:
     var body := get_model_root()
     if is_instance_valid(body) and (ghost_too or body.get_parent() == self):
         _show_connections(body)
+    for record in _clips:
+        for key: String in ["node", "damaged_node"]:
+            if is_instance_valid(record.get(key)):
+                _show_connections(record[key])
+
+
+## Joins a fence on the given sides, whatever stands beside it.
+func join_sides(mask: int) -> void:
+    if mask == _joined_sides:
+        return
+    # One that appears in fog is a ghost already, and has the shape of its neighbours.
+    var is_first := _joined_sides < 0
+    _joined_sides = mask
+    refresh_connections(is_first)
 
 
 func _show_connections(body: Node3D) -> void:
     if art_data and not art_data.connects_to.is_empty() and is_inside_tree():
-        WallConnections.show_pieces(body, art_data, CellUtil.world_to_cell(global_position))
+        var cell := CellUtil.world_to_cell(global_position)
+        WallConnections.show_pieces(body, art_data, cell, _joined_sides)
 
 
 ## The body on display (intact or damaged), used by fog-ghost freeze to reparent
@@ -875,10 +897,12 @@ func _show_variant(record: Dictionary) -> bool:
     var damaged_node: Node3D = record.get("damaged_node")
     var use_damaged := _is_damaged and is_instance_valid(damaged_node)
     var node: Node3D = record.get("node")
+    var entry: AnimClipData = record["entry"]
+    var is_shown := _cover.is_empty() and (_power_online or not entry.hidden_offline)
     if is_instance_valid(node):
-        node.visible = _cover.is_empty() and not use_damaged
+        node.visible = is_shown and not use_damaged
     if is_instance_valid(damaged_node):
-        damaged_node.visible = _cover.is_empty() and use_damaged
+        damaged_node.visible = is_shown and use_damaged
     return use_damaged
 
 
