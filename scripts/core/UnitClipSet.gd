@@ -12,15 +12,23 @@ const BLEND_TICKS: float = 4.0
 const _NEVER: float = 1.0e9
 
 var texture: ImageTexture = null
+var _image: Image = null
 ## Uniform `pose_clips`, indexed by `role - IDLE`.
 var _table := PackedVector4Array()
 var _authored: Array[AnimClipData.Role] = []
 
 
 func _init(image: Image, table: PackedVector4Array, authored: Array[AnimClipData.Role]) -> void:
-    texture = ImageTexture.create_from_image(image)
+    _image = image
     _table = table
     _authored = authored
+
+
+## Creates `texture`. Apart from the constructor, because clips may be sampled on
+## another thread.
+func upload() -> void:
+    texture = ImageTexture.create_from_image(_image)
+    _image = null
 
 
 func has_clip(role: AnimClipData.Role) -> bool:
