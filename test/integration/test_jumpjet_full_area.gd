@@ -72,9 +72,12 @@ func _order_to_centre(mover: MovementController) -> Dictionary:
     return _order_to(mover, CENTER)
 
 
-func _order_to(mover: MovementController, cell: Vector2i) -> Dictionary:
+func _order_to(mover: MovementController, cell: Vector2i, attack: bool = false) -> Dictionary:
     var paths := mover._path_generation
-    mover.move_to(CellUtil.cell_to_world(cell))
+    if attack:
+        mover.approach(CellUtil.cell_to_world(cell))
+    else:
+        mover.move_to(CellUtil.cell_to_world(cell))
     var settled := 0
     var ticks := 0
     while settled < 60 and ticks < 60 * 40:
@@ -231,6 +234,16 @@ func test_order_onto_a_lake_ends_on_the_shore_or_in_a_hover() -> void:
                 TestHelper.assert_eq(_landing_distance(result), 4, "on the shore, " + label)
             else:
                 TestHelper.assert_eq(result["zone"], AIR, "no shore in reach, " + label)
+
+
+func test_attack_approach_still_ends_over_water() -> void:
+    _setup()
+    _paint_ring(0, 3, "water")
+    var result := _order_to(_spawn(Vector2i(-24, 0)), CENTER, true)
+    _teardown()
+    TestHelper.assert_true(result["settled"], "it settles")
+    TestHelper.assert_eq(result["offset"], Vector2i.ZERO, "at its stop over the lake")
+    TestHelper.assert_eq(result["zone"], AIR, "in the air")
 
 
 func test_landing_place_is_inside_the_order_area() -> void:
