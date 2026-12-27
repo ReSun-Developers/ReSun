@@ -13,6 +13,11 @@ var _state: int = State.IDLE
 var _current_resource: Node3D = null
 var _entity_factory: Node = null
 var _seek_timeout: float = 0.0
+## Seconds until a harvester that stopped short of its field tries to go on.
+var _seek_retry: float = 0.0
+var _seek_cell: Vector2i = Vector2i.ZERO
+## World positions of fields given up on. Skipped until nothing else is left.
+var _given_up: PackedVector3Array = PackedVector3Array()
 var dock_client: DockClientComponent = null
 ## True while a resource target came from an explicit player command
 ## (`set_target_node`), not from auto-seek. Player-commanded targets are honored
@@ -24,7 +29,11 @@ var _last_field_position: Vector3 = Vector3.ZERO
 var _deliver_retry: float = 0.0
 var _hibernate_timer: float = 0.0
 
-const SEEK_TIMEOUT: float = 5.0
+## Seconds without entering another cell after which the way to a field is given up.
+const SEEK_TIMEOUT: float = 10.0
+const SEEK_RETRY: float = 2.0
+## Radius around a given-up resource that counts as the same field (world units).
+const GIVE_UP_RADIUS: float = 5.0 * CellUtil.CELL_SIZE
 const DELIVER_RETRY: float = 2.0
 ## Seconds between re-searches while hibernating. Damps idle pathfind spam.
 const HIBERNATE_INTERVAL: float = 3.0
@@ -84,11 +93,7 @@ func _process(delta: float) -> void:
             pass
 
         State.SEEK_NODE:
-            _seek_timeout -= delta
-            if _seek_timeout <= 0.0:
-                _release_resource_cell()
-                _current_resource = null
-                _assess_next_action()
+            _process_seek(entity_parent, delta)
 
         State.HARVESTING:
             if not is_instance_valid(_current_resource):
@@ -147,6 +152,31 @@ func _process(delta: float) -> void:
                 _assess_next_action()
 
 
+## Distance is no reason to give up, standing still is: the path may end short of the
+## field because of traffic, a search limit, or because there is no way.
+func _process_seek(entity_parent: Node3D, delta: float) -> void:
+    if not is_instance_valid(_current_resource):
+        _current_resource = null
+        _assess_next_action()
+        return
+    var cell := CellUtil.world_to_cell(entity_parent.global_position)
+    if cell != _seek_cell:
+        _seek_cell = cell
+        _seek_timeout = SEEK_TIMEOUT
+    _seek_timeout -= delta
+    _seek_retry -= delta
+    if _seek_timeout <= 0.0:
+        _given_up.append(_current_resource.global_position)
+        _release_resource_cell()
+        _current_resource = null
+        _assess_next_action()
+    elif _seek_retry <= 0.0:
+        _seek_retry = SEEK_RETRY
+        var mc := entity_parent.get_node_or_null("MovementController") as MovementController
+        if mc and mc.is_idle():
+            mc.move_to(_current_resource.global_position)
+
+
 func _deliver_cargo(entity_parent: Node3D) -> void:
     _deliver_retry = 0.0
     _change_state(State.DELIVERING)
@@ -164,6 +194,7 @@ func _seek_dock_or_arm_retry(entity_parent: Node3D, specific_host: Node3D = null
 func set_target_node(node: Node3D) -> void:
     if node and node.get_node_or_null("ResourceComponent"):
         _player_commanded = true
+        _given_up.clear()
         _release_resource_cell()
         _current_resource = node
         if dock_client:
@@ -191,10 +222,19 @@ func set_target_refinery(node: Node3D) -> void:
         _seek_dock_or_arm_retry(get_parent() as Node3D, node)
 
 
-func on_arrived(_position: Vector3) -> void:
-    if _state == State.SEEK_NODE:
-        _seek_timeout = 0.0
-        _change_state(State.HARVESTING)
+func on_arrived(position: Vector3) -> void:
+    if _state != State.SEEK_NODE:
+        return
+    if is_instance_valid(_current_resource):
+        var gap := (
+            CellUtil.world_to_cell(_current_resource.global_position)
+            - CellUtil.world_to_cell(position)
+        )
+        # One cell off is normal when another unit stands on the resource.
+        if maxi(absi(gap.x), absi(gap.y)) > 1:
+            _seek_retry = 0.0
+            return
+    _change_state(State.HARVESTING)
 
 
 ## Called when the dock host releases this entity (cargo fully unloaded).
@@ -233,6 +273,7 @@ func _assess_next_action() -> void:
     elif get_cargo() > 0.0:
         _deliver_cargo(entity_parent)
     else:
+        _given_up.clear()
         _change_state(State.HIBERNATE)
 
 
@@ -274,6 +315,8 @@ func _change_state(new_state: int) -> void:
                     _change_state(State.HARVESTING)
                     return
                 _seek_timeout = SEEK_TIMEOUT
+                _seek_retry = SEEK_RETRY
+                _seek_cell = my_cell
                 mc.move_to(_current_resource.global_position)
         State.DELIVERING:
             _last_field_position = entity_parent.global_position
@@ -326,11 +369,18 @@ func _find_nearest_resource(search_from: Vector3) -> Node3D:
             if SpatialHash.instance.is_cell_reserved(ecell):
                 continue
         var dist := search_from.distance_squared_to(entity.global_position)
-        if dist < nearest_dist:
+        if dist < nearest_dist and not _is_given_up(entity.global_position):
             nearest_dist = dist
             nearest = entity
 
     return nearest
+
+
+func _is_given_up(position: Vector3) -> bool:
+    for other in _given_up:
+        if position.distance_to(other) <= GIVE_UP_RADIUS:
+            return true
+    return false
 
 
 func _get_storage_capacity() -> int:
