@@ -1,0 +1,517 @@
+extends Node
+
+# The service depot repairs vehicles and aircraft (#572). Factory-spawned entities,
+# orders through OrderSystem, every component ticked together. The shipped depot has
+# no clips here, so all tests but the one for the clips also show it works without.
+
+const DT: float = 1.0 / 60.0
+const CENTER: Vector2i = Vector2i(60, 60)
+const DEPOT: String = "GDI_SERVICE_DEPOT"
+const TANK: String = "GDI_TITAN"
+const ORCA: String = "GDI_ORCA_FIGHTER"
+const HARVESTER: String = "GDI_HARVESTER"
+const RIFLE: String = "GDI_LIGHT_INFANTRY"
+const MEDIC: String = "GDI_MEDIC"
+const ARM: String = "res://__depot_arm__.tscn"
+const LIGHTS: String = "res://__depot_lights__.tscn"
+const UNLOADING: int = DockClientComponent.State.UNLOADING
+const QUEUED: int = DockClientComponent.State.QUEUED
+
+## A Titan costs 1000 and has 400 health. One step is 8 health, so a full repair has 50
+## steps of 1000 / 50 * 20 % = 4 credits. 100 health take 13 steps.
+const DAMAGE: int = 100
+const STEP: int = 8
+const STEP_COST: int = 4
+const PRICE: int = 52
+## 0.016 minutes of 900 frames are 14.4, rounded up to 15 of 30 frames a second.
+const STEP_TICKS: int = 30
+const CREDITS: int = 1000
+
+var _ts: Node = null
+var _sh: Node = null
+var _sm: Node = null
+var _bm: Node = null
+var _em: Node = null
+var _pm: Node = null
+var _ef: Node = null
+
+var _entities: Array[Node3D] = []
+var _saved: Dictionary = {}
+
+
+func _setup(credits: int = CREDITS) -> void:
+    _ts.init_grid(60, 60)
+    _ts.clear()
+    CellReservation.instance.clear()
+    _sh.clear_reservations()
+    var data: PlayerData = _pm.get_player_data(0)
+    _saved = {
+        "free": data.free_credits,
+        "stored": data.stored_by_category.duplicate(),
+        "teams": [data.team_id, _pm.get_player_data(1).team_id],
+    }
+    data.team_id = 0
+    _pm.get_player_data(1).team_id = 1
+    data.free_credits = credits
+    data.stored_by_category.clear()
+    ShroudSystem.explore_area(0, CENTER, 25)
+    _sh.rebuild()
+
+
+func _teardown() -> void:
+    _sm.deselect_all()
+    _sm._pending_moves.clear()
+    _sm._pending_index = 0
+    for path: String in [ARM, LIGHTS]:
+        BatchLoader._cache.erase(path)
+    for entity in _entities:
+        if is_instance_valid(entity):
+            _bm.unregister_building_entity(entity)
+            entity.free()
+    _entities.clear()
+    # Shots still in flight; later suites count the projectiles under the root.
+    for child in Engine.get_main_loop().root.get_children():
+        if child is ProjectileController:
+            child.free()
+    var data: PlayerData = _pm.get_player_data(0)
+    data.free_credits = _saved["free"]
+    data.stored_by_category = _saved["stored"]
+    data.team_id = _saved["teams"][0]
+    _pm.get_player_data(1).team_id = _saved["teams"][1]
+    ShroudSystem.cover_shroud(0)
+    CellReservation.instance.clear()
+    _sh.clear_reservations()
+    _ts.init_grid(50, 50)
+    _ts.clear()
+    _sh.rebuild()
+
+
+func _spawn(
+    id: String,
+    offset: Vector2i,
+    damage: int = 0,
+    player_id: int = 0,
+    overrides: Dictionary = {},
+) -> Node3D:
+    var info := {
+        "world_pos": CellUtil.cell_to_world(CENTER + offset),
+        "player_id": player_id,
+        "parent": Engine.get_main_loop().root,
+        "overrides": overrides,
+    }
+    var entity := _ef.spawn(id, info) as Node3D
+    _entities.append(entity)
+    _health(entity).current_health -= damage
+    _sh.rebuild()
+    return entity
+
+
+func _tick(frames: int) -> void:
+    for i in frames:
+        _sh._physics_process(DT)
+        _sm._process(DT)
+        for entity in _entities:
+            if not is_instance_valid(entity) or not entity.is_inside_tree():
+                continue
+            for part in ["MovementController", "CombatComponent"]:
+                var body := entity.get_node_or_null(part)
+                if body:
+                    body._physics_process(DT)
+            for part in [
+                "DockHostComponent",
+                "DockRepairComponent",
+                "DockClientComponent",
+                "RepairClientComponent",
+                "HarvestComponent",
+            ]:
+                var component := entity.get_node_or_null(part)
+                if component and component.is_processing():
+                    component._process(DT)
+            if entity.has_node("DockRepairComponent"):
+                for player in entity.find_children("*", "AnimationPlayer", true, false):
+                    # advance() would also move a paused player.
+                    if player.is_playing():
+                        player.advance(DT)
+
+
+func _tick_until(done: Callable, max_frames: int) -> bool:
+    for i in max_frames:
+        if done.call():
+            return true
+        _tick(1)
+    return done.call()
+
+
+func _health(entity: Node3D) -> HealthComponent:
+    return entity.get_node("HealthComponent") as HealthComponent
+
+
+func _missing(entity: Node3D) -> int:
+    return _health(entity).max_health - _health(entity).current_health
+
+
+func _state(entity: Node3D) -> int:
+    return (entity.get_node("DockClientComponent") as DockClientComponent).get_state()
+
+
+func _host(depot: Node3D) -> DockHostComponent:
+    return depot.get_node("DockHostComponent") as DockHostComponent
+
+
+func _repair(depot: Node3D) -> DockRepairComponent:
+    return depot.get_node("DockRepairComponent") as DockRepairComponent
+
+
+func _cell(entity: Node3D) -> Vector2i:
+    return CellUtil.world_to_cell(entity.global_position) - CENTER
+
+
+## Whether the unit stands somewhere on the 3x3 cells of a depot at the centre.
+func _on_plate(entity: Node3D) -> bool:
+    return maxi(absi(_cell(entity).x), absi(_cell(entity).y)) <= 1
+
+
+func _credits() -> int:
+    return _em.get_balance(0)
+
+
+func _click(
+    units: Array[Node3D], target: Node3D, offset: Vector2i = Vector2i.ZERO
+) -> OrderResolution:
+    _sm.deselect_all()
+    for unit in units:
+        _sm.add_entity(unit.get_node("SelectComponent") as SelectComponent)
+    var pos := target.global_position if target else CellUtil.cell_to_world(CENTER + offset)
+    var modifiers := OrderSystem.build_modifiers_for(false, false, false, false)
+    var resolution := OrderSystem.resolve(target, CellUtil.world_to_cell(pos), pos, modifiers)
+    OrderSystem.issue(resolution.orders)
+    return resolution
+
+
+## A depot with a damaged tank on it, some steps into the repair.
+func _start_repair(depot: Node3D) -> Node3D:
+    var tank := _spawn(TANK, Vector2i(6, 0), DAMAGE)
+    _click([tank], depot)
+    TestHelper.assert_true(
+        _tick_until(func() -> bool: return _repair(depot).is_repairing, 900), "the repair starts"
+    )
+    _tick(STEP_TICKS * 2 + 5)
+    TestHelper.assert_eq(_missing(tank), DAMAGE - 3 * STEP, "three steps are done")
+    return tank
+
+
+func test_damaged_tank_is_repaired_for_credits_and_leaves() -> void:
+    _setup()
+    var depot := _spawn(DEPOT, Vector2i.ZERO)
+    var tank := _spawn(TANK, Vector2i(12, 3), DAMAGE)
+    var resolution := _click([tank], depot)
+    TestHelper.assert_eq(resolution.cursor, CursorState.Type.ENTER, "the cursor shows it may enter")
+    TestHelper.assert_true(
+        _tick_until(func() -> bool: return _repair(depot).is_repairing, 1800), "the repair starts"
+    )
+    TestHelper.assert_eq(_cell(tank), Vector2i.ZERO, "on the middle of the plate")
+    TestHelper.assert_eq(_missing(tank), DAMAGE - STEP, "with the first step")
+    _tick(STEP_TICKS * 11 + 10)
+    TestHelper.assert_eq(_missing(tank), DAMAGE - 12 * STEP, "a step every half second")
+    TestHelper.assert_eq(_credits(), CREDITS - 12 * STEP_COST, "each one paid")
+    _tick(600)
+    TestHelper.assert_eq(_missing(tank), 0, "the tank is whole")
+    TestHelper.assert_eq(_credits(), CREDITS - PRICE, "the price is right")
+    TestHelper.assert_true(not _on_plate(tank), "it made room: %s" % _cell(tank))
+    TestHelper.assert_true(not _repair(depot).is_repairing, "the depot rests")
+    TestHelper.assert_eq(_host(depot).current_docker, null, "and is free")
+    _teardown()
+
+
+func test_aircraft_and_harvester_are_repaired() -> void:
+    for id: String in [ORCA, HARVESTER]:
+        _setup()
+        var depot := _spawn(DEPOT, Vector2i.ZERO)
+        var unit := _spawn(id, Vector2i(8, 0), 50)
+        _click([unit], depot)
+        _tick(1800)
+        TestHelper.assert_eq(_missing(unit), 0, "%s is whole" % id)
+        TestHelper.assert_true(_credits() < CREDITS, "%s: it was paid" % id)
+        TestHelper.assert_true(not _on_plate(unit), "%s made room" % id)
+        _teardown()
+
+
+func test_order_needs_a_damaged_own_vehicle_and_an_own_depot() -> void:
+    # [name, unit, damage, owner of the depot, accepted]
+    var cases: Array[Array] = [
+        ["damaged tank", TANK, 100, 0, true],
+        ["whole tank", TANK, 0, 0, false],
+        ["whole harvester", HARVESTER, 0, 0, false],
+        ["damaged infantry", MEDIC, 20, 0, false],
+        ["depot of the enemy", HARVESTER, 100, 1, false],
+    ]
+    for case: Array in cases:
+        _setup()
+        var depot := _spawn(DEPOT, Vector2i.ZERO, 0, case[3])
+        var unit := _spawn(case[1], Vector2i(4, 0), case[2])
+        var resolution := _click([unit], depot)
+        TestHelper.assert_eq(resolution.cursor == CursorState.Type.ENTER, case[4], case[0])
+        _tick(300)
+        TestHelper.assert_eq(_missing(unit) < case[2], case[4], "%s: repaired" % case[0])
+        _teardown()
+
+
+func test_repair_waits_for_credits() -> void:
+    # Enough for two steps and a bit.
+    _setup(2 * STEP_COST + 1)
+    var depot := _spawn(DEPOT, Vector2i.ZERO)
+    var tank := _spawn(TANK, Vector2i(6, 0), DAMAGE)
+    _click([tank], depot)
+    _tick(1200)
+    TestHelper.assert_eq(_missing(tank), DAMAGE - 2 * STEP, "two steps, then health stays")
+    TestHelper.assert_eq(_credits(), 1, "nothing is taken for a step that is not made")
+    TestHelper.assert_eq(_cell(tank), Vector2i.ZERO, "it keeps the place, far beyond any timeout")
+    TestHelper.assert_true(not _repair(depot).is_repairing, "the depot shows no work")
+    _em.add(0, CREDITS, "test", "", true)
+    _tick(900)
+    TestHelper.assert_eq(_missing(tank), 0, "it goes on when credits arrive")
+    TestHelper.assert_eq(_credits(), 2 * STEP_COST + 1 + CREDITS - PRICE, "for the same price")
+    _teardown()
+
+
+func test_units_are_repaired_one_after_the_other() -> void:
+    _setup()
+    var depot := _spawn(DEPOT, Vector2i.ZERO)
+    var tanks: Array[Node3D] = []
+    for z in [-2, 0, 2]:
+        tanks.append(_spawn(TANK, Vector2i(6, z), DAMAGE))
+    TestHelper.assert_eq(_click(tanks, depot).orders.size(), 3, "all three get the order")
+    var most_at_work := 0
+    for i in 3600:
+        _tick(1)
+        var at_work := 0
+        for tank in tanks:
+            at_work += 1 if _state(tank) == UNLOADING else 0
+        most_at_work = maxi(most_at_work, at_work)
+    TestHelper.assert_eq(most_at_work, 1, "never two at once")
+    for tank in tanks:
+        TestHelper.assert_eq(_missing(tank), 0, "each is whole")
+        TestHelper.assert_true(not _on_plate(tank), "and off the plate: %s" % _cell(tank))
+    TestHelper.assert_eq(_credits(), CREDITS - 3 * PRICE, "three times the price")
+    _teardown()
+
+
+func test_far_unit_arrives_after_the_dock_gave_up_waiting() -> void:
+    _setup()
+    var depot := _spawn(DEPOT, Vector2i.ZERO)
+    var tank := _spawn(TANK, Vector2i(18, 0), DAMAGE)
+    var host := _host(depot)
+    var evictions: Array[Node] = []
+    host.dock_timeout.connect(func(docker: Node) -> void: evictions.append(docker))
+    host.stale_timeout = 1.0
+    _click([tank], depot)
+    _tick(3000)
+    TestHelper.assert_true(evictions.size() > 0, "the dock gave the slot away on the way")
+    TestHelper.assert_eq(_missing(tank), 0, "the tank is repaired all the same")
+    _teardown()
+
+
+func test_same_order_again_keeps_the_place_in_the_queue() -> void:
+    _setup()
+    var depot := _spawn(DEPOT, Vector2i.ZERO)
+    var first := _start_repair(depot)
+    var second := _spawn(TANK, Vector2i(6, -3), DAMAGE)
+    var third := _spawn(TANK, Vector2i(6, 3), DAMAGE)
+    _click([second], depot)
+    _click([third], depot)
+    TestHelper.assert_eq(_state(second), QUEUED, "the second one waits")
+    _click([second], depot)
+    _click([first], depot)
+    TestHelper.assert_eq(_state(first), UNLOADING, "the first one is still at it")
+    TestHelper.assert_eq(
+        _host(depot).queue,
+        (
+            [second.get_node("DockClientComponent"), third.get_node("DockClientComponent")]
+            as Array[Node]
+        ),
+        "nobody lost the place"
+    )
+    _teardown()
+
+
+func test_lost_depot_ends_the_repair() -> void:
+    for how: String in ["sold", "destroyed"]:
+        _setup()
+        var depot := _spawn(DEPOT, Vector2i.ZERO)
+        var tank := _start_repair(depot)
+        var waiting := _spawn(TANK, Vector2i(6, 3), DAMAGE)
+        _click([waiting], depot)
+        TestHelper.assert_eq(_state(waiting), QUEUED, "%s: another one waits" % how)
+        var paid := CREDITS - _credits()
+        if how == "destroyed":
+            _health(depot).kill()
+        else:
+            TestHelper.assert_true(_bm.sell_building(depot), "it is sold")
+        var credits := _credits()
+        # The runner never ends a frame, so the queued deletion is done by hand.
+        _tick(5)
+        depot.free()
+        _entities.erase(depot)
+        _tick(300)
+        TestHelper.assert_eq(paid, 3 * STEP_COST, "%s: only the steps are paid" % how)
+        TestHelper.assert_eq(_credits(), credits, "%s: no more is taken" % how)
+        TestHelper.assert_eq(_missing(tank), DAMAGE - 3 * STEP, "%s: health stays" % how)
+        for unit: Node3D in [tank, waiting]:
+            TestHelper.assert_eq(_state(unit), DockClientComponent.State.IDLE, "%s: free" % how)
+            _click([unit], null, Vector2i(3, 9 if unit == tank else 12))
+            # A move starts in the next frame; a second click would replace it.
+            _tick(1)
+        _tick(900)
+        TestHelper.assert_eq(_cell(tank), Vector2i(3, 9), "%s: it follows orders" % how)
+        TestHelper.assert_eq(_cell(waiting), Vector2i(3, 12), "%s: so does the other" % how)
+        _teardown()
+
+
+func test_new_order_ends_the_repair() -> void:
+    for how: String in ["move", "attack", "stop"]:
+        _setup()
+        var depot := _spawn(DEPOT, Vector2i.ZERO)
+        var tank := _start_repair(depot)
+        var credits := _credits()
+        if how == "move":
+            _click([tank], null, Vector2i(9, 4))
+        elif how == "attack":
+            _click([tank], _spawn(RIFLE, Vector2i(14, 0), 0, 1))
+        else:
+            var mouse := MouseHandler.new()
+            mouse.selection_manager = _sm
+            mouse.apply_selection_hotkey(true)
+            mouse.free()
+        _tick(900)
+        TestHelper.assert_eq(
+            _on_plate(tank), how == "stop", "%s: where it stands: %s" % [how, _cell(tank)]
+        )
+        TestHelper.assert_eq(_missing(tank), DAMAGE - 3 * STEP, "%s: health stays" % how)
+        TestHelper.assert_eq(_credits(), credits, "%s: no more is taken" % how)
+        TestHelper.assert_eq(_host(depot).current_docker, null, "%s: the depot is free" % how)
+        TestHelper.assert_true(not _repair(depot).is_repairing, "%s: and rests" % how)
+        if how == "move":
+            TestHelper.assert_eq(_cell(tank), Vector2i(9, 4), "it arrives and does not turn back")
+        _teardown()
+
+
+# --- Arm and lights -----------------------------------------------------------
+
+
+## A clip scene whose "Part" stands at x = 0 and moves to the given x in each clip.
+func _clip_scene(ends: Dictionary) -> PackedScene:
+    var root := Node3D.new()
+    var part := Node3D.new()
+    part.name = "Part"
+    root.add_child(part)
+    part.owner = root
+    var library := AnimationLibrary.new()
+    for clip_name: String in ends:
+        var animation := Animation.new()
+        animation.length = 0.5
+        var track := animation.add_track(Animation.TYPE_VALUE)
+        animation.track_set_path(track, "Part:position:x")
+        animation.track_insert_key(track, 0.0, ends[clip_name][0])
+        animation.track_insert_key(track, 0.5, ends[clip_name][1])
+        library.add_animation(clip_name, animation)
+    var player := AnimationPlayer.new()
+    player.add_animation_library("", library)
+    root.add_child(player)
+    player.owner = root
+    var scene := PackedScene.new()
+    scene.pack(root)
+    root.free()
+    return scene
+
+
+func _spawn_animated_depot(arm_clips: Array[String]) -> Node3D:
+    var ends := {"extend": [1.0, 2.0], "work": [2.0, 3.0], "retract": [2.0, 1.0]}
+    for clip_name: String in ends.keys():
+        if clip_name not in arm_clips:
+            ends.erase(clip_name)
+    BatchLoader._cache[ARM] = _clip_scene(ends)
+    BatchLoader._cache[LIGHTS] = _clip_scene({"flash": [0.0, 1.0]})
+    var arm := AnimClipData.new()
+    arm.role = AnimClipData.Role.SPECIAL
+    arm.model_path = ARM
+    arm.clip_name = "extend"
+    var lights := AnimClipData.new()
+    lights.role = AnimClipData.Role.PRODUCTION
+    lights.model_path = LIGHTS
+    var art := ArtData.new()
+    art.animations = [arm, lights]
+    return _spawn(DEPOT, Vector2i.ZERO, 0, 0, {"art_data": art})
+
+
+func _clip_node(depot: Node3D, role: AnimClipData.Role) -> Node3D:
+    return depot.get_node("ArtComponent")._first_role(role)["node"]
+
+
+## Name of the arm clip that runs, or "" when the arm stands still.
+func _arm_clip(depot: Node3D) -> String:
+    var arm := _clip_node(depot, AnimClipData.Role.SPECIAL)
+    var player := arm.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
+    return player.current_animation if player.is_playing() else ""
+
+
+func _arm_x(depot: Node3D) -> float:
+    return (_clip_node(depot, AnimClipData.Role.SPECIAL).get_node("Part") as Node3D).position.x
+
+
+func test_arm_and_lights_show_the_repair() -> void:
+    _setup()
+    var depot := _spawn_animated_depot(["extend", "work", "retract"])
+    var lights := _clip_node(depot, AnimClipData.Role.PRODUCTION)
+    TestHelper.assert_true(_clip_node(depot, AnimClipData.Role.SPECIAL).visible, "the arm is there")
+    TestHelper.assert_eq(_arm_x(depot), 1.0, "folded in, as in the first frame")
+    TestHelper.assert_true(not lights.visible, "the lights are off")
+    var tank := _spawn(TANK, Vector2i(6, 0), DAMAGE)
+    _click([tank], depot)
+    var seen: Array[String] = [""]
+    var lights_wrong := 0
+    for i in 1800:
+        _tick(1)
+        if _arm_clip(depot) != seen[-1]:
+            seen.append(_arm_clip(depot))
+        lights_wrong += 1 if lights.visible != _repair(depot).is_repairing else 0
+    TestHelper.assert_eq(_missing(tank), 0, "the tank is whole")
+    TestHelper.assert_eq(
+        seen, ["", "extend", "work", "retract", ""] as Array[String], "the clips in their order"
+    )
+    TestHelper.assert_eq(lights_wrong, 0, "lights exactly while it repairs")
+    TestHelper.assert_eq(_arm_x(depot), 1.0, "the arm is folded in again")
+    _teardown()
+
+
+func test_arm_finishes_its_way_out_before_it_goes_back() -> void:
+    _setup()
+    var depot := _spawn_animated_depot(["extend", "work", "retract"])
+    var tank := _spawn(TANK, Vector2i(4, 0), DAMAGE)
+    _click([tank], depot)
+    TestHelper.assert_true(
+        _tick_until(func() -> bool: return _arm_clip(depot) == "extend", 900), "the arm moves"
+    )
+    _click([tank], null, Vector2i(9, 4))
+    var seen: Array[String] = ["extend"]
+    for i in 300:
+        _tick(1)
+        if _arm_clip(depot) != seen[-1]:
+            seen.append(_arm_clip(depot))
+    TestHelper.assert_eq(seen, ["extend", "retract", ""] as Array[String], "out and in again")
+    _teardown()
+
+
+func test_missing_arm_clips_are_skipped() -> void:
+    for clips: Array[String] in [["work"] as Array[String], ["extend"] as Array[String]]:
+        _setup()
+        var depot := _spawn_animated_depot(clips)
+        var tank := _spawn(TANK, Vector2i(4, 0), DAMAGE)
+        _click([tank], depot)
+        TestHelper.assert_true(
+            _tick_until(func() -> bool: return _arm_clip(depot) == clips[0], 900),
+            "%s plays" % clips[0]
+        )
+        _tick(1200)
+        TestHelper.assert_eq(_missing(tank), 0, "%s only: the tank is whole" % clips[0])
+        TestHelper.assert_eq(_arm_clip(depot), "", "%s only: the arm rests" % clips[0])
+        _teardown()

@@ -451,6 +451,7 @@ func _cancel_non_movement_activity(entity: Node3D) -> void:
     var harvest := entity.get_node_or_null("HarvestComponent") as HarvestComponent
     if harvest:
         harvest.cancel_harvest(true)
+    RepairClientComponent.abandon(entity)
     var transport := entity.get_node_or_null("TransportComponent") as TransportComponent
     if transport:
         transport.cancel_unload()

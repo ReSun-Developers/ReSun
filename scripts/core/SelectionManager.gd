@@ -440,6 +440,7 @@ func _execute_move(select_comp: SelectComponent, position: Vector3, target_level
     var harvest := parent.get_node_or_null("HarvestComponent") as HarvestComponent
     if harvest:
         harvest.cancel_harvest(true)
+    RepairClientComponent.abandon(parent)
 
 
 func _fallback_target(target: Vector3, level: int = 0) -> Vector3:

@@ -372,7 +372,10 @@ func get_order_for_target(
             queued,
             func(): set_target_node(target),
         )
-    if target.get_node_or_null("DockHostComponent"):
+    if (
+        target.get_node_or_null("DockHostComponent")
+        and not target.get_node_or_null("DockRepairComponent")
+    ):
         # Only enter same-owner docks; foreign docks fall through to other generators.
         if DockHostComponent.owners_match(get_parent(), target):
             return OrderResult.new(
