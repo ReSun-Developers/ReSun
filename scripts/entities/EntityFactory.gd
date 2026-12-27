@@ -276,6 +276,7 @@ func _add_components(entity: Node3D, data: EntityData) -> void:
         _add_select_component(entity, data)
     _add_combat_component(entity, data)
     _add_guard_component(entity, data)
+    _add_upgrade_host_component(entity, data)
     _add_turret_component(entity, data)
     _add_movement_controller(entity, data)
     _add_foundation_component(entity, data)
@@ -294,7 +295,6 @@ func _add_components(entity: Node3D, data: EntityData) -> void:
     _add_free_unit_component(entity, data)
     _add_deploy_component(entity, data)
     _add_structure_transition_component(entity, data)
-    _add_upgrade_host_component(entity, data)
     _add_exit_component(entity, data)
     _add_voice_component(entity, data)
     _add_vision_component(entity, data)
@@ -388,6 +388,34 @@ func _add_guard_component(entity: Node3D, data: EntityData) -> void:
     component.set_script(GUARD_COMPONENT_SCRIPT)
     entity.add_child(component)
     component.owner = entity
+
+
+func _add_upgrade_host_component(entity: Node3D, data: EntityData) -> void:
+    if data.upgrade_slots <= 0:
+        return
+    var component := Node.new()
+    component.name = UpgradeHostComponent.COMPONENT_NAME
+    component.set_script(UPGRADE_HOST_COMPONENT_SCRIPT)
+    entity.add_child(component)
+    component.owner = entity
+
+
+## Gives `entity` the weapons, sockets and guard stance of `data` in place of those
+## it has. Used when a building upgrade arms its host.
+func replace_weapons(entity: Node3D, data: EntityData) -> void:
+    var names: Array[String] = ["CombatComponent", "GuardComponent", "TurretComponent"]
+    for component_name in names:
+        var old := entity.get_node_or_null(component_name)
+        if old:
+            entity.remove_child(old)
+            old.queue_free()
+    _add_combat_component(entity, data)
+    _add_guard_component(entity, data)
+    _add_turret_component(entity, data)
+    for component_name in names:
+        var added := entity.get_node_or_null(component_name)
+        if added and added.has_method("configure"):
+            added.configure(data)
 
 
 func _add_turret_component(entity: Node3D, data: EntityData) -> void:
@@ -708,34 +736,6 @@ func _attach_structure_transition(entity: Node3D) -> void:
     component.set_script(STRUCTURE_TRANSITION_COMPONENT_SCRIPT)
     entity.add_child(component)
     component.owner = entity
-
-
-func _add_upgrade_host_component(entity: Node3D, data: EntityData) -> void:
-    if data.upgrade_slots <= 0:
-        return
-    var component := Node.new()
-    component.name = UpgradeHostComponent.COMPONENT_NAME
-    component.set_script(UPGRADE_HOST_COMPONENT_SCRIPT)
-    entity.add_child(component)
-    component.owner = entity
-
-
-## Gives `entity` the weapons, sockets and guard stance of `data` in place of those
-## it has. Used when a building upgrade arms its host.
-func replace_weapons(entity: Node3D, data: EntityData) -> void:
-    var names: Array[String] = ["CombatComponent", "GuardComponent", "TurretComponent"]
-    for component_name in names:
-        var old := entity.get_node_or_null(component_name)
-        if old:
-            entity.remove_child(old)
-            old.queue_free()
-    _add_combat_component(entity, data)
-    _add_guard_component(entity, data)
-    _add_turret_component(entity, data)
-    for component_name in names:
-        var added := entity.get_node_or_null(component_name)
-        if added and added.has_method("configure"):
-            added.configure(data)
 
 
 ## Breakable surface entities (data.breakable_surface), gated by the game's
