@@ -437,6 +437,45 @@ func test_cancelled_burst_still_rearms():
         other.free()
 
 
+## A shot that kills ends the engagement in the middle of the shot.
+func test_kill_during_a_burst_rearms_like_any_other_burst():
+    var groups: Array[WeaponMountGroupData] = [
+        _make_mount(0, ["l", "r"], WeaponMountGroupData.FireMode.STAGGER, 0.3)
+    ]
+    # Cooldown left after the burst: the open gap counts when the first shot kills.
+    for killing_shot: int in [1, 2]:
+        var art := _make_art([_make_socket("l"), _make_socket("r")])
+        var entity := _make_entity(_make_data(art, [_make_weapon()], groups))
+        var combat := entity.get_node("CombatComponent") as CombatComponent
+        var target := _make_target()
+        var other := _make_target()
+        target.position = Vector3(0, 0, -5)
+        other.position = Vector3(0, 0, -5)
+        var shots: Array[float] = []
+        var clock: Array[float] = [0.0]
+        combat.weapon_fired.connect(
+            func(_w: WeaponData, _t: Node3D) -> void:
+                shots.append(clock[0])
+                if shots.size() == killing_shot:
+                    combat.clear_target()
+        )
+        combat.set_target(target)
+        for i in 60:
+            clock[0] += 0.05
+            combat._physics_process(0.05)
+            if not combat.is_engaged():
+                combat.set_target(other)
+        var wait := shots[killing_shot] - shots[killing_shot - 1]
+        var expected := 1.3 if killing_shot == 1 else 1.0
+        TestHelper.assert_true(
+            absf(wait - expected) < 0.08,
+            "shot %d kills: next one after %.2f s, expected %.1f" % [killing_shot, wait, expected]
+        )
+        entity.free()
+        target.free()
+        other.free()
+
+
 func test_independent_groups_fire_separately():
     var art := _make_art([_make_socket("a"), _make_socket("b")])
     var groups: Array[WeaponMountGroupData] = [
