@@ -123,16 +123,22 @@ func _load_map(entries: Array) -> Array[Dictionary]:
     return loaded
 
 
-func test_gdi_wall_is_the_concrete_wall_and_equals_the_nod_wall() -> void:
-    var wall := _ef.get_entity_data(WALL) as EntityData
-    var nod := _ef.get_entity_data(NOD_WALL) as EntityData
-    TestHelper.assert_eq(wall.legacy_id, "GAWALL", "the concrete wall of the original")
-    TestHelper.assert_eq(wall.display_name, "Concrete Wall", "its name")
-    TestHelper.assert_eq(wall.armor, "concrete", "its armour")
-    TestHelper.assert_eq(wall.strength, nod.strength, "as strong as the Nod wall")
-    TestHelper.assert_eq(wall.armor, nod.armor, "same armour as the Nod wall")
-    TestHelper.assert_eq(wall.cost, nod.cost, "same price as the Nod wall")
-    TestHelper.assert_eq(wall.tech_level, nod.tech_level, "same tech level as the Nod wall")
+func test_both_concrete_walls_match_the_original() -> void:
+    var legacy: Dictionary = {WALL: "GAWALL", NOD_WALL: "NAWALL"}
+    for id: String in legacy:
+        var wall := _ef.get_entity_data(id) as EntityData
+        TestHelper.assert_eq(wall.legacy_id, legacy[id], "%s: legacy id" % id)
+        TestHelper.assert_eq(wall.strength, 150, "%s: Strength=150" % id)
+        TestHelper.assert_eq(wall.armor, "concrete", "%s: Armor=concrete" % id)
+        TestHelper.assert_eq(wall.cost, 50, "%s: Cost=50" % id)
+        TestHelper.assert_eq(wall.tech_level, 6, "%s: TechLevel=6" % id)
+        var overlay := _ef.get_entity_data(id + "_OVERLAY") as EntityData
+        TestHelper.assert_eq(overlay.legacy_id, wall.legacy_id, "%s: the same wall" % overlay.id)
+        TestHelper.assert_eq(overlay.armor, wall.armor, "%s: armour" % overlay.id)
+        TestHelper.assert_eq(overlay.strength, wall.strength, "%s: strength" % overlay.id)
+    TestHelper.assert_eq(
+        _ef.get_entity_data(WALL).display_name, "Concrete Wall", "not called sandbags"
+    )
 
 
 func test_sandbags_match_the_original() -> void:
@@ -145,6 +151,7 @@ func test_sandbags_match_the_original() -> void:
     TestHelper.assert_eq(bags.armor, "light", "Armor=light")
     TestHelper.assert_eq(bags.cost, SANDBAGS_COST, "Cost=25")
     TestHelper.assert_eq(bags.sight, 0, "Sight=0")
+    TestHelper.assert_true(bags.crushable, "Crushable=yes")
     TestHelper.assert_eq(bags.adjacent, SANDBAGS_REACH, "Adjacent=4")
     TestHelper.assert_eq(bags.owner, PackedStringArray(["GDI", "Nod"]), "Owner=GDI,NOD")
     TestHelper.assert_true(bags.validate().is_empty(), "valid: %s" % [bags.validate()])
@@ -170,6 +177,7 @@ func test_switching_on_buildable_is_enough_to_build_sandbags() -> void:
         _setup()
         var bags := _ef.get_entity_data(SANDBAGS) as EntityData
         bags.buildable = true
+        PlayerManager.get_player_data(_pid).tech_level = 1
         TestHelper.assert_true(not _in_sidebar(SANDBAGS), "%s: not without a base" % side)
         _build_base(side)
         TestHelper.assert_true(_in_sidebar(SANDBAGS), "%s: in the sidebar" % side)
