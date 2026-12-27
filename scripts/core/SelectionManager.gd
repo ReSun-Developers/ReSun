@@ -560,6 +560,9 @@ func _find_sharer_cell(target_position: Vector3, level: int = 0) -> Vector2i:
             # the level-aware A* has no `(cell, level)` surface to reach.
             if level > 0 and not SpatialHash.instance.has_bridge_on_cell(cell, level):
                 return true
+            # Infantry that waits in a gate would keep it open.
+            if level == 0 and SpatialHash.instance.get_gate(cell) != null:
+                return true
             if CellReservation.instance.is_cell_full(cell, level):
                 return true
             # Cells reserved as vehicle destinations (or force-reserved own

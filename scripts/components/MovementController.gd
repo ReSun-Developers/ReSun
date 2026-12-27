@@ -1693,28 +1693,27 @@ func _is_cell_occupied(cell: Vector2i, level: int = -1) -> bool:
 
 ## Nearest passable cell to `cell`: the cell itself when passable, otherwise a
 ## spiral search for the closest free cell. Considers blocked cells, building
-## footprints, and present units. Public for chasing destinations
+## footprints, gates, and present units. Public for chasing destinations
 ## (CombatComponent) that must never aim into a blocked or building cell. Falls
 ## back to the unit's own cell (always passable) when the radius is exhausted,
 ## so it never returns a blocked destination.
 func find_nearest_free_cell(cell: Vector2i) -> Vector2i:
-    if not _is_cell_occupied(cell):
-        return cell
-    var free := CellUtil.spiral_first_free(cell, 4, _is_cell_occupied)
-    if not _is_cell_occupied(free):
+    var free := _find_nearest_free_idle_cell(cell)
+    if not _is_no_place_to_stay(free):
         return free
     return CellUtil.world_to_cell(_parent.global_position)
 
 
-## Skips gates: a unit that waits in one would keep it open.
+## True for an occupied cell and for a gate: a unit that waits in one keeps it open.
+func _is_no_place_to_stay(cell: Vector2i, level: int = -1) -> bool:
+    return SpatialHash.instance.get_gate(cell) != null or _is_cell_occupied(cell, level)
+
+
 func _find_nearest_free_idle_cell(
     cell: Vector2i, bounded: bool = false, level: int = -1
 ) -> Vector2i:
     return _spiral_bounded(
-        cell,
-        bounded,
-        func(c: Vector2i) -> bool:
-            return SpatialHash.instance.get_gate(c) != null or _is_cell_occupied(c, level)
+        cell, bounded, func(c: Vector2i) -> bool: return _is_no_place_to_stay(c, level)
     )
 
 

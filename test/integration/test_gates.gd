@@ -28,6 +28,7 @@ var _ts: Node = null
 var _sh: Node = null
 var _bm: Node = null
 var _ef: Node = null
+var _sm: Node = null
 
 var _root: Node3D = null
 var _movers: Array[MovementController] = []
@@ -363,6 +364,40 @@ func test_way_past_the_corner_of_a_closed_gate():
             TestHelper.assert_eq(_cell(mover), to, "%s gets by" % who)
             TestHelper.assert_true(not opened[0], "%s does not open the gate" % who)
             _teardown()
+
+
+func test_infantry_group_does_not_settle_in_the_gate():
+    _setup()
+    var gate := _spawn_gate()
+    var before_gate := GATE_CENTRE + Vector2i(0, 1)
+    for i in CellSubPositions.get_slot_count():
+        var standing := _spawn(SOLDIER, before_gate, 0)
+        (standing.get_node("MovementController") as MovementController).place_at_sub_slot(
+            before_gate
+        )
+    var unit := _spawn(SOLDIER, OUTSIDE, 0)
+    var mover := unit.get_node("MovementController") as MovementController
+    _sm.selected_entities.clear()
+    _sm.selected_entities.append(unit.get_node("SelectComponent"))
+    _sm.request_move(CellUtil.cell_to_world(before_gate))
+    _sm._process(DT)
+    _sm.selected_entities.clear()
+    TestHelper.assert_true(mover.is_moving(), "the unit has an order")
+    _step_until(func() -> bool: return mover.is_idle(), gate)
+    TestHelper.assert_true(_cell(mover) != before_gate, "the ordered cell is full")
+    TestHelper.assert_true(not GATE_CELLS.has(_cell(mover)), "it does not wait in the gate")
+    _teardown()
+
+
+func test_attacker_does_not_stop_in_the_gate():
+    _setup()
+    var mover := _spawn(BUGGY, OUTSIDE, 0).get_node("MovementController") as MovementController
+    TestHelper.assert_eq(mover.find_nearest_free_cell(GATE_CENTRE), GATE_CENTRE, "a free cell")
+    _spawn_gate()
+    var cell := mover.find_nearest_free_cell(GATE_CENTRE)
+    TestHelper.assert_true(not GATE_CELLS.has(cell), "another cell than the gate")
+    TestHelper.assert_true(cell != OUTSIDE, "near the gate")
+    _teardown()
 
 
 func test_idle_unit_in_the_gate_blocks_its_cell():
