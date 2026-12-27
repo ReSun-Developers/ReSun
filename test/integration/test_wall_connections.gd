@@ -669,6 +669,7 @@ func test_shipped_walls_name_their_neighbours() -> void:
     var expected := {
         "GDI_WALL": ["GDI_WALL", "GDI_GATE_A", "GDI_GATE_B", "GDI_COMPONENT_TOWER"],
         "NOD_WALL": ["NOD_WALL", "NOD_GATE_A", "NOD_GATE_B", "GDI_COMPONENT_TOWER"],
+        "GDI_SANDBAGS": ["GDI_SANDBAGS", "GDI_GATE_A", "GDI_GATE_B", "GDI_COMPONENT_TOWER"],
         "NOD_LASER_FENCE": ["NOD_LASER_FENCE", "NOD_LASER_FENCE_POST"],
         "NOD_LASER_FENCE_POST": ["NOD_LASER_FENCE", "NOD_LASER_FENCE_POST"],
     }
@@ -704,6 +705,29 @@ func test_component_tower_joins_the_walls_of_both_factions() -> void:
             for i in 4:
                 _assert_arms(walls[i], [], "%s: the tower is gone" % kinds[i])
                 walls[i].free()
+    _teardown()
+
+
+## As in the original, sandbags and concrete walls are different walls (#637).
+func test_sandbags_join_sandbags_and_tower_but_no_other_wall() -> void:
+    var partners: Array[String] = ["GDI_SANDBAGS", "GDI_COMPONENT_TOWER"]
+    var strangers: Array[String] = [
+        "GDI_WALL", "NOD_WALL", "GDI_WALL_OVERLAY", "NOD_WALL_OVERLAY", "NOD_LASER_FENCE_POST"
+    ]
+    _setup()
+    _use_shipped(partners + strangers)
+    for side: Vector2i in [NORTH, EAST, SOUTH, WEST]:
+        var bags := _spawn("GDI_SANDBAGS", CELL)
+        for id in partners:
+            var partner := _spawn(id, CELL + side, 2)
+            _assert_arms(bags, [side], "sandbags join %s at %s" % [id, side])
+            partner.free()
+        for id in strangers:
+            var stranger := _spawn(id, CELL + side)
+            _assert_arms(bags, [], "sandbags do not join %s at %s" % [id, side])
+            _assert_arms(stranger, [], "%s does not join sandbags" % id)
+            stranger.free()
+        bags.free()
     _teardown()
 
 

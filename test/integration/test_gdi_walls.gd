@@ -233,7 +233,7 @@ func test_neutral_sandbags_on_a_map_belong_to_nobody() -> void:
     var wall := _ef.get_entity_data(WALL) as EntityData
     TestHelper.assert_true(not _sh.is_cell_free_for_build(CENTER), "they block the cell")
     TestHelper.assert_true(not _bm.can_place(wall, beside), "neutral ones give no build radius")
-    _spawn(SANDBAGS, CENTER + Vector2i(0, 1))
+    _spawn(BASES["GDI"][0], CENTER + Vector2i(4, 0))
     _sh.rebuild()
     TestHelper.assert_true(_bm.can_place(wall, beside), "the cell itself is good to build on")
     _teardown()
