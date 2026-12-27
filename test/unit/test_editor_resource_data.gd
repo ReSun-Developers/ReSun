@@ -66,9 +66,11 @@ func _press(painter: Node, pressed: bool) -> void:
     painter.handle_input(event)
 
 
-func _drag_over(painter: Node, editor: Node3D, cell: Vector2i) -> void:
+func _drag_over(painter: Node, editor: Node3D, cell: Vector2i, held := true) -> void:
     editor._hovered_cell = cell
-    painter.handle_input(InputEventMouseMotion.new())
+    var event := InputEventMouseMotion.new()
+    event.button_mask = MOUSE_BUTTON_MASK_LEFT if held else 0
+    painter.handle_input(event)
 
 
 func _amount_ratio(editor: Node3D, key: String) -> float:
@@ -731,6 +733,28 @@ func test_erase_stroke_removes_strength_once_per_cell() -> void:
     _press(painter, false)
     TestHelper.assert_true(
         absf(_amount_ratio(editor, "5,5") - 0.4) < 0.005, "a new click takes off another 30%"
+    )
+    painter.free()
+    editor.free()
+    _teardown()
+
+
+# The editor drops events over its UI, so a button released there is only seen as
+# motion without the button.
+func test_erase_ends_when_the_button_was_released_over_the_ui() -> void:
+    _setup()
+    var editor := FakeEditor.new()
+    var painter := _make_painter(editor)
+    for cell: Vector2i in [Vector2i(5, 5), Vector2i(6, 5), Vector2i(7, 5)]:
+        _place(editor, cell, CRYSTAL_ID)
+    editor._active_tool = FakeEditor.Tool.ERASE
+    painter.set_strength(100.0)
+    editor._hovered_cell = Vector2i(5, 5)
+    _press(painter, true)
+    _drag_over(painter, editor, Vector2i(6, 5))
+    _drag_over(painter, editor, Vector2i(7, 5), false)
+    TestHelper.assert_eq(
+        editor._painted_entities.keys(), ["7,5"], "a cell crossed without the button is kept"
     )
     painter.free()
     editor.free()

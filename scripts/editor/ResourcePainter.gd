@@ -18,8 +18,12 @@ func handle_input(event: InputEvent) -> void:
                 _stroke_cells.clear()
                 if _is_painting and editor._hovered_cell.x >= 0:
                     _apply_brush(editor._hovered_cell)
-        elif event is InputEventMouseMotion and _is_painting and editor._hovered_cell.x >= 0:
-            _apply_brush(editor._hovered_cell)
+        elif event is InputEventMouseMotion and _is_painting:
+            # A release over the UI is not passed on; without this the brush would go
+            # on with no button held.
+            _is_painting = event.button_mask & MOUSE_BUTTON_MASK_LEFT != 0
+            if _is_painting and editor._hovered_cell.x >= 0:
+                _apply_brush(editor._hovered_cell)
 
 
 func set_strength(value: float) -> void:
