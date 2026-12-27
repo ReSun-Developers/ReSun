@@ -725,7 +725,7 @@ func _fire_weapon(weapon: WeaponData, target: Node3D, muzzle: Transform3D = NO_M
     if projectile_data:
         _spawn_projectile(projectile_data, weapon, target, muzzle.origin)
     else:
-        _apply_hitscan_damage(weapon, target)
+        _apply_hitscan_damage(weapon, target, muzzle.origin)
     _fire_count += 1
     _play_report(weapon.sound_report)
     _play_muzzle_fx(weapon, muzzle)
@@ -762,10 +762,13 @@ func _spawn_projectile(
     container.add_child(projectile)
 
 
-func _apply_hitscan_damage(weapon: WeaponData, target: Node3D) -> void:
-    WeaponDetonation.detonate(
+func _apply_hitscan_damage(
+    weapon: WeaponData, target: Node3D, muzzle_origin := Vector3.INF
+) -> void:
+    var impact := WeaponDetonation.detonate(
         weapon, get_parent() as Node3D, get_effective_damage(weapon), target, _engagement_pos()
     )
+    FxSystem.play_laser(weapon, muzzle_origin, impact.beam_end())
 
 
 func _play_report(report: String) -> void:

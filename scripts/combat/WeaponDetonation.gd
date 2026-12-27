@@ -17,6 +17,15 @@ class Impact:
     var entity_hit: bool = false
     var overlay_hit: bool = false
 
+    ## Where a beam ends: the middle of the body it hits, or the point on the ground.
+    func beam_end() -> Vector3:
+        if not is_instance_valid(victim):
+            return position
+        var hitbox := victim.get_node_or_null("HitboxComponent") as HitboxComponent
+        if hitbox == null:
+            return position
+        return victim.global_position + Vector3.UP * hitbox.size.y * 0.5
+
 
 ## Resolves one weapon impact. `target` is the entity target, or null for a
 ## ground shot where `ground_pos` is the ordered point. `arrival_pos` is the

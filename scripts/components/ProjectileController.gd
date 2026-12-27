@@ -331,6 +331,9 @@ func _detonate_on(victim: Node3D) -> void:
     var impact := WeaponDetonation.detonate(
         _weapon, shooter, _effective_damage, victim, _last_known_target_pos, global_position
     )
+    if _data.is_invisible:
+        var start := _spawn_origin if _has_spawn_origin else _start_position()
+        FxSystem.play_laser(_weapon, start, impact.beam_end())
     impacted.emit(impact.position)
     queue_free()
 

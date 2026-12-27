@@ -162,7 +162,7 @@ func take_damage(amount, damage_type):
 
 **Remaining:**
 - Runtime projectiles (#78, #89) — `ProjectileData.gd` schema exists; no Projectile node/system. Damage is pure hitscan.
-- `splash_radius` (AoE), `anti_air`/`anti_ground` enforcement, `is_laser`/`is_sonic`/`is_railgun`, `ambient_damage`, accuracy rolls, ammo/volley — data-only, unused
+- `splash_radius` (AoE), `anti_air`/`anti_ground` enforcement, `is_sonic`/`is_railgun`, `ambient_damage`, accuracy rolls, ammo/volley — data-only, unused
 - Turret rotation (`turret`/`turret_anim` data, no logic)
 - Death effects (explosions, debris, resource drop) — death = voice + free only
 - Passive regeneration / dock-based repair — not implemented
