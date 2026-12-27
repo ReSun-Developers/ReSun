@@ -16,8 +16,11 @@ var _seek_timeout: float = 0.0
 ## Seconds until a harvester that stopped short of its field tries to go on.
 var _seek_retry: float = 0.0
 var _seek_cell: Vector2i = Vector2i.ZERO
-## World positions of fields given up on. Skipped until nothing else is left.
-var _given_up: PackedVector3Array = PackedVector3Array()
+## Cell from which the last move to the field was ordered.
+var _seek_from: Vector2i = Vector2i.ZERO
+## World positions of fields given up on, skipped until nothing else is left. The value
+## is the terrain generation in which there was no way, or JAMMED when units were in it.
+var _given_up: Dictionary = {}
 var dock_client: DockClientComponent = null
 ## True while a resource target came from an explicit player command
 ## (`set_target_node`), not from auto-seek. Player-commanded targets are honored
@@ -34,6 +37,8 @@ const SEEK_TIMEOUT: float = 10.0
 const SEEK_RETRY: float = 2.0
 ## Radius around a given-up resource that counts as the same field (world units).
 const GIVE_UP_RADIUS: float = 5.0 * CellUtil.CELL_SIZE
+const AT_HAND_RADIUS: float = 2.0 * CellUtil.CELL_SIZE
+const JAMMED: int = -1
 const DELIVER_RETRY: float = 2.0
 ## Seconds between re-searches while hibernating. Damps idle pathfind spam.
 const HIBERNATE_INTERVAL: float = 3.0
@@ -163,18 +168,35 @@ func _process_seek(entity_parent: Node3D, delta: float) -> void:
     if cell != _seek_cell:
         _seek_cell = cell
         _seek_timeout = SEEK_TIMEOUT
+        if _take_free_crystal(entity_parent.global_position):
+            return
     _seek_timeout -= delta
     _seek_retry -= delta
     if _seek_timeout <= 0.0:
-        _given_up.append(_current_resource.global_position)
+        _remember_given_up(entity_parent)
         _release_resource_cell()
         _current_resource = null
         _assess_next_action()
     elif _seek_retry <= 0.0:
         _seek_retry = SEEK_RETRY
+        _seek_from = cell
         var mc := entity_parent.get_node_or_null("MovementController") as MovementController
         if mc and mc.is_idle():
             mc.move_to(_current_resource.global_position)
+
+
+## A field behind a river stays out of question; one behind a jam only for this once.
+func _remember_given_up(entity_parent: Node3D) -> void:
+    var field := _current_resource.global_position
+    var mc := entity_parent.get_node_or_null("MovementController") as MovementController
+    var way := Pathfinder.find_path(
+        entity_parent.global_position, field, {}, mc._locomotor_data if mc else null
+    )
+    var is_open := (
+        not way.is_empty()
+        and CellUtil.world_to_cell(way[way.size() - 1]) == CellUtil.world_to_cell(field)
+    )
+    _given_up[field] = JAMMED if is_open else TerrainSystem.height_snapshot_generation
 
 
 func _deliver_cargo(entity_parent: Node3D) -> void:
@@ -232,9 +254,31 @@ func on_arrived(position: Vector3) -> void:
         )
         # One cell off is normal when another unit stands on the resource.
         if maxi(absi(gap.x), absi(gap.y)) > 1:
-            _seek_retry = 0.0
+            if _take_free_crystal(position):
+                return
+            # Go on at once, unless the last try ended on the same cell.
+            if CellUtil.world_to_cell(position) != _seek_from:
+                _seek_retry = 0.0
             return
     _change_state(State.HARVESTING)
+
+
+## Somebody else stands on the crystal: near it, the nearest free one of the same field
+## will do. Without this a group ordered to one crystal blocks itself around it.
+func _take_free_crystal(position: Vector3) -> bool:
+    var target := _current_resource.global_position
+    if position.distance_to(target) > GIVE_UP_RADIUS:
+        return false
+    if not SpatialHash.instance.is_cell_blocked(CellUtil.world_to_cell(target)):
+        return false
+    var other := _find_nearest_resource(position)
+    if other == null or other.global_position.distance_to(target) > GIVE_UP_RADIUS:
+        return false
+    _release_resource_cell()
+    _player_commanded = false
+    _current_resource = other
+    _reenter_seek_node()
+    return true
 
 
 ## Called when the dock host releases this entity (cargo fully unloaded).
@@ -317,7 +361,12 @@ func _change_state(new_state: int) -> void:
                 _seek_timeout = SEEK_TIMEOUT
                 _seek_retry = SEEK_RETRY
                 _seek_cell = my_cell
+                _seek_from = my_cell
                 mc.move_to(_current_resource.global_position)
+        State.HARVESTING:
+            for field: Vector3 in _given_up.keys():
+                if _given_up[field] == JAMMED:
+                    _given_up.erase(field)
         State.DELIVERING:
             _last_field_position = entity_parent.global_position
         State.HIBERNATE:
@@ -377,8 +426,14 @@ func _find_nearest_resource(search_from: Vector3) -> Node3D:
 
 
 func _is_given_up(position: Vector3) -> bool:
-    for other in _given_up:
-        if position.distance_to(other) <= GIVE_UP_RADIUS:
+    var own := (get_parent() as Node3D).global_position
+    for other: Vector3 in _given_up:
+        var seen_in: int = _given_up[other]
+        if seen_in != JAMMED and seen_in != TerrainSystem.height_snapshot_generation:
+            continue
+        # A jam does not cut off what lies at the harvester's feet.
+        var is_at_hand := seen_in == JAMMED and own.distance_to(position) <= AT_HAND_RADIUS
+        if position.distance_to(other) <= (0.1 if is_at_hand else GIVE_UP_RADIUS):
             return true
     return false
 

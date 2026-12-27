@@ -236,3 +236,120 @@ func test_full_harvester_visits_the_field_and_then_unloads() -> void:
     _teardown()
     TestHelper.assert_true(reached >= 0.0, "it drives to the field first")
     TestHelper.assert_true(unloaded >= 0.0, "it unloads at the refinery afterwards")
+
+
+## A whole group sent to one crystal: whoever finds no room next to it collects from
+## the crystals around, and nobody leaves for another field.
+func test_group_ordered_to_one_crystal_stays_in_its_field() -> void:
+    _setup()
+    for x in range(-3, 4):
+        for z in range(-3, 4):
+            _spawn(CRYSTAL, Vector2i(x, z))
+    _spawn(CRYSTAL, Vector2i(0, -25))
+    var field: Node3D = _entities[24]
+    var harvesters: Array[Node3D] = []
+    for i in 12:
+        harvesters.append(_spawn(HARVESTER, Vector2i(-14 + 2 * (i / 4), 2 * (i % 4) - 3)))
+    var target := _offset_of(field)
+    for harvester in harvesters:
+        _harvest(harvester).set_target_node(field)
+    _tick(int(35.0 / DT))
+    var idlers := 0
+    var strays := 0
+    for harvester in harvesters:
+        var offset := _offset_of(harvester)
+        idlers += int(_harvest(harvester).get_cargo() <= 0.0)
+        strays += int(maxi(absi(offset.x), absi(offset.y)) > 4)
+    _teardown()
+    TestHelper.assert_eq(target, Vector2i.ZERO, "fixture: ordered to the middle of the field")
+    TestHelper.assert_eq(idlers, 0, "everyone has collected something")
+    TestHelper.assert_eq(strays, 0, "everyone is at the ordered field")
+
+
+func test_crystal_at_hand_is_taken_when_the_ordered_one_is_walled_in() -> void:
+    _setup()
+    var field := _spawn(CRYSTAL, Vector2i(0, 0))
+    _spawn(CRYSTAL, Vector2i(-3, 0))
+    _spawn(CRYSTAL, Vector2i(-25, 0))
+    for x in range(-1, 2):
+        for z in range(-1, 2):
+            if Vector2i(x, z) != Vector2i.ZERO:
+                _spawn(HARVESTER, Vector2i(x, z))
+    var harvester := _spawn(HARVESTER, Vector2i(-8, 0))
+    _harvest(harvester).set_target_node(field)
+    _seconds_until(func() -> bool: return _harvest(harvester).get_cargo() > 0.0, 40.0)
+    var at := _offset_of(harvester)
+    _teardown()
+    TestHelper.assert_true(maxi(absi(at.x + 3), absi(at.y)) <= 1, "at the next one, got %s" % at)
+
+
+func test_waiting_next_to_a_crowded_crystal_needs_few_paths() -> void:
+    _setup()
+    var field := _spawn(CRYSTAL, Vector2i(0, 0))
+    for x in range(-1, 2):
+        for z in range(-1, 2):
+            _spawn(HARVESTER, Vector2i(x, z))
+    var harvester := _spawn(HARVESTER, Vector2i(-8, 0))
+    var mover := harvester.get_node("MovementController") as MovementController
+    _harvest(harvester).set_target_node(field)
+    _seconds_until(func() -> bool: return mover.is_idle(), 10.0)
+    var stopped_at := _offset_of(harvester)
+    var paths := mover._path_generation
+    _tick(int(6.0 / DT))
+    paths = mover._path_generation - paths
+    _teardown()
+    TestHelper.assert_eq(
+        maxi(absi(stopped_at.x), absi(stopped_at.y)), 2, "fixture: it waits behind the crowd"
+    )
+    TestHelper.assert_true(paths >= 1 and paths <= 6, "%d paths in 6 s" % paths)
+
+
+## Gives up the home field, collects at the second one, and when that one is gone takes
+## the home field or the farther third one. Returns the offset it collects at last.
+func _field_after_giving_up_home(jammed: bool, opens: bool) -> Vector2i:
+    _setup()
+    _dig_river(5)
+    if jammed:
+        for i in 3:
+            _ts.set_land_type(CENTER + Vector2i(5 + i, 0), "clear")
+    var home := _spawn(CRYSTAL, Vector2i(12, 0))
+    var second := _spawn(CRYSTAL, Vector2i(-14, 0))
+    _spawn(CRYSTAL, Vector2i(-14, -35))
+    var harvester := _spawn(HARVESTER, Vector2i(0, 0))
+    var parked := _spawn(HARVESTER, Vector2i(6, 0)) if jammed else null
+    _harvest(harvester).set_target_node(home)
+    var moved_on := _seconds_until(
+        func() -> bool: return _collects_at(harvester, Vector2i(-14, 0)), 40.0
+    )
+    TestHelper.assert_true(moved_on >= 0.0, "fixture: it goes to the second field first")
+    if jammed:
+        (parked.get_node("MovementController") as MovementController).move_to(
+            CellUtil.cell_to_world(CENTER + Vector2i(20, 8))
+        )
+        _tick(int(5.0 / DT))
+    elif opens:
+        _dig_river(5, "clear")
+        # What a repaired bridge or a raised cell does.
+        _ts.invalidate_height_snapshot()
+    second.free()
+    _tick(2)
+    var before := _harvest(harvester).get_cargo()
+    _seconds_until(func() -> bool: return _harvest(harvester).get_cargo() > before, 60.0)
+    var at := _offset_of(harvester)
+    _teardown()
+    return at
+
+
+func test_field_given_up_in_a_jam_is_used_again() -> void:
+    TestHelper.assert_eq(
+        _field_after_giving_up_home(true, false), Vector2i(12, 0), "back to the home field"
+    )
+
+
+func test_cut_off_field_is_left_out_until_the_terrain_changes() -> void:
+    TestHelper.assert_eq(
+        _field_after_giving_up_home(false, false), Vector2i(-14, -35), "still cut off"
+    )
+    TestHelper.assert_eq(
+        _field_after_giving_up_home(false, true), Vector2i(12, 0), "the way is open again"
+    )
