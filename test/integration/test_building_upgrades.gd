@@ -818,6 +818,51 @@ func test_map_entry_loads_and_saves_upgrades() -> void:
     _teardown()
 
 
+func _load_entities(entities: Array) -> Array[Dictionary]:
+    var path := "user://test_building_upgrades.json"
+    var file := FileAccess.open(path, FileAccess.WRITE)
+    file.store_string(JSON.stringify({"version": 1, "entities": entities}))
+    file.close()
+    var loaded: Array[Dictionary] = MapLoader.load_map_into(path, _root)
+    DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+    return loaded
+
+
+func test_broken_upgrade_list_does_not_stop_the_map() -> void:
+    for broken: Variant in [null, 5, [null, 5, TURBINE]]:
+        _setup()
+        var loaded := _load_entities(
+            [
+                {"id": PLANT, "player_id": 0, "cell": "40,40", "upgrades": broken},
+                {"id": TOWER, "player_id": 0, "cell": "45,40"},
+            ]
+        )
+        TestHelper.assert_eq(loaded.size(), 2, "upgrades = %s: all structures load" % [broken])
+        if loaded.size() == 2:
+            TestHelper.assert_eq(
+                _installed(loaded[0]["node"]),
+                [TURBINE] if broken is Array else [],
+                "upgrades = %s: only the valid one" % [broken]
+            )
+        _teardown()
+
+
+func test_upgrade_as_a_map_entity_is_skipped() -> void:
+    _setup()
+    var loaded := _load_entities(
+        [
+            {"id": GUN, "player_id": 0, "cell": "42,40"},
+            {"id": TOWER, "player_id": 0, "cell": "45,40"},
+        ]
+    )
+    # It would be a structure without health, which nobody can destroy.
+    TestHelper.assert_eq(_root.get_child_count(), 1, "one structure stands")
+    TestHelper.assert_eq(loaded.size(), 1, "one entry is loaded")
+    if loaded.size() == 1:
+        TestHelper.assert_eq(loaded[0]["key"], "45,40", "the tower")
+    _teardown()
+
+
 # --- Shipped data ------------------------------------------------------------
 
 

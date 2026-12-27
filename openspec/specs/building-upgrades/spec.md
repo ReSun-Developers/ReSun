@@ -58,7 +58,7 @@ Each installed upgrade SHALL be drawn in its slot with the model of its own art,
 - **THEN** the ghost does not change, and the upgrade appears when the structure is seen again
 
 ### Requirement: Upgrades in a map
-A map entity entry MAY have `upgrades`, a list of upgrade ids. MapLoader SHALL install them in that order before it applies `current_health`, and SHALL warn about and skip one that the structure does not take. The map editor SHALL keep the list when it saves, and SHALL NOT offer upgrades as entities to place.
+A map entity entry MAY have `upgrades`, a list of upgrade ids. MapLoader SHALL install them in that order before it applies `current_health`, and SHALL warn about and skip one that the structure does not take. An upgrade that is an entity entry of its own SHALL be skipped with a warning. The map editor SHALL keep the list when it saves, and SHALL NOT offer upgrades as entities to place.
 
 #### Scenario: Plant with a turbine
 - **WHEN** a map entry has `"id": "GDI_POWER_PLANT"` and `"upgrades": ["GDI_POWER_TURBINE"]`
