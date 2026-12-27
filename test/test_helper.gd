@@ -50,6 +50,19 @@ static func reset() -> void:
     Cheats.reset()
 
 
+## Lets BatchLoader finish everything it has queued. Tests run between two frames,
+## so nothing else drives it. Looked up by path: the runner compiles this file
+## before the autoloads have names.
+static func finish_model_loads() -> void:
+    var loader: Node = (Engine.get_main_loop() as SceneTree).root.get_node("BatchLoader")
+    for i in 5000:
+        if loader._queue.is_empty() and loader._in_flight.is_empty():
+            return
+        loader._process(0.0)
+        OS.delay_msec(1)
+    fail("BatchLoader did not finish")
+
+
 ## Snapshots GameContext selection state for tests that switch games.
 static func snapshot_game_context(gc: Object) -> Dictionary:
     return {"defs": gc._defs.duplicate(), "current": gc._current}
