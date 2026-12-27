@@ -39,7 +39,7 @@ Adjusting any lighting slider or the sun-color picker in the Debug panel SHALL p
 
 #### Scenario: Ambient light slider change
 - **WHEN** the player adjusts the ambient-light slider while the panel has a valid lighting controls reference
-- **THEN** the scene's `WorldEnvironment` background energy, which scales the light of the sky, equals the slider's value
+- **THEN** the energy of the sky material in the scene's `WorldEnvironment` equals the slider's value, and other maps keep theirs
 
 #### Scenario: Fog density slider change
 - **WHEN** the player adjusts the fog-density slider while the panel has a valid lighting controls reference

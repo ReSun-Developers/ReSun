@@ -53,12 +53,12 @@ var _scene_defaults: Dictionary = {}
 
 
 func _ready() -> void:
-    _light_pivot = _find_node("LightPivot")
-    if _light_pivot:
-        var rot := _light_pivot.rotation
-        sun_elevation = rad_to_deg(rot.x)
-        sun_rotation = rad_to_deg(rot.y)
-        _read_light(_light_pivot.get_node_or_null("DirectionalLight3D") as DirectionalLight3D)
+    var light_pivot := _find_node("LightPivot") as Node3D
+    if light_pivot:
+        sun_elevation = light_pivot.rotation_degrees.x
+        sun_rotation = fposmod(light_pivot.rotation_degrees.y, 360.0)
+        _light_pivot = light_pivot
+        _read_light(light_pivot.get_node_or_null("DirectionalLight3D") as DirectionalLight3D)
     var env_node := _find_node("WorldEnvironment")
     if env_node:
         _read_environment(env_node as WorldEnvironment)
@@ -90,7 +90,9 @@ func _read_environment(world_environment: WorldEnvironment) -> void:
     if not world_environment or not world_environment.environment:
         return
     var env := world_environment.environment
-    ambient_light = env.background_energy_multiplier
+    var sky := _sky_material(env)
+    if sky:
+        ambient_light = sky.energy_multiplier
     fog_density = env.fog_density
     sky_rotation = env.sky_rotation.y
     glow_intensity = env.glow_intensity
@@ -119,11 +121,20 @@ func _apply_environment() -> void:
     if not _world_environment or not _world_environment.environment:
         return
     var env := _world_environment.environment
-    # The ambient light comes from the sky, so `ambient_light_energy` has no effect.
-    env.background_energy_multiplier = ambient_light
+    var sky := _sky_material(env)
+    if sky:
+        sky.energy_multiplier = ambient_light
     env.fog_density = fog_density
     env.sky_rotation = Vector3(0.0, sky_rotation, 0.0)
     env.glow_intensity = glow_intensity
+
+
+## The ambient light comes from the sky, so `ambient_light_energy` has no effect. The engine
+## applies `background_energy_multiplier` when it renders the sky and again in the scene, but
+## does not render the sky again when it changes: a value would light differently once a map
+## starts with it.
+func _sky_material(env: Environment) -> PanoramaSkyMaterial:
+    return env.sky.sky_material as PanoramaSkyMaterial if env.sky else null
 
 
 func _capture_scene_defaults() -> void:

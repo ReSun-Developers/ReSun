@@ -108,6 +108,7 @@ text = "Sun Elevation"
 layout_mode = 2
 min_value = 0.0
 max_value = 90.0
+step = 0.1
 value = 36.0
 
 [node name="SunRotationLabel" type="Label" parent="Content/Panel/Margin/VBox/LightingContent"]

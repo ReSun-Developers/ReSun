@@ -183,7 +183,7 @@ The system SHALL emit a change notification carrying the set of changed graphics
 - **THEN** the notification fires for that application and not repeatedly on idle frames
 
 ### Requirement: Default look comes from the environment and sun scenes
-The default look SHALL be authored in `DefaultWorldEnvironment01.tscn` and `DefaultSunLight01.tscn`, which maps, the Map Editor and the Asset Browser share: Reinhard tone mapping with white point 1.5 and exposure 1.3, colour saturation 1.17, SDFGI off, a sky energy of 0.96 (the engine applies it twice to the light of the sky, so it lights like 0.92), a sun energy of 0.95 and a shadow strength of 0.78. The applier SHALL NOT replace the white point, which every tone curve except Linear uses. Each instance of the environment scene SHALL start from the authored values.
+The default look SHALL be authored in `DefaultWorldEnvironment01.tscn` and `DefaultSunLight01.tscn`, which maps, the Map Editor and the Asset Browser share: Reinhard tone mapping with white point 1.5 and exposure 1.3, colour saturation 1.17, SDFGI off, a sky energy of 0.92 (`energy_multiplier` of the sky material, while `background_energy_multiplier` stays 1.0), a sun energy of 0.95 and a shadow strength of 0.78. The applier SHALL NOT replace the white point, which every tone curve except Linear uses. Each instance of the environment scene SHALL start from the authored values.
 
 #### Scenario: Neutral grey
 - **WHEN** a grey box painted 128 stands on a map without cloud shadows, with any preset

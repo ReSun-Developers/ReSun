@@ -99,7 +99,7 @@ The system SHALL provide sliders in the Lighting section of the debug panel for 
 
 #### Scenario: Ambient light adjustment
 - **WHEN** user adjusts the Ambient Light slider (range: 0-2)
-- **THEN** the WorldEnvironment's background_energy_multiplier property updates to match the slider value
+- **THEN** the energy_multiplier of the WorldEnvironment's sky material updates to match the slider value, and a map that stores the same value looks the same
 
 #### Scenario: Fog density adjustment
 - **WHEN** user adjusts the Fog Density slider (range: 0-0.01)
@@ -115,7 +115,7 @@ The system SHALL provide sliders in the Lighting section of the debug panel for 
 
 #### Scenario: Lighting default values
 - **WHEN** the debug panel opens and no lighting adjustments have been made
-- **THEN** sliders show the values of the scene's light and environment, with steps fine enough for them
+- **THEN** sliders show the values of the scene's light and environment, with steps fine enough for them, and the sun rotation as an angle from 0 to 360 degrees
 
 ### Requirement: Cheat toggles
 

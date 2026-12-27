@@ -511,9 +511,9 @@ func test_every_preset_gives_the_same_look():
             TestHelper.assert_true(
                 is_equal_approx(env.adjustment_saturation, 1.17), at + "saturation"
             )
-            TestHelper.assert_true(
-                is_equal_approx(env.background_energy_multiplier, 0.96), at + "sky energy"
-            )
+            var sky := env.sky.sky_material as PanoramaSkyMaterial
+            TestHelper.assert_true(is_equal_approx(sky.energy_multiplier, 0.92), at + "sky energy")
+            TestHelper.assert_eq(env.background_energy_multiplier, 1.0, at + "no second factor")
             TestHelper.assert_true(is_equal_approx(light.light_energy, 0.95), at + "sun energy")
             TestHelper.assert_true(
                 is_equal_approx(light.shadow_opacity, 0.78), at + "shadow strength"

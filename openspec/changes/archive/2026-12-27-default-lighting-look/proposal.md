@@ -12,7 +12,7 @@ The game looks washed out and at the same time harsh. The Filmic tone curve with
 - Settings files from before are carried over once: tone curve and GI that are still the old default of the stored preset become the new one, values chosen by the player stay.
 - The lighting controls of the debug menu start from the values of the scene. Ambient Light sets the energy of the sky, because the ambient light comes from there; Shadow Strength no longer changes the blur.
 
-The engine applies `background_energy_multiplier` twice to light from a sky: when it renders the sky's radiance map and again in the scene shader. The experiment behind #663 raised it from 0.8 to 1.15 in the running game, after the map was rendered, which gives 0.8 x 1.15 = 0.92. The scene therefore has 0.96 (0.96 x 0.96 = 0.92), not 1.15.
+The engine applies `background_energy_multiplier` twice to light from a sky: when it renders the sky's radiance map and again in the scene shader. The experiment behind #663 raised it from 0.8 to 1.15 in the running game, after the map was rendered, which gives 0.8 x 1.15 = 0.92. The scene therefore has 0.92, not 1.15. It is stored as `energy_multiplier` of the sky material, which counts once and renders the sky again when it changes, so a value found with the debug slider looks the same when a scene stores it. `background_energy_multiplier` stays 1.0.
 
 ## Impact
 
