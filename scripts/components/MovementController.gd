@@ -1506,7 +1506,7 @@ func _handle_moving_movement(delta: float) -> void:
         var cannot_stop := (
             _is_destination_unusable(final_cell, _destination_level())
             if _land_on_arrival
-            else _is_cell_occupied(final_cell)
+            else _is_destination_taken(final_cell)
         )
         if not airborne_hold and not _exact_target and cannot_stop:
             if _is_jumpjet:
@@ -1755,7 +1755,7 @@ func _handle_wait(delta: float) -> void:
         return
 
     var final_cell := CellUtil.world_to_cell(_waypoints[_waypoints.size() - 1])
-    if _exact_target or not _is_cell_occupied(final_cell):
+    if _exact_target or not _is_destination_taken(final_cell):
         var cell_center := CellUtil.cell_to_world(final_cell)
         var wait_target := _sub_slot_position if _has_sub_slot else cell_center
         # The unit keeps its own height: the target is a point on the map, at height 0.
@@ -1999,6 +1999,38 @@ func _is_cell_occupied(cell: Vector2i, level: int = -1) -> bool:
     if _shares_cell:
         return false
     return occ.shared_count > 0 or occ.shared_moving
+
+
+## True when a unit at its destination has to leave the cell to somebody else. Of several
+## units on their way to one cell the first one there keeps it. If each made way for the
+## others, all would go on to the same next cell together, again and again.
+func _is_destination_taken(cell: Vector2i) -> bool:
+    if not _is_cell_occupied(cell):
+        return false
+    var level := _level_on_cell(cell)
+    if level == 0 and SpatialHash.instance.is_building_solid_for(cell, _player_id):
+        return true
+    for entry in SpatialHash.instance.get_entries(cell, level):
+        var other := entry.mc as MovementController
+        if not is_instance_valid(other) or other == self:
+            continue
+        if _shares_cell and other._shares_cell:
+            continue
+        if not other._is_heading_for(cell):
+            return true
+    return false
+
+
+## True while the unit is on its way to this cell and can still go elsewhere. The state is
+## the live one: the registry learns only in the next frame that a unit has come to rest.
+func _is_heading_for(cell: Vector2i) -> bool:
+    return (
+        is_moving()
+        and not _exact_target
+        and _path_retries == 0
+        and not is_flying_mover()
+        and CellUtil.world_to_cell(get_target_position()) == cell
+    )
 
 
 ## Nearest passable cell to `cell`: the cell itself when passable, otherwise a
