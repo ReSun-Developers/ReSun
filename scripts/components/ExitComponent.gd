@@ -16,13 +16,19 @@ class_name ExitComponent extends Node
 
 ## Emitted after unit is positioned at spawn point.
 signal unit_spawned(unit: Node3D)
-## Emitted when unit has fully exited (reached exit cell or rally point, or lost its way
-## outside).
+## Emitted when the unit is out of the building or will never come out: destroyed, loaded
+## or carried off. The next one may follow.
 signal exit_completed
 
-var _pending_unit: Node3D = null
-var _pending_exit_pos: Vector3 = Vector3.ZERO
+## Until a unit that came to a halt inside is sent out again.
+const RETRY_SECONDS: float = 1.0
+
+## The unit inside the building. It can be freed at any time, so `_is_leaving` tells
+## whether there is one.
+var _unit: Node3D = null
+var _is_leaving: bool = false
 var _delay_timer: float = 0.0
+## Null when the unit has got another order.
 var _rally_component: RallyPointComponent = null
 
 
@@ -34,10 +40,24 @@ func configure(data: EntityData) -> void:
 
 
 func _process(delta: float) -> void:
-    if _pending_unit and _delay_timer > 0.0:
+    if not _is_leaving:
+        return
+    if not _is_on_its_own():
+        _finish_exit(null)
+    elif _delay_timer > 0.0:
         _delay_timer -= delta
         if _delay_timer <= 0.0:
-            _start_exit(_pending_unit, _pending_exit_pos)
+            _start_exit()
+    elif _mover_of(_unit) == null or not _is_inside():
+        _finish_exit(_unit)
+    elif _mover_of(_unit).is_idle():
+        # At rest on the bib it is out of the way of the door and the next unit.
+        var cell := CellUtil.world_to_cell(_unit.global_position)
+        if SpatialHash.instance.is_bib_cell(cell):
+            _rally_component = null
+            _finish_exit(_unit)
+        else:
+            _delay_timer = RETRY_SECONDS
 
 
 func on_unit_produced(unit: Node3D) -> void:
@@ -51,67 +71,81 @@ func on_unit_produced(unit: Node3D) -> void:
     # Set facing
     unit.rotation.y = deg_to_rad(exit_facing)
 
-    # Cache rally component for post-exit move
+    _watch_orders(false)
+    _unit = unit
+    _is_leaving = true
     _rally_component = building.get_node_or_null("RallyPointComponent") as RallyPointComponent
+    _watch_orders(true)
 
-    if exit_delay > 0.0:
-        # Defer exit movement until door animation time elapses
-        _pending_unit = unit
-        _pending_exit_pos = building.to_global(exit_offset)
-        _delay_timer = exit_delay
-    else:
-        # Move immediately through full exit sequence
-        _start_exit(unit, building.to_global(exit_offset))
+    # Defer exit movement until door animation time elapses
+    _delay_timer = exit_delay
+    if exit_delay <= 0.0:
+        _start_exit()
 
     unit_spawned.emit(unit)
 
 
-func _start_exit(unit: Node3D = null, exit_pos: Vector3 = Vector3.ZERO) -> void:
-    if not unit:
-        unit = _pending_unit
-        exit_pos = _pending_exit_pos
-    _pending_unit = null
-    _pending_exit_pos = Vector3.ZERO
-    _delay_timer = 0.0
-    if is_instance_valid(unit):
-        var mc := unit.get_node_or_null("MovementController") as MovementController
-        if mc:
-            mc.release_sub_slot()
-            if not mc.arrived.is_connected(_on_exit_arrived):
-                mc.arrived.connect(_on_exit_arrived.bind(unit))
-                mc.pathfinding_failed.connect(_on_exit_failed.bind(unit))
-        _move_to_exit(unit, exit_pos)
-    else:
-        _rally_component = null
-        exit_completed.emit()
+func _start_exit() -> void:
+    var mc := _mover_of(_unit)
+    if mc:
+        mc.release_sub_slot()
+    _watch_orders(false)
+    _move_to_exit(_unit, (get_parent() as Node3D).to_global(exit_offset))
+    _watch_orders(true)
 
 
-func _on_exit_arrived(_position: Vector3, unit: Node3D) -> void:
-    # After reaching exit cell, move to rally point if set
-    if _rally_component and _rally_component.has_rally_point():
-        var mc := unit.get_node_or_null("MovementController") as MovementController
-        if mc:
-            mc.exit_move(_rally_component.get_target_position())
-        _rally_component = null
+## False when the unit is gone or something else moves it.
+func _is_on_its_own() -> bool:
+    return (
+        is_instance_valid(_unit)
+        and _unit.is_inside_tree()
+        and not _unit.is_queued_for_deletion()
+        and not CarryallComponent.is_carried(_unit)
+    )
+
+
+## Over the footprint, bib included.
+func _is_inside() -> bool:
+    var foundation := get_parent().get_node_or_null("FoundationComponent") as FoundationComponent
+    if foundation == null:
+        return false
+    var at := _unit.global_position
+    var nearest := foundation.nearest_world_point(at)
+    return is_equal_approx(nearest.x, at.x) and is_equal_approx(nearest.z, at.z)
+
+
+func _mover_of(unit: Node3D) -> MovementController:
+    return unit.get_node_or_null("MovementController") as MovementController
+
+
+func _watch_orders(on: bool) -> void:
+    var mc := _mover_of(_unit) if is_instance_valid(_unit) else null
+    if mc == null or mc.movement_started.is_connected(_on_other_order) == on:
         return
-    _finish_exit(unit)
+    if on:
+        mc.movement_started.connect(_on_other_order)
+    else:
+        mc.movement_started.disconnect(_on_other_order)
 
 
-## The factory must not wait for a unit whose order has ended on the way. One that is still
-## inside keeps the exit busy.
-func _on_exit_failed(unit: Node3D) -> void:
-    var cell := CellUtil.world_to_cell(unit.global_position)
-    if not SpatialHash.instance.get_building_cells().has(CellUtil.cell_key(cell)):
-        _finish_exit(unit)
-
-
-func _finish_exit(unit: Node3D) -> void:
-    # Later moves of the unit are no business of the factory.
-    var mc := unit.get_node_or_null("MovementController") as MovementController
-    if mc and mc.arrived.is_connected(_on_exit_arrived):
-        mc.arrived.disconnect(_on_exit_arrived)
-        mc.pathfinding_failed.disconnect(_on_exit_failed)
+func _on_other_order() -> void:
     _rally_component = null
+    _delay_timer = 0.0
+
+
+## `unit` is null when it did not come out by itself. The way to the rally point is its
+## own business.
+func _finish_exit(unit: Node3D) -> void:
+    _watch_orders(false)
+    var rally := _rally_component
+    _unit = null
+    _is_leaving = false
+    _delay_timer = 0.0
+    _rally_component = null
+    if unit and rally and rally.has_rally_point():
+        var mc := _mover_of(unit)
+        if mc:
+            mc.move_to(rally.get_target_position())
     exit_completed.emit()
 
 
