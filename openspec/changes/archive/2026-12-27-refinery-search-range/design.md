@@ -21,6 +21,8 @@ The smallest sound rule costs nothing while refineries can be reached: the harve
 
 The price is one wasted trip per harvester and terrain change. The result is kept per client, because clients can have different locomotors.
 
+The result also depends on where the client stood: it may be on the wrong side, or the search may have hit its limit. So when nothing else is left, a cut off refinery is tried again from another cell. A harvester that gives up stands on the cell it has noted, so it rests there, also between several cut off refineries.
+
 ## Cost
 
 100 searches with 20 refineries take 5 ms, with 120 or with 2000 other entities. A search happens once per delivery, and every 2 s while no refinery is found.

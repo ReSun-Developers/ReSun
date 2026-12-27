@@ -210,6 +210,40 @@ func test_refinery_that_cannot_be_reached_is_skipped() -> void:
     TestHelper.assert_true(bridged, "a changed terrain gives the other one a chance")
 
 
+## A river with its only ford so far north that the path search gives up at the bank.
+## The refinery behind it is the only one, or one of two behind it.
+func test_cut_off_refinery_is_tried_again_from_elsewhere() -> void:
+    for count: int in [1, 2]:
+        _setup()
+        for z in range(0, CENTER.y + 26):
+            _ts.set_land_type(Vector2i(CENTER.x + 5, z), "water")
+        for i in count:
+            _spawn_refinery(Vector2i(9, -14 * i))
+        var harvester := _spawn_loaded_harvester(Vector2i(1, 1))
+        var client := _client(harvester)
+        var mover := harvester.get_node("MovementController") as MovementController
+        _harvest(harvester)._assess_next_action()
+        _tick(1200)
+        var moves: Array[int] = [0]
+        var count_move := func() -> void: moves[0] += 1
+        mover.movement_started.connect(count_move)
+        mover.pathfinding_failed.connect(count_move)
+        _tick(600)
+        var rests := moves[0] == 0 and client.find_nearest_host(harvester) == null
+        for goal: Vector2i in [Vector2i(1, 27), Vector2i(9, 20)]:
+            _harvest(harvester).cancel_harvest(true)
+            mover.move_to(CellUtil.cell_to_world(CENTER + goal))
+            _tick_until(mover.is_idle, 40.0)
+        var across := _offset_of(harvester) == Vector2i(9, 20) and not _is_empty(harvester)
+        _harvest(harvester)._assess_next_action()
+        var emptied := _tick_until(func() -> bool: return _is_empty(harvester), 60.0)
+        _teardown()
+        var label := "%d refineries" % count
+        TestHelper.assert_true(rests, "it waits at the bank without new searches, " + label)
+        TestHelper.assert_true(across, "fixture: the player drove it round, " + label)
+        TestHelper.assert_true(emptied, "it unloads once it is on the other side, " + label)
+
+
 ## Idle units all around block the way only for the moment.
 func test_boxed_in_harvester_does_not_give_the_refinery_up() -> void:
     _setup()
@@ -441,6 +475,49 @@ func test_every_harvester_unloads_without_a_field() -> void:
                 TestHelper.assert_true(not blocked, "the dock is free afterwards, " + label)
 
 
+## True when a unit can still drive from the dock to `goal` with `taken` cells occupied.
+func _way_out(dock: Vector2i, goal: Vector2i, taken: Array[Vector2i]) -> bool:
+    var cells: Array[Vector2i] = [dock]
+    var next := 0
+    while next < cells.size() and not cells.has(goal):
+        for dx in range(-1, 2):
+            for dz in range(-1, 2):
+                var cell := cells[next] + Vector2i(dx, dz)
+                var near := absi(cell.x - dock.x) <= 14 and absi(cell.y - dock.y) <= 14
+                var free: bool = not _sh.get_building_cells().has(CellUtil.cell_key(cell))
+                free = free and _ts.get_land_type(cell) != "water"
+                if near and free and not cells.has(cell) and not taken.has(cell):
+                    cells.append(cell)
+        next += 1
+    return cells.has(goal)
+
+
+## Wait cells are handed out one after the other, as to a growing queue.
+func test_wait_cells_leave_a_way_out() -> void:
+    var lane: Array = [
+        "##############", "##############", "....", "##############", "##############"
+    ]
+    for site: String in ["open ground", "lane one cell wide"]:
+        _setup()
+        var refinery := _spawn_refinery(Vector2i(-6, 0))
+        var dock := _host(refinery)._dock_cell
+        if site != "open ground":
+            _flood_around(dock, lane)
+        var goal := dock + Vector2i(13, 0)
+        var open_before := _way_out(dock, goal, [])
+        var mover := _spawn_loaded_harvester(Vector2i(20, 0)).get_node("MovementController")
+        var taken: Array[Vector2i] = []
+        for i in 20:
+            var cell := _host(refinery).find_wait_cell(mover.get_locomotor_data())
+            if _sh.reserve_cell(cell):
+                taken.append(cell)
+        var open_after := _way_out(dock, goal, taken)
+        _teardown()
+        TestHelper.assert_true(open_before, "fixture: a way out, " + site)
+        TestHelper.assert_eq(taken.size(), 20, "a cell for each, " + site)
+        TestHelper.assert_true(open_after, "the way out stays open, " + site)
+
+
 func test_unit_parked_on_the_dock_makes_room() -> void:
     for enemy: bool in [false, true]:
         _setup()
@@ -458,3 +535,42 @@ func test_unit_parked_on_the_dock_makes_room() -> void:
         TestHelper.assert_eq(hostile, enemy, "fixture: owner")
         TestHelper.assert_eq(moved, not enemy, "only an own unit makes room, enemy=%s" % enemy)
         TestHelper.assert_eq(emptied, not enemy, "the harvester unloads, enemy=%s" % enemy)
+
+
+## Making room is not an order: the player's attack order goes on.
+func test_unit_that_makes_room_keeps_its_attack_order() -> void:
+    _setup()
+    var refinery := _spawn_refinery(Vector2i.ZERO)
+    var dock := _host(refinery)._dock_cell
+    var tank := _spawn("GDI_TITAN", dock - CENTER)
+    var target := _spawn("GDI_TITAN", dock - CENTER + Vector2i(3, 0))
+    (target.get_node("StatsComponent") as StatsComponent).player_id = 1
+    var combat := tank.get_node("CombatComponent") as CombatComponent
+    combat.set_target(target)
+    var attacks := combat.get_target() == target
+    var harvester := _spawn_loaded_harvester(Vector2i(8, 0))
+    _harvest(harvester).set_target_refinery(refinery)
+    var emptied := _tick_until(func() -> bool: return _is_empty(harvester), 40.0)
+    var moved := CellUtil.world_to_cell(tank.global_position) != dock
+    var kept := combat.get_target() == target
+    _teardown()
+    TestHelper.assert_true(attacks, "fixture: the tank has a target")
+    TestHelper.assert_true(moved and emptied, "it makes room and the harvester unloads")
+    TestHelper.assert_true(kept, "it still has its target")
+
+
+func test_wait_cell_is_free_again_when_its_unit_dies() -> void:
+    _setup()
+    var refinery := _spawn_refinery(Vector2i.ZERO)
+    var harvester := _spawn_loaded_harvester(Vector2i(8, 0))
+    _harvest(harvester).set_cargo("tiberium_green", 1.0)
+    _harvest(harvester).set_target_refinery(refinery)
+    var mover := harvester.get_node("MovementController") as MovementController
+    _tick_until(func() -> bool: return _is_empty(harvester) and mover.is_moving(), 40.0)
+    var goal := CellUtil.world_to_cell(mover.get_target_position())
+    var held: bool = _is_empty(harvester) and _sh.is_cell_reserved(goal)
+    harvester.free()
+    var free: bool = not _sh.is_cell_reserved(goal)
+    _teardown()
+    TestHelper.assert_true(held, "fixture: it leaves the dock for a cell it has reserved")
+    TestHelper.assert_true(free, "nobody holds the cell any more")

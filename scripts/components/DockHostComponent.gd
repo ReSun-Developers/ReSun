@@ -182,7 +182,7 @@ func clear_dock_cell(docker: Node) -> bool:
             continue
         var cell := find_wait_cell(mover.get_locomotor_data())
         if cell != _dock_cell:
-            mover.move_to(CellUtil.cell_to_world(cell))
+            mover.step_aside(cell)
     return occupied
 
 

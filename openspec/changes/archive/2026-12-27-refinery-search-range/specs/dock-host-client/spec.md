@@ -52,7 +52,7 @@
 ## ADDED Requirements
 
 ### Requirement: Hosts that cannot be reached are skipped
-When a client's move to its host finds no path, the client SHALL check whether the terrain alone, without units and buildings, leaves a way to the dock. If there is none, it SHALL give the slot back, emit `dock_cancelled` on its next tick, and remember the host as cut off. `find_nearest_host()` SHALL skip a host that is cut off for this client until the terrain changes (`TerrainSystem.height_snapshot_generation`, which a destroyed or repaired bridge also advances) or an order names that host. A way that only units or buildings block SHALL NOT count as cut off.
+When a client's move to its host finds no path, the client SHALL check whether the terrain alone, without units and buildings, leaves a way to the dock. If there is none, it SHALL give the slot back, emit `dock_cancelled` on its next tick, and remember the host as cut off. `find_nearest_host()` SHALL skip a host that is cut off for this client until the terrain changes (`TerrainSystem.height_snapshot_generation`, which a destroyed or repaired bridge also advances) or an order names that host. When no other host is left and the client stands somewhere else than where it last found one cut off, the nearest cut off host SHALL be returned after all, because the way can be open from there. A way that only units or buildings block SHALL NOT count as cut off.
 
 #### Scenario: Nearest refinery across a river
 - **WHEN** the nearest refinery is behind a river without a bridge and another one can be reached
@@ -61,6 +61,10 @@ When a client's move to its host finds no path, the client SHALL check whether t
 #### Scenario: The way opens
 - **WHEN** a bridge makes the way to a cut off refinery passable
 - **THEN** `find_nearest_host()` considers it again
+
+#### Scenario: Taken to the other side
+- **WHEN** the only refinery was cut off from where the harvester stood, and the player drives it round the obstacle
+- **THEN** its next search returns that refinery; at the place where it gave up, it returns null and starts no path search
 
 #### Scenario: Boxed in by units
 - **WHEN** idle units surround the harvester, so that its move finds no path

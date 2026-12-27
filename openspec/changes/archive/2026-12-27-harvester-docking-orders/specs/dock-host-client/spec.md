@@ -45,9 +45,9 @@ The dock host SHALL evict its current docker after `stale_timeout` seconds witho
 - **THEN** it stays with the refinery it has
 
 ### Requirement: Waiting units keep the dock reachable
-`find_wait_cell()` SHALL return the nearest free cell that the unit can drive to from the dock cell, ignoring other units. A wait cell SHALL NOT touch the dock cell, a pad (bib) or impassable ground, and all wait cells SHALL have the same checkerboard colour, so that units on them cannot close a ring or a passage. Where no such cell is free, any free cell off the pads SHALL do. A client SHALL reserve its wait cell until it arrives, gets the slot or is cancelled. A harvester that has nothing to do and stands on a dock cell SHALL drive to a wait cell.
+`find_wait_cell()` SHALL return the nearest free cell that the unit can drive to from the dock cell, ignoring other units. A wait cell SHALL NOT touch the dock cell, a pad (bib) or impassable ground, and all wait cells SHALL have the same checkerboard colour, so that units on them cannot close a ring or a passage. Where no such cell is free, any free cell off the pads SHALL do. A client SHALL reserve its wait cell until it arrives, gets the slot, is cancelled or leaves the world. A harvester that has nothing to do and stands on a dock cell SHALL drive to a wait cell.
 
-A docker with the slot that finds a unit idling on the dock cell SHALL send it to a wait cell and try again, unless that unit belongs to an enemy.
+A docker with the slot that finds a unit idling on the dock cell SHALL send it to a wait cell and try again, unless that unit belongs to an enemy. Making room is not an order: the unit keeps its attack target or guard area.
 
 #### Scenario: More harvesters than the surroundings hold
 - **WHEN** five or ten harvesters are sent to one refinery with no field on the map, on open ground, in a corner of the map, or where the dock opens into a passage four cells wide
@@ -56,6 +56,10 @@ A docker with the slot that finds a unit idling on the dock cell SHALL send it t
 #### Scenario: Unit parked on the dock
 - **WHEN** an own unit idles on the dock cell while a harvester approaches
 - **THEN** it drives off and the harvester unloads
+
+#### Scenario: Tank that attacks from the dock
+- **WHEN** an own tank with an attack order stands on the dock cell
+- **THEN** it makes room and keeps its target
 
 #### Scenario: Enemy unit parked on the dock
 - **WHEN** an enemy unit stands there

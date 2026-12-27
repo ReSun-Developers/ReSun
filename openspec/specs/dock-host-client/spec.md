@@ -180,7 +180,7 @@ A dock host SHALL be closed from the moment its building starts to fold up for a
 - **THEN** its host is open until the sale, which commits at once, and its harvester is released when the building is gone
 
 ### Requirement: Hosts that cannot be reached are skipped
-When a client's move to its host finds no path, the client SHALL check whether the terrain alone, without units and buildings, leaves a way to the dock. If there is none, it SHALL give the slot back, emit `dock_cancelled` on its next tick, and remember the host as cut off. `find_nearest_host()` SHALL skip a host that is cut off for this client until the terrain changes (`TerrainSystem.height_snapshot_generation`, which a destroyed or repaired bridge also advances) or an order names that host. A way that only units or buildings block SHALL NOT count as cut off.
+When a client's move to its host finds no path, the client SHALL check whether the terrain alone, without units and buildings, leaves a way to the dock. If there is none, it SHALL give the slot back, emit `dock_cancelled` on its next tick, and remember the host as cut off. `find_nearest_host()` SHALL skip a host that is cut off for this client until the terrain changes (`TerrainSystem.height_snapshot_generation`, which a destroyed or repaired bridge also advances) or an order names that host. When no other host is left and the client stands somewhere else than where it last found one cut off, the nearest cut off host SHALL be returned after all, because the way can be open from there. A way that only units or buildings block SHALL NOT count as cut off.
 
 #### Scenario: Nearest refinery across a river
 - **WHEN** the nearest refinery is behind a river without a bridge and another one can be reached
@@ -189,6 +189,10 @@ When a client's move to its host finds no path, the client SHALL check whether t
 #### Scenario: The way opens
 - **WHEN** a bridge makes the way to a cut off refinery passable
 - **THEN** `find_nearest_host()` considers it again
+
+#### Scenario: Taken to the other side
+- **WHEN** the only refinery was cut off from where the harvester stood, and the player drives it round the obstacle
+- **THEN** its next search returns that refinery; at the place where it gave up, it returns null and starts no path search
 
 #### Scenario: Boxed in by units
 - **WHEN** idle units surround the harvester, so that its move finds no path
@@ -210,9 +214,9 @@ When a client's move to its host finds no path, the client SHALL check whether t
 - **THEN** it stays with the refinery it has
 
 ### Requirement: Waiting units keep the dock reachable
-`find_wait_cell()` SHALL return the nearest free cell that the unit can drive to from the dock cell, ignoring other units. A wait cell SHALL NOT touch the dock cell, a pad (bib) or impassable ground, and all wait cells SHALL have the same checkerboard colour, so that units on them cannot close a ring or a passage. Where no such cell is free, any free cell off the pads SHALL do. A client SHALL reserve its wait cell until it arrives, gets the slot or is cancelled. A harvester that has nothing to do and stands on a dock cell SHALL drive to a wait cell.
+`find_wait_cell()` SHALL return the nearest free cell that the unit can drive to from the dock cell, ignoring other units. A wait cell SHALL NOT touch the dock cell, a pad (bib) or impassable ground, and all wait cells SHALL have the same checkerboard colour, so that units on them cannot close a ring or a passage. Where no such cell is free, any free cell off the pads SHALL do. A client SHALL reserve its wait cell until it arrives, gets the slot, is cancelled or leaves the world. A harvester that has nothing to do and stands on a dock cell SHALL drive to a wait cell.
 
-A docker with the slot that finds a unit idling on the dock cell SHALL send it to a wait cell and try again, unless that unit belongs to an enemy.
+A docker with the slot that finds a unit idling on the dock cell SHALL send it to a wait cell and try again, unless that unit belongs to an enemy. Making room is not an order: the unit keeps its attack target or guard area.
 
 #### Scenario: More harvesters than the surroundings hold
 - **WHEN** five or ten harvesters are sent to one refinery with no field on the map, on open ground, in a corner of the map, or where the dock opens into a passage four cells wide
@@ -221,6 +225,10 @@ A docker with the slot that finds a unit idling on the dock cell SHALL send it t
 #### Scenario: Unit parked on the dock
 - **WHEN** an own unit idles on the dock cell while a harvester approaches
 - **THEN** it drives off and the harvester unloads
+
+#### Scenario: Tank that attacks from the dock
+- **WHEN** an own tank with an attack order stands on the dock cell
+- **THEN** it makes room and keeps its target
 
 #### Scenario: Enemy unit parked on the dock
 - **WHEN** an enemy unit stands there

@@ -21,6 +21,8 @@ var _host_lost: bool = false
 ## Hosts that turned out to have no way to them, by instance id. The value is the
 ## terrain generation it was seen in: a repaired bridge makes the entry void.
 var _cut_off_hosts: Dictionary = {}
+## Where this unit stood when it last found a host cut off.
+var _cut_off_cell: Vector2i = NO_CELL
 ## Cell this unit has reserved next to a dock, to wait there or to be out of the way.
 var _wait_cell: Vector2i = NO_CELL
 
@@ -43,8 +45,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-    if _state != State.IDLE:
-        cancel()
+    cancel()
 
 
 func configure(data: EntityData) -> void:
@@ -235,6 +236,7 @@ func _on_pathfinding_failed() -> void:
             _cut_off_hosts[_target_host.get_instance_id()] = (
                 TerrainSystem.height_snapshot_generation
             )
+            _cut_off_cell = CellUtil.world_to_cell(get_parent().global_position)
             cancel()
             _host_lost = true
             return
@@ -319,10 +321,14 @@ func cancel() -> void:
     _reset()
 
 
+## The best host by distance and queue. One that is known to be cut off comes last, and
+## only when the unit has moved since: the way may be open from where it is now.
 func find_nearest_host(parent: Node3D, exclude: Node3D = null) -> Node3D:
     var parent_cell := CellUtil.world_to_cell(parent.global_position)
     var nearest: Node3D = null
     var nearest_cost := INF
+    var cut_off: Node3D = null
+    var cut_off_cost := INF
 
     for dock: DockHostComponent in get_tree().get_nodes_in_group(DockHostComponent.GROUP):
         var host := dock.get_parent() as Node3D
@@ -334,15 +340,19 @@ func find_nearest_host(parent: Node3D, exclude: Node3D = null) -> Node3D:
             continue
         if not DockHostComponent.owners_match(parent, host):
             continue
-        var cut_off_in: int = _cut_off_hosts.get(host.get_instance_id(), -1)
-        if cut_off_in == TerrainSystem.height_snapshot_generation:
-            continue
         var distance := Vector2(parent_cell - dock._dock_cell).length()
         var cost := distance + dock.get_effective_queue_size() * occupancy_penalty
-        if cost < nearest_cost:
+        var cut_off_in: int = _cut_off_hosts.get(host.get_instance_id(), -1)
+        if cut_off_in == TerrainSystem.height_snapshot_generation:
+            if cost < cut_off_cost:
+                cut_off_cost = cost
+                cut_off = host
+        elif cost < nearest_cost:
             nearest_cost = cost
             nearest = host
 
+    if nearest == null and parent_cell != _cut_off_cell:
+        return cut_off
     return nearest
 
 

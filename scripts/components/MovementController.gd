@@ -645,6 +645,11 @@ func return_to(target: Vector3, end_level: int) -> void:
     _retarget(target, false, end_level)
 
 
+## Makes way for another unit. Silent, so that an attack order or a guard stance goes on.
+func step_aside(cell: Vector2i) -> void:
+    _retarget(CellUtil.cell_to_world(cell), is_airborne_jumpjet())
+
+
 ## Re-target issued by this controller itself (repair, blocked-arrival settle,
 ## wait scatter, scatter, nudge). Does not emit `movement_started`.
 func _retarget(target: Vector3, keep_zone: bool = false, end_level: int = -1) -> void:
