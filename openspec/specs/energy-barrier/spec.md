@@ -17,7 +17,7 @@ A structure with `EntityData.energy_barrier` SHALL take one cell and SHALL have 
 - **THEN** the unit stops before it, unharmed
 
 ### Requirement: Units in the cell
-When a barrier is switched on, it SHALL destroy every ground unit in its cell, also those of its owner. A jumpjet that lands in the cell of a barrier that is on SHALL be destroyed. Aircraft, jumpjets in the air, units below the ground and units on a bridge SHALL NOT be harmed.
+When a barrier is switched on, it SHALL destroy every ground unit in its cell, also those of its owner. A jumpjet that lands in the cell of a barrier that is on, and a subterranean unit that comes up there, SHALL be destroyed. Aircraft, jumpjets in the air, units below the ground and units on a bridge SHALL NOT be harmed.
 
 #### Scenario: Unit in the way
 - **WHEN** an own unit, an enemy unit and a flying jumpjet are in cells of a barrier that is switched on, and a unit stands beside it

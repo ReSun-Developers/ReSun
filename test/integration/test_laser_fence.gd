@@ -546,6 +546,28 @@ func test_what_flies_or_digs_survives() -> void:
     _teardown()
 
 
+func test_digger_that_comes_up_in_the_fence_dies() -> void:
+    for way: String in ["passes", "stops", "gets a near order"]:
+        _setup()
+        _post(WEST)
+        _post(EAST)
+        var digger := _spawn("NOD_SUBTERRANEAN_APC", CENTRE + Vector2i(0, 12))
+        var mover := _order(digger, CENTRE + Vector2i(0, -12))
+        var is_below := _step_until(func() -> bool: return _cell(digger) == CENTRE)
+        TestHelper.assert_true(is_below and mover.is_underground(), "it is below the fence")
+        TestHelper.assert_true(not _is_dead(digger), "and lives")
+        match way:
+            "stops":
+                # While it turns below the ground, a stop brings it up where it is.
+                _order(digger, CENTRE + Vector2i(0, 24))
+                mover.stop()
+            "gets a near order":
+                _order(digger, CENTRE + Vector2i(1, -4))
+        TestHelper.assert_eq(mover.is_underground(), way == "passes", "%s: is it below" % way)
+        TestHelper.assert_eq(_is_dead(digger), way != "passes", "%s: is it dead" % way)
+        _teardown()
+
+
 func test_passengers_get_out_beside_the_fence() -> void:
     _setup()
     _post(WEST)
