@@ -301,227 +301,27 @@ func _run_into(phase: String) -> Node3D:
     return unit
 
 
-func test_next_unit_comes_when_one_is_lost() -> void:
-    var losses := {
+func _lose(unit: Node3D, loss: String) -> void:
+    match loss:
         "destroyed":
-        # Finished units leave their factory one after another (#667). As in the original, the
-        # next one waits until the last one is out, or will never come out, and then leaves by
-        # itself. The way to the rally point does not count. Factories and units come from the
-        # shipped data, models are not needed.
-        ## Longer than opening the door and driving out, shorter than the drive to `FAR`.
-        ## Units in the order in which they came, and the factory of each.
-        ## Orders units that need no time to build.
-        # --- One after another -------------------------------------------------------
-        # A click on a waiting unit does not send it to the end of the line.
-        # --- Units that never arrive -------------------------------------------------
-        ## Runs the first of two units into `phase` and returns it.
-        # Finished units leave their factory one after another (#667). As in the original, the
-        # next one waits until the last one is out, or will never come out, and then leaves by
-        # itself. The way to the rally point does not count. Factories and units come from the
-        # shipped data, models are not needed.
-        ## Longer than opening the door and driving out, shorter than the drive to `FAR`.
-        ## Units in the order in which they came, and the factory of each.
-        ## Orders units that need no time to build.
-        # --- One after another -------------------------------------------------------
-        # A click on a waiting unit does not send it to the end of the line.
-        # --- Units that never arrive -------------------------------------------------
-        ## Runs the first of two units into `phase` and returns it.
-        # Finished units leave their factory one after another (#667). As in the original, the
-        # next one waits until the last one is out, or will never come out, and then leaves by
-        # itself. The way to the rally point does not count. Factories and units come from the
-        # shipped data, models are not needed.
-        ## Longer than opening the door and driving out, shorter than the drive to `FAR`.
-        ## Units in the order in which they came, and the factory of each.
-        ## Orders units that need no time to build.
-        # --- One after another -------------------------------------------------------
-        # A click on a waiting unit does not send it to the end of the line.
-        # --- Units that never arrive -------------------------------------------------
-        ## Runs the first of two units into `phase` and returns it.
-        # Finished units leave their factory one after another (#667). As in the original, the
-        # next one waits until the last one is out, or will never come out, and then leaves by
-        # itself. The way to the rally point does not count. Factories and units come from the
-        # shipped data, models are not needed.
-        ## Longer than opening the door and driving out, shorter than the drive to `FAR`.
-        ## Units in the order in which they came, and the factory of each.
-        ## Orders units that need no time to build.
-        ## Returns false when the units do not come.
-        # --- One after another -------------------------------------------------------
-        # A click on a waiting unit does not send it to the end of the line.
-        # --- Units that never arrive -------------------------------------------------
-        ## Runs the first of two units into `phase` and returns it.
-        # Finished units leave their factory one after another (#667). As in the original, the
-        # next one waits until the last one is out, or will never come out, and then leaves by
-        # itself. The way to the rally point does not count. Factories and units come from the
-        # shipped data, models are not needed.
-        ## Longer than opening the door and driving out, shorter than the drive to `FAR`.
-        ## Units in the order in which they came, and the factory of each.
-        ## Orders units that need no time to build.
-        # --- One after another -------------------------------------------------------
-        # A click on a waiting unit does not send it to the end of the line.
-        # --- Units that never arrive -------------------------------------------------
-        ## Runs the first of two units into `phase` and returns it.
-        # Finished units leave their factory one after another (#667). As in the original, the
-        # next one waits until the last one is out, or will never come out, and then leaves by
-        # itself. The way to the rally point does not count. Factories and units come from the
-        # shipped data, models are not needed.
-        ## Longer than opening the door and driving out, shorter than the drive to `FAR`.
-        ## Units in the order in which they came, and the factory of each.
-        ## Orders units that need no time to build.
-        # --- One after another -------------------------------------------------------
-        # A click on a waiting unit does not send it to the end of the line.
-        # --- Units that never arrive -------------------------------------------------
-        ## Runs the first of two units into `phase` and returns it.
-        # Finished units leave their factory one after another (#667). As in the original, the
-        # next one waits until the last one is out, or will never come out, and then leaves by
-        # itself. The way to the rally point does not count. Factories and units come from the
-        # shipped data, models are not needed.
-        ## Longer than opening the door and driving out, shorter than the drive to `FAR`.
-        ## Units in the order in which they came, and the factory of each.
-        ## Orders units that need no time to build.
-        # --- One after another -------------------------------------------------------
-        # A click on a waiting unit does not send it to the end of the line.
-        # --- Units that never arrive -------------------------------------------------
-        ## Runs the first of two units into `phase` and returns it.
-        func(unit: Node3D) -> void:
-# Finished units leave their factory one after another (#667). As in the original, the
-# next one waits until the last one is out, or will never come out, and then leaves by
-# itself. The way to the rally point does not count. Factories and units come from the
-# shipped data, models are not needed.
+            (unit.get_node("HealthComponent") as HealthComponent).kill(null)
+        "freed":
+            unit.free()
+        "loaded":
+            unit.get_parent().remove_child(unit)
+        "carried":
+            unit.set_meta(CarryallComponent.CARRIED_META, true)
 
-## Longer than opening the door and driving out, shorter than the drive to `FAR`.
 
-## Units in the order in which they came, and the factory of each.
-
-## Orders units that need no time to build.
-
-## Returns false when the units do not come.
-
-# --- One after another -------------------------------------------------------
-
-            # A click on a waiting unit does not send it to the end of the line.
-
-# --- Units that never arrive -------------------------------------------------
-
-## Runs the first of two units into `phase` and returns it.
-
-            # Finished units leave their factory one after another (#667). As in the original, the
-            # next one waits until the last one is out, or will never come out, and then leaves by
-            # itself. The way to the rally point does not count. Factories and units come from the
-            # shipped data, models are not needed.
-            ## Longer than opening the door and driving out, shorter than the drive to `FAR`.
-            ## Units in the order in which they came, and the factory of each.
-            ## Orders units that need no time to build.
-            # --- One after another -------------------------------------------------------
-            # A click on a waiting unit does not send it to the end of the line.
-            # --- Units that never arrive -------------------------------------------------
-            ## Runs the first of two units into `phase` and returns it.
-            # Finished units leave their factory one after another (#667). As in the original, the
-            # next one waits until the last one is out, or will never come out, and then leaves by
-            # itself. The way to the rally point does not count. Factories and units come from the
-            # shipped data, models are not needed.
-            ## Longer than opening the door and driving out, shorter than the drive to `FAR`.
-            ## Units in the order in which they came, and the factory of each.
-            ## Orders units that need no time to build.
-            # --- One after another -------------------------------------------------------
-            # A click on a waiting unit does not send it to the end of the line.
-            # --- Units that never arrive -------------------------------------------------
-            ## Runs the first of two units into `phase` and returns it.
-            # Finished units leave their factory one after another (#667). As in the original, the
-            # next one waits until the last one is out, or will never come out, and then leaves by
-            # itself. The way to the rally point does not count. Factories and units come from the
-            # shipped data, models are not needed.
-            ## Longer than opening the door and driving out, shorter than the drive to `FAR`.
-            ## Units in the order in which they came, and the factory of each.
-            ## Orders units that need no time to build.
-            # --- One after another -------------------------------------------------------
-            # A click on a waiting unit does not send it to the end of the line.
-            # --- Units that never arrive -------------------------------------------------
-            ## Runs the first of two units into `phase` and returns it.
-
-# Finished units leave their factory one after another (#667). As in the original, the
-# next one waits until the last one is out, or will never come out, and then leaves by
-# itself. The way to the rally point does not count. Factories and units come from the
-# shipped data, models are not needed.
-
-## Longer than opening the door and driving out, shorter than the drive to `FAR`.
-
-## Units in the order in which they came, and the factory of each.
-
-## Orders units that need no time to build.
-
-## Returns false when the units do not come.
-
-# --- One after another -------------------------------------------------------
-
-            # A click on a waiting unit does not send it to the end of the line.
-
-# --- Units that never arrive -------------------------------------------------
-
-## Runs the first of two units into `phase` and returns it.
-
-            # Finished units leave their factory one after another (#667). As in the original, the
-            # next one waits until the last one is out, or will never come out, and then leaves by
-            # itself. The way to the rally point does not count. Factories and units come from the
-            # shipped data, models are not needed.
-            ## Longer than opening the door and driving out, shorter than the drive to `FAR`.
-            ## Units in the order in which they came, and the factory of each.
-            ## Orders units that need no time to build.
-            # --- One after another -------------------------------------------------------
-            # A click on a waiting unit does not send it to the end of the line.
-            # --- Units that never arrive -------------------------------------------------
-            ## Runs the first of two units into `phase` and returns it.
-
-# Finished units leave their factory one after another (#667). As in the original, the
-# next one waits until the last one is out, or will never come out, and then leaves by
-# itself. The way to the rally point does not count. Factories and units come from the
-# shipped data, models are not needed.
-
-## Longer than opening the door and driving out, shorter than the drive to `FAR`.
-
-## Units in the order in which they came, and the factory of each.
-
-## Orders units that need no time to build.
-
-# --- One after another -------------------------------------------------------
-
-            # A click on a waiting unit does not send it to the end of the line.
-
-# --- Units that never arrive -------------------------------------------------
-
-## Runs the first of two units into `phase` and returns it.
-
-# Finished units leave their factory one after another (#667). As in the original, the
-# next one waits until the last one is out, or will never come out, and then leaves by
-# itself. The way to the rally point does not count. Factories and units come from the
-# shipped data, models are not needed.
-
-## Longer than opening the door and driving out, shorter than the drive to `FAR`.
-
-## Units in the order in which they came, and the factory of each.
-
-## Orders units that need no time to build.
-
-# --- One after another -------------------------------------------------------
-
-            # A click on a waiting unit does not send it to the end of the line.
-
-# --- Units that never arrive -------------------------------------------------
-
-## Runs the first of two units into `phase` and returns it.
-
-            (unit.get_node("HealthComponent") as HealthComponent).kill(null),
-        "freed": func(unit: Node3D) -> void: unit.free(),
-        "loaded": func(unit: Node3D) -> void: unit.get_parent().remove_child(unit),
-        "carried": func(unit: Node3D) -> void: unit.set_meta(CarryallComponent.CARRIED_META, true),
-    }
+func test_next_unit_comes_when_one_is_lost() -> void:
     for phase: String in ["delay", "exit", "rally"]:
-        for loss: String in losses:
+        for loss: String in ["destroyed", "freed", "loaded", "carried"]:
             _setup()
             var unit := _run_into(phase)
             var before := _units.size()
             if before == 2:
                 _order(TANK)
-            losses[loss].call(unit)
+            _lose(unit, loss)
             _run(DT * 3)
             if before == 1:
                 TestHelper.assert_eq(_units.size(), 2, "%s in %s: next at once" % [loss, phase])
