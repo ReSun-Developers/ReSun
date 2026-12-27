@@ -126,6 +126,17 @@ The system SHALL load persisted graphics settings on boot and apply them to the 
 - **WHEN** the match world is replaced and a new environment scene is instantiated
 - **THEN** the persisted graphics settings are re-applied to the new scene without requiring a restart
 
+### Requirement: Stored Medium follows its shadow change
+Graphics settings are stored field by field, and the preset Medium used the shadow quality Low before #580. When the stored preset is Medium and every stored value is that of the old Medium, loading SHALL raise the shadow quality to Medium and store it. This SHALL happen once, so that a shadow quality Low chosen later is kept.
+
+#### Scenario: Unchanged old Medium
+- **WHEN** the game loads settings that were stored by the old Medium
+- **THEN** the shadow quality is Medium and the picker shows Medium
+
+#### Scenario: Own choice
+- **WHEN** another stored value differs from Medium, or Low is chosen after the change was carried over
+- **THEN** the shadow quality stays Low
+
 ### Requirement: Graphics settings apply in the runtime editor scenes
 The Map Editor and Asset Browser scenes SHALL receive the persisted graphics settings on load, applied through the same applier as gameplay, so authoring previews match what the player will see.
 

@@ -64,6 +64,12 @@ func _exit_tree() -> void:
     _unregister()
 
 
+## Takes the revealer off the map. It comes back with the next physics tick, so the
+## caller switches this component off (a vehicle on a Carryall's hook sees nothing).
+func suspend() -> void:
+    _unregister()
+
+
 ## The entity's global position is already its footprint center (set from
 ## `CellUtil.cell_origin_to_world` on placement / map load), so no footprint
 ## offset is applied.

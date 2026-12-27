@@ -164,6 +164,21 @@ image.save()
 
 Load the saved PNG into the material. The exporter then copies the file byte for byte.
 
+## Walls and fences
+
+A wall or fence takes one cell and joins what stands on its four sides. Its GLB contains all pieces for all
+shapes, in place, and the engine shows those that fit. `ArtData.connects_to` lists the art ids it joins.
+
+- Each piece is a mesh object whose name ends in `__` and four hex digits, such as `arm__aaaa`. Objects with
+  other names always show.
+- The digits say for which neighbours the piece shows. Add up the neighbours: north (Blender +Y) 1, east (+X) 2,
+  south 4, west 8. That gives a number m from 0 to 15, and bit m of the digits is on if the piece shows.
+- So an arm to the north is `aaaa`, to the east `cccc`, to the south `f0f0` and to the west `ff00`. `0001` shows
+  without neighbours, `1000` only with south and west, `ffff` always.
+- Copies of a piece can share their mesh. All pieces share one material.
+- The damaged body needs the same shapes. Its pieces may be different ones.
+- A gate is joined at its two ends only and needs no pieces, nor does a tower.
+
 ## Export and import
 
 1. Export with **File → Export → glTF 2.0**, format GLB, default options. Images must be PNG: JPEG has no alpha.

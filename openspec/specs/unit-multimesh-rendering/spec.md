@@ -152,7 +152,7 @@ Every region bucket SHALL carry four floats of custom data per instance. The fir
 - **THEN** the tombstone keeps the destroyed unit's colour
 
 ### Requirement: Model baking with merged surfaces
-The system SHALL bake each unit or socket model's GLB subnodes into a single `ArrayMesh` at first use, transforming subnode vertex positions, normals and tangents by the subnode's transform relative to the model root. Triangle surfaces that share a material and a vertex format SHALL become one surface, without losing vertices or any vertex channel. Surfaces that differ in material or vertex format, and skinned surfaces that differ in skin or skeleton, SHALL stay separate. In a model baked with body clips, all bone indices SHALL refer to one palette, so surfaces of different skins, and rigid ones, merge there too. Baked results SHALL be cached per model path and set of body clips.
+The system SHALL bake each unit or socket model's GLB subnodes into a single `ArrayMesh` at the latest when it is first used, transforming subnode vertex positions, normals and tangents by the subnode's transform relative to the model root. Triangle surfaces that share a material and a vertex format SHALL become one surface, without losing vertices or any vertex channel. Surfaces that differ in material or vertex format, and skinned surfaces that differ in skin or skeleton, SHALL stay separate. In a model baked with body clips, all bone indices SHALL refer to one palette, so surfaces of different skins, and rigid ones, merge there too. Baked results SHALL be cached per model path and set of body clips.
 
 #### Scenario: Shared material merges
 - **WHEN** a model with several subnodes that use one material and the same vertex format is baked
@@ -177,6 +177,25 @@ The system SHALL bake each unit or socket model's GLB subnodes into a single `Ar
 #### Scenario: Bake cache reuse
 - **WHEN** a second unit with the same body or socket model is registered
 - **THEN** no re-bake occurs and the cached mesh is reused
+
+### Requirement: Unit models are baked ahead of time
+When `BatchLoader` has loaded a model that a unit of the active game shows as its body or socket, the system SHALL bake it before the first unit of that type appears, with the unit's body clips. Transforming, clip sampling, LOD generation and merging SHALL run on a worker thread. The steps that need the main thread SHALL run for at most one model per frame. A bake made ahead SHALL have the same content as one made at first use.
+
+#### Scenario: First unit of a preloaded type
+- **WHEN** a unit's model was loaded for the sidebar and its first unit appears later
+- **THEN** the baked model is already in the cache and the unit uses it
+
+#### Scenario: Several types at once
+- **WHEN** several unit types unlock together and their models are loaded
+- **THEN** their bakes are completed in separate frames
+
+#### Scenario: Unit before its turn
+- **WHEN** a unit appears while its model waits for its bake, or while the worker thread is baking it
+- **THEN** the model is baked at once, the unit is drawn in the same frame, and the bake made ahead does not replace the mesh in use
+
+#### Scenario: Model of a structure
+- **WHEN** a loaded model belongs only to structures
+- **THEN** it is not baked
 
 ### Requirement: Baked mesh LODs
 Baked meshes dense enough to be simplified SHALL carry LODs that the renderer selects automatically. Every LOD SHALL cover all merged source surfaces in their baked position. No LOD SHALL deviate from the full mesh by more than about one pixel at the widest camera zoom on a 1280x720 viewport, because the directional shadow pass always draws the coarsest LOD. For a model with body clips this SHALL also hold while its joints are bent as far as the clips bend them.
