@@ -69,6 +69,20 @@ static var _frame_cells_gen: int = -1
 ## entries (crushed infantry).
 static var _frame_cells_grid_gen: int = -1
 const CELL_KEY_OFFSET: int = 1024
+## Surface level of an aircraft in the air. No cell has a surface there, so an
+## aircraft overhead neither blocks a cell nor is steered around.
+const AIR_LEVEL: int = 99
+## Rings searched for a cell to land on when the ordered one is unsuitable.
+const LANDING_SCAN_RADIUS: int = 8
+## Height above the ground at which a landed aircraft comes to rest. Above 0 it
+## hovers there, e.g. with a load on the hook.
+var rest_height: float = 0.0:
+    set(value):
+        rest_height = value
+        _idle_snapped = false
+## Replaces the check whether the aircraft may come down on a cell:
+## func(cell: Vector2i) -> bool.
+var landing_rule: Callable = Callable()
 var _state: State = State.IDLE:
     set(value):
         var was_in_motion := is_in_motion()
@@ -121,6 +135,12 @@ var _jumpjet_air_height: float = 0.0
 var _is_hover: bool = false
 var _is_jumpjet: bool = false
 var _is_subterranean: bool = false
+var _is_fly: bool = false
+var _flight_height: float = 0.0
+var _moves_to_shroud: bool = true
+var _landing_locomotor: Locomotor = null
+## Terrain state in which the aircraft came to rest.
+var _rest_generation: int = -1
 var _hybrid_active: bool = false
 var _land_on_arrival: bool = false
 var _landing_retries: int = 0
@@ -146,6 +166,8 @@ func configure(data: EntityData) -> void:
     movement_zone = data.movement_zone
     rotation_speed = data.rotation_speed
     _speed_leptons = data.speed
+    _flight_height = data.flight_level
+    _moves_to_shroud = data.move_to_shroud
     _apply_speed()
 
 
@@ -232,6 +254,11 @@ func apply_locomotor(data: Locomotor, rules: GlobalRules = null) -> void:
     _is_hover = data.is_hover
     _is_jumpjet = data.is_jumpjet
     _is_subterranean = data.is_subterranean
+    _is_fly = data.is_fly
+    if _is_fly and resolved_rules:
+        _landing_locomotor = resolved_rules.get_locomotor(data.landing_locomotor)
+        if _flight_height <= 0.0:
+            _flight_height = resolved_rules.flight_level * (CellUtil.CELL_SIZE / 256.0)
     if data.hover_height_override > 0.0:
         _hover_height = data.hover_height_override
     elif resolved_rules:
@@ -459,6 +486,17 @@ func _vertical_split_factor() -> float:
     return 0.5
 
 
+## True while the unit is off the ground: a jumpjet in the air or an aircraft that
+## has not come down.
+func is_airborne() -> bool:
+    return _surface_level == AIR_LEVEL or is_airborne_jumpjet()
+
+
+## True while a subterranean unit travels below the surface.
+func is_underground() -> bool:
+    return _is_subterranean and _hybrid_active and _state != State.IDLE
+
+
 func is_airborne_jumpjet() -> bool:
     return _is_jumpjet and _vertical_state != VerticalState.GROUND
 
@@ -535,6 +573,9 @@ func tick(delta: float) -> void:
 
 
 func stop() -> void:
+    if _is_fly and _state != State.IDLE:
+        _stop_flight()
+        return
     if _state == State.IDLE:
         return
     if _state == State.ROTATING or _state == State.AT_GATE:
@@ -542,8 +583,7 @@ func stop() -> void:
         return
     if _state == State.WAIT:
         var final_pos := _waypoints[_waypoints.size() - 1]
-        var dist := _parent.global_position.distance_to(final_pos)
-        if dist < 0.1:
+        if _ground_distance(_parent.global_position, final_pos) < 0.1:
             var final_cell := CellUtil.world_to_cell(final_pos)
             if _exact_target or not _is_cell_occupied(final_cell):
                 _finish_stop()
@@ -565,10 +605,10 @@ func stop() -> void:
                 else:
                     next_waypoint = CellUtil.cell_to_world(free_cell)
         else:
-            var dist_to_next := (next_waypoint - _parent.global_position).length()
-            if dist_to_next > CellUtil.CELL_SIZE:
-                var dir := (next_waypoint - _parent.global_position).normalized()
-                var candidate := _parent.global_position + dir * CellUtil.CELL_SIZE
+            var to_next := next_waypoint - _parent.global_position
+            to_next.y = 0.0
+            if to_next.length() > CellUtil.CELL_SIZE:
+                var candidate := _parent.global_position + to_next.limit_length(CellUtil.CELL_SIZE)
                 var candidate_cell := CellUtil.world_to_cell(candidate)
                 var current_cell := CellUtil.world_to_cell(_parent.global_position)
                 if candidate_cell != current_cell:
@@ -601,7 +641,9 @@ func _end_move(release_cell: Vector2i, announce: bool) -> void:
     _state = State.IDLE
     _idle_snapped = false
     SpatialHash.instance.release_cell(release_cell, _surface_level)
-    CellReservation.instance.release_all(_parent)
+    # An aircraft keeps its landing place until its next flight.
+    if not _is_fly:
+        CellReservation.instance.release_all(_parent)
     if debug_show_path:
         DebugVisualizer.clear_path(get_path())
     if not announce:
@@ -701,6 +743,10 @@ func _set_target_position(
     if end_level < 0:
         end_level = _level_on_cell(target_cell)
 
+    if _is_fly:
+        _set_flight_target(target, exact_target or keep_zone, bounded, internal)
+        return
+
     # Jumpjet flight decision before any ground booking: fly when airborne,
     # when attacking from the air, or when the target is far; otherwise walk
     # on the ground like infantry (default zone GROUND).
@@ -712,12 +758,12 @@ func _set_target_position(
             # caller asked to keep the zone (e.g. combat approach to a distant
             # target), matching the normal-move fly-when-far rule.
             if not fly_move and _locomotor_data.jumpjet_fly_distance > 0.0:
-                var fly_dist := _parent.global_position.distance_to(target)
+                var fly_dist := _ground_distance(_parent.global_position, target)
                 fly_move = fly_dist > _locomotor_data.jumpjet_fly_distance
         elif _vertical_state != VerticalState.GROUND:
             fly_move = true
         else:
-            var fly_dist := _parent.global_position.distance_to(target)
+            var fly_dist := _ground_distance(_parent.global_position, target)
             var fly_threshold: float = _locomotor_data.jumpjet_fly_distance
             fly_move = fly_threshold > 0.0 and fly_dist > fly_threshold
 
@@ -820,7 +866,7 @@ func _set_target_position(
                     path = PackedVector3Array([target])
                     path_levels = PackedInt32Array([end_level])
         elif _is_subterranean and _locomotor_data:
-            var dig_dist := _parent.global_position.distance_to(target)
+            var dig_dist := _ground_distance(_parent.global_position, target)
             var dig_threshold: float = _locomotor_data.subterranean_dig_distance
             if path.is_empty() or (dig_threshold > 0.0 and dig_dist > dig_threshold):
                 hybrid_fallback = true
@@ -1154,6 +1200,10 @@ func _physics_process(delta: float) -> void:
         _last_physics_frame = frame
         _scattered_this_frame.clear()
 
+    if _is_fly:
+        _tick_flight(delta)
+        return
+
     match _state:
         State.ROTATING:
             _handle_rotating(delta)
@@ -1292,7 +1342,7 @@ func _handle_moving_movement(delta: float) -> void:
     var direction := steering_dir
 
     var final_pos := _waypoints[_waypoints.size() - 1]
-    var dist_to_final := parent_pos.distance_to(final_pos)
+    var dist_to_final := _ground_distance(parent_pos, final_pos)
     var repulsion_weight := clampf(dist_to_final / (cell_radius * 4.0), 0.0, 1.0)
 
     var parent_cell := CellUtil.world_to_cell(parent_pos)
@@ -1405,13 +1455,11 @@ func _handle_moving_movement(delta: float) -> void:
                 _state = State.WAIT
             return
 
-        # A jumpjet's Y is owned by the vertical state machine, so its arrival
-        # step is measured on the XZ plane. Leaving the hover height in the
-        # vector lets the Y difference consume the step budget and strand the
-        # unit short of the stop.
+        # The arrival is measured on the ground plane for every unit: hover units and
+        # jumpjets travel above the waypoint, and a waypoint set by `stop()` has no
+        # height at all. A height difference never closes, so it would strand the unit.
         var to_final := final_pos - _parent.global_position
-        if _is_jumpjet:
-            to_final.y = 0.0
+        to_final.y = 0.0
         var approach_step := to_final.limit_length(
             (
                 move_speed
@@ -1423,15 +1471,9 @@ func _handle_moving_movement(delta: float) -> void:
                 * delta
             )
         )
-        # Jumpjets hover above terrain, so arrival is measured on the XZ plane.
-        var arrival_dist: float = (
-            Vector2(approach_step.x, approach_step.z).length()
-            if _is_jumpjet
-            else approach_step.length()
-        )
-        if arrival_dist < 0.001:
+        if approach_step.length() < 0.001:
             if not _is_jumpjet:
-                _parent.global_position.y = _memoized_smooth_height(_parent.global_position)
+                _snap_to_terrain()
             if _is_jumpjet and _land_on_arrival and _vertical_state != VerticalState.GROUND:
                 _vertical_state = VerticalState.DESCENDING
             _end_move(CellUtil.world_to_cell(_parent.global_position), true)
@@ -1441,7 +1483,7 @@ func _handle_moving_movement(delta: float) -> void:
             if not _parent.is_inside_tree():
                 return
         else:
-            _parent.global_position += Vector3(approach_step.x, 0.0, approach_step.z)
+            _parent.global_position += approach_step
             _snap_to_terrain(delta)
     else:
         # A parameter/position mismatch (repulsion, tangent-vs-curve, lerp lag)
@@ -1503,29 +1545,25 @@ func _handle_wait(delta: float) -> void:
     if _exact_target or not _is_cell_occupied(final_cell):
         var cell_center := CellUtil.cell_to_world(final_cell)
         var wait_target := _sub_slot_position if _has_sub_slot else cell_center
-        if _is_jumpjet:
-            _parent.global_position.x = lerpf(_parent.global_position.x, wait_target.x, 0.3)
-            _parent.global_position.z = lerpf(_parent.global_position.z, wait_target.z, 0.3)
-        else:
-            _parent.global_position = _parent.global_position.lerp(wait_target, 0.3)
-        var wait_arrival_dist: float = (
-            (
-                Vector2(
-                    _parent.global_position.x - wait_target.x,
-                    _parent.global_position.z - wait_target.z,
-                )
-                . length()
-            )
-            if _is_jumpjet
-            else _parent.global_position.distance_to(wait_target)
-        )
-        if wait_arrival_dist < 0.05:
-            if not _is_jumpjet:
+        # The unit keeps its own height: the target is a point on the map, at height 0.
+        wait_target.y = _parent.global_position.y
+        _parent.global_position = _parent.global_position.lerp(wait_target, 0.3)
+        var has_arrived := _parent.global_position.distance_to(wait_target) < 0.05
+        if not _is_jumpjet:
+            if has_arrived:
                 _parent.global_position = wait_target
+            _snap_to_terrain()
+        if has_arrived:
             if _is_jumpjet and _land_on_arrival and _vertical_state != VerticalState.GROUND:
                 _vertical_state = VerticalState.DESCENDING
             _end_move(final_cell, true)
         return
+
+
+## Distance on the ground plane, for everything that asks how far a unit still has to
+## go: its height above a waypoint is no way to travel.
+static func _ground_distance(a: Vector3, b: Vector3) -> float:
+    return Vector2(a.x - b.x, a.z - b.z).length()
 
 
 func squaref(v: float) -> float:
@@ -2085,7 +2123,7 @@ func _update_ramp_speed(delta: float) -> void:
 
     if _locomotor_data.decelerate and not _waypoints.is_empty():
         # Decelerate: compute braking envelope from remaining distance
-        var dist_remaining := _waypoints[_waypoints.size() - 1].distance_to(_parent.global_position)
+        var dist_remaining := _ground_distance(get_target_position(), _parent.global_position)
         var decel_limit := sqrt(2.0 * _ramp_decel_rate * dist_remaining)
         # Only apply crawl floor while braking envelope is the limiting term.
         # This lets fresh moves start from 0, while still preventing Zeno creep near arrival.
@@ -2094,3 +2132,208 @@ func _update_ramp_speed(delta: float) -> void:
             if _rules:
                 var crawl_floor: float = move_speed * _rules.ramp_crawl_fraction
                 _ramp_speed = maxf(_ramp_speed, crawl_floor)
+
+
+# --- Flight (fly locomotors) ---
+#
+# Aircraft fly straight at their target, over everything, and come down on the
+# topmost surface of the cell they stop on.
+
+
+## Straight flight to `target`. A target the aircraft may not come down on is
+## replaced by the nearest cell where it may, unless `keep_target` is set.
+func _set_flight_target(target: Vector3, keep_target: bool, bounded: bool, internal: bool) -> void:
+    if not keep_target:
+        target = CellUtil.cell_to_world(find_landing_cell(CellUtil.world_to_cell(target), bounded))
+    target.y = _surface_height_at(target)
+    CellReservation.instance.reserve_sub_slot(
+        CellUtil.world_to_cell(target), _parent, -1, AIR_LEVEL
+    )
+    _exact_target = keep_target
+    _has_sub_slot = false
+    _waypoints = PackedVector3Array([_parent.global_position, target])
+    _waypoint_levels = PackedInt32Array([AIR_LEVEL, AIR_LEVEL])
+    _bake_spline()
+    _spline_t = 0.0
+    if is_instance_valid(_rotation_target):
+        _rotation_yaw = _rotation_target.global_rotation.y
+    _state = State.ROTATING
+    if debug_show_path:
+        DebugVisualizer.draw_path(get_path(), _parent.global_position, _waypoints, 0)
+    if not internal:
+        movement_started.emit()
+
+
+func _tick_flight(delta: float) -> void:
+    if _state == State.IDLE:
+        _settle(delta)
+        return
+    _surface_level = AIR_LEVEL
+    _approach_height(_flight_height, delta)
+    var target := get_target_position()
+    var to_target := target - _parent.global_position
+    to_target.y = 0.0
+    var aligned := face_toward(target, delta)
+    if _state == State.ROTATING and not aligned:
+        return
+    _state = State.MOVING
+    var step := move_speed * _speed_jitter * _veteran_speed_mult * delta
+    if to_target.length() > step:
+        _parent.global_position += to_target.normalized() * step
+        return
+    _parent.global_position += to_target
+    var cell := CellUtil.world_to_cell(target)
+    # The cell may have been taken since the order.
+    if not _exact_target and not can_land_on(cell):
+        var free := find_landing_cell(cell)
+        if free != cell:
+            _set_flight_target(CellUtil.cell_to_world(free), false, false, true)
+            return
+    SpatialHash.instance.release_cell(cell, _top_level(cell))
+    _end_move(cell, true)
+
+
+## Comes to rest, or stays up while there is something below.
+func _settle(delta: float) -> void:
+    var generation: int = TerrainSystem.height_snapshot_generation
+    if (
+        _idle_snapped
+        and _parent.global_position == _last_position
+        and _rest_generation == generation
+    ):
+        return
+    if _surface_level == AIR_LEVEL:
+        var cell := CellUtil.world_to_cell(_parent.global_position)
+        if not can_land_on(cell):
+            _approach_height(_flight_height, delta)
+            return
+        # Taken from here on, so that nothing drives below while it comes down.
+        _surface_level = _top_level(cell)
+    var before := _parent.global_position.y
+    _approach_height(rest_height, delta)
+    _idle_snapped = _parent.global_position.y == before
+    _last_position = _parent.global_position
+    _rest_generation = generation
+
+
+## Flies on to the next cell and stops there, like a ground unit.
+func _stop_flight() -> void:
+    var ahead := Vector3.ZERO
+    if _state == State.MOVING:
+        ahead = get_target_position() - _parent.global_position
+        ahead.y = 0.0
+    var stop_pos := _parent.global_position + ahead.limit_length(CellUtil.CELL_SIZE)
+    _set_flight_target(stop_pos, false, false, true)
+
+
+func _approach_height(height: float, delta: float) -> void:
+    var climb := move_speed * 0.5 * delta
+    var target_y := _surface_height_at(_parent.global_position) + height
+    _parent.global_position.y = move_toward(_parent.global_position.y, target_y, climb)
+
+
+## True when an aircraft has come down to its rest height.
+func is_settled() -> bool:
+    var rest_y := _surface_height_at(_parent.global_position) + rest_height
+    return (
+        _state == State.IDLE
+        and _surface_level != AIR_LEVEL
+        and absf(_parent.global_position.y - rest_y) < 0.01
+    )
+
+
+## False when an order of the local player may not send this unit to `cell`: some
+## types do not fly to ground that was never explored (TS `MoveToShroud`).
+func accepts_destination(cell: Vector2i) -> bool:
+    return (
+        _moves_to_shroud
+        or not ShroudSystem.is_grid_ready()
+        or ShroudSystem.cell_state_to_local(cell) != ShroudSystem.STATE_SHROUD
+    )
+
+
+func can_land_on(cell: Vector2i) -> bool:
+    if landing_rule.is_valid():
+        return landing_rule.call(cell)
+    return is_clear_landing(cell)
+
+
+## True when the cell is free and firm ground: the topmost surface counts, so a
+## bridge deck is fine where the ground below it is not.
+func is_clear_landing(cell: Vector2i) -> bool:
+    if not BoundsSystem.is_in_play_area(cell):
+        return false
+    var level := _top_level(cell)
+    if _landing_locomotor and not can_stand_on(_landing_locomotor, cell):
+        return false
+    return not _is_cell_occupied(cell, level) and not _is_air_claimed(cell)
+
+
+## True when another aircraft flies to `cell` or waits above it. The spatial hash
+## knows aircraft in the air by where they are, not by where they come down. Of
+## several that wait for one cell, the first in its slots may land.
+func _is_air_claimed(cell: Vector2i) -> bool:
+    if not _is_fly:
+        return false
+    for slot in CellSubPositions.get_slot_count():
+        var claimant := CellReservation.instance.get_slot_owner(cell, slot, AIR_LEVEL)
+        if claimant:
+            return claimant != _parent
+    return false
+
+
+## True when the topmost surface of `cell` is passable for `mover`.
+static func can_stand_on(mover: Locomotor, cell: Vector2i) -> bool:
+    var land: String = TerrainSystem.get_land_type(cell, _top_level(cell))
+    return Pathfinder._is_terrain_passable(mover, land, cell)
+
+
+## Nearest cell the aircraft may come down on; `cell` itself when there is none.
+func find_landing_cell(cell: Vector2i, bounded: bool = false) -> Vector2i:
+    return CellUtil.spiral_first_free(
+        cell,
+        LANDING_SCAN_RADIUS,
+        func(c: Vector2i) -> bool:
+            if bounded and not BoundsSystem.is_in_order_area(c):
+                return true
+            return not can_land_on(c)
+    )
+
+
+## Nearest cell to `stop_pos` from which an aircraft reaches `target_pos` and which
+## no other aircraft has taken. The own cell when there is none.
+func find_firing_cell(stop_pos: Vector3, target_pos: Vector3, reach: float) -> Vector2i:
+    var is_unfit := func(cell: Vector2i) -> bool:
+        var gap := target_pos - CellUtil.cell_to_world(cell)
+        if Vector2(gap.x, gap.z).length() > reach:
+            return true
+        return _is_cell_occupied(cell) or _is_air_claimed(cell)
+    var wanted := CellUtil.world_to_cell(stop_pos)
+    var found := CellUtil.spiral_first_free(wanted, LANDING_SCAN_RADIUS, is_unfit)
+    if is_unfit.call(found):
+        return CellUtil.world_to_cell(_parent.global_position)
+    return found
+
+
+## Puts a unit that was carried onto the topmost surface of `cell`, standing still.
+func place_at_rest(cell: Vector2i) -> void:
+    _parent.global_position = CellUtil.cell_to_world(cell)
+    _parent.global_position.y = _surface_height_at(_parent.global_position)
+    _surface_level = _top_level(cell)
+    _last_position = _parent.global_position
+    _idle_snapped = false
+    if is_instance_valid(_rotation_target):
+        _rotation_yaw = _rotation_target.global_rotation.y
+        _apply_facing(-_rotation_target.global_transform.basis.z)
+
+
+static func _top_level(cell: Vector2i) -> int:
+    return TerrainSystem.get_cell_surface_levels(cell).back()
+
+
+static func _surface_height_at(pos: Vector3) -> float:
+    var cell := CellUtil.world_to_cell(pos)
+    var level := _top_level(cell)
+    if level > 0:
+        return TerrainSystem.get_cell_surface_height(cell, level)
+    return TerrainSystem.get_height_at_world_smooth(pos)

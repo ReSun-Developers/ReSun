@@ -81,7 +81,12 @@ func _on_arrived(_position: Vector3) -> void:
     var entity := get_parent() as Node3D
     if not entity or not entity.is_inside_tree():
         return
-    if entity.global_position.distance_to(transport.global_position) > BOARD_RANGE:
+    var offset := transport.global_position - entity.global_position
+    # A jumpjet arrives in the air and only then comes down.
+    var mover := entity.get_node_or_null("MovementController") as MovementController
+    if mover and mover.is_airborne_jumpjet():
+        offset.y = 0.0
+    if offset.length() > BOARD_RANGE:
         return
     var t := transport.get_node_or_null("TransportComponent") as TransportComponent
     if not t or not DockHostComponent.owners_match(entity, transport):

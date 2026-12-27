@@ -146,4 +146,4 @@ static func _is_airborne(stats: StatsComponent) -> bool:
     if not is_instance_valid(entity):
         return false
     var mc := entity.get_node_or_null("MovementController") as MovementController
-    return mc != null and mc.is_airborne_jumpjet()
+    return mc != null and mc.is_airborne()

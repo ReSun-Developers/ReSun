@@ -159,9 +159,10 @@ func remove_passenger() -> bool:
 # --- Passenger loading / unloading ---
 
 
-## A stationary transport with a free seat can take another passenger.
+## A stationary transport with a free seat can take another passenger, unless it
+## hangs below a Carryall.
 func can_accept_passenger() -> bool:
-    if current_passengers >= passengers:
+    if current_passengers >= passengers or CarryallComponent.is_carried(get_parent()):
         return false
     return not _is_transport_moving()
 
@@ -201,6 +202,10 @@ func execute_unload() -> void:
     _unloading = true
     _unload_timer = 0.0
     _eject_next()
+
+
+func is_unloading() -> bool:
+    return _unloading
 
 
 ## Cancel a pending unload; remaining passengers stay aboard.

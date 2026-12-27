@@ -63,7 +63,7 @@ The editor SHALL save the remaining amount of a painted or partly erased resourc
 - **THEN** it loads as a full crystal of that type with 150 of 150 health
 
 ### Requirement: Erase tool
-The editor SHALL reduce Tiberium amount on cells via click+drag, using Strength and Radius.
+The editor SHALL reduce Tiberium amount on cells via click+drag, using Strength and Radius. Strength SHALL be applied once per cell per stroke, like painting. Erase SHALL only touch harvestable resource entities and SHALL leave every other entity alone, on the map and in the saved data.
 
 #### Scenario: Erase reduces amount
 - **WHEN** Erase is active and the player clicks a cell with a pod
@@ -72,6 +72,14 @@ The editor SHALL reduce Tiberium amount on cells via click+drag, using Strength 
 #### Scenario: Erase despawns at zero
 - **WHEN** Erase reduces a pod's amount to ≤ 0
 - **THEN** the pod entity is removed from the scene
+
+#### Scenario: Stroke erases a cell once
+- **WHEN** the player holds the button and the brush passes over the same cell several times
+- **THEN** Strength is removed from that cell once, and again only with a new click
+
+#### Scenario: Erase over a tree, building or unit
+- **WHEN** the Erase brush passes over a cell that tracks a resource tree, a building or a unit
+- **THEN** the entity stays on the map, in `_painted_entities` and in the saved map
 
 ### Requirement: Place Tree tool
 
@@ -92,6 +100,10 @@ The editor SHALL place the active game's primary resource-tree spawner entity on
 #### Scenario: No primary tree registered
 - **WHEN** the active game registers no candidate resource-tree spawner
 - **THEN** the tool logs a warning and leaves any existing entity on the cell in place
+
+#### Scenario: Delete a placed tree
+- **WHEN** the player selects a tree that was just placed and deletes it
+- **THEN** its model and its map entry are removed together
 
 #### Scenario: Place tree is single-click only
 - **WHEN** the player drags while Place Tree is active

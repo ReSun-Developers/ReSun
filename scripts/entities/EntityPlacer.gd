@@ -74,6 +74,7 @@ func start_preview(entity_data: EntityData) -> void:
 func update_preview_position(world_pos: Vector3) -> void:
     if is_instance_valid(_preview):
         _preview.position = world_pos
+        WallConnections.refresh(_preview)
 
 
 func finalize_preview(player_id: int) -> Node3D:
