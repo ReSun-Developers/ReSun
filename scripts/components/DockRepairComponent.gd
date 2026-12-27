@@ -56,8 +56,13 @@ func _clear_plate(docker: Node) -> void:
                 continue
             # Straight outwards, so that several units do not head for the same cell.
             var out := pad + (cell - pad) * 2
-            if cell == pad or not _host.is_cell_available(out):
-                out = _host.find_wait_cell(movement.get_locomotor_data())
+            var locomotor := movement.get_locomotor_data()
+            if (
+                cell == pad
+                or not _host.is_cell_available(out)
+                or not _host._can_cross(cell, out, locomotor)
+            ):
+                out = _host.find_wait_cell(locomotor)
             movement.step_aside(out)
 
 

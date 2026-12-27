@@ -450,6 +450,28 @@ func test_units_on_the_plate_make_room_for_the_next_one() -> void:
     _teardown()
 
 
+func test_nobody_is_sent_onto_water() -> void:
+    # The nearest free cells beside the depot are water, which a tank cannot enter.
+    _setup()
+    for x in range(-9, 10):
+        for z in range(-9, 10):
+            if x <= -2 or z <= -2:
+                _ts.set_land_type(CENTER + Vector2i(x, z), "water")
+    var depot := _spawn(DEPOT, Vector2i.ZERO)
+    var parked: Array[Node3D] = []
+    for offset: Vector2i in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 1), Vector2i.ZERO]:
+        parked.append(_spawn(TANK, offset))
+    var hurt := _spawn(TANK, Vector2i(6, 0), DAMAGE)
+    _click([hurt], depot)
+    _tick(300)
+    for unit in parked:
+        TestHelper.assert_true(not _on_plate(unit), "parked ones make room: %s" % _cell(unit))
+    _tick(1500)
+    TestHelper.assert_eq(_missing(hurt), 0, "the tank is repaired")
+    TestHelper.assert_true(not _on_plate(hurt), "and leaves over land: %s" % _cell(hurt))
+    _teardown()
+
+
 func test_enemy_unit_is_not_moved() -> void:
     _setup()
     var depot := _spawn(DEPOT, Vector2i.ZERO)
