@@ -53,10 +53,13 @@ func resolve(
         var guard_order := _synthesized_guard_area(sm, target, target_pos, modifiers, target_level)
         return OrderResolution.new(CursorState.Type.GUARD, [guard_order])
 
+    var refused := _is_destination_refused(locals, target_cell)
     if modifiers.get(OrderResult.MOD_FORCE_MOVE, false):
         var move_cursor := CursorState.Type.MOVE
         var move_orders: Array[OrderResult] = []
-        if _has_movable(sm):
+        if refused:
+            move_cursor = CursorState.Type.MOVE_BLOCKED
+        elif _has_movable(sm):
             move_orders.append(
                 _synthesized_move(sm, null, target_pos, modifiers, target_level, false)
             )
@@ -72,7 +75,7 @@ func resolve(
                 orders = OrderResolver.resolve_all(
                     locals, target, target_cell, target_pos, modifiers
                 )
-            elif _has_movable(sm):
+            elif _has_movable(sm) and not refused:
                 orders = [_synthesized_move(sm, null, target_pos, modifiers, target_level, false)]
     else:
         orders = OrderResolver.resolve_all(locals, target, target_cell, target_pos, modifiers)
@@ -80,7 +83,10 @@ func resolve(
             if target.get_node_or_null("MovementController"):
                 orders = [_synthesized_move(sm, target, target_pos, modifiers, target_level, true)]
 
-    return OrderResolution.new(_resolve_cursor(orders, sm, target), orders)
+    var cursor := _resolve_cursor(orders, sm, target)
+    if refused and not target and orders.is_empty():
+        cursor = CursorState.Type.MOVE_BLOCKED
+    return OrderResolution.new(cursor, orders)
 
 
 ## Force-fire ground resolution: let components answer for the cell instead of
@@ -240,6 +246,19 @@ func _has_movable(sm: SelectionManager) -> bool:
             continue
         return true
     return false
+
+
+## True when nobody who can move accepts `cell` as a destination.
+func _is_destination_refused(locals: Array[SelectComponent], cell: Vector2i) -> bool:
+    var refused := false
+    for sc in locals:
+        var mover := sc.get_parent().get_node_or_null("MovementController") as MovementController
+        if mover == null:
+            continue
+        if mover.accepts_destination(cell):
+            return false
+        refused = true
+    return refused
 
 
 ## A local movable entity that can actually hold a guard-area stance.

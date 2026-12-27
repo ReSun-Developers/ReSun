@@ -145,7 +145,8 @@ func _physics_process(delta: float) -> void:
     var advance := _speed * delta
     _traveled += advance
     var target_pos := _last_known_target_pos
-    var target_valid := is_instance_valid(_target)
+    # A vehicle that a Carryall has lifted is gone from where it was aimed at.
+    var target_valid := is_instance_valid(_target) and not CarryallComponent.is_carried(_target)
     if target_valid:
         target_pos = _target.global_position
         _last_known_target_pos = target_pos

@@ -30,8 +30,10 @@ const _FOG_HIDDEN: int = 2
 ## with body clips also have {clips, clip, base_clip, clip_end, phase}.
 var _registry: Dictionary = {}
 ## region_key(Vector2i) -> {model_path -> bucket}
-## bucket: {mmi, multimesh, active_count, custom}. `custom` is the per-slot
+## bucket: {mmi, multimesh, active_count, custom, owners}. `custom` is the per-slot
 ## instance custom data as last written; the layout is in TeamColor.gdshaderinc.
+## `owners` has one element per active slot: the registry entry, socket or tombstone
+## whose `slot` it is, so that moving an instance finds its owner without a search.
 var _buckets: Dictionary = {}
 var _active_count: int = 0
 ## instance_id -> {model_path, region, slot, cell} — frozen MultiMesh ghosts of
@@ -60,6 +62,9 @@ func _ready() -> void:
     ghost_depot = GhostDepot.new()
     ghost_depot.name = "GhostDepot"
     add_child(ghost_depot)
+    var bake_queue := UnitBakeQueue.new()
+    bake_queue.name = "UnitBakeQueue"
+    add_child(bake_queue)
     ShroudSystem.state_changed.connect(_reconcile)
     TerrainSystem.grid_initialized.connect(_on_grid_reinit)
 
@@ -99,7 +104,6 @@ func register(
     if not _can_register(entity_root):
         return false
     var region := _region_key(entity_root.global_position)
-    var slot: int = -1
     var custom := Color(team_color, 0.0, 0.0, 0.0)
     var mesh: ArrayMesh = null
     var clip_set: UnitClipSet = null
@@ -115,16 +119,12 @@ func register(
         model_path = ModelBaker.bake_key(model_path, clips)
         if clip_set:
             custom = clip_set.start_settled(custom, AnimClipData.Role.IDLE, phase, _ticks)
-        slot = _alloc_slot(model_path, region, mesh, custom)
-        if slot < 0:
-            push_warning("UnitMeshRenderer: region %s full for %s" % [region, model_path])
-            return false
-    _registry[entity_root] = {
+    var entry: Dictionary = {
         "model_path": model_path,
         "mesh": mesh,
         "model_root": model_root,
         "region": region,
-        "slot": slot,
+        "slot": -1,
         "offset": model_offset,
         "hidden": false,
         "fogged": false,
@@ -134,11 +134,16 @@ func register(
         "cell": CellUtil.world_to_cell(entity_root.global_position),
         "stats": entity_root.get_node_or_null("StatsComponent") as StatsComponent,
         "turret": entity_root.get_node_or_null("TurretComponent") as TurretComponent,
-        "sockets": _alloc_sockets(sockets, region, custom),
     }
+    if not model_path.is_empty():
+        if not _alloc_slot(entry, model_path, region, mesh, custom):
+            push_warning("UnitMeshRenderer: region %s full for %s" % [region, model_path])
+            return false
+    entry["sockets"] = _alloc_sockets(sockets, region, custom)
+    _registry[entity_root] = entry
     if clip_set:
         (
-            _registry[entity_root]
+            entry
             . merge(
                 {
                     "clips": clip_set,
@@ -150,7 +155,7 @@ func register(
             )
         )
         set_process(true)
-    model_root.visible = slot < 0
+    model_root.visible = entry["slot"] < 0
     _active_count += 1
     set_physics_process(true)
     return true
@@ -165,30 +170,24 @@ func _alloc_sockets(sockets: Array, region: Vector2i, custom: Color) -> Array:
         var mesh: ArrayMesh = socket.get("mesh")
         if key.is_empty() or mesh == null:
             continue
-        var slot: int = _alloc_slot(key, region, mesh, custom)
-        if slot < 0:
+        var entry: Dictionary = {
+            "id": socket.get("id", ""),
+            "key": key,
+            "region": region,
+            "slot": -1,
+            "pivot": socket.get("pivot", Transform3D.IDENTITY),
+            "mesh": mesh,
+        }
+        if not _alloc_slot(entry, key, region, mesh, custom):
             push_warning("UnitMeshRenderer: no slot for socket %s in region %s" % [key, region])
             continue
-        (
-            entries
-            . append(
-                {
-                    "id": socket.get("id", ""),
-                    "key": key,
-                    "region": region,
-                    "slot": slot,
-                    "pivot": socket.get("pivot", Transform3D.IDENTITY),
-                    "mesh": mesh,
-                }
-            )
-        )
+        entries.append(entry)
     return entries
 
 
 func unregister(entity_root: Node3D, force: bool = false) -> void:
     if not _registry.has(entity_root):
         return
-    # Erased last: releasing one slot can move another slot of the same unit.
     _give_up_slots(entity_root, _registry[entity_root], force)
     _registry.erase(entity_root)
     if _active_count <= 0:
@@ -210,13 +209,14 @@ func _give_up_slots(entity_root: Node3D, entry: Dictionary, force: bool) -> void
             # A unit destroyed in fog keeps its frozen instance as a tombstone. It
             # already has one if it boarded a transport in fog earlier.
             _release_tombstone(entity_root.get_instance_id())
-            _tombstones[entity_root.get_instance_id()] = {
+            var ghost: Dictionary = {
                 "model_path": entry["model_path"],
                 "region": entry["region"],
                 "slot": entry["slot"],
                 "cell": entry["cell"],
                 "sockets": socket_entries,
             }
+            _add_tombstone(entity_root.get_instance_id(), ghost)
             return
         # Node-tree fallback: its frozen visual is already a depot ghost.
         if ghost_depot:
@@ -318,13 +318,22 @@ func _add_corpse(id: int, entry: Dictionary) -> void:
         _release_tombstone(corpses[0])
     var clips: UnitClipSet = entry["clips"]
     var expires := _ticks + clips.duration_ticks(AnimClipData.Role.DIE) + CORPSE_LINGER_TICKS
-    _tombstones[id] = {
+    var corpse: Dictionary = {
         "model_path": entry["model_path"],
         "region": entry["region"],
         "slot": entry["slot"],
         "expires": expires,
     }
+    _add_tombstone(id, corpse)
     _call_at(expires, id)
+
+
+## Hands the body slot of a unit that is gone over to its tombstone. Socket slots
+## keep their owner, because a tombstone takes over the socket entries themselves.
+func _add_tombstone(id: int, tombstone: Dictionary) -> void:
+    _tombstones[id] = tombstone
+    var bucket: Dictionary = _buckets[tombstone["region"]][tombstone["model_path"]]
+    bucket["owners"][tombstone["slot"]] = tombstone
 
 
 ## Frees the slot of the oldest corpse in a bucket, so that corpses never keep a
@@ -380,8 +389,13 @@ func _ensure_bucket(model_path: String, region: Vector2i, mesh: ArrayMesh) -> Di
         add_child(mmi)
         var custom := PackedColorArray()
         custom.resize(MAX_INSTANCES_PER_REGION)
+        var owners: Array[Dictionary] = []
         region_map[model_path] = {
-            "mmi": mmi, "multimesh": multimesh, "active_count": 0, "custom": custom
+            "mmi": mmi,
+            "multimesh": multimesh,
+            "active_count": 0,
+            "custom": custom,
+            "owners": owners,
         }
         _buckets[region] = region_map
     return region_map[model_path]
@@ -393,17 +407,24 @@ func _get_multimesh(model_path: String, region: Vector2i) -> MultiMesh:
     return bucket.get("multimesh", null)
 
 
-func _alloc_slot(model_path: String, region: Vector2i, mesh: ArrayMesh, custom: Color) -> int:
+## Gives `slot_owner` (see `owners` in `_buckets`) a slot and writes it to its
+## "slot", which is -1 when the region is full.
+func _alloc_slot(
+    slot_owner: Dictionary, model_path: String, region: Vector2i, mesh: ArrayMesh, custom: Color
+) -> bool:
+    slot_owner["slot"] = -1
     var bucket := _ensure_bucket(model_path, region, mesh)
     if bucket["active_count"] >= MAX_INSTANCES_PER_REGION:
         if not _evict_corpse(model_path, region):
-            return -1
+            return false
     var multimesh: MultiMesh = bucket["multimesh"]
     var count: int = bucket["active_count"]
     bucket["active_count"] = count + 1
     multimesh.visible_instance_count = count + 1
     _write_custom(bucket, count, custom)
-    return count
+    bucket["owners"].append(slot_owner)
+    slot_owner["slot"] = count
+    return true
 
 
 func _write_custom(bucket: Dictionary, slot: int, custom: Color) -> void:
@@ -436,11 +457,13 @@ func _release_slot(model_path: String, region: Vector2i, slot: int) -> void:
         return
     var multimesh: MultiMesh = bucket["multimesh"]
     var last: int = bucket["active_count"] - 1
+    var last_owner: Dictionary = bucket["owners"].pop_back()
     if slot != last:
         var last_transform: Transform3D = multimesh.get_instance_transform(last)
         multimesh.set_instance_transform(slot, last_transform)
         _write_custom(bucket, slot, bucket["custom"][last])
-        _retarget_slot(model_path, region, last, slot)
+        bucket["owners"][slot] = last_owner
+        last_owner["slot"] = slot
     bucket["active_count"] = last
     multimesh.visible_instance_count = last
     multimesh.set_instance_transform(last, Transform3D(Basis(), HIDDEN_POSITION))
@@ -452,38 +475,6 @@ func _release_slot(model_path: String, region: Vector2i, slot: int) -> void:
         region_map.erase(model_path)
         if region_map.is_empty():
             _buckets.erase(region)
-
-
-## Repoints the owner(s) of a slot after swap-remove. Scans body slots and
-## socket slots in the registry and tombstones, so twin sockets on one entity
-## do not lose track of their indices when another entity is released.
-func _retarget_slot(model_path: String, region: Vector2i, from_slot: int, to_slot: int) -> void:
-    for entity in _registry:
-        var entry: Dictionary = _registry[entity]
-        if (
-            entry["model_path"] == model_path
-            and entry["region"] == region
-            and entry["slot"] == from_slot
-        ):
-            entry["slot"] = to_slot
-        _retarget_socket_slots(entry.get("sockets", []), model_path, region, from_slot, to_slot)
-    for tkey in _tombstones:
-        var t: Dictionary = _tombstones[tkey]
-        if t["model_path"] == model_path and t["region"] == region and t["slot"] == from_slot:
-            t["slot"] = to_slot
-        _retarget_socket_slots(t.get("sockets", []), model_path, region, from_slot, to_slot)
-
-
-func _retarget_socket_slots(
-    socket_entries: Array, model_path: String, region: Vector2i, from_slot: int, to_slot: int
-) -> void:
-    for socket in socket_entries:
-        if (
-            socket["key"] == model_path
-            and socket["region"] == region
-            and socket["slot"] == from_slot
-        ):
-            socket["slot"] = to_slot
 
 
 func _physics_process(_delta: float) -> void:
@@ -581,10 +572,9 @@ func _physics_process(_delta: float) -> void:
             _migrate_sockets(entry, region)
             entry["region"] = region
             if entry["slot"] >= 0:
-                entry["slot"] = _alloc_slot(
-                    entry["model_path"], region, entry["mesh"], entry["custom"]
-                )
-                if entry["slot"] < 0:
+                if not _alloc_slot(
+                    entry, entry["model_path"], region, entry["mesh"], entry["custom"]
+                ):
                     push_warning(
                         (
                             "UnitMeshRenderer: region %s full for %s; falling back to node-tree"
@@ -643,8 +633,7 @@ func _migrate_sockets(entry: Dictionary, new_region: Vector2i) -> void:
             continue
         _release_slot(socket["key"], socket["region"], socket["slot"])
         socket["region"] = new_region
-        socket["slot"] = _alloc_slot(socket["key"], new_region, socket["mesh"], entry["custom"])
-        if socket["slot"] < 0:
+        if not _alloc_slot(socket, socket["key"], new_region, socket["mesh"], entry["custom"]):
             push_warning(
                 (
                     "UnitMeshRenderer: region %s full for socket %s; dropped until next migrate"

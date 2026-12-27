@@ -9,3 +9,5 @@ zones = PackedStringArray("Fly")
 terrain_speeds = {}
 climb_tolerance = 99
 is_fly = true
+landing_locomotor = "Track"
+stand_upright = true
