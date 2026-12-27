@@ -166,9 +166,15 @@ func _is_busy(vehicle: Node3D, mover: MovementController) -> bool:
     var transport := vehicle.get_node_or_null("TransportComponent") as TransportComponent
     if transport and transport.is_unloading():
         return true
+    # A depot lets its unit go at any time. One that was sent there after this aircraft
+    # had claimed it follows the newer order.
+    var is_in_repair := RepairClientComponent.has_order(vehicle)
+    if is_in_repair and vehicle == _vehicle:
+        return true
     var dock := vehicle.get_node_or_null("DockClientComponent") as DockClientComponent
     if (
         dock
+        and not is_in_repair
         and (
             dock.get_state() == DockClientComponent.State.ROTATING
             or dock.get_state() == DockClientComponent.State.UNLOADING
@@ -185,6 +191,7 @@ func _is_busy(vehicle: Node3D, mover: MovementController) -> bool:
 
 ## The vehicle drops what it was doing and waits.
 func _hold_still(vehicle: Node3D) -> void:
+    RepairClientComponent.abandon(vehicle)
     var harvest := vehicle.get_node_or_null("HarvestComponent") as HarvestComponent
     if harvest:
         harvest.cancel_harvest(true)

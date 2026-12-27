@@ -11,11 +11,16 @@ class_name AnimClipData extends Resource
 ## length of the clip, divided by `speed_scale`, is the time the action takes.
 ## Structures without one (walls, pavement) just appear. DEPLOY is not used.
 ##
+## SPECIAL is a moving part that is always there, such as the arm of a service depot.
+## At rest it shows the first frame of its animation `clip_name`. The structure plays
+## the animations of the GLB by name (ArtComponent.play_clip), so one entry is enough
+## for all of them. PRODUCTION, PRE_PRODUCTION and CHARGE are hidden at rest.
+##
 ## A GATE clip shows the barrier of a gate, from closed to open. It plays forward to
 ## open and backward to close, and its length is fitted to
 ## `EntityData.gate_travel_ticks`, so `speed_scale` has no effect. Power has none either.
 ##
-## Only one animation of the GLB is played. In Blender, export the scene with
+## Only one animation of the GLB is played at a time. In Blender, export the scene with
 ## "Split Animation by Object" off, or only one part will move.
 ##
 ## IDLE, MOVE, FIRE and DIE are body clips: animations inside a unit's own model,

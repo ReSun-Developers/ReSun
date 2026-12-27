@@ -186,6 +186,14 @@ func clear_dock_cell(docker: Node) -> bool:
     return occupied
 
 
+## True when `cell` is the dock cell of a host that somebody uses or waits for.
+static func is_dock_in_use(tree: SceneTree, cell: Vector2i) -> bool:
+    for dock: DockHostComponent in tree.get_nodes_in_group(GROUP):
+        if dock._dock_cell == cell:
+            return dock.current_docker != null or dock._awaiting_vacate or not dock.queue.is_empty()
+    return false
+
+
 func has_dock_type(type: String) -> bool:
     return dock_types.is_empty() or type in dock_types
 

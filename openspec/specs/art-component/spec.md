@@ -213,6 +213,22 @@ While a structure is offline, `ArtComponent` SHALL turn off every `Light3D` and 
 - **WHEN** a structure without a `BUILDUP` clip is deployed
 - **THEN** it shows its normal look from the first frame
 
+### Requirement: Clips played by name
+
+`ArtComponent.play_clip(role, clip_name, loop)` SHALL show every clip of `role` whose model has the animation `clip_name`, and play it from its start, once or in a loop. An empty `clip_name` SHALL mean the animation that the entry names. An animation played once SHALL hold its last frame, and `clip_finished(role, clip_name)` SHALL be emitted at its end. When no clip of the role has the animation, the call SHALL change nothing and return `false`. `rest_clip(role)` SHALL end the playing: a `SPECIAL` clip returns to the first frame of its entry's animation and stays visible, any other role except `ACTIVE` and `DOOR` is hidden. A `SPECIAL` clip SHALL be visible on that first frame from the start. A clip that pauses because of missing power SHALL go on when power returns. Both calls SHALL leave a `GATE` clip alone, and `play_clip` SHALL return `false` for that role.
+
+#### Scenario: Played once
+- **WHEN** a clip is played without a loop and its animation ends
+- **THEN** it holds the last frame and `clip_finished` is emitted
+
+#### Scenario: Special clip at rest
+- **WHEN** a structure with a `SPECIAL` clip is idle
+- **THEN** the clip is visible on the first frame of its entry's animation
+
+#### Scenario: Missing animation
+- **WHEN** no clip of the role has the asked animation
+- **THEN** `play_clip` returns `false` and nothing changes
+
 ### Requirement: Gate clip
 A `GATE` clip SHALL show the barrier of a gate, from closed to open. `ArtComponent` SHALL play it forward while the gate opens and backward while it closes, fitted to `EntityData.gate_travel_ticks` whatever the clip's own length and `speed_scale` are, and SHALL hold the first frame while the gate is closed and the last while it is open. A clip that is created while the gate moves or stands open SHALL start at the gate's present position. A gate without such a clip, or with a model without the named animation, SHALL work the same without a moving barrier.
 

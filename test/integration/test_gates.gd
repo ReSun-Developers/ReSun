@@ -737,6 +737,28 @@ func test_barrier_changes_to_its_damaged_model():
         _teardown()
 
 
+func test_barrier_is_not_played_by_name():
+    _setup(true)
+    var gate := _spawn_gate()
+    var art := gate.get_parent().get_node("ArtComponent") as ArtComponent
+    var health := gate.get_parent().get_node("HealthComponent") as HealthComponent
+    gate.open()
+    _play(gate, TRAVEL)
+    var plays := art.play_clip(AnimClipData.Role.GATE, "open", true)
+    TestHelper.assert_true(not plays, "the gate alone moves its barrier")
+    _play(gate, 5)
+    TestHelper.assert_true(is_equal_approx(_bar_height(gate), -LIFT), "it stays open")
+    art.rest_clip(AnimClipData.Role.GATE)
+    TestHelper.assert_true(is_equal_approx(_bar_height(gate), -LIFT), "at rest as well")
+    health.take_damage(50)
+    art.rest_clip(AnimClipData.Role.GATE)
+    TestHelper.assert_true(
+        (_gate_record(gate)["damaged_node"] as Node3D).visible, "the damaged barrier shows"
+    )
+    TestHelper.assert_true(is_equal_approx(_bar_height(gate, true), -LIFT), "and is open too")
+    _teardown()
+
+
 # --- Data --------------------------------------------------------------------
 
 

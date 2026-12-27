@@ -43,14 +43,14 @@ CombatComponent SHALL maintain one cooldown timer per weapon mount group (a body
 - **THEN** each group fires on its own cooldown without waiting for the other
 
 ### Requirement: Range checking
-CombatComponent SHALL check if the target is within firing range before firing. Range SHALL be calculated as `weapon.attack_range * CellUtil.CELL_SIZE` world units, measured on the horizontal (XZ) plane — the Y (altitude) component SHALL be ignored so hovering or elevated attackers are not pushed out of range by vertical separation. The measured distance SHALL be from the attacker to the target's **effective target point**: when the target is a structure (`StatsComponent.is_structure()` is true) and has a `FoundationComponent`, the effective target point SHALL be the nearest point on the target's foundation footprint to the attacker (the clamped projection of the attacker's position onto the footprint rectangle); otherwise it SHALL be the target's `global_position`. For weapons mounted on a `yaw_free` turret socket, being in range additionally requires turret alignment per the `turrets` capability (in-range but turret not aligned holds fire for that tick while the turret slews). For weapons that are body-mounted or mounted on a `yaw_free = false` socket, being in range additionally requires body alignment per the `combat-facing` capability.
+CombatComponent SHALL check if the target is within firing range before firing. Range SHALL be calculated as `weapon.attack_range * CellUtil.CELL_SIZE` world units, measured on the horizontal (XZ) plane — the Y (altitude) component SHALL be ignored so hovering or elevated attackers are not pushed out of range by vertical separation. A target up to `RANGE_TOLERANCE` (0.01 world units) beyond that distance SHALL still count as in range, for firing and for the decision to approach: a unit stops exactly at its range and may miss that point by the arrival tolerance of its movement. A stop cell of a ground unit SHALL leave part of this tolerance for the way there. The measured distance SHALL be from the attacker to the target's **effective target point**: when the target is a structure (`StatsComponent.is_structure()` is true) and has a `FoundationComponent`, the effective target point SHALL be the nearest point on the target's foundation footprint to the attacker (the clamped projection of the attacker's position onto the footprint rectangle); otherwise it SHALL be the target's `global_position`. For weapons mounted on a `yaw_free` turret socket, being in range additionally requires turret alignment per the `turrets` capability (in-range but turret not aligned holds fire for that tick while the turret slews). For weapons that are body-mounted or mounted on a `yaw_free = false` socket, being in range additionally requires body alignment per the `combat-facing` capability.
 
 #### Scenario: Target in range
 - **WHEN** the target's horizontal distance (ignoring Y) is less than or equal to `attack_range * CELL_SIZE`
 - **THEN** CombatComponent MAY fire (subject to cooldown and, for the mounting, turret or body alignment)
 
 #### Scenario: Target out of range
-- **WHEN** the target's horizontal distance (ignoring Y) exceeds `attack_range * CELL_SIZE`
+- **WHEN** the target's horizontal distance (ignoring Y) exceeds `attack_range * CELL_SIZE` by more than the tolerance
 - **THEN** CombatComponent SHALL issue a move command toward the target position instead of firing
 
 #### Scenario: Building edge in range fires while center is out of range
@@ -88,6 +88,10 @@ CombatComponent SHALL check if the target is within firing range before firing. 
 #### Scenario: In range but body not facing holds fire
 - **WHEN** a body-mounted or fixed-socket weapon has an in-range target outside the body facing tolerance with no live move leg
 - **THEN** CombatComponent SHALL NOT fire that tick and the body yaws toward the target instead
+
+#### Scenario: Attacker arrives a rounding error out of range
+- **WHEN** an airborne jumpjet or a ground unit ends its approach 0.001 world units beyond `attack_range * CELL_SIZE`
+- **THEN** it SHALL fire from there and SHALL NOT plan another approach
 
 ### Requirement: Weapon dispatch and damage
 When firing, CombatComponent SHALL first resolve `weapon.projectile` through the GlobalRules projectile registry. If the id resolves to a `ProjectileData`, CombatComponent SHALL instantiate `Projectile.tscn`, configure it with the projectile data, weapon, shooter, target, the ordered ground point, and the shooter's veteran-boosted effective damage, spawn it at the firing mount's muzzle transform, parent it to the match World root, and SHALL NOT apply direct damage. The muzzle transform SHALL be the firing socket's world transform composed with the socket yaw and extended by the socket `barrel_length` for turret-mounted weapons, or the entity transform offset by `WeaponData.fire_offset` for body-mounted weapons (see the `turrets` capability). If the id is empty or unresolvable, CombatComponent SHALL apply the shot through the shared `WeaponDetonation` module with the weapon, shooter, the shooter's veteran-boosted effective damage, the entity target (or null), and the ordered ground point; it SHALL NOT call `HealthComponent.take_damage` itself. The module owns victim resolution, the impact point, warhead armor math and clamping, the cell-overlay pass, and the single impact report (see the `weapon-detonation` capability).

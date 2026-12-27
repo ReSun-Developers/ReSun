@@ -163,6 +163,8 @@ var _rest_generation: int = -1
 var _hybrid_active: bool = false
 var _land_on_arrival: bool = false
 var _landing_retries: int = 0
+## The current move leads to a place to fire from, see `_spiral_bounded`.
+var _attack_approach: bool = false
 ## Exact-target move: destination stays put even when occupied (boarding a
 ## transport); the unit walks a straight final leg onto it and arrives instead
 ## of waiting for the cell to clear.
@@ -753,6 +755,8 @@ func _set_target_position(
     _exact_target = exact_target
     if not internal:
         _landing_retries = 0
+    # A re-target goes on with the approach unless it is one that lands.
+    _attack_approach = keep_zone and (_attack_approach or not internal)
     if (
         is_nan(target.x)
         or is_nan(target.y)
@@ -1512,7 +1516,7 @@ func _handle_moving_movement(delta: float) -> void:
         var cannot_stop := (
             _is_destination_unusable(final_cell, _destination_level())
             if _land_on_arrival
-            else _is_cell_occupied(final_cell)
+            else _is_destination_taken(final_cell)
         )
         if not airborne_hold and not _exact_target and cannot_stop:
             if _is_jumpjet:
@@ -1761,7 +1765,7 @@ func _handle_wait(delta: float) -> void:
         return
 
     var final_cell := CellUtil.world_to_cell(_waypoints[_waypoints.size() - 1])
-    if _exact_target or not _is_cell_occupied(final_cell):
+    if _exact_target or not _is_destination_taken(final_cell):
         var cell_center := CellUtil.cell_to_world(final_cell)
         var wait_target := _sub_slot_position if _has_sub_slot else cell_center
         # The unit keeps its own height: the target is a point on the map, at height 0.
@@ -2007,14 +2011,47 @@ func _is_cell_occupied(cell: Vector2i, level: int = -1) -> bool:
     return occ.shared_count > 0 or occ.shared_moving
 
 
+## True when a unit at its destination has to leave the cell to somebody else. Of several
+## units on their way to one cell the first one there keeps it. If each made way for the
+## others, all would go on to the same next cell together, again and again.
+func _is_destination_taken(cell: Vector2i) -> bool:
+    if not _is_cell_occupied(cell):
+        return false
+    var level := _level_on_cell(cell)
+    if level == 0 and SpatialHash.instance.is_building_solid_for(cell, _player_id):
+        return true
+    for entry in SpatialHash.instance.get_entries(cell, level):
+        var other := entry.mc as MovementController
+        if not is_instance_valid(other) or other == self:
+            continue
+        if _shares_cell and other._shares_cell:
+            continue
+        if not other._is_heading_for(cell):
+            return true
+    return false
+
+
+## True while the unit is on its way to this cell and can still go elsewhere. The state is
+## the live one: the registry learns only in the next frame that a unit has come to rest.
+func _is_heading_for(cell: Vector2i) -> bool:
+    return (
+        is_moving()
+        and not _exact_target
+        and _path_retries == 0
+        and not is_flying_mover()
+        and CellUtil.world_to_cell(get_target_position()) == cell
+    )
+
+
 ## Nearest passable cell to `cell`: the cell itself when passable, otherwise a
 ## spiral search for the closest free cell. Considers blocked cells, building
 ## footprints, gates, and present units. Public for chasing destinations
 ## (CombatComponent) that must never aim into a blocked or building cell. Falls
 ## back to the unit's own cell (always passable) when the radius is exhausted,
-## so it never returns a blocked destination.
+## so it never returns a blocked destination. For a jumpjet it is a place to fire
+## from, not to land on: any cell of the map will do.
 func find_nearest_free_cell(cell: Vector2i) -> Vector2i:
-    var free := _find_nearest_free_idle_cell(cell)
+    var free := _spiral_bounded(cell, false, _is_no_place_to_stay, true)
     if not _is_no_place_to_stay(free):
         return free
     return CellUtil.world_to_cell(_parent.global_position)
@@ -2050,16 +2087,22 @@ func _find_nearest_free_sub_slot_cell(
 ## `BoundsSystem.ORDER_EDGE_INSET`, see `BoundsSystem.is_in_order_area`) count
 ## as occupied so an occupied-cell sidestep can't push the destination past the
 ## margin. AI/auto controllers leave `bounded` false and keep unbounded
-## behavior, except jumpjets: no missing path stops them at the edge.
-func _spiral_bounded(cell: Vector2i, bounded: bool, is_occupied: Callable) -> Vector2i:
+## behavior, except jumpjets: no missing path stops them at the edge. They land
+## inside the order area, and stay on the map when they look for a place to fire from.
+func _spiral_bounded(
+    cell: Vector2i, bounded: bool, is_occupied: Callable, to_fire: bool = _attack_approach
+) -> Vector2i:
     var radius := JUMPJET_RELOCATION_RADIUS if _is_jumpjet else RELOCATION_RADIUS
     if not bounded and not _is_jumpjet:
         return CellUtil.spiral_first_free(cell, radius, is_occupied)
+    var is_in_area: Callable = (
+        BoundsSystem.is_in_map_bounds if to_fire and not bounded else BoundsSystem.is_in_order_area
+    )
     return CellUtil.spiral_first_free(
         cell,
         radius,
         func(c: Vector2i) -> bool:
-            if not BoundsSystem.is_in_order_area(c):
+            if not is_in_area.call(c):
                 return true
             return is_occupied.call(c)
     )
@@ -2320,7 +2363,9 @@ func get_order_for_target(
         null,
         target_pos,
         queued,
-        func(): move_to(target_pos),
+        func() -> void:
+            RepairClientComponent.abandon(_parent)
+            move_to(target_pos),
     )
 
 

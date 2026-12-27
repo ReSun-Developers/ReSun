@@ -1,8 +1,8 @@
 extends Node
 
-# Order-to-arrival behaviour of moves whose destination is the unit's own cell, of re-targets on a
-# bridge deck, and of the sub-slot claim of an unreachable order. Real units and the real
-# SpatialHash registry; only the deck pieces are stubs.
+# Order-to-arrival behaviour of moves whose destination is the unit's own cell or also that of
+# other units, of re-targets on a bridge deck, and of the sub-slot claim of an unreachable order.
+# Real units and the real SpatialHash registry; only the deck pieces are stubs.
 
 const MAP: Vector2i = Vector2i(64, 64)
 const CELL: Vector2i = Vector2i(60, 60)
@@ -285,3 +285,67 @@ func test_bib_under_a_deck_does_not_refuse_a_sub_slot() -> void:
     TestHelper.assert_true(on_ground != DECK_START, "a bib refuses its ground cell")
     TestHelper.assert_eq(on_deck, DECK_START, "the deck above it stays available")
     _teardown()
+
+
+## Sends one tank from each offset to CELL, all with the same speed and patience. Returns
+## the offsets from CELL at which they rest, or an empty array when one is still moving.
+func _rest_after_common_order(offsets: Array[Vector2i]) -> Array[Vector2i]:
+    var tanks: Array[Node3D] = []
+    for offset in offsets:
+        var tank := _spawn("GDI_WOLVERINE", CELL + offset)
+        _mc(tank)._speed_jitter = 1.0
+        _mc(tank)._wait_threshold = 0.3
+        tanks.append(tank)
+    for tank in tanks:
+        _mc(tank).move_to(CellUtil.cell_to_world(CELL))
+    for i in int(20.0 / DT):
+        SpatialHash.instance._physics_process(DT)
+        for tank in tanks:
+            _mc(tank).tick(DT)
+    var rest: Array[Vector2i] = []
+    for tank in tanks:
+        if not _mc(tank).is_idle():
+            return []
+        rest.append(_cell(tank) - CELL)
+    return rest
+
+
+func test_vehicles_that_reach_one_cell_together_part() -> void:
+    var groups: Array[Array] = [
+        [Vector2i(-4, 0)],
+        [Vector2i(-4, 0), Vector2i(4, 0)],
+        [Vector2i(-4, 0), Vector2i(0, 4)],
+        [Vector2i(-4, 0), Vector2i(4, 0), Vector2i(0, -4), Vector2i(0, 4)],
+    ]
+    for group in groups:
+        _setup()
+        var offsets: Array[Vector2i] = []
+        offsets.assign(group)
+        var rest := _rest_after_common_order(offsets)
+        _teardown()
+        TestHelper.assert_eq(rest.size(), group.size(), "all come to rest, from %s" % [group])
+        TestHelper.assert_eq(rest.count(Vector2i.ZERO), 1, "one has the ordered cell: %s" % [rest])
+        for cell in rest:
+            TestHelper.assert_eq(rest.count(cell), 1, "nobody shares a cell: %s" % [rest])
+            TestHelper.assert_true(cell.length() < 3.0, "nobody drives far away: %s" % [rest])
+
+
+func test_vehicle_leaves_a_destination_taken_at_the_last_moment() -> void:
+    for is_taken: bool in [false, true]:
+        _setup()
+        var tank := _spawn("GDI_WOLVERINE", CELL + Vector2i(-4, 0))
+        var mc := _mc(tank)
+        mc.move_to(CellUtil.cell_to_world(CELL))
+        for i in MAX_TICKS:
+            if _cell(tank) == CELL + Vector2i(-1, 0):
+                break
+            SpatialHash.instance._physics_process(DT)
+            mc.tick(DT)
+        TestHelper.assert_eq(_cell(tank), CELL + Vector2i(-1, 0), "fixture: next to the goal")
+        if is_taken:
+            _spawn("GDI_WOLVERINE", CELL)
+        _drive(mc)
+        var rest := _cell(tank) - CELL
+        _teardown()
+        TestHelper.assert_eq(rest == Vector2i.ZERO, not is_taken, "taken=%s: %s" % [is_taken, rest])
+        TestHelper.assert_true(rest.length() < 2.0, "it stays next to the goal: %s" % rest)

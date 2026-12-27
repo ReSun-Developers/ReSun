@@ -135,7 +135,11 @@ func _update_guard_area() -> bool:
         return false
     if _mc.is_moving():
         return false
-    if _is_within_leash(_parent.global_position):
+    # After it made room on a dock it waits: going back would keep the others off it.
+    if (
+        _is_within_leash(_parent.global_position)
+        or DockHostComponent.is_dock_in_use(get_tree(), CellUtil.world_to_cell(_guard_area_anchor))
+    ):
         _guard_area_returning = false
         return false
     if _guard_area_returning:

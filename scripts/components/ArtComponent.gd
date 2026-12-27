@@ -7,6 +7,9 @@ class_name ArtComponent extends Node3D
 signal model_loaded
 ## Emitted when a BUILDUP clip finishes and the normal art is revealed.
 signal buildup_finished
+## Emitted when a clip that play_clip() started without a loop reaches its end.
+## `clip_name` is the name given to play_clip().
+signal clip_finished(role: AnimClipData.Role, clip_name: String)
 
 @export var art_data: ArtData = null
 
@@ -699,7 +702,7 @@ func _build_clips() -> void:
             node.visible = _role_starts_visible(entry.role)
         _clips.append(record)
         _apply_clip_state(record)
-        if entry.role == AnimClipData.Role.DOOR:
+        if entry.role == AnimClipData.Role.DOOR or entry.role == AnimClipData.Role.SPECIAL:
             _rest_at_first_frame(record.get("player"), record.get("anim_name", ""))
     _sync_gate()
 
@@ -828,10 +831,18 @@ static func _resolve_clip_name(player: AnimationPlayer, clip_name: String) -> St
     return String(list[0]) if not list.is_empty() else ""
 
 
-## ACTIVE, DOOR and GATE clips are visible from the start (idle shows the door's
-## first frame); other one-shots stay hidden until triggered.
+## ACTIVE, DOOR, SPECIAL and GATE clips are visible from the start (DOOR and SPECIAL
+## rest on their first frame); other one-shots stay hidden until triggered.
 func _role_starts_visible(role: AnimClipData.Role) -> bool:
-    return role in [AnimClipData.Role.ACTIVE, AnimClipData.Role.DOOR, AnimClipData.Role.GATE]
+    return (
+        role
+        in [
+            AnimClipData.Role.ACTIVE,
+            AnimClipData.Role.DOOR,
+            AnimClipData.Role.SPECIAL,
+            AnimClipData.Role.GATE,
+        ]
+    )
 
 
 ## Applies the current power and damaged state to one clip record. ACTIVE clips
@@ -860,12 +871,14 @@ func _apply_clip_state(record: Dictionary) -> void:
         if not _cover.is_empty() and not is_same(record, _cover):
             if is_instance_valid(record.get("node")):
                 record["node"].visible = false
-        elif entry.role == AnimClipData.Role.DOOR or is_producing:
+        elif _role_starts_visible(entry.role) or is_producing or record.get("shown", false):
             if is_instance_valid(record.get("node")):
                 record["node"].visible = true
         if not powered and not is_same(record, _cover):
             if one_shot != null and one_shot.is_playing():
                 one_shot.pause()
+        elif powered and record.has("playing"):
+            _set_player_running(one_shot, record["playing"], true)
         return
     var use_damaged := _show_variant(record)
     _set_player_running(
@@ -1056,6 +1069,70 @@ func _cover_with(record: Dictionary) -> void:
     refresh_visual()
     for clip in _clips:
         _apply_clip_state(clip)
+
+
+# --- Clips played by name ----------------------------------------------------
+
+
+## Shows the clips of `role` and plays their animation `clip_name` from its start,
+## once or in a loop. An empty name plays the animation the art names. Played once,
+## it holds its last frame until the next play_clip() or rest_clip(), and
+## `clip_finished` is emitted. False when the art has no such animation or has not
+## loaded yet; nothing changes then and no signal follows, so do not wait for it.
+## Gameplay must not wait for it in any case: a clip is only visual.
+## GATE clips are refused: the state of the gate alone poses them.
+func play_clip(role: AnimClipData.Role, clip_name: String = "", loop: bool = false) -> bool:
+    var plays := false
+    if role == AnimClipData.Role.GATE:
+        return plays
+    for record in _clips:
+        if record["entry"].role != role:
+            continue
+        var player: AnimationPlayer = record["player"]
+        var anim_name: String = clip_name if not clip_name.is_empty() else record["anim_name"]
+        if player == null or not player.has_animation(anim_name) or player.speed_scale <= 0.0:
+            continue
+        plays = true
+        if not record.has("wired"):
+            record["wired"] = true
+            player.animation_finished.connect(_on_named_clip_finished.bind(record))
+        player.get_animation(anim_name).loop_mode = (
+            Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
+        )
+        # Keeping the pose avoids one frame of the bind pose in between.
+        player.stop(true)
+        player.play(anim_name)
+        record["playing"] = anim_name
+        record["requested"] = clip_name
+        record["shown"] = true
+        _apply_clip_state(record)
+    return plays
+
+
+## Ends what play_clip() started: a SPECIAL clip goes back to its first frame, any
+## other is hidden.
+func rest_clip(role: AnimClipData.Role) -> void:
+    if role == AnimClipData.Role.GATE:
+        return
+    for record in _clips:
+        if record["entry"].role != role:
+            continue
+        record.erase("playing")
+        record["shown"] = false
+        if record["player"]:
+            record["player"].stop()
+        if _role_starts_visible(role):
+            _rest_at_first_frame(record["player"], record["anim_name"])
+        else:
+            record["node"].visible = false
+
+
+func _on_named_clip_finished(anim_name: StringName, record: Dictionary) -> void:
+    # The player may also run for a door or a production exit.
+    if record.get("playing", "") != String(anim_name):
+        return
+    record.erase("playing")
+    clip_finished.emit(record["entry"].role, record["requested"])
 
 
 # --- Gate --------------------------------------------------------------------
