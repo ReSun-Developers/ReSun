@@ -1,19 +1,27 @@
 ## ADDED Requirements
 
 ### Requirement: BatchLoader manages batched async model loading
-`BatchLoader` SHALL be an autoload singleton that coordinates model loading across the application. It SHALL maintain a queue of model paths, fire `ResourceLoader.load_threaded_request()` in controlled batches, poll for completion, and signal when each model is available.
+`BatchLoader` SHALL be an autoload singleton that coordinates model loading across the application. It SHALL maintain a queue of model paths, fire `ResourceLoader.load_threaded_request()` in controlled batches, poll for completion, and signal for each path whether its model is available or could not be loaded.
 
 #### Scenario: Batch preload fires requests in controlled batch size
 - **WHEN** `BatchLoader.preload_batch(paths)` is called with N paths
 - **THEN** it SHALL fire up to `BATCH_SIZE` concurrent `load_threaded_request()` calls and hold the remaining paths in a queue until prior requests complete
+
+#### Scenario: Urgent paths
+- **WHEN** `preload_batch(paths, true)` is called while other paths are queued
+- **THEN** these paths SHALL be loaded before the queued ones, and a path that was queued already SHALL NOT be loaded twice
 
 #### Scenario: Model becomes available after batch load completes
 - **WHEN** a threaded load for a model path reports `THREAD_LOAD_LOADED`
 - **THEN** `BatchLoader` SHALL store the `PackedScene` in its cache, emit `model_loaded(path)`, and fire the next queued request
 
 #### Scenario: Batch load fails for a path
-- **WHEN** a threaded load reports `THREAD_LOAD_FAILED`
-- **THEN** `BatchLoader` SHALL emit a warning, remove the path from in-flight tracking, and continue with the next queued request
+- **WHEN** a path does not exist, its threaded load fails, or the resource is not a `PackedScene`
+- **THEN** `BatchLoader` SHALL emit `model_failed(path)`, write a warning the first time, and continue with the other paths
+
+#### Scenario: Failed path is requested again
+- **WHEN** a path failed, its file is repaired, and the path is requested again
+- **THEN** `BatchLoader` SHALL load it and emit `model_loaded(path)`
 
 #### Scenario: Batch completes all paths
 - **WHEN** all queued and in-flight requests are resolved
@@ -39,38 +47,41 @@
 - **THEN** it SHALL return `true`
 
 ### Requirement: MapLoader pre-warms BatchLoader before entity creation
-`MapLoader.load_map_into()` SHALL collect all unique `model_path` values from the map's entity entries AND their deploy/undeploy targets, then call `BatchLoader.preload_batch()` before the entity creation loop.
+`MapLoader.load_map_into()` SHALL pass all models of the map's entities (see "One list of the models of an entity") to `BatchLoader.preload_batch()` before the entity creation loop.
 
 #### Scenario: Map load pre-warms models
-- **WHEN** `load_map_into()` parses a map JSON with entities that have `model_path`
-- **THEN** it SHALL call `BatchLoader.preload_batch()` with the unique model paths before creating any entities
-
-#### Scenario: Map load pre-warms deploy/undeploy targets
-- **WHEN** a map entity has `deploys_into` or `undeploys_into` set to a valid entity ID
-- **THEN** `load_map_into()` SHALL resolve the target entity's `model_path` via `EntityFactory.get_entity_data()` and include it in the preload batch
+- **WHEN** `load_map_into()` parses a map JSON
+- **THEN** the models of its entities, and of what they deploy or undeploy into, SHALL be requested before any entity is created
 
 #### Scenario: Map with no models
-- **WHEN** a map has no entities with `model_path`
-- **THEN** `load_map_into()` SHALL skip the preload call
+- **WHEN** a map has no entities with a model
+- **THEN** no load is started
 
 ### Requirement: MapEditor pre-warms all entity models on startup
-`MapEditor._ready()` SHALL collect all unique `model_path` values from `EntityFactory._entity_cache` and call `BatchLoader.preload_batch()`.
+`MapEditor._ready()` SHALL pass all models of every entity in `EntityFactory` to `BatchLoader.preload_batch()`.
 
 #### Scenario: Editor startup pre-warms all models
 - **WHEN** the MapEditor scene is loaded
-- **THEN** it SHALL call `BatchLoader.preload_batch()` with all entity model paths from EntityFactory
+- **THEN** the models of all entities SHALL be requested
 
 ### Requirement: Sidebar pre-warms models on prerequisite change
-`Sidebar` SHALL call a pre-warm method when `PrerequisiteSystem.prerequisites_changed` fires, collecting `model_path` values from newly-available build menu items AND their deploy/undeploy targets, then passing them to `BatchLoader.preload_batch()`.
+`Sidebar` SHALL pass all models of everything the player can build to `BatchLoader.preload_batch()` when it is ready and whenever `PrerequisiteSystem.prerequisites_changed` fires. This SHALL cover every tab, not only the open one.
 
 #### Scenario: Prerequisite change pre-warms new items
-- **WHEN** `prerequisites_changed` fires and new items become available in the build menu
-- **THEN** `Sidebar` SHALL call `BatchLoader.preload_batch()` with model paths for those items
-
-#### Scenario: Prerequisite change pre-warms deploy targets
-- **WHEN** a newly-available build menu item has `deploys_into` or `undeploys_into` set
-- **THEN** `Sidebar` SHALL resolve the target entity's `model_path` via `EntityFactory.get_entity_data()` and include it in the preload batch
+- **WHEN** `prerequisites_changed` fires and a new structure becomes available while the infantry tab is open
+- **THEN** its body, damaged body, turrets, clips, and the models of what it deploys or undeploys into SHALL be requested
 
 #### Scenario: Initial sidebar load pre-warms available items
 - **WHEN** `Sidebar._ready()` completes setup
-- **THEN** it SHALL pre-warm models for all initially-available build menu items and their deploy/undeploy targets
+- **THEN** the models of all initially available items SHALL be requested
+
+### Requirement: One list of the models of an entity
+`EntityModels` SHALL be the only place that decides which model files an entity can show: its body, its damaged body (structures only), the model of each socket, each clip with a model of its own, the damaged variant of `ACTIVE` clips, and the same for what it deploys or undeploys into. Each path SHALL be resolved for the active theater and listed once. Everything that loads models ahead of time SHALL use this list.
+
+#### Scenario: Structure with every kind of model
+- **WHEN** a structure has a damaged body, a clip with a damaged variant, and two sockets with the same turret model
+- **THEN** the list SHALL hold all five files once each
+
+#### Scenario: Building placed after the batch
+- **WHEN** the listed models have loaded and the structure is placed and then damaged
+- **THEN** its body, turrets, clips and damaged body SHALL be shown without another load

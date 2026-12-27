@@ -6,6 +6,8 @@ extends Node
 
 const MODEL_PATH := "res://games/ts/assets/models/nod_buggy01.glb"
 
+const LATE_MODEL := "res://test_fog_ghosts_late_model.glb"
+
 const STATS_SCRIPT: GDScript = preload("res://scripts/components/StatsComponent.gd")
 
 var _renderer: UnitMeshRenderer
@@ -285,6 +287,145 @@ func test_friendly_building_never_frozen():
     _fr._sync_buildings()
     TestHelper.assert_true(not _depot().has_ghost(friendly), "friendly building never frozen")
     TestHelper.assert_true(friendly.visible, "friendly building stays visible")
+    _teardown()
+
+
+## A ghosted enemy building at `cell`, like one that was scouted and left behind.
+func _make_ghosted_enemy(cell: Vector2i) -> Node3D:
+    var building := _make_building(cell, 1, true)
+    _enter_fog(cell)
+    TestHelper.assert_true(_depot().has_ghost(building), "setup: the enemy building is a ghost")
+    TestHelper.assert_true(not building.visible, "setup: only the ghost of it is drawn")
+    return building
+
+
+func _assert_live(building: Node3D, who: String) -> void:
+    var art := building.get_node("ArtComponent") as ArtComponent
+    TestHelper.assert_true(building.visible, "%s is visible" % who)
+    TestHelper.assert_true(not _depot().has_ghost(building), "%s leaves no ghost" % who)
+    TestHelper.assert_true(art.get_model_root().get_parent() == art, "%s has its model back" % who)
+
+
+func _change_owner(building: Node3D, player_id: int) -> void:
+    (building.get_node("StatsComponent") as StatsComponent).player_id = player_id
+
+
+func test_ghosted_building_taken_over_by_local_player_shows_at_once():
+    _setup()
+    var cell := Vector2i(40, 40)
+    var building := _make_ghosted_enemy(cell)
+    _change_owner(building, 0)
+    _assert_live(building, "the building that is now ours")
+    _reveal(cell)
+    _assert_live(building, "our building after a reveal")
+    _teardown()
+
+
+func test_ghosted_building_taken_over_by_ally_shows_at_once():
+    _setup()
+    _pm._players[2] = _pm._make_player(2, "", Color.BLUE, 1, 2, "Ally", true, 0)
+    TestHelper.assert_true(not PlayerManager.is_enemy(0, 2), "setup: player 2 is an ally")
+    var building := _make_ghosted_enemy(Vector2i(40, 40))
+    _change_owner(building, 2)
+    _assert_live(building, "the building of an ally")
+    _teardown()
+
+
+func test_ghosted_building_that_becomes_neutral_shows_at_once():
+    _setup()
+    var building := _make_ghosted_enemy(Vector2i(40, 40))
+    _change_owner(building, -1)
+    _assert_live(building, "the neutral building")
+    _teardown()
+
+
+func test_ghosted_building_taken_over_by_another_enemy_stays_a_ghost():
+    _setup()
+    _pm._players[2] = _pm._make_player(2, "", Color.BLUE, 3, 2, "Enemy 2", true, 0)
+    TestHelper.assert_true(PlayerManager.is_enemy(0, 2), "setup: player 2 is an enemy")
+    var building := _make_ghosted_enemy(Vector2i(40, 40))
+    _change_owner(building, 2)
+    TestHelper.assert_true(_depot().has_ghost(building), "still a ghost for the local player")
+    TestHelper.assert_true(not building.visible, "the live building stays hidden")
+    _teardown()
+
+
+func test_own_building_lost_to_enemy_under_fog_becomes_a_ghost():
+    _setup()
+    var cell := Vector2i(40, 40)
+    var building := _make_building(cell, 0, true)
+    _enter_fog(cell)
+    TestHelper.assert_true(building.visible, "setup: our own building is never a ghost")
+    _change_owner(building, 1)
+    TestHelper.assert_true(_depot().has_ghost(building), "the lost building is a ghost")
+    _teardown()
+
+
+## An art component whose model is still loading, on an entity at `cell`.
+func _make_loading_building(cell: Vector2i, detached: bool) -> ArtComponent:
+    var building := _make_building(cell, -1 if detached else 1, false)
+    if detached:
+        building.set_meta(EntityFactory.DETACHED_META, true)
+        building.remove_from_group("entities")
+    var data := EntityData.new()
+    data.entity_type = EntityData.EntityType.BUILDING
+    data.art_data = ArtData.new()
+    data.art_data.model_path = LATE_MODEL
+    var art := ArtComponent.new()
+    art.name = "ArtComponent"
+    BatchLoader._in_flight[LATE_MODEL] = true
+    # The factory configures an entity before it enters the tree.
+    _container.remove_child(building)
+    building.add_child(art)
+    art.configure(data)
+    _container.add_child(building)
+    TestHelper.assert_true(art.get_model_root() == null, "setup: the model is still loading")
+    return art
+
+
+func _finish_loading(art: ArtComponent) -> void:
+    var root := Node3D.new()
+    var scene := PackedScene.new()
+    scene.pack(root)
+    root.free()
+    BatchLoader._in_flight.erase(LATE_MODEL)
+    BatchLoader._cache[LATE_MODEL] = scene
+    art._on_batch_model_loaded(LATE_MODEL)
+    BatchLoader._cache.erase(LATE_MODEL)
+    TestHelper.assert_true(art.get_model_root() != null, "setup: the model has arrived")
+
+
+func test_preview_whose_model_loads_over_fog_keeps_it():
+    _setup()
+    var cell := Vector2i(40, 40)
+    _enter_fog(cell)
+    var enemy_art := _make_loading_building(cell, false)
+    _finish_loading(enemy_art)
+    TestHelper.assert_true(
+        _depot().has_ghost(enemy_art.get_parent()), "setup: a real enemy building is frozen here"
+    )
+    var art := _make_loading_building(cell, true)
+    _finish_loading(art)
+    _assert_live(art.get_parent(), "the preview")
+    _enter_fog(Vector2i(35, 40))
+    _fr._sync_buildings()
+    _assert_live(art.get_parent(), "the preview after a shroud change")
+    _teardown()
+
+
+func test_detached_crystal_over_fog_keeps_its_visual():
+    _setup()
+    var cell := Vector2i(40, 40)
+    var real := _make_tiberium(cell)
+    var preview := _make_tiberium(cell)
+    preview.set_meta(EntityFactory.DETACHED_META, true)
+    _visible_then_fog(cell)
+    TestHelper.assert_true(_depot().has_ghost(real), "setup: a real crystal is frozen here")
+    TestHelper.assert_true(not _depot().has_ghost(preview), "the preview is no ghost")
+    TestHelper.assert_true(preview.visible, "the preview is visible")
+    TestHelper.assert_true(
+        preview.get_node_or_null("Stage2") != null, "the preview keeps its crystal"
+    )
     _teardown()
 
 

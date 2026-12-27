@@ -574,10 +574,22 @@ func cancel_ready_building(player_id: int, entity_id: String) -> bool:
             # Refund exactly what was deducted for this building — production
             # deducted gradually, but the building was never placed.
             EconomyManager.add(player_id, int(entry["deducted"]), "cancel_ready:%s" % data.id)
+            _end_placement_without_entry(player_id, entity_id)
             clear_waiting_for_placement(player_id)
             production_cancelled.emit("%d:%s" % [player_id, data.buildable_queue])
             return true
     return false
+
+
+## Build mode belongs to a ready entry (#611): once the last one of `entity_id` is
+## gone, the next click on the map would place and charge the cancelled building.
+func _end_placement_without_entry(player_id: int, entity_id: String) -> void:
+    if not BuildingManager.is_build_mode or player_id != PlayerManager.get_local_player_id():
+        return
+    if BuildingManager.current_building_type.id != entity_id:
+        return
+    if not is_ready_to_place(player_id, entity_id):
+        BuildingManager.exit_build_mode()
 
 
 func clear_waiting_for_placement(player_id: int) -> void:

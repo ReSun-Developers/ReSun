@@ -85,6 +85,8 @@ static func build_entity_entry(data: Dictionary) -> Dictionary:
                 entity_entry["player_id"] = house_index
     if data.has("rotation_y"):
         entity_entry["rotation_y"] = data["rotation_y"]
+    if data.has("upgrades"):
+        entity_entry["upgrades"] = data["upgrades"]
     if data.has("current_health"):
         entity_entry["current_health"] = data["current_health"]
     for key in MapLoader.OVERRIDE_KEYS:
