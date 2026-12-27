@@ -194,7 +194,7 @@ The default look SHALL be authored in `DefaultWorldEnvironment01.tscn` and `Defa
 - **THEN** it has the default look
 
 ### Requirement: Stored settings follow the default look
-Graphics settings are stored field by field, and before #663 every preset stored the tone-mapping mode Filmic, High stored GI SDFGI and Ultra stored GI High. The first load of settings stored before SHALL replace the tone-mapping mode Filmic, and a GI mode that equals the old one of the stored preset, by the new defaults, and store them. Any other stored value SHALL stay. This SHALL happen once, so that the old values chosen later are kept.
+Graphics settings are stored field by field, and before #663 every preset stored the tone-mapping mode Filmic, High stored GI SDFGI and Ultra stored GI High. The first load of settings stored before SHALL replace the tone-mapping mode Filmic, and a GI mode that equals the old one of the stored preset, by the new defaults, and store them. Any other stored value SHALL stay. This SHALL happen once, so that the old values chosen later are kept. A settings file that cannot be read to its end SHALL NOT be written at the start, because that would delete the part behind the error.
 
 #### Scenario: Unchanged old preset
 - **WHEN** the game loads settings that were stored by an old Low, Medium, High or Ultra

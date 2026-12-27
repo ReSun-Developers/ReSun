@@ -457,6 +457,33 @@ func test_own_look_choices_are_kept():
     _restore(gs, saved)
 
 
+# A typo further down in the file: what follows it cannot be read, so writing the file at the
+# start would delete it. The keys of the player are there.
+func test_unreadable_settings_file_is_not_rewritten_at_start():
+    var gs := _get_gs()
+    if gs == null:
+        TestHelper.fail("GraphicsSettings not injected")
+        return
+    var saved := _redirect(gs)
+    for mark: String in ["", "medium_shadows_carried_over=true\n"]:
+        var good := '[graphics]\n\npreset="high"\ngi="sdfgi"\ntonemap="filmic"\n' + mark
+        for tail: String in ['\n[input]\n\ncamera_up="W"\n', "\n[input]\n\ncamera_up=KEY W\n"]:
+            var file := FileAccess.open(SCRATCH_CONFIG, FileAccess.WRITE)
+            file.store_string(good + tail)
+            file.close()
+            gs._load()
+            TestHelper.assert_eq(gs.get_value("tonemap"), "reinhard", "the new look is used")
+            TestHelper.assert_eq(gs.get_value("gi"), "off", "also for GI")
+            var stored := FileAccess.get_file_as_string(SCRATCH_CONFIG)
+            TestHelper.assert_true(stored.contains("camera_up"), "the player's keys stay")
+            TestHelper.assert_eq(
+                stored.contains("look_carried_over"),
+                not tail.contains("KEY W"),
+                "only a readable file is written"
+            )
+    _restore(gs, saved)
+
+
 # Values of #663. They must not depend on the preset, its order or the map.
 func test_every_preset_gives_the_same_look():
     var gs := _get_gs()

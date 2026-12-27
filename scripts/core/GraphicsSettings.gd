@@ -452,25 +452,30 @@ func _world_environment() -> WorldEnvironment:
 
 
 func _load() -> void:
-    var cfg := UserConfig.read(_config_path)
+    var cfg := ConfigFile.new()
+    var readable := cfg.load(_config_path) == OK
     for field in SCHEMA:
         _values[field] = cfg.get_value(SECTION, field, SCHEMA[field]["default"])
     if not cfg.has_section_key(SECTION, "resolution"):
         _values["resolution"] = _default_resolution()
     _preset = String(cfg.get_value(SECTION, PRESET_KEY, "low"))
+    var carried := {}
     if cfg.has_section(SECTION) and not cfg.has_section_key(SECTION, LOOK_CARRIED_OVER_KEY):
-        _carry_over_look()
+        carried.merge(_carry_over_look())
     if (
         cfg.has_section_key(SECTION, PRESET_KEY)
         and not cfg.has_section_key(SECTION, CARRIED_OVER_KEY)
     ):
-        _carry_over_medium()
+        carried.merge(_carry_over_medium())
+    # A file with a syntax error is read up to there. Writing it would delete the rest.
+    if readable and not carried.is_empty():
+        UserConfig.set_section(_config_path, SECTION, carried)
 
 
 ## Tone mapping and GI that still are what the stored preset set before #663 become what
 ## it sets now. Any other value is the player's own choice and stays. Runs once, so that
-## choosing the old values afterwards stays possible.
-func _carry_over_look() -> void:
+## choosing the old values afterwards stays possible. Returns what to store.
+func _carry_over_look() -> Dictionary:
     var carried := {}
     if get_value("tonemap") == OLD_TONEMAP:
         carried["tonemap"] = SCHEMA["tonemap"]["default"]
@@ -478,13 +483,13 @@ func _carry_over_look() -> void:
         carried["gi"] = SCHEMA["gi"]["default"]
     _values.merge(carried, true)
     carried[LOOK_CARRIED_OVER_KEY] = true
-    UserConfig.set_section(_config_path, SECTION, carried)
+    return carried
 
 
 ## Medium used the shadow quality Low before #580, and settings are stored field by
 ## field. Whoever has that Medium unchanged gets the new one. Runs once, so that
-## choosing Low afterwards stays possible.
-func _carry_over_medium() -> void:
+## choosing Low afterwards stays possible. Returns what to store.
+func _carry_over_medium() -> Dictionary:
     var to_write := {CARRIED_OVER_KEY: true}
     if _preset == "medium" and get_value("shadow_quality") == "low":
         _values["shadow_quality"] = PRESETS["medium"]["shadow_quality"]
@@ -492,7 +497,7 @@ func _carry_over_medium() -> void:
             to_write["shadow_quality"] = _values["shadow_quality"]
         else:
             _values["shadow_quality"] = "low"
-    UserConfig.set_section(_config_path, SECTION, to_write)
+    return to_write
 
 
 func _on_node_added(node: Node) -> void:
