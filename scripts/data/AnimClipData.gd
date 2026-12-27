@@ -14,11 +14,18 @@ class_name AnimClipData extends Resource
 ## SPECIAL is a moving part that is always there, such as the arm of a service depot.
 ## At rest it shows the first frame of its animation `clip_name`. The structure plays
 ## the animations of the GLB by name (ArtComponent.play_clip), so one entry is enough
-## for all of them. PRODUCTION, PRE_PRODUCTION and CHARGE are hidden at rest.
+## for all of them. PRODUCTION and CHARGE are hidden at rest.
 ##
 ## A GATE clip shows the barrier of a gate, from closed to open. It plays forward to
 ## open and backward to close, and its length is fitted to
 ## `EntityData.gate_travel_ticks`, so `speed_scale` has no effect. Power has none either.
+##
+## A PRE_PRODUCTION clip shows how a refinery takes the container off a harvester, from
+## an idle clamp without a container to the container inside. At rest it shows its first
+## frame. ContainerTransfer sets the pose while a harvester unloads.
+##
+## A CHARGE clip shows a weapon with `requires_charge` charging up. It is visible only
+## then, and its length is fitted to `WeaponData.charge_ticks`.
 ##
 ## Only one animation of the GLB is played at a time. In Blender, export the scene with
 ## "Split Animation by Object" off, or only one part will move.
@@ -46,6 +53,8 @@ enum Role {
 }
 
 const BODY_ROLES: Array[Role] = [Role.IDLE, Role.MOVE, Role.FIRE, Role.DIE]
+## Roles that gameplay state alone sets: neither played by name nor stopped by a blackout.
+const STATE_ROLES: Array[Role] = [Role.GATE, Role.PRE_PRODUCTION, Role.CHARGE]
 
 @export_group("Identity")
 ## How this clip is driven by the animation engine.
@@ -57,7 +66,8 @@ const BODY_ROLES: Array[Role] = [Role.IDLE, Role.MOVE, Role.FIRE, Role.DIE]
 ## Animation to play inside the GLB. Empty plays the player's first animation, or
 ## for a body clip the one named after its role ("idle", "move", "fire", "die").
 @export var clip_name: String = ""
-## Damaged-variant GLB shown in place of this clip at low health (ACTIVE and GATE only).
+## Damaged-variant GLB shown in place of this clip at low health (ACTIVE, GATE,
+## PRE_PRODUCTION and CHARGE only).
 @export var damaged_model_path: String = ""
 
 @export_group("Playback")
@@ -83,3 +93,12 @@ func body_animation_name() -> StringName:
     if not clip_name.is_empty():
         return StringName(clip_name)
     return StringName((Role.find_key(role) as String).to_lower())
+
+
+## Whether gameplay state alone sets what the clip shows.
+func is_state_clip() -> bool:
+    return role in STATE_ROLES
+
+
+func has_damaged_model() -> bool:
+    return (role == Role.ACTIVE or is_state_clip()) and not damaged_model_path.is_empty()
