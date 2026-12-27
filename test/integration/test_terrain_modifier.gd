@@ -506,6 +506,51 @@ func test_ground_units_drive_on_pavement_like_on_a_road() -> void:
     _teardown()
 
 
+## Pavement is ordinary ground for the search for a free cell and for the way out of a factory.
+func test_group_settles_on_pavement_and_a_factory_exit_may_lie_on_it() -> void:
+    _setup()
+    var pave := _data(PAVE)
+    pave.foundation = Vector2i(5, 5)
+    _bm.place_building(pave, SPOT)
+    var middle := SPOT + Vector2i(2, 2)
+    TestHelper.assert_true(_sh.is_cell_free_for_unit_exit(middle), "a unit can come out there")
+    var tank := _structure(TANK, Vector2i.ONE)
+    tank.entity_type = EntityData.EntityType.VEHICLE
+    tank.locomotor = "Track"
+    tank.speed = 5.0
+    var movers: Array[MovementController] = []
+    for x in 5:
+        var unit := _spawn(TANK, middle + Vector2i(x - 2, 10))
+        movers.append(unit.get_node("MovementController") as MovementController)
+    _sh.rebuild()
+    for mover in movers:
+        mover.move_to(CellUtil.cell_to_world(middle))
+    TestHelper.assert_true(_drive(movers), "all come to rest")
+    var ends := {}
+    for mover in movers:
+        var end := _cell_of(mover)
+        ends[end] = true
+        TestHelper.assert_eq(_ts.get_land_type(end), "pavement", "on the pavement: %s" % end)
+        var gap := (end - middle).abs()
+        TestHelper.assert_true(maxi(gap.x, gap.y) <= 1, "around the ordered cell: %s" % end)
+    TestHelper.assert_true(ends.has(middle), "one of them in it")
+    TestHelper.assert_eq(ends.size(), movers.size(), "each in its own cell")
+    _teardown()
+
+
+func test_power_mode_does_not_offer_pavement() -> void:
+    _setup()
+    _bm.place_building(_data(PAVE), SPOT)
+    TestHelper.assert_eq(_ts.get_land_type(SPOT), "pavement", "fixture: paved")
+    OrderSystem.set_generator(PowerOrderGenerator.new())
+    var result := OrderSystem.resolve(null, SPOT, CellUtil.cell_to_world(SPOT), {})
+    OrderSystem.cancel()
+    TestHelper.assert_eq(result.cursor, CursorState.Type.POWER_BLOCKED, "nothing to switch")
+    TestHelper.assert_eq(result.orders.size(), 0, "and no order")
+    TestHelper.assert_true(not _data(PAVEMENT).can_switch_power(), "nor by its data")
+    _teardown()
+
+
 func test_tiberium_does_not_spread_onto_pavement() -> void:
     _setup()
     TestHelper.assert_true(_sh.is_cell_free_for_resource(SPOT), "clear ground takes it")
@@ -628,6 +673,34 @@ func test_unit_that_is_stopped_below_pavement_comes_up_beside_it() -> void:
     var end := _surfaces_at(mover)
     TestHelper.assert_eq(_ts.get_land_type(end), "clear", "beside it: %s" % end)
     TestHelper.assert_true(Rect2i(SPOT, Vector2i(8, 8)).grow(1).has_point(end), "right beside it")
+    _teardown()
+
+
+## Ticks the units until they rest. Returns whether they do.
+func _drive(movers: Array[MovementController]) -> bool:
+    for i in 6000:
+        _sh._physics_process(0.05)
+        for mover in movers:
+            mover.tick(0.05)
+        if movers.all(func(mover: MovementController) -> bool: return mover.is_idle()):
+            return true
+    return false
+
+
+func test_stopped_unit_that_finds_its_way_up_taken_does_not_go_on_to_the_old_target() -> void:
+    _setup()
+    var mover := _dig_below_pavement()
+    mover.stop()
+    var exit := CellUtil.world_to_cell(mover.get_target_position())
+    TestHelper.assert_eq(_ts.get_land_type(exit), "clear", "fixture: it digs to open ground")
+    _spawn(TANK, exit)
+    _sh.rebuild()
+    var at_rest := _drive([mover] as Array[MovementController])
+    var end := _cell_of(mover)
+    TestHelper.assert_true(at_rest, "it comes to rest")
+    TestHelper.assert_true(end != exit, "not in the taken cell")
+    var gap := (end - exit).abs()
+    TestHelper.assert_eq(maxi(gap.x, gap.y), 1, "right beside it: %s, %s" % [end, exit])
     _teardown()
 
 

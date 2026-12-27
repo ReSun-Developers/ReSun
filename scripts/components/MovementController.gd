@@ -557,6 +557,9 @@ func _dig_past_closed_ground(cell: Vector2i) -> bool:
     var exit := _find_burrow_exit(cell)
     if exit == cell:
         return false
+    # The last order is over: a unit that finds the exit taken looks for a cell around it.
+    _exact_target = false
+    _ordered_cell = exit
     move_to_point(CellUtil.cell_to_world(exit), true)
     _hybrid_active = true
     return true
