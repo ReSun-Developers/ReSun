@@ -99,6 +99,14 @@ than the role, and `speed_scale` changes the speed.
 Animated units always use the team-colour shader, also without a mask, so their material must be opaque and
 follow the rules below. Each clip change blends over about 0.13 seconds.
 
+## Factory doors
+
+The door of a factory is a GLB of its own with the role `DOOR`. Its rest pose is the closed door, from the
+ground up to the edge of the hall's ceiling, because the engine measures it: units that are higher than the
+door are cut off at the upper back edge of its bounds while they leave. If the ceiling ends somewhere else,
+set `exit_edge` in the factory's `ArtData`: the distance from the origin towards the exit, and the height. The
+door should start slowly and be open at the end of the clip, which must not take longer than `exit_delay`.
+
 ## Gates
 
 The barrier of a gate is a GLB of its own, with one clip that starts closed and ends open. The posts are the

@@ -237,7 +237,7 @@ func _collect_entities():
         var parent: Node3D = ent.get_parent() as Node3D
         if not parent:
             continue
-        if camera.is_position_behind(parent.global_position):
+        if camera.is_position_behind(parent.global_position) or ExitClip.is_hiding(parent):
             continue
 
         var size := _get_selection_size(ent, parent)

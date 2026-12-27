@@ -410,6 +410,80 @@ func _release_sockets(socket_entries: Array) -> void:
         _release_slot(socket["key"], socket["region"], socket["slot"])
 
 
+## Draws a unit that is leaving a factory cut off as `edge` and `heights` say (see
+## ExitClip.gdshaderinc). Its body and sockets move to buckets of their own, so all
+## other units keep the plain shader. A unit in fog keeps the cut it was last seen with.
+func set_exit_clip(entity_root: Node3D, edge: Vector3, heights: Vector3) -> void:
+    var entry: Dictionary = _registry.get(entity_root, {})
+    for part in _clippable_parts(entry):
+        var is_new := not _is_cut(part)
+        if is_new:
+            var whole: Dictionary = {"key": part[_key_name(part)], "mesh": part["mesh"]}
+            var key := "%s|exit:%d" % [whole["key"], entity_root.get_instance_id()]
+            if not _move_to_bucket(part, key, ExitClipMesh.of(part["mesh"])):
+                continue
+            part.merge({"whole": whole, "exit_key": key}, true)
+        if is_new or not entry["fogged"]:
+            var mmi: MultiMeshInstance3D = _buckets[part["region"]][part[_key_name(part)]]["mmi"]
+            mmi.material_override = ExitClipMesh.override_for(part["mesh"])
+            ExitClipMesh.set_cut(mmi, edge, heights)
+
+
+## True while a unit in fog is drawn as it was last seen.
+func is_ghost(entity_root: Node3D) -> bool:
+    return _registry.get(entity_root, {}).get("fogged", false)
+
+
+## Draws the unit as a whole again, together with the others of its kind. False when
+## that has to wait: the unit is in fog, or its region has no free instance.
+func clear_exit_clip(entity_root: Node3D) -> bool:
+    if is_ghost(entity_root):
+        return false
+    var entry: Dictionary = _registry.get(entity_root, {})
+    var done := true
+    for part in _clippable_parts(entry):
+        if _is_cut(part):
+            var whole: Dictionary = part["whole"]
+            done = _move_to_bucket(part, whole["key"], whole["mesh"]) and done
+    return done
+
+
+## Whether an instance is in the bucket that set_exit_clip() made for it. A unit that got
+## another model since then is not.
+func _is_cut(part: Dictionary) -> bool:
+    return part.get("exit_key", "") == part[_key_name(part)]
+
+
+## The body and the sockets of a unit that are drawn as instances.
+func _clippable_parts(entry: Dictionary) -> Array:
+    return ([entry] + entry.get("sockets", [])).filter(
+        func(part: Dictionary) -> bool: return part.get("slot", -1) >= 0
+    )
+
+
+func _key_name(slot_owner: Dictionary) -> String:
+    return "model_path" if slot_owner.has("model_path") else "key"
+
+
+## Gives an instance another mesh in its region, with its pose and custom data as they
+## are on display. False, and nothing changes, when the region is full.
+func _move_to_bucket(slot_owner: Dictionary, key: String, mesh: ArrayMesh) -> bool:
+    var region: Vector2i = slot_owner["region"]
+    var old_key: String = slot_owner[_key_name(slot_owner)]
+    var old_slot: int = slot_owner["slot"]
+    var old: Dictionary = _buckets[region][old_key]
+    if not _alloc_slot(slot_owner, key, region, mesh, old["custom"][old_slot]):
+        slot_owner["slot"] = old_slot
+        return false
+    _get_multimesh(key, region).set_instance_transform(
+        slot_owner["slot"], (old["multimesh"] as MultiMesh).get_instance_transform(old_slot)
+    )
+    slot_owner[_key_name(slot_owner)] = key
+    slot_owner["mesh"] = mesh
+    _release_slot(old_key, region, old_slot)
+    return true
+
+
 func _can_register(entity_root: Node3D) -> bool:
     if entity_root.process_mode == Node.PROCESS_MODE_DISABLED:
         return false
