@@ -229,21 +229,6 @@ While a structure is offline, `ArtComponent` SHALL turn off every `Light3D` and 
 - **WHEN** no clip of the role has the asked animation
 - **THEN** `play_clip` returns `false` and nothing changes
 
-### Requirement: Gate clip
-A `GATE` clip SHALL show the barrier of a gate, from closed to open. `ArtComponent` SHALL play it forward while the gate opens and backward while it closes, fitted to `EntityData.gate_travel_ticks` whatever the clip's own length and `speed_scale` are, and SHALL hold the first frame while the gate is closed and the last while it is open. A clip that is created while the gate moves or stands open SHALL start at the gate's present position. A gate without such a clip, or with a model without the named animation, SHALL work the same without a moving barrier.
-
-#### Scenario: Gate opens and closes
-- **WHEN** a gate opens, stands open and closes
-- **THEN** the clip plays forward, holds its last frame and plays backward to its first
-
-#### Scenario: Model loads late
-- **WHEN** the clip is created while the gate stands open
-- **THEN** it shows its last frame at once
-
-#### Scenario: Damaged while open
-- **WHEN** an open gate drops to half health
-- **THEN** the damaged barrier replaces the intact one in the open pose
-
 ### Requirement: Posed clips
 `ArtComponent.pose_clip(role, share)` SHALL hold every clip of `role`, and its damaged model, at a share of the clip's length from 0 to 1. A clip that is created later SHALL have the last pose given. A `PRE_PRODUCTION` clip SHALL be visible on its first frame from the start.
 
@@ -261,3 +246,18 @@ A `CHARGE` clip SHALL be visible only while a weapon of the entity charges, play
 #### Scenario: Charge lost
 - **WHEN** the weapon loses its target during the charge
 - **THEN** the clip is hidden at once
+
+### Requirement: Gate clip
+A `GATE` clip SHALL show the barrier of a gate, from closed to open. `ArtComponent` SHALL play it forward while the gate opens and backward while it closes, fitted to `EntityData.gate_travel_ticks` whatever the clip's own length and `speed_scale` are, and SHALL hold the first frame while the gate is closed and the last while it is open. A clip that is created while the gate moves or stands open SHALL start at the gate's present position. A gate without such a clip, or with a model without the named animation, SHALL work the same without a moving barrier.
+
+#### Scenario: Gate opens and closes
+- **WHEN** a gate opens, stands open and closes
+- **THEN** the clip plays forward, holds its last frame and plays backward to its first
+
+#### Scenario: Model loads late
+- **WHEN** the clip is created while the gate stands open
+- **THEN** it shows its last frame at once
+
+#### Scenario: Damaged while open
+- **WHEN** an open gate drops to half health
+- **THEN** the damaged barrier replaces the intact one in the open pose
