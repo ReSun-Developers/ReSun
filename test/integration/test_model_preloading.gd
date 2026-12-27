@@ -177,12 +177,12 @@ func test_list_leaves_out_what_is_never_shown() -> void:
     var body_clip := AnimClipData.new()
     body_clip.role = AnimClipData.Role.MOVE
     body_clip.model_path = CLIP
-    var door := AnimClipData.new()
-    door.role = AnimClipData.Role.DOOR
-    door.damaged_model_path = CLIP_DAMAGED
+    var arm := AnimClipData.new()
+    arm.role = AnimClipData.Role.SPECIAL
+    arm.damaged_model_path = CLIP_DAMAGED
     var art := _art(BODY)
     art.damaged_model_path = DAMAGED
-    art.animations = [null, body_clip, door]
+    art.animations = [null, body_clip, arm]
     art.sockets = [null, SocketData.new()]
     var none: Array[String] = []
     TestHelper.assert_eq(
@@ -193,12 +193,27 @@ func test_list_leaves_out_what_is_never_shown() -> void:
     TestHelper.assert_eq(
         EntityModels.of_art(art, EntityData.EntityType.BUILDING),
         [BODY, DAMAGED] as Array[String],
-        "a structure has one; a door has no damaged variant"
+        "a structure has one; a moving part has no damaged variant"
     )
     TestHelper.assert_eq(
         EntityModels.of_art(ArtData.new(), EntityData.EntityType.BUILDING), none, "empty art"
     )
     TestHelper.assert_eq(EntityModels.of_entities([EntityData.new()]), none, "no art at all")
+
+
+func test_list_has_the_damaged_models_of_a_door() -> void:
+    for role: AnimClipData.Role in [AnimClipData.Role.DOOR, AnimClipData.Role.UNDER_DOOR]:
+        var door := AnimClipData.new()
+        door.role = role
+        door.model_path = CLIP
+        door.damaged_model_path = CLIP_DAMAGED
+        var art := _art(BODY)
+        art.animations = [door]
+        TestHelper.assert_eq(
+            EntityModels.of_art(art, EntityData.EntityType.BUILDING),
+            [BODY, CLIP, CLIP_DAMAGED] as Array[String],
+            "both models of %s" % AnimClipData.Role.find_key(role)
+        )
 
 
 func test_list_uses_the_theater_variant() -> void:

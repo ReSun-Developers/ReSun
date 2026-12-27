@@ -720,6 +720,7 @@ func _build_clips() -> void:
             var damaged := _instantiate_clip(entry, entry.damaged_model_path)
             if not damaged.is_empty():
                 record["damaged_node"] = damaged.get("node")
+                (record["damaged_node"] as Node3D).visible = false
                 record["damaged_player"] = damaged.get("player")
                 record["damaged_anim_name"] = _configure_player(damaged.get("player"), entry, true)
         var node: Node3D = record.get("node")
@@ -729,6 +730,7 @@ func _build_clips() -> void:
         _apply_clip_state(record)
         if entry.role == AnimClipData.Role.DOOR or entry.role == AnimClipData.Role.SPECIAL:
             _rest_at_first_frame(record.get("player"), record.get("anim_name", ""))
+            _sync_damaged_door(record)
         elif entry.role in [AnimClipData.Role.PRE_PRODUCTION, AnimClipData.Role.FILL]:
             _apply_pose(record)
     _sync_gate()
@@ -880,8 +882,9 @@ func _apply_clip_state(record: Dictionary) -> void:
     for key: String in ["node", "damaged_node"]:
         if is_instance_valid(record.get(key)):
             ModelLights.set_powered(record[key], powered)
+    var is_shown := _cover.is_empty() and (_power_online or not entry.hidden_offline)
     if entry.is_state_clip():
-        _show_variant(record)
+        _show_variant(record, is_shown)
         if entry.role == AnimClipData.Role.CHARGE and not record.get("shown", false):
             _hide_clip(record)
         return
@@ -893,18 +896,17 @@ func _apply_clip_state(record: Dictionary) -> void:
             and one_shot.is_playing()
         )
         if not _cover.is_empty() and not is_same(record, _cover):
-            if is_instance_valid(record.get("node")):
-                record["node"].visible = false
+            _hide_clip(record)
         elif _role_starts_visible(entry.role) or is_producing or record.get("shown", false):
-            if is_instance_valid(record.get("node")):
-                record["node"].visible = true
+            _show_variant(record, true)
         if not powered and not is_same(record, _cover):
             if one_shot != null and one_shot.is_playing():
                 one_shot.pause()
         elif powered and record.has("playing"):
             _set_player_running(one_shot, record["playing"], true)
+        _sync_damaged_door(record)
         return
-    var use_damaged := _show_variant(record)
+    var use_damaged := _show_variant(record, is_shown)
     _set_player_running(
         record.get("player"), record.get("anim_name", ""), powered and not use_damaged
     )
@@ -915,14 +917,12 @@ func _apply_clip_state(record: Dictionary) -> void:
     )
 
 
-## Shows the intact or the damaged model of a clip and returns whether it is the
-## damaged one.
-func _show_variant(record: Dictionary) -> bool:
+## Shows the intact or the damaged model of a clip, or hides both, and returns whether it
+## is the damaged one.
+func _show_variant(record: Dictionary, is_shown: bool) -> bool:
     var damaged_node: Node3D = record.get("damaged_node")
     var use_damaged := _is_damaged and is_instance_valid(damaged_node)
     var node: Node3D = record.get("node")
-    var entry: AnimClipData = record["entry"]
-    var is_shown := _cover.is_empty() and (_power_online or not entry.hidden_offline)
     if is_instance_valid(node):
         node.visible = is_shown and not use_damaged
     if is_instance_valid(damaged_node):
@@ -1019,15 +1019,42 @@ func _set_door_open(open: bool) -> void:
         var entry: AnimClipData = record.get("entry")
         if entry == null or entry.role != AnimClipData.Role.DOOR:
             continue
-        var node: Node3D = record.get("node")
-        if is_instance_valid(node):
-            node.visible = _cover.is_empty()
+        _show_variant(record, _cover.is_empty())
         var player: AnimationPlayer = record.get("player")
         var anim_name: String = record.get("anim_name", "")
         if player == null or anim_name.is_empty():
             continue
         player.speed_scale = entry.speed_scale
         _play_on(player, anim_name, open)
+        _sync_damaged_door(record)
+
+
+## Puts the damaged model of a door clip where the intact one is and lets it run on in the
+## same time, whatever the length of its own animation is. The intact one leads, also while
+## it is hidden, so ExitClip and `clip_finished` do not depend on the damage.
+func _sync_damaged_door(record: Dictionary) -> void:
+    var player: AnimationPlayer = record.get("player")
+    var damaged: AnimationPlayer = record.get("damaged_player")
+    if player == null or damaged == null or player.assigned_animation.is_empty():
+        return
+    if (record["entry"] as AnimClipData).role not in AnimClipData.DOOR_ROLES:
+        return
+    var animation := player.get_animation(player.assigned_animation)
+    var damaged_name := String(player.assigned_animation)
+    if damaged_name == record["anim_name"]:
+        damaged_name = record["damaged_anim_name"]
+    if not damaged.has_animation(damaged_name) or animation.length <= 0.0:
+        return
+    var damaged_animation := damaged.get_animation(damaged_name)
+    damaged_animation.loop_mode = animation.loop_mode
+    var stretch := damaged_animation.length / animation.length
+    damaged.speed_scale = stretch
+    var speed := player.get_playing_speed()
+    # Without `from_end`, one that starts backward at its end would stop at once.
+    damaged.play(damaged_name, -1.0, speed, speed < 0.0)
+    damaged.seek(player.current_animation_position * stretch, true)
+    if not player.is_playing():
+        damaged.pause()
 
 
 func _set_production(on: bool) -> void:
@@ -1054,9 +1081,8 @@ func _play_role_once(role: AnimClipData.Role, goes_on: bool = false) -> void:
         var entry: AnimClipData = record.get("entry")
         if entry == null or entry.role != role:
             continue
-        var node: Node3D = record.get("node")
-        if is_instance_valid(node):
-            node.visible = _cover.is_empty()
+        record["shown"] = true
+        _show_variant(record, _cover.is_empty())
         var player: AnimationPlayer = record.get("player")
         var anim_name: String = record.get("anim_name", "")
         if player == null or anim_name.is_empty():
@@ -1065,6 +1091,7 @@ func _play_role_once(role: AnimClipData.Role, goes_on: bool = false) -> void:
             _play_on(player, anim_name, true)
         else:
             player.play(anim_name)
+        _sync_damaged_door(record)
 
 
 ## Plays the BUILDUP clip once, hiding the base model and ACTIVE clips until it
@@ -1174,8 +1201,9 @@ func rest_clip(role: AnimClipData.Role) -> void:
             record["player"].stop()
         if _role_starts_visible(role):
             _rest_at_first_frame(record["player"], record["anim_name"])
+            _sync_damaged_door(record)
         else:
-            record["node"].visible = false
+            _hide_clip(record)
 
 
 func _on_named_clip_finished(anim_name: StringName, record: Dictionary) -> void:

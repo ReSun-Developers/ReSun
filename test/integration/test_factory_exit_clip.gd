@@ -12,7 +12,8 @@ const DOOR_PATH := "res://__test_exit_door__.tscn"
 const UNIT_PATH := "res://__test_exit_unit__.tscn"
 const GUN_PATH := "res://__test_exit_gun__.tscn"
 const UNDER_DOOR_PATH := "res://__test_exit_under_door__.tscn"
-const PATHS: Array[String] = [DOOR_PATH, UNIT_PATH, GUN_PATH, UNDER_DOOR_PATH]
+const DAMAGED_DOOR_PATH := "res://__test_exit_damaged_door__.tscn"
+const PATHS: Array[String] = [DOOR_PATH, UNIT_PATH, GUN_PATH, UNDER_DOOR_PATH, DAMAGED_DOOR_PATH]
 const CELL := Vector2i(50, 50)
 ## The door closes the hall from (-1, 1.5) at the ceiling to (0, 0) on the ground, and
 ## the unit stands with its middle right under the ceiling's edge.
@@ -537,6 +538,41 @@ func test_damage_during_an_exit_keeps_the_door_where_it_is() -> void:
     TestHelper.assert_true(not art._is_damaged, "fixture: repaired")
     _assert_clips_at(DOOR_SECONDS, "repaired")
     _teardown()
+
+
+## The cut follows the intact door. A bent one with another animation changes nothing.
+func test_damaged_door_uncovers_the_unit_like_the_intact_one() -> void:
+    var seen: Array[Array] = []
+    for health: int in [100, 40]:
+        _setup(
+            func(data: EntityData) -> void:
+                BatchLoader._cache[DAMAGED_DOOR_PATH] = _box_scene(
+                    Vector3(-0.3, 0.6, 0), Vector3(1.6, 1.2, 2), "bent"
+                )
+                data.art_data.animations[0].damaged_model_path = DAMAGED_DOOR_PATH
+        )
+        (_factory.get_node("HealthComponent") as HealthComponent).current_health = health
+        var door: Dictionary = (_factory.get_node("ArtComponent") as ArtComponent)._first_role(
+            AnimClipData.Role.DOOR
+        )
+        TestHelper.assert_eq(
+            (door["damaged_node"] as Node3D).visible, health == 40, "fixture: door on display"
+        )
+        var cuts: Array[Vector3] = []
+        _produce_from_queue()
+        for tick in 6:
+            for name: String in ["exit_edge", "exit_heights"]:
+                cuts.append(_drawn_by(_unit)[0].get_instance_shader_parameter(name))
+            _run_clips(DOOR_SECONDS * 0.25)
+            _step(DOOR_SECONDS * 0.25)
+        _complete_exit()
+        _run_clips(DOOR_SECONDS * 0.25)
+        _produce_from_queue()
+        cuts.append(_drawn_by(_unit)[0].get_instance_shader_parameter("exit_heights"))
+        seen.append(cuts)
+        _teardown()
+    TestHelper.assert_true(seen[0][1] != seen[0][3], "fixture: the door uncovers the unit")
+    TestHelper.assert_eq(seen[1], seen[0], "the same cut all the way")
 
 
 ## The door goes on from where the blackout has stopped it.
