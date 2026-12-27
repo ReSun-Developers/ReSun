@@ -427,6 +427,23 @@ func test_gate_does_not_close_on_a_unit():
         _teardown()
 
 
+func test_unit_that_enters_as_the_gate_closes():
+    _setup()
+    var gate := _spawn_gate()
+    gate.open()
+    _ticks(CLOSE_DELAY - 1)
+    TestHelper.assert_true(gate.is_open(), "open for one more tick")
+    var unit := _spawn(BUGGY, OUTSIDE, 0)
+    # The spatial hash learns of the move only after the gate's last open tick.
+    unit.position = CellUtil.cell_to_world(GATE_CENTRE)
+    _ticks(1)
+    TestHelper.assert_eq(gate.state, GateComponent.State.CLOSING, "the gate starts to close")
+    _sh.rebuild()
+    _ticks(TRAVEL + CLOSE_DELAY)
+    TestHelper.assert_true(gate.is_open(), "it opens again and stays open")
+    _teardown()
+
+
 # --- Removal -----------------------------------------------------------------
 
 

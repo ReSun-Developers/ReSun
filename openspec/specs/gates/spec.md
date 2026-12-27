@@ -47,7 +47,7 @@ A ground unit SHALL stop before it enters a gate cell while the gate is not full
 - **THEN** the unit goes on, and the cells are free, with no gate and no reservation left
 
 ### Requirement: Opening and closing
-A gate that is asked to open SHALL take `gate_travel_ticks` to open. The close delay SHALL count from the start of the opening and SHALL start again while any ground unit, own or enemy, stands in its cells and it is open. When the delay has passed the gate SHALL close in `gate_travel_ticks`. A gate that is asked while it closes SHALL open again from where it is.
+A gate that is asked to open SHALL take `gate_travel_ticks` to open. The close delay SHALL count from the start of the opening and SHALL start again while any ground unit, own or enemy, stands in its cells and it is open. When the delay has passed the gate SHALL close in `gate_travel_ticks`. A gate that is asked while it closes, or that a ground unit is in while it closes, SHALL open again from where it is.
 
 #### Scenario: Unit in the gate
 - **WHEN** a unit stands in any cell of an open gate for longer than the close delay

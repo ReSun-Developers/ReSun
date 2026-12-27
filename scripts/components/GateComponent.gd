@@ -101,6 +101,10 @@ func _on_tick(_frame: int) -> void:
             if _closes_in <= 0:
                 _set_state(State.CLOSING)
         State.CLOSING:
+            # The spatial hash is one step behind, so a unit can enter as it closes.
+            if _is_occupied():
+                open()
+                return
             _travelled -= 1
             if _travelled <= 0:
                 _stop_clock()
