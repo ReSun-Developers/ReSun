@@ -19,7 +19,7 @@ var _sidebar: Control = null
 func _sidebar_instance() -> Control:
     if _sidebar == null:
         _sidebar = SIDEBAR_SCENE.instantiate() as Control
-        add_child(_sidebar)
+        (Engine.get_main_loop() as SceneTree).root.add_child(_sidebar)
     return _sidebar
 
 

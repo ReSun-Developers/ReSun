@@ -391,7 +391,8 @@ func test_failed_resolution_shows_explicit_message():
         return
     _controller.select_category(0)
     TestHelper.assert_true(_controller.get_asset_count() > 0, "terrain category has assets")
-    _controller._assets = [{"id": "__missing__", "path": "res://does/not/exist.tres"}]
+    var missing: Array[Dictionary] = [{"id": "__missing__", "path": "res://does/not/exist.tres"}]
+    _controller._assets = missing
     _controller.select_asset(0)
     (
         TestHelper

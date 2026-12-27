@@ -30,6 +30,7 @@ func test_is_primary_default_false():
 
 func test_set_primary_sets_is_primary():
     var factory := _make_factory()
+    (Engine.get_main_loop() as SceneTree).root.add_child(factory)
     factory.set_primary()
     (
         TestHelper
@@ -38,20 +39,20 @@ func test_set_primary_sets_is_primary():
             "set_primary sets is_primary to true: set_primary did not set is_primary",
         )
     )
+    factory.free()
 
 
 func test_set_primary_clears_siblings():
     var parent := Node.new()
     parent.name = "TestBuilding"
-    add_child(parent)
+    (Engine.get_main_loop() as SceneTree).root.add_child(parent)
 
     var factory_a := _make_factory(["infantry"], 0)
     var factory_b := _make_factory(["infantry"], 0)
     parent.add_child(factory_a)
     parent.add_child(factory_b)
 
-    factory_a.is_primary = false
-    factory_b.is_primary = false
+    factory_b.is_primary = true
 
     factory_a.set_primary()
 
@@ -63,9 +64,7 @@ func test_set_primary_clears_siblings():
         )
     )
 
-    parent.remove_child(factory_a)
-    parent.remove_child(factory_b)
-    remove_child(parent)
+    parent.free()
 
 
 # --- is_busy tests ---

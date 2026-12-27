@@ -3,9 +3,6 @@ extends Node
 # Component-level validation tests — each component's validate(data) method.
 # Covers valid and invalid EntityData for every component that validates.
 
-var _test_passed := 0
-var _test_failed := 0
-
 # Injected by test runner (see run_tests.gd:_inject_autoloads) — reaches /root/EntityFactory.
 var _em: Node = null
 
@@ -19,12 +16,7 @@ func _data(overrides: Dictionary = {}) -> EntityData:
 
 
 func _check(cond: bool, msg: String) -> void:
-    if cond:
-        _test_passed += 1
-        print("    PASS: " + msg)
-    else:
-        _test_failed += 1
-        print("    FAIL: " + msg)
+    TestHelper.assert_true(cond, msg)
 
 
 func _contains(errors: PackedStringArray, substr: String) -> bool:

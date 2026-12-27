@@ -156,6 +156,8 @@ func test_selection_sync_scans_group_only_every_sixth_frame():
     if _sm == null:
         TestHelper.fail("SelectionManager not injected")
         return
+    _sm._pending_moves.clear()  # orders left by earlier suites
+    _sm._pending_index = 0
     _sm._selection_sync_counter = 0
     _sm.perf_group_scans = 0
     for i in 5:

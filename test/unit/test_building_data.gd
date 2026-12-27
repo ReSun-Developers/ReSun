@@ -3,8 +3,9 @@ extends Node
 # Building data invariant: every sidebar-buildable structure must set
 # adjacent > 0. Regression (#352): defenses (sam, laser turret, obelisk, ...)
 # shipped without the field, so EntityData's default 0 meant "no requirement"
-# and they could be placed anywhere. Construction yards are the only intended
-# adjacent <= 0 case and are not buildable, so they pass via the other branch.
+# and they could be placed anywhere. Construction yards have adjacent <= 0 and are
+# not buildable, so they pass via the other branch. An upgrade (#416) goes on its
+# host only, and RULES.INI gives it no Adjacent= either.
 
 const STRUCTURES_ROOT := "res://games/ts/entities/structures/"
 const EXPECTED_MIN_SCAN := 100
@@ -53,7 +54,7 @@ const VANILLA_ADJACENT := {
 
 
 func _is_adjacency_compliant(data: EntityData) -> bool:
-    return not data.buildable or data.adjacent > 0
+    return not data.buildable or data.adjacent > 0 or data.is_upgrade()
 
 
 func _collect_structure_paths() -> PackedStringArray:
@@ -139,7 +140,7 @@ func test_adjacent_values_match_vanilla_rules_ini() -> void:
     var mismatches: Array[String] = []
     for path in _collect_structure_paths():
         var data := load(path) as EntityData
-        if data == null or not data.buildable:
+        if data == null or not data.buildable or data.is_upgrade():
             continue
         var legacy: String = data.legacy_id
         if not VANILLA_ADJACENT.has(legacy):
