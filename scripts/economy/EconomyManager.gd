@@ -86,6 +86,17 @@ func get_storage_capacity(player_id: int, category: String = "") -> int:
     return capacity
 
 
+## Stored resources as a share of the capacity, 0 to 1. Free credits do not count, and
+## without any capacity it is 0.
+func get_storage_ratio(player_id: int, category: String = "") -> float:
+    if category.is_empty():
+        category = get_default_category()
+    var capacity := get_storage_capacity(player_id, category)
+    if capacity <= 0:
+        return 0.0
+    return clampf(float(get_balance(player_id, category)) / float(capacity), 0.0, 1.0)
+
+
 func _is_displayable(category: String) -> bool:
     var rules := EntityFactory.get_global_rules()
     if not rules:

@@ -27,3 +27,6 @@ adjacent = 2
 crewed = false
 explodes = false
 toggle_power = false
+storage_capacity = {
+"tiberium": 1500
+}

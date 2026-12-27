@@ -60,6 +60,9 @@ const FREE_UNIT_COMPONENT_SCRIPT: GDScript = preload(
 const DOCK_UNLOAD_COMPONENT_SCRIPT: GDScript = preload(
     "res://scripts/components/DockUnloadComponent.gd"
 )
+const STORAGE_LEVEL_COMPONENT_SCRIPT: GDScript = preload(
+    "res://scripts/components/StorageLevelComponent.gd"
+)
 const DOCK_REPAIR_COMPONENT_SCRIPT: GDScript = preload(
     "res://scripts/components/DockRepairComponent.gd"
 )
@@ -326,6 +329,7 @@ func _add_components(entity: Node3D, data: EntityData) -> void:
     _add_dock_host_component(entity, data)
     _add_dock_client_component(entity, data)
     _add_dock_unload_component(entity, data)
+    _add_storage_level_component(entity, data)
     _add_repair_components(entity, data)
     _add_free_unit_component(entity, data)
     _add_deploy_component(entity, data)
@@ -746,6 +750,15 @@ func _add_dock_unload_component(entity: Node3D, data: EntityData) -> void:
         var component := Node.new()
         component.name = "DockUnloadComponent"
         component.set_script(DOCK_UNLOAD_COMPONENT_SCRIPT)
+        entity.add_child(component)
+        component.owner = entity
+
+
+func _add_storage_level_component(entity: Node3D, data: EntityData) -> void:
+    if data.art_data and data.art_data.first_clip(AnimClipData.Role.FILL):
+        var component := Node.new()
+        component.name = "StorageLevelComponent"
+        component.set_script(STORAGE_LEVEL_COMPONENT_SCRIPT)
         entity.add_child(component)
         component.owner = entity
 

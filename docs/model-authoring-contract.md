@@ -124,6 +124,16 @@ The clip plays at its own speed on the way in, holds its last frame, and plays b
 wait: with a small load the clip turns back before its end. Without one of the two models, the harvester keeps
 its container and unloads as before.
 
+## Silos
+
+The contents of a silo are a GLB of their own, with one clip from empty to full. The level is the share of the
+clip's length, so the contents must rise evenly over the whole clip. In the silo's `ArtData`, add one
+`AnimClipData`: `role = FILL`, `model_path`, `clip_name` (`"fill"`) and `loop = false`. `damaged_model_path` is
+optional and needs the same clip. Transparent glass is another GLB with the role `ACTIVE`; it needs no clip.
+
+The structure's `EntityData.storage_capacity` says how much it adds to the owner's storage, and its first category
+is the one on display. Any structure with a `FILL` clip works this way, not only a silo.
+
 ## Charging weapons
 
 The glow of a weapon that charges, such as the crystal of the Obelisk, is a scene of its own: a thin shell just

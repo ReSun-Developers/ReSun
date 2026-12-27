@@ -130,9 +130,6 @@ class_name ArtData extends Resource
 
 ## Building damage visuals
 @export_group("Building Damage Visuals")
-## Whether silo shows damage stages (visual change at low health).
-# ponytail: schema-first, no consumer yet
-@export var silo_damage: bool = false
 ## Whether the turret has no recoil animation when firing.
 # ponytail: schema-first, no consumer yet
 @export var recoilless: bool = false

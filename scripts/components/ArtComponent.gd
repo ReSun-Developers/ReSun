@@ -729,7 +729,7 @@ func _build_clips() -> void:
         _apply_clip_state(record)
         if entry.role == AnimClipData.Role.DOOR or entry.role == AnimClipData.Role.SPECIAL:
             _rest_at_first_frame(record.get("player"), record.get("anim_name", ""))
-        elif entry.role == AnimClipData.Role.PRE_PRODUCTION:
+        elif entry.role in [AnimClipData.Role.PRE_PRODUCTION, AnimClipData.Role.FILL]:
             _apply_pose(record)
     _sync_gate()
 
@@ -851,8 +851,8 @@ static func _resolve_clip_name(player: AnimationPlayer, clip_name: String) -> St
     return String(list[0]) if not list.is_empty() else ""
 
 
-## ACTIVE, DOOR, SPECIAL, GATE and PRE_PRODUCTION clips are visible from the start (all
-## but ACTIVE rest on their first frame); other one-shots stay hidden until triggered.
+## ACTIVE, DOOR, SPECIAL, GATE, PRE_PRODUCTION and FILL clips are visible from the start
+## (all but ACTIVE rest on their first frame); other one-shots stay hidden until triggered.
 func _role_starts_visible(role: AnimClipData.Role) -> bool:
     return (
         role
@@ -862,6 +862,7 @@ func _role_starts_visible(role: AnimClipData.Role) -> bool:
             AnimClipData.Role.SPECIAL,
             AnimClipData.Role.GATE,
             AnimClipData.Role.PRE_PRODUCTION,
+            AnimClipData.Role.FILL,
         ]
     )
 
