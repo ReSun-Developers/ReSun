@@ -10,7 +10,7 @@ During build mode the player needs to see where a building may go: a three-state
 While build mode is active, the system SHALL render per-cell highlight planes in three states:
 - **White**: the reachable placement region defined by the `adjacent` rule (see below)
 - **Green**: cells under the ghost's foundation where placement is allowed
-- **Red**: cells where placement is blocked (occupied cell, out of play area, or otherwise rejected by `can_place`). For a terrain modifier each cell is judged by whether it would change, and all cursor cells are red when the position is refused as a whole
+- **Red**: cells where placement is blocked (occupied cell, out of play area, or otherwise rejected by `can_place`). For a terrain modifier each cell is judged by whether it would change, a cell under the shroud counts as free, and all cursor cells are red when the position is out of reach
 
 #### Scenario: Valid ghost position shows green footprint
 - **WHEN** the ghost hovers over a position where `can_place` returns `true`

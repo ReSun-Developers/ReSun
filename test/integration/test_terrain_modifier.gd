@@ -103,6 +103,7 @@ func _setup(credits: int = 1000) -> void:
     _sh.rebuild()
     _em.add(_pid, credits - int(_em.get_balance(_pid)), "test")
     TestHelper.assert_eq(_em.get_balance(_pid), credits, "fixture: credits")
+    ShroudSystem.explore_all(_pid)
 
 
 func _teardown() -> void:
@@ -137,9 +138,9 @@ func _teardown() -> void:
     _sh.rebuild()
 
 
-func _spawn(id: String, origin: Vector2i) -> Node3D:
+func _spawn(id: String, origin: Vector2i, player_id: int = _pid) -> Node3D:
     var pos := CellUtil.cell_origin_to_world(origin, _data(id).foundation)
-    return _ef.spawn(id, {"world_pos": pos, "player_id": _pid, "parent": _root}) as Node3D
+    return _ef.spawn(id, {"world_pos": pos, "player_id": player_id, "parent": _root}) as Node3D
 
 
 func _block(from: Vector2i, size: Vector2i) -> Array[Vector2i]:
@@ -459,6 +460,31 @@ func test_preview_marks_each_cell() -> void:
     _teardown()
 
 
+func test_preview_does_not_tell_what_the_shroud_hides() -> void:
+    _setup()
+    var rules := GlobalRules.get_current()
+    var shroud: bool = rules.shroud_enabled
+    rules.shroud_enabled = true
+    _block_cell("tiberium", SPOT)
+    _structure(BARRACKS, Vector2i.ONE)
+    _spawn(BARRACKS, SPOT + Vector2i(1, 1), _pid + 1)
+    _bm.enter_build_mode(_data(PAVE))
+    ShroudSystem.cover_shroud(_pid)
+    TestHelper.assert_true(not ShroudSystem.is_explored(_pid, SPOT), "fixture: under the shroud")
+    TestHelper.assert_eq(_cursor_colors(SPOT), ["green", "green", "green", "green"], "no hint")
+    for cell in _block(SPOT, Vector2i(2, 2)):
+        _ts.set_land_type(cell, "water")
+    TestHelper.assert_true(not _bm.can_place(_data(PAVE), SPOT), "fixture: nothing can change")
+    TestHelper.assert_eq(_cursor_colors(SPOT), ["green", "green", "green", "green"], "no hint yet")
+    TestHelper.assert_eq(
+        _cursor_colors(Vector2i(66, 60)), ["red", "red", "red", "red"], "out of reach is no secret"
+    )
+    ShroudSystem.explore_all(_pid)
+    TestHelper.assert_eq(_cursor_colors(SPOT), ["red", "red", "red", "red"], "seen: water")
+    rules.shroud_enabled = shroud
+    _teardown()
+
+
 # --- What pavement does ------------------------------------------------------
 
 
@@ -580,6 +606,43 @@ func test_unit_does_not_come_up_on_ground_that_was_paved_meanwhile() -> void:
         var area := Rect2i(SPOT, pave.foundation).grow(1)
         TestHelper.assert_true(area.has_point(end), "%d: right beside it" % side)
         _teardown()
+
+
+## A unit below the middle of a paved area, 25 cells before its target.
+func _dig_below_pavement() -> MovementController:
+    var pave := _data(PAVE)
+    pave.foundation = Vector2i(8, 8)
+    var middle := SPOT + Vector2i(4, 4)
+    var mover := _dig(middle + Vector2i(0, 15), middle + Vector2i(0, -25))
+    _bm.place_building(pave, SPOT)
+    mover.get_parent().global_position = CellUtil.cell_to_world(middle)
+    _sh.rebuild()
+    TestHelper.assert_eq(_ts.get_land_type(_cell_of(mover)), "pavement", "fixture: below it")
+    return mover
+
+
+func test_unit_that_is_stopped_below_pavement_comes_up_beside_it() -> void:
+    _setup()
+    var mover := _dig_below_pavement()
+    mover.stop()
+    var end := _surfaces_at(mover)
+    TestHelper.assert_eq(_ts.get_land_type(end), "clear", "beside it: %s" % end)
+    TestHelper.assert_true(Rect2i(SPOT, Vector2i(8, 8)).grow(1).has_point(end), "right beside it")
+    _teardown()
+
+
+func test_unit_below_pavement_stays_below_ground_for_a_near_target() -> void:
+    _setup()
+    var mover := _dig_below_pavement()
+    var near := SPOT + Vector2i(4, 12)
+    mover.move_to(CellUtil.cell_to_world(near))
+    TestHelper.assert_eq(_surfaces_at(mover), near, "it comes up at the target")
+    mover.get_parent().free()
+    mover = _dig_below_pavement()
+    mover.move_to(CellUtil.cell_to_world(SPOT + Vector2i(1, 1)))
+    var end := _surfaces_at(mover)
+    TestHelper.assert_eq(_ts.get_land_type(end), "clear", "paved target: beside it, %s" % end)
+    _teardown()
 
 
 # --- Look and maps -----------------------------------------------------------

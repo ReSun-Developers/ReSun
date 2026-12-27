@@ -45,11 +45,15 @@ A terrain modifier SHALL be produced, paid and cancelled like a structure. Placi
 - **THEN** its price was paid exactly once and nothing is refunded
 
 ### Requirement: Preview of a terrain modifier
-In build mode the marked cells SHALL be the whole preview, without a ghost. A cell under the pointer SHALL be green only when a click changes it, and all SHALL be red when the position is refused as a whole.
+In build mode the marked cells SHALL be the whole preview, without a ghost. A cell under the pointer that the player has explored SHALL be green only when a click changes it, and all SHALL be red when the position is out of reach. A cell under the shroud SHALL be shown as free, so the preview gives away no hidden structure, resource or ground.
 
 #### Scenario: Partly blocked
 - **WHEN** one of four foundation cells is water and the others are free
 - **THEN** the water cell is red and the other three are green
+
+#### Scenario: Under the shroud
+- **WHEN** a structure of another player and tiberium lie under the shroud below the pointer
+- **THEN** their cells are green like the others, and a click leaves them unchanged
 
 #### Scenario: Too far from the base
 - **WHEN** the foundation is farther from the base than `adjacent` allows

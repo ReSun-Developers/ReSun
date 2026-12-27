@@ -321,13 +321,27 @@ func _can_change_land(modifier: EntityData, cell: Vector2i) -> bool:
     return not (occ.building or occ.bib or occ.resource or sh.has_bridge_on_cell(cell))
 
 
-## Foundation cells that a terrain modifier would change here. Empty = refused.
-func _changeable_cells(modifier: EntityData, origin_cell: Vector2i) -> Array[Vector2i]:
-    if not _place_anywhere_active() and not _is_adjacency_satisfied(modifier, origin_cell):
-        return []
+## Whether a terrain modifier cannot go here at all, whatever is on the cells.
+func _is_out_of_reach(modifier: EntityData, origin_cell: Vector2i) -> bool:
     var rules := GlobalRules.get_current()
     var land_type := rules.get_land_type(modifier.to_land_type) if rules else null
     if land_type == null or not land_type.is_lat:
+        return true
+    return not _place_anywhere_active() and not _is_adjacency_satisfied(modifier, origin_cell)
+
+
+## What the preview tells about a cell. As in the original, it shows a cell under the
+## shroud as free, so it gives away no structure, resource or water there.
+func _seems_changeable(modifier: EntityData, cell: Vector2i) -> bool:
+    if ShroudSystem.is_grid_ready():
+        if ShroudSystem.cell_state_to_local(cell) == ShroudSystem.STATE_SHROUD:
+            return _place_anywhere_active() or _is_in_play_area(cell)
+    return _can_change_land(modifier, cell)
+
+
+## Foundation cells that a terrain modifier would change here. Empty = refused.
+func _changeable_cells(modifier: EntityData, origin_cell: Vector2i) -> Array[Vector2i]:
+    if _is_out_of_reach(modifier, origin_cell):
         return []
     return FoundationComponent.footprint_cells(modifier.foundation, origin_cell).filter(
         func(cell: Vector2i) -> bool: return _can_change_land(modifier, cell)
@@ -508,7 +522,7 @@ func _can_take_current(cell: Vector2i) -> bool:
     if current_building_type and current_building_type.is_upgrade():
         return not _upgrade_host_entry(current_building_type, cell).is_empty()
     if current_building_type and current_building_type.is_terrain_modifier():
-        return _can_change_land(current_building_type, cell)
+        return _seems_changeable(current_building_type, cell)
     return _is_in_play_area(cell) and _is_cell_free(cell, current_building_type)
 
 
@@ -610,7 +624,10 @@ func _update_preview_mesh(valid: bool, origin_cell: Vector2i) -> void:
             current_building_type.adjacent > 0,
             # Its free cells are placed even if others are blocked, so green must
             # mean that a click changes the cell.
-            current_building_type.is_terrain_modifier() and not valid,
+            (
+                current_building_type.is_terrain_modifier()
+                and _is_out_of_reach(current_building_type, origin_cell)
+            ),
         )
     )
 
