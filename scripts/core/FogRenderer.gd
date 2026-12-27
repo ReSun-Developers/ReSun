@@ -155,13 +155,18 @@ func _sync_overlays() -> void:
 
 func _sync_building(node: Node3D) -> void:
     var stats := node.get_node_or_null("StatsComponent") as StatsComponent
-    if stats == null or stats.player_id < 0:
-        return
-    if not PlayerManager.is_enemy(PlayerManager.get_local_player_id(), stats.player_id):
-        return
-    if node.has_meta("detached"):
+    if stats == null or node.has_meta("detached"):
         return
     var depot := GhostDepot.get_instance()
+    if (
+        stats.player_id < 0
+        or not PlayerManager.is_enemy(PlayerManager.get_local_player_id(), stats.player_id)
+    ):
+        # It may have been an enemy's until now, and hidden behind its ghost.
+        node.visible = true
+        if depot:
+            depot.release_entry(node)
+        return
     var art := node.get_node_or_null("ArtComponent") as ArtComponent
     var model: Node3D = art.get_model_root() if art else null
     var state := entity_fog_state(node)
@@ -192,6 +197,12 @@ func _sync_building(node: Node3D) -> void:
     node.visible = false
     if depot:
         depot.release_entry(node)
+
+
+func _on_building_owner_changed(node: Node3D) -> void:
+    # A building outside the tree is synced when it enters.
+    if _buildings.has(node):
+        _sync_building(node)
 
 
 ## The cell whose fog keeps a building's ghost alive: its centre, or an explored
@@ -239,7 +250,7 @@ func entity_fog_state(node: Node3D) -> int:
 ## until its cell reveals (`_overlays` tracks the ever-seen flag). Shroud-hide
 ## is #276.
 func _sync_overlay(node: Node3D) -> void:
-    if not is_instance_valid(node):
+    if not is_instance_valid(node) or node.has_meta("detached"):
         return
     var depot := GhostDepot.get_instance()
     var rc := node.get_node_or_null("ResourceComponent") as ResourceComponent
@@ -717,6 +728,9 @@ func _on_node_added(node: Node) -> void:
     if stats.entity_type != EntityData.EntityType.BUILDING:
         return
     _buildings[n3d] = true
+    var on_owner_changed := _on_building_owner_changed.bind(n3d)
+    if not stats.player_id_changed.is_connected(on_owner_changed):
+        stats.player_id_changed.connect(on_owner_changed)
     # Buildings spawned between resolves default visible=true; sync immediately
     # so the flag is correct (or the opaque shroud sheet hides it until then).
     _sync_building(n3d)

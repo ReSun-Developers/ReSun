@@ -250,6 +250,7 @@ func test_model_file_is_loaded_when_it_is_not_cached() -> void:
     _socket.model_path = REAL_MODEL
     _socket.placeholder_size = Vector3.ONE
     var entity := _spawn()
+    TestHelper.finish_model_loads()
     var socket := _find(entity, "Socket_main")
     TestHelper.assert_true(socket != null, "the socket is drawn")
     if socket:

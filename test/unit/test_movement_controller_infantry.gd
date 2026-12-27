@@ -15,10 +15,10 @@ func test_crush_kills_enemy():
     var key: int = CellUtil.cell_key(cell)
     var enemy := Node3D.new()
     var enemy_stats := StatsComponent.new()
+    enemy_stats.name = "StatsComponent"
     enemy_stats.entity_type = EntityData.EntityType.INFANTRY
     enemy_stats.player_id = 1
     enemy_stats.crushable = true
-    enemy_stats.current_health = 100
     enemy.add_child(enemy_stats)
     add_child(enemy)
     var entry := {
@@ -55,6 +55,7 @@ func test_crush_does_not_kill_friendly():
     var key: int = CellUtil.cell_key(cell)
     var friendly := Node3D.new()
     var friendly_stats := StatsComponent.new()
+    friendly_stats.name = "StatsComponent"
     friendly_stats.entity_type = EntityData.EntityType.INFANTRY
     friendly_stats.player_id = 0
     friendly_stats.crushable = true
@@ -91,6 +92,7 @@ func test_crush_does_not_affect_non_crushable():
     var key: int = CellUtil.cell_key(cell)
     var enemy := Node3D.new()
     var enemy_stats := StatsComponent.new()
+    enemy_stats.name = "StatsComponent"
     enemy_stats.entity_type = EntityData.EntityType.INFANTRY
     enemy_stats.player_id = 1
     enemy_stats.crushable = false
@@ -137,7 +139,8 @@ func test_arrival_detach_skips_post_emit_tail():
     var cell := Vector2i(47, 47)
     var target := CellUtil.cell_to_world(cell)
     walker.global_position = target
-    mc._waypoints = PackedVector3Array([target])
+    mc._waypoints = PackedVector3Array([target, target])
+    mc._spline_t = 1.0
     mc._state = MovementController.State.MOVING
     mc._last_position = walker.global_position
     var detached := [false]

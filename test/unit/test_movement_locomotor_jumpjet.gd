@@ -224,6 +224,8 @@ func test_jumpjet_airborne_hold_ignores_occupied_cell():
     mc._spline_t = 1.0
     mc._handle_moving_movement(0.016)
     var dest: Vector3 = mc._waypoints[mc._waypoints.size() - 1]
+    var vertical_state := mc._vertical_state
+    var has_sub_slot := mc.has_sub_slot()
     root.remove_child(entity)
     root.remove_child(blocker)
     entity.free()
@@ -237,8 +239,8 @@ func test_jumpjet_airborne_hold_ignores_occupied_cell():
             "airborne attack hold stays at its stop even on an occupied cell",
         )
     )
-    TestHelper.assert_eq(mc._vertical_state, MovementController.VerticalState.AIR, "hold stays air")
-    TestHelper.assert_eq(mc.has_sub_slot(), false, "airborne hold books no sub-slot")
+    TestHelper.assert_eq(vertical_state, MovementController.VerticalState.AIR, "hold stays air")
+    TestHelper.assert_eq(has_sub_slot, false, "airborne hold books no sub-slot")
 
 
 func test_jumpjet_attack_move_has_no_spread():

@@ -8,6 +8,39 @@ const ART_COMPONENT_SCRIPT: GDScript = preload("res://scripts/components/ArtComp
 var _signal_fired := false
 
 
+## Counts the errors that mention a text.
+class MessageCounter:
+    extends Logger
+    var errors: int = 0
+    var _text: String = ""
+
+    func _init(text: String) -> void:
+        _text = text
+
+    func _log_error(
+        _function: String,
+        _file: String,
+        _line: int,
+        code: String,
+        rationale: String,
+        _editor_notify: bool,
+        error_type: int,
+        _backtraces: Array[ScriptBacktrace]
+    ) -> void:
+        if error_type == Logger.ERROR_TYPE_ERROR and _text in code + rationale:
+            errors += 1
+
+
+func _write_broken(path: String) -> void:
+    FileAccess.open(path, FileAccess.WRITE).store_string("[gd_scene format=3]\n[node name=")
+
+
+## Size of the placeholder box on display, or zero.
+func _placeholder_size(comp: ArtComponent) -> Vector3:
+    var box := comp.get_model_root() as MeshInstance3D
+    return (box.mesh as BoxMesh).size if box else Vector3.ZERO
+
+
 func _make_component(entity: Node3D) -> ArtComponent:
     var comp := Node3D.new()
     comp.name = "ArtComponent"
@@ -113,7 +146,7 @@ func test_batch_loader_cache_hit_instantiates_synchronously():
     entity.free()
 
 
-func test_fallback_starts_threaded_load():
+func test_uncached_model_loads_in_the_background():
     var path := "res://games/ts/assets/models/gdi_conyard01.glb"
     BatchLoader._cache.erase(path)
     TestHelper.assert_true(ResourceLoader.exists(path), "test model resource exists")
@@ -122,25 +155,140 @@ func test_fallback_starts_threaded_load():
     var comp := _make_component(entity)
     comp.configure(_make_data(path))
 
-    TestHelper.assert_true(
-        comp._waiting_for_path == path, "fallback sets _waiting_for_path to the model path"
-    )
+    TestHelper.assert_true(comp._waiting_for == [path], "the component waits for the model path")
 
     BatchLoader._cache.erase(path)
     entity.free()
 
 
-func test_missing_model_starts_no_load():
+func test_missing_model_shows_the_placeholder():
     var entity := Node3D.new()
     var comp := _make_component(entity)
-    comp.configure(_make_data("res://does_not_exist_model.glb"))
+    var data := _make_data("res://does_not_exist_model.glb")
+    data.art_data.placeholder_size = Vector3(3, 1, 2)
+    comp.configure(data)
 
-    var no_child: bool = comp.get_child_count() == 0
-    var not_waiting: bool = comp._waiting_for_path == ""
-    TestHelper.assert_true(no_child, "missing model adds no child")
-    TestHelper.assert_true(not_waiting, "missing model does not start a load")
+    TestHelper.assert_eq(_placeholder_size(comp), Vector3(3, 1, 2), "the placeholder is shown")
+    TestHelper.assert_true(comp._waiting_for.is_empty(), "missing model does not start a load")
 
     entity.free()
+
+
+func test_missing_model_writes_one_error():
+    var path := "res://missing_for_two.glb"
+    var messages := MessageCounter.new(path)
+    OS.add_logger(messages)
+    for i in 2:
+        var entity := Node3D.new()
+        var comp := _make_component(entity)
+        comp.configure(_make_data(path))
+        TestHelper.assert_true(comp.get_model_root() != null, "entity %d has a placeholder" % i)
+        entity.free()
+    OS.remove_logger(messages)
+    TestHelper.assert_eq(messages.errors, 1, "one error with the path for both entities")
+
+
+func test_waiting_component_loads_directly_after_a_failed_batch():
+    var path := "user://art_fails_once.tscn"
+    _write_broken(path)
+    var entity := Node3D.new()
+    var comp := _make_component(entity)
+    comp.configure(_make_data(path))
+    TestHelper.assert_true(comp.get_model_root() == null, "setup: the model is loading")
+    while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+        OS.delay_msec(1)
+    ResourceSaver.save(_make_scene(), path)
+    TestHelper.finish_model_loads()
+    var body := comp.get_model_root()
+    TestHelper.assert_true(body != null and body.name == "TestModel", "the direct load shows it")
+    entity.free()
+    DirAccess.remove_absolute(path)
+
+
+func test_waiting_component_shows_the_placeholder_when_every_load_fails():
+    var path := "user://art_always_fails.tscn"
+    _write_broken(path)
+    var entity := Node3D.new()
+    var comp := _make_component(entity)
+    var data := _make_data(path)
+    data.art_data.placeholder_size = Vector3(3, 1, 2)
+    var messages := MessageCounter.new("BatchLoader: model cannot be loaded: " + path)
+    OS.add_logger(messages)
+    comp.configure(data)
+    TestHelper.assert_true(comp.get_model_root() == null, "setup: the model is loading")
+    TestHelper.finish_model_loads()
+    OS.remove_logger(messages)
+    TestHelper.assert_eq(_placeholder_size(comp), Vector3(3, 1, 2), "the placeholder is shown")
+    TestHelper.assert_eq(messages.errors, 1, "one error with the path")
+
+    # A later entity asks again, and by now the file is fine.
+    ResourceSaver.save(_make_scene(), path)
+    var second := Node3D.new()
+    var second_comp := _make_component(second)
+    second_comp.configure(data)
+    TestHelper.finish_model_loads()
+    var body := second_comp.get_model_root()
+    TestHelper.assert_true(
+        body != null and body.name == "TestModel", "the second request shows the model"
+    )
+    entity.free()
+    second.free()
+    BatchLoader._cache.erase(path)
+    DirAccess.remove_absolute(path)
+
+
+func test_many_components_try_a_broken_model_once():
+    var path := "user://art_broken_for_many.tscn"
+    _write_broken(path)
+    # The engine writes this for every load that fails.
+    var messages := MessageCounter.new("Failed loading resource: " + path)
+    OS.add_logger(messages)
+    var entities: Array[Node3D] = []
+    var comps: Array[ArtComponent] = []
+    for i in 5:
+        entities.append(Node3D.new())
+        comps.append(_make_component(entities[i]))
+        comps[i].configure(_make_data(path))
+        TestHelper.assert_true(comps[i].get_model_root() == null, "setup: %d is waiting" % i)
+    TestHelper.finish_model_loads()
+    OS.remove_logger(messages)
+    for i in 5:
+        TestHelper.assert_true(comps[i].get_model_root() != null, "entity %d has a placeholder" % i)
+        entities[i].free()
+    TestHelper.assert_eq(messages.errors, 2, "one load in the background and one direct load")
+    DirAccess.remove_absolute(path)
+
+
+func test_unit_with_a_missing_model_draws_its_placeholder():
+    var entity := Node3D.new()
+    var comp := _make_component(entity)
+    var data := _make_data("res://missing_unit_model.glb")
+    data.entity_type = EntityData.EntityType.VEHICLE
+    comp.configure(data)
+    (Engine.get_main_loop() as SceneTree).root.add_child(entity)
+    comp._register_with_renderer(comp.get_model_root())
+    TestHelper.assert_true(UnitMeshRenderer._registry.has(entity), "the unit is registered")
+    TestHelper.assert_true(comp.get_model_root().visible, "its placeholder is drawn")
+    entity.free()
+
+
+func test_model_that_loads_while_the_entity_is_away_shows_on_return():
+    var path := "user://art_comes_back.tscn"
+    ResourceSaver.save(_make_scene(), path)
+    var root := (Engine.get_main_loop() as SceneTree).root
+    var entity := Node3D.new()
+    var comp := _make_component(entity)
+    comp.configure(_make_data(path))
+    root.add_child(entity)
+    TestHelper.assert_true(comp.get_model_root() == null, "setup: the model is loading")
+    root.remove_child(entity)
+    TestHelper.finish_model_loads()
+    TestHelper.assert_true(BatchLoader.is_loaded(path), "setup: the model is there")
+    root.add_child(entity)
+    TestHelper.assert_true(comp.get_model_root() != null, "the entity shows its model")
+    entity.free()
+    BatchLoader._cache.erase(path)
+    DirAccess.remove_absolute(path)
 
 
 func test_cache_shared_across_components():
@@ -156,7 +304,7 @@ func test_cache_shared_across_components():
     comp_b.configure(_make_data(path))
 
     var both_have_model: bool = comp_a.get_child_count() > 0 and comp_b.get_child_count() > 0
-    var neither_waiting: bool = comp_a._waiting_for_path == "" and comp_b._waiting_for_path == ""
+    var neither_waiting: bool = comp_a._waiting_for.is_empty() and comp_b._waiting_for.is_empty()
     TestHelper.assert_true(
         both_have_model, "both components instantiate from the shared BatchLoader cache"
     )

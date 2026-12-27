@@ -4,7 +4,6 @@ class_name CombatComponent extends Node3D
 # TODO: Combat system is incomplete. When implemented, this component needs to:
 # - Resolve WeaponData.projectile → ProjectileData for trajectory/visuals
 # - Resolve WeaponData.warhead → WarheadData for damage type, armor multipliers, effects
-# - Handle negative WeaponData.damage as healing (call HealthComponent.heal())
 # - Apply WeaponData.ambient_damage for continuous-damage weapons (sonic, flame)
 # - Check ProjectileData.targets_air / targets_ground for valid targets
 # - Use ProjectileData.homing_turn_rate, arm_delay, sub_projectile_count
@@ -181,6 +180,34 @@ func get_weapon_count() -> int:
     return weapons.size()
 
 
+## True for a unit that repairs instead of fighting: all its weapons do.
+func is_repairer() -> bool:
+    for weapon in weapons:
+        if weapon == null or not weapon.is_repair():
+            return false
+    return not weapons.is_empty()
+
+
+func can_repair(target: Node3D) -> bool:
+    return is_repairer() and RepairTargeting.can_repair(get_parent() as Node3D, target)
+
+
+## Force-fire changes nothing here: there is no use for a repair on an enemy or
+## on the ground.
+func _repair_order(target: Node3D, target_pos: Vector3, queued: bool) -> OrderResult:
+    if not can_repair(target):
+        return null
+    return OrderResult.new(
+        CursorState.Type.REPAIR,
+        30,
+        target,
+        target_pos,
+        queued,
+        func() -> void: _attack(target),
+        VoiceData.EVENT_ATTACK,
+    )
+
+
 func get_target() -> Node3D:
     return _target
 
@@ -212,6 +239,8 @@ func set_target(entity: Node3D, hold_ground: bool = false) -> void:
         # behind. Use set_ground_target() for a position, clear_target() to end.
         push_error("CombatComponent: set_target(null) — use set_ground_target() or clear_target()")
         return
+    if DeployComponent.is_unit_deploying(get_parent()):
+        return
     _target = entity
     _target_is_entity = true
     _target_foundation = null
@@ -228,6 +257,8 @@ func set_target(entity: Node3D, hold_ground: bool = false) -> void:
 ## engagement repeats on cooldown until a player move, the Stop command, or the
 ## shooter's death — a position never invalidates itself.
 func set_ground_target(pos: Vector3, hold_ground: bool = false) -> void:
+    if DeployComponent.is_unit_deploying(get_parent()):
+        return
     _target = null
     _target_is_entity = false
     _target_foundation = null
@@ -273,9 +304,14 @@ func clear_target() -> void:
     _reset_channel_runtime()
 
 
-## Clears per-channel burst/wind-up state when the engagement changes.
+## Clears per-channel burst/wind-up state when the engagement changes. The rearm time
+## belongs to the weapon and stays.
 func _reset_channel_runtime() -> void:
     for channel in _channels:
+        if channel.burst_index >= 0:
+            # The group fired, so it rearms. The open gap counts as well: with a gap
+            # longer than the rearm time, cancelling would otherwise fire faster.
+            channel.cooldown = maxf(channel.burst_timer, 0.0) + _rof_seconds(channel.weapon)
         channel.burst_index = -1
         channel.burst_timer = 0.0
         channel.windup = 0.0
@@ -305,6 +341,8 @@ func get_order_for_target(
         # the click repositions the unit instead of engaging.
         return null
     var queued: bool = modifiers.get(OrderResult.MOD_QUEUED, false)
+    if is_repairer():
+        return _repair_order(target, target_pos, queued)
     # Force-fire bypasses both the "is there a target at all" test and the
     # ownership test: ground cells, allies, own units and neutrals are all
     # legal targets while the modifier is held.
@@ -328,9 +366,9 @@ func get_order_for_target(
             func(): _attack(target),
             VoiceData.EVENT_ATTACK,
         )
-    if target == null:
-        return null
-    var stats := target.get_node_or_null("StatsComponent") as StatsComponent
+    var stats: StatsComponent = null
+    if target:
+        stats = target.get_node_or_null("StatsComponent") as StatsComponent
     if stats and stats.player_id >= 0:
         var local_id := PlayerManager.get_local_player_id()
         if PlayerManager.is_enemy(stats.player_id, local_id):
@@ -360,14 +398,7 @@ func _physics_process(delta: float) -> void:
         return
     if not _attack_active:
         return
-    # An entity target can vanish (freed node); a ground position cannot, so
-    # the validity check must not apply to it or the engagement clears each tick.
-    # Note a freed entity reads as `== null`, so the entity/ground distinction
-    # comes from _target_is_entity rather than from the reference itself.
-    if _target_is_entity and not is_instance_valid(_target):
-        clear_target()
-        return
-    if _channels.is_empty():
+    if _is_engagement_over():
         clear_target()
         return
     if not _target_in_range():
@@ -388,6 +419,17 @@ func _physics_process(delta: float) -> void:
     _aim_turrets(delta)
     for channel in _channels:
         _tick_channel(channel, delta, body_aligned, close)
+
+
+func _is_engagement_over() -> bool:
+    # An entity target can vanish (freed node); a ground position cannot, so
+    # the validity check must not apply to it or the engagement clears each tick.
+    # Note a freed entity reads as `== null`, so the entity/ground distinction
+    # comes from _target_is_entity rather than from the reference itself.
+    if _channels.is_empty() or (_target_is_entity and not is_instance_valid(_target)):
+        return true
+    # Whole again, captured, or in the air.
+    return is_repairer() and not can_repair(_target)
 
 
 ## True while the structure is powered down, or unfolds or folds up.
@@ -486,13 +528,15 @@ func _tick_channel(channel: FireChannel, delta: float, body_aligned: bool, close
     if channel.burst_index >= 0:
         channel.burst_timer -= delta
         if channel.burst_timer <= 0.0:
-            _fire_socket(channel, channel.burst_index)
+            # The shot may kill and so reset this channel: it fires last.
+            var index := channel.burst_index
             channel.burst_index += 1
             if channel.burst_index >= channel.socket_ids.size():
                 channel.burst_index = -1
                 channel.cooldown = _rof_seconds(channel.weapon)
             else:
                 channel.burst_timer = maxf(channel.fire_delay, 0.0)
+            _fire_socket(channel, index)
         return
 
     if channel.yaw_free and _turret:
@@ -539,9 +583,9 @@ func _fire_channel(channel: FireChannel) -> void:
         channel.cooldown = _rof_seconds(channel.weapon)
         return
     if channel.fire_mode == WeaponMountGroupData.FireMode.STAGGER and channel.socket_ids.size() > 1:
-        _fire_socket(channel, 0)
         channel.burst_index = 1
         channel.burst_timer = maxf(channel.fire_delay, 0.0)
+        _fire_socket(channel, 0)
         return
     for i in channel.socket_ids.size():
         _fire_socket(channel, i)

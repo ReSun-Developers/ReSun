@@ -30,3 +30,23 @@ func test_force_radar_toggle_sets_system_and_reset_clears():
     )
     menu.free()
     system.force_online = false
+
+
+## A closed session leaves its menu detached until the frame ends. The next map
+## loads in that same frame and must not reach the old menu.
+func test_detached_menu_ignores_a_new_map():
+    var tree: SceneTree = Engine.get_main_loop() as SceneTree
+    var menu := _make_menu()
+    var map := Node.new()
+    map.name = "MapUnderTest"
+    menu.cb_no_cost.button_pressed = true
+    tree.root.add_child(map)
+    TestHelper.assert_true(not menu.cb_no_cost.button_pressed, "a new map resets a mounted menu")
+
+    tree.root.remove_child(map)
+    tree.root.remove_child(menu)
+    menu.cb_no_cost.button_pressed = true
+    tree.root.add_child(map)
+    TestHelper.assert_true(menu.cb_no_cost.button_pressed, "a detached menu is left alone")
+    menu.free()
+    map.free()
