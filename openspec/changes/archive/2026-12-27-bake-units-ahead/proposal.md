@@ -2,7 +2,7 @@
 
 ## Why
 
-`ModelBaker` bakes a model in the frame in which the first unit of its type appears. That takes 5 to 7 ms for a small static model and 20 to 60 ms for an animated one, and several types can appear together.
+`ModelBaker` bakes a model in the frame in which the first unit of its type appears. That takes about 15 ms for a small static model and 25 to 60 ms for an animated one, and several types can appear together.
 
 ## What Changes
 
