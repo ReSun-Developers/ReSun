@@ -492,3 +492,42 @@ func test_mid_rise_flip_keeps_held_panel():
     TestHelper.assert_true(minimap._transition_from_online, "a flip mid-rise keeps the held panel")
     TestHelper.assert_true(minimap._radar_online, "the gate targets the new state")
     minimap.free()
+
+
+func test_placed_lat_shows_without_a_new_bake():
+    TerrainSystem.clear()
+    TerrainSystem.init_grid(16, 16)
+    for x in 32:
+        for y in 32:
+            if CellUtil.is_in_diamond(Vector2i(x, y), TerrainSystem.grid_cells):
+                TerrainSystem.compute_and_emit_cell(Vector2i(x, y))
+    var minimap := MINIMAP_SCENE.instantiate() as Minimap
+    Engine.get_main_loop().root.add_child(minimap)
+    minimap._bake_terrain()
+    var cell := Vector2i(16, 16)
+    var rules := GlobalRules.get_current()
+    var before := _terrain_texel(minimap, cell)
+    TestHelper.assert_true(
+        _is_close(before, rules.get_land_type("clear").color),
+        "fixture: shows clear, got %s" % before
+    )
+    TerrainSystem.paint_land_type([cell] as Array[Vector2i], "sand")
+    var after := _terrain_texel(minimap, cell)
+    TestHelper.assert_true(
+        _is_close(after, rules.get_land_type("sand").color), "shows sand, got %s" % after
+    )
+    TestHelper.assert_eq(
+        _terrain_texel(minimap, Vector2i(17, 16)), before, "the neighbour keeps its colour"
+    )
+    Engine.get_main_loop().root.remove_child(minimap)
+    minimap.free()
+    TerrainSystem.clear()
+
+
+func _terrain_texel(minimap: Minimap, cell: Vector2i) -> Color:
+    var at := Minimap.cell_to_index(cell, minimap._grid_size.x) * 4
+    return Color8(minimap._terrain[at], minimap._terrain[at + 1], minimap._terrain[at + 2])
+
+
+func _is_close(a: Color, b: Color) -> bool:
+    return absf(a.r - b.r) < 0.01 and absf(a.g - b.g) < 0.01 and absf(a.b - b.b) < 0.01

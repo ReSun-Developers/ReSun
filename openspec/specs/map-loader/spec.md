@@ -93,7 +93,7 @@ MapLoader SHALL pass entity overrides using the current field names from EntityD
 - **THEN** MapLoader passes these as overrides to configure the ResourceComponent's HealthComponent
 
 ### Requirement: Map JSON persists terrain overlays and entity houses
-The map JSON SHALL carry the optional keys `"cell_pins"` (cliff pins), `"land_types"` (painted land-type overrides), `"cell_tags"` (cell-bound scripting tag ids), and per-entity `"house_id"`. All four SHALL be optional: a map lacking any of them SHALL load without error, and `"player_id"` SHALL remain a valid alias for entity house resolution.
+The map JSON SHALL carry the optional keys `"cell_pins"` (cliff pins), `"pin_corners"` (corner heights of stamped cells), `"land_types"` (painted land-type overrides), `"land_layers"` (which LAT lies on top), `"cell_tags"` (cell-bound scripting tag ids), and per-entity `"house_id"`. All of them SHALL be optional: a map lacking any of them SHALL load without error, and `"player_id"` SHALL remain a valid alias for entity house resolution.
 
 #### Scenario: Cell pins restored
 - **WHEN** `TerrainSystem.import_from_json` reads a `"cell_pins"` object

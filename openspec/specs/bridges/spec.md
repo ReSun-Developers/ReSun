@@ -164,7 +164,7 @@ A high bridge's end SHALL be a `TerrainObject` generated from the original engin
 - **THEN** its ends are slope pieces, not terrain-object cliff ends
 
 ### Requirement: Bridge-end stamping and cell-pin persistence
-A runtime stamp-to-grid consumer SHALL apply a bridge-end `TerrainObject`'s per-cell `land` and `corners` to the terrain grid at its placement and pin the affected cells using the existing `cell_pins` overlay. The pinned cells SHALL reject later height edits, and the road-cut geometry SHALL remain fixed. Persistence SHALL use the existing `cell_pins` map JSON and SHALL NOT introduce a new JSON section. A map without the `cell_pins` key SHALL load with no stamped ends.
+A runtime stamp-to-grid consumer SHALL apply a bridge-end `TerrainObject`'s per-cell `land` and `corners` to the terrain grid at its placement and pin the affected cells using the existing `cell_pins` overlay. The pinned cells SHALL reject later height edits, and the road-cut geometry SHALL remain fixed. Persistence SHALL use the map JSON of all stamps (`cell_pins`, `pin_corners`) and SHALL NOT introduce a section for bridge ends. A map without the `cell_pins` key SHALL load with no stamped ends.
 
 #### Scenario: Stamping applies land and corners
 - **WHEN** a bridge-end `TerrainObject` is stamped at a placement

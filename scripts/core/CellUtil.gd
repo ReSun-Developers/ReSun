@@ -65,6 +65,11 @@ static func cell_key(cell: Vector2i) -> int:
     return (cell.x + CELL_KEY_OFFSET) << 16 | (cell.y + CELL_KEY_OFFSET) & 0xFFFF
 
 
+## The cell a `cell_key` was made from.
+static func cell_from_key(key: int) -> Vector2i:
+    return Vector2i((key >> 16) - CELL_KEY_OFFSET, (key & 0xFFFF) - CELL_KEY_OFFSET)
+
+
 static func cell_key_str(cell: Vector2i) -> String:
     return str(cell.x) + "," + str(cell.y)
 
