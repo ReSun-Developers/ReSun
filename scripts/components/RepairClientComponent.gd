@@ -28,7 +28,9 @@ func _exit_tree() -> void:
 ## Ends the errand for a player order that replaces it.
 static func abandon(entity: Node) -> void:
     var repair := entity.get_node_or_null("RepairClientComponent") as RepairClientComponent
-    if repair and repair._depot:
+    # Asked this way because `_depot` may be gone already, and the client must not
+    # stop the new order one frame later.
+    if repair and repair.is_processing():
         repair._set_depot(null)
         repair._client.cancel()
 

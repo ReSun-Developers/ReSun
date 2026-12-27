@@ -47,7 +47,7 @@ A depot SHALL repair one unit at a time. Other units SHALL wait near it and take
 
 ### Requirement: End of the repair
 
-A move, stop, deploy or attack order SHALL end the repair and free the depot. When the depot is sold or destroyed, its units SHALL be free for other orders. In both cases the health gained so far SHALL stay, and no more credits SHALL be taken.
+A move, stop, deploy or attack order, and for a harvester an order to a field or a refinery, SHALL end the repair and free the depot. When the depot is sold or destroyed, its units SHALL be free for other orders. In both cases the health gained so far SHALL stay, and no more credits SHALL be taken.
 
 #### Scenario: Move order
 - **WHEN** a unit under repair is ordered to move

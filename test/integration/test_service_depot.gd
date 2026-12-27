@@ -455,6 +455,69 @@ func test_unit_of_another_player_is_not_moved() -> void:
     _teardown()
 
 
+func test_harvester_work_replaces_the_depot_order() -> void:
+    for how: String in ["refinery on the way", "refinery on the pad", "tiberium"]:
+        _setup()
+        var depot := _spawn(DEPOT, Vector2i.ZERO)
+        var refinery := _spawn("GDI_REFINERY", Vector2i(-8, 0))
+        var harvester := _spawn(HARVESTER, Vector2i(6, 0), 400)
+        _click([harvester], depot)
+        if how == "refinery on the way":
+            _tick(30)
+        else:
+            TestHelper.assert_true(
+                _tick_until(func() -> bool: return _repair(depot).is_repairing, 900),
+                "%s: the repair starts" % how
+            )
+        var missing := _missing(harvester)
+        var harvest := harvester.get_node("HarvestComponent") as HarvestComponent
+        # Without cargo it would forget the refinery when the dock's timeout ends.
+        harvest.set_cargo("tiberium_riparius", 1.0)
+        var field: Node3D = null
+        if how == "tiberium":
+            field = Node3D.new()
+            var resource := ResourceComponent.new()
+            resource.name = "ResourceComponent"
+            field.add_child(resource)
+            Engine.get_main_loop().root.add_child(field)
+            field.global_position = CellUtil.cell_to_world(CENTER + Vector2i(5, 5))
+            harvest.set_target_node(field)
+            _tick(300)
+            # The cargo is full: on to the refinery, which lets it go afterwards.
+            field.free()
+            harvest._deliver_cargo(harvester)
+        else:
+            TestHelper.assert_eq(_click([harvester], refinery).orders.size(), 1, "%s: order" % how)
+        var refinery_host := _host(refinery)
+        TestHelper.assert_true(
+            _tick_until(
+                func() -> bool:
+                    return _state(harvester) == UNLOADING and refinery_host.current_docker,
+                1500
+            ),
+            "%s: it gets to the refinery" % how
+        )
+        refinery_host.leave_dock(refinery_host.current_docker)
+        _tick(900)
+        TestHelper.assert_eq(_missing(harvester), missing, "%s: no more repair" % how)
+        TestHelper.assert_true(not _on_plate(harvester), "%s: it does not go back" % how)
+        TestHelper.assert_eq(_host(depot).current_docker, null, "%s: the depot is free" % how)
+        _teardown()
+
+
+func test_order_in_the_frame_the_depot_goes_is_kept() -> void:
+    _setup()
+    var depot := _spawn(DEPOT, Vector2i.ZERO)
+    var tank := _start_repair(depot)
+    _bm.unregister_building_entity(depot)
+    _entities.erase(depot)
+    depot.free()
+    _click([tank], null, Vector2i(9, 4))
+    _tick(900)
+    TestHelper.assert_eq(_cell(tank), Vector2i(9, 4), "the tank goes where it was sent")
+    _teardown()
+
+
 # --- Arm and lights -----------------------------------------------------------
 
 

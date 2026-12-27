@@ -163,6 +163,7 @@ func _seek_dock_or_arm_retry(entity_parent: Node3D, specific_host: Node3D = null
 
 func set_target_node(node: Node3D) -> void:
     if node and node.get_node_or_null("ResourceComponent"):
+        RepairClientComponent.abandon(get_parent())
         _player_commanded = true
         _release_resource_cell()
         _current_resource = node
@@ -182,6 +183,7 @@ func cancel_harvest(_from_player: bool = false) -> void:
 
 func set_target_refinery(node: Node3D) -> void:
     if node and node.get_node_or_null("DockHostComponent") and dock_client:
+        RepairClientComponent.abandon(get_parent())
         # Enter DELIVERING so the undock/failed/cancelled handlers resume the
         # loop afterwards — without this a player-ordered dock leaves the
         # harvester stuck idle after unloading.
