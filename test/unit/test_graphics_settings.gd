@@ -244,6 +244,69 @@ func test_shadow_quality_applies_live():
     _restore(gs, saved)
 
 
+# The game camera is orthographic and 300 units away. Shadow splits only divide the
+# map then, and what a coarse map loses are the shadows of units (#580).
+func test_presets_keep_shadows_visible_for_the_game_camera():
+    var gs := _get_gs()
+    if gs == null:
+        TestHelper.fail("GraphicsSettings not injected")
+        return
+    var saved := _redirect(gs)
+    var tree := Engine.get_main_loop() as SceneTree
+    var light := DirectionalLight3D.new()
+    tree.root.add_child(light)
+    gs.apply_preset("high")
+    # How far the lookup is pushed off a surface: the bias counts in map texels.
+    var high_size: int = gs.SHADOW_ATLAS[gs.get_value("shadow_quality")]
+    var high_offset := light.shadow_normal_bias / high_size
+    TestHelper.assert_eq(high_size, 4096, "High uses the full shadow map")
+    TestHelper.assert_eq(light.shadow_normal_bias, 2.0, "High keeps the light's own bias")
+    gs.apply_preset("medium")
+    var medium_size: int = gs.SHADOW_ATLAS[gs.get_value("shadow_quality")]
+    TestHelper.assert_true(light.shadow_enabled, "Medium has shadows")
+    TestHelper.assert_eq(
+        light.directional_shadow_mode, DirectionalLight3D.SHADOW_ORTHOGONAL, "Medium has no splits"
+    )
+    TestHelper.assert_true(medium_size >= 2048, "Medium's map is fine enough for units")
+    TestHelper.assert_true(
+        light.shadow_normal_bias / medium_size <= high_offset + 0.000001,
+        "Medium does not push shadows further away than High"
+    )
+    gs.apply_preset("low")
+    TestHelper.assert_true(not light.shadow_enabled, "Low stays without shadows")
+    gs.apply_preset("high")
+    TestHelper.assert_eq(light.shadow_normal_bias, 2.0, "going back to High restores its bias")
+    tree.root.remove_child(light)
+    light.free()
+    _restore(gs, saved)
+
+
+func test_every_shadow_quality_is_unsplit_and_finer_than_the_one_below():
+    var gs := _get_gs()
+    if gs == null:
+        TestHelper.fail("GraphicsSettings not injected")
+        return
+    var saved := _redirect(gs)
+    var tree := Engine.get_main_loop() as SceneTree
+    var light := DirectionalLight3D.new()
+    tree.root.add_child(light)
+    var below := 0
+    for quality: String in ["low", "medium", "high"]:
+        gs.set_value("shadow_quality", quality)
+        TestHelper.assert_eq(
+            light.directional_shadow_mode,
+            DirectionalLight3D.SHADOW_ORTHOGONAL,
+            "%s has no splits" % quality
+        )
+        TestHelper.assert_true(
+            gs.SHADOW_ATLAS[quality] > below, "%s has a finer map than the one below" % quality
+        )
+        below = gs.SHADOW_ATLAS[quality]
+    tree.root.remove_child(light)
+    light.free()
+    _restore(gs, saved)
+
+
 func test_environment_applies_gi_and_tonemap():
     var gs := _get_gs()
     if gs == null:

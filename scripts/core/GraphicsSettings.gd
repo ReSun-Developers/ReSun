@@ -148,7 +148,7 @@ const PRESETS: Dictionary = {
     "medium":
     {
         "aa": "msaa2x",
-        "shadow_quality": "low",
+        "shadow_quality": "medium",
         "cloud_shadows": true,
         "gi": "off",
         "tonemap": "filmic",
@@ -178,8 +178,9 @@ const PRESETS: Dictionary = {
 }
 
 const SHADOW_ATLAS: Dictionary = {"off": 1024, "low": 1024, "medium": 2048, "high": 4096}
-## DirectionalLight3D shadow mode per quality (0 = orthogonal, 1/2 = PSSM).
-const SHADOW_MODE: Dictionary = {"low": 1, "medium": 2, "high": 0}
+## The engine counts this bias in shadow map texels. A coarser map needs less of it,
+## or the shadows of units slide out of sight (#580).
+const SHADOW_NORMAL_BIAS: Dictionary = {"low": 0.5, "medium": 1.0, "high": 2.0}
 
 var _values: Dictionary = {}
 var _preset: String = "low"
@@ -343,7 +344,10 @@ func _apply_shadow() -> void:
     if light != null:
         light.shadow_enabled = quality != "off"
         if quality != "off":
-            light.directional_shadow_mode = SHADOW_MODE.get(quality, 0)
+            # Splits only divide the map: the orthographic camera is 300 units away, so
+            # everything it sees lies in the last one.
+            light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+            light.shadow_normal_bias = SHADOW_NORMAL_BIAS.get(quality, 2.0)
     RenderingServer.directional_shadow_atlas_set_size(SHADOW_ATLAS.get(quality, 4096), false)
 
 
