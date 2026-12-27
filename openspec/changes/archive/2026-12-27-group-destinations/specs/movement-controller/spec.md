@@ -18,6 +18,9 @@ way to such a replacement closes and the unit already is within the relocation r
 cell, it SHALL stay where it is. A unit that is farther away and finds no way to the replacement
 SHALL drive to the ordered cell first, when nobody rests there and there is a way to it.
 
+A soldier whose way ends early SHALL take a place in the last cell of the way, or in the one before
+it when that is full, and SHALL NOT go on straight to the cell that it cannot reach.
+
 #### Scenario: Large group
 - **WHEN** 20 vehicles are ordered to one cell in open terrain
 - **THEN** each comes to rest in a cell of its own, one of them on the ordered cell, and none more than 3 cells away from it
@@ -53,8 +56,8 @@ cell SHALL NOT be a reason.
 `stop()` SHALL NOT leave a unit in a cell where it cannot stay, whatever the unit was doing: moving,
 turning, waiting, or standing before a gate or a closed way. The unit SHALL go to the nearest free
 cell. In a cell where it can stay, a unit that is not moving SHALL stop at once. A vehicle that has
-no way to a free cell because units at rest stand all around it SHALL leave over them, but not over
-a building, a cliff or terrain it cannot enter.
+no way to a free cell because units at rest stand all around it SHALL leave over them in a straight
+line, but not over a building, a cliff or terrain it cannot enter. Without such a line it SHALL stay.
 
 #### Scenario: Stopped while turning
 - **WHEN** two vehicles are in one cell and one of them gets a stop order while it turns

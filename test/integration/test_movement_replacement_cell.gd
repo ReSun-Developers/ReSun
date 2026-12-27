@@ -1,7 +1,7 @@
 extends Node
 
 # Where a unit goes that cannot stay on the ordered cell: with a crowd, a wall or water around
-# that cell (#648).
+# that cell (#648), and how a vehicle leaves a taken cell in which it is shut in (#649).
 
 const MAP: Vector2i = Vector2i(64, 64)
 const CELL: Vector2i = Vector2i(60, 60)
@@ -70,6 +70,10 @@ func _cell(unit: Node3D) -> Vector2i:
 
 func _destination(unit: Node3D) -> Vector2i:
     return CellUtil.world_to_cell(_mc(unit).get_target_position()) - CELL
+
+
+func _is_water(offset: Vector2i) -> bool:
+    return TerrainSystem.get_land_type(CELL + offset) == "water"
 
 
 static func _distance(offset: Vector2i) -> int:
@@ -167,6 +171,63 @@ func test_group_sent_to_a_river_bank_stays_on_this_side() -> void:
         TestHelper.assert_eq(searches, 0, "%s: without a search across the river" % id)
         TestHelper.assert_true(at_rest, "%s: all come to rest" % id)
         TestHelper.assert_eq(cells.filter(is_wrong), [], "%s: they rest on it" % id)
+
+
+func test_soldier_without_a_way_stops_before_the_water() -> void:
+    _setup()
+    _dig_river(-2, 2)
+    var soldier := _spawn(SOLDIER, Vector2i(-6, 0))
+    _mc(soldier).move_to(CellUtil.cell_to_world(CELL + Vector2i(2, 0)))
+    var wet: Array[Vector2i] = []
+    var look := func() -> void:
+        if _is_water(_cell(soldier)):
+            wet.append(_cell(soldier))
+    var at_rest := _drive(30.0, look)
+    var rest := _cell(soldier)
+    _teardown()
+    TestHelper.assert_true(at_rest, "the soldier comes to rest")
+    TestHelper.assert_eq(wet, [] as Array[Vector2i], "never in the water")
+    TestHelper.assert_eq(rest.x, -3, "but on the bank: %s" % rest)
+
+
+## A tank that turns in CELL with another one gets a stop order. Titans stand around both, with
+## `corner` on (1, 0), and the only free cell is `way_out`. Returns the cells the tank was on.
+func _leave_the_crowd(way_out: Vector2i, corner: String) -> Array[Vector2i]:
+    _setup()
+    var tank := _spawn(TANK, Vector2i.ZERO)
+    # Away from where it looks, so it has to turn first.
+    _mc(tank).move_to(tank.global_position + tank.global_basis.z * 6.0 * CellUtil.CELL_SIZE)
+    _mc(tank).tick(DT)
+    for offset in _square(4):
+        if offset in [Vector2i.ZERO, way_out]:
+            continue
+        if offset == Vector2i(1, 0) and corner == "building":
+            _build([offset])
+        elif offset != Vector2i(1, 0) and _distance(offset) == 1:
+            _spawn("GDI_TITAN", offset)
+        else:
+            TerrainSystem.set_land_type(CELL + offset, "water")
+    _spawn(TANK, Vector2i.ZERO)
+    TestHelper.assert_eq(
+        _mc(tank).get_state(), MovementController.State.ROTATING, "fixture: it turns"
+    )
+    _mc(tank).stop()
+    var cells: Array[Vector2i] = []
+    var look := func() -> void:
+        if cells.is_empty() or cells[-1] != _cell(tank):
+            cells.append(_cell(tank))
+    TestHelper.assert_true(_drive(20.0, look), "all rest, %s before %s" % [corner, way_out])
+    _teardown()
+    return cells
+
+
+func test_tank_leaves_a_crowd_only_where_the_line_is_clear() -> void:
+    for corner: String in ["building", "water"]:
+        var cells := _leave_the_crowd(Vector2i(1, 2), corner)
+        TestHelper.assert_eq(cells[-1], Vector2i(1, 2), "past the %s it gets out" % corner)
+        # The straight line to this one goes over the corner.
+        cells = _leave_the_crowd(Vector2i(2, 1), corner)
+        TestHelper.assert_true(Vector2i(1, 0) not in cells, "not over %s: %s" % [corner, cells])
 
 
 func test_tank_that_centres_itself_forgets_its_last_order() -> void:

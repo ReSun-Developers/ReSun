@@ -971,6 +971,16 @@ func _set_target_position(
     if path.is_empty() or end_cell != target_cell:
         if internal and _settle_here(target_cell):
             return
+        if _shares_cell and not hybrid_fallback:
+            # The place booked above is out of reach: a leg to it leads through the obstacle.
+            while not path.is_empty():
+                var last := path.size() - 1
+                _assign_sub_slot_at_cell(CellUtil.world_to_cell(path[last]), path_levels[last])
+                if _has_sub_slot:
+                    end_cell = CellUtil.world_to_cell(path[last])
+                    break
+                path.remove_at(last)
+                path_levels.remove_at(last)
         # The way ends early, so that is the place to look for a free cell.
         _ordered_cell = end_cell
 
@@ -1832,8 +1842,25 @@ func _find_free_cell_in_sight(cell: Vector2i, level: int) -> Vector2i:
             or claimed.has(CellUtil.cell_level_key(c, level))
             or (_shares_cell and _is_cell_unavailable_for_sub_slot(c, level))
             or not DeadEnds.has_straight_way(_locomotor_data, cell, level, c, level, buildings)
+            or not _is_line_clear(cell, c, level, buildings)
         )
-    return CellUtil.spiral_first_free(cell, 4, is_unusable)
+    return CellUtil.spiral_first_free(cell, CROWD_RELOCATION_RADIUS, is_unusable)
+
+
+## True when the straight line from the unit on `cell` to another cell touches no building
+## and nothing that does not carry the unit.
+func _is_line_clear(cell: Vector2i, to: Vector2i, level: int, buildings: Dictionary) -> bool:
+    var start := _parent.global_position
+    var end := CellUtil.cell_to_world(to)
+    var steps := ceili(_ground_distance(start, end) / (CellUtil.CELL_SIZE * 0.1))
+    for i in steps:
+        var touched := CellUtil.world_to_cell(start.lerp(end, float(i) / steps))
+        if (
+            touched != cell
+            and (buildings.has(CellUtil.cell_key(touched)) or not _can_rest_on(touched, level))
+        ):
+            return false
+    return true
 
 
 func _handle_wait(delta: float) -> void:
