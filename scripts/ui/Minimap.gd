@@ -77,6 +77,7 @@ func _ready() -> void:
     _transition_from_online = _radar_online
     _radar_system.radar_availability_changed.connect(_on_radar_availability_changed)
     TerrainSystem.grid_initialized.connect(_on_grid_initialized)
+    TerrainSystem.land_type_changed.connect(_on_land_type_changed)
     if TerrainSystem.grid_cells != Vector2i.ZERO:
         _schedule_terrain_bake()
 
@@ -84,6 +85,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
     if TerrainSystem.grid_initialized.is_connected(_on_grid_initialized):
         TerrainSystem.grid_initialized.disconnect(_on_grid_initialized)
+        TerrainSystem.land_type_changed.disconnect(_on_land_type_changed)
     if (
         _radar_system
         and is_instance_valid(_radar_system)
@@ -306,6 +308,12 @@ func _on_grid_initialized() -> void:
     _schedule_terrain_bake()
 
 
+## A LAT placed during the game shows with the next refresh.
+func _on_land_type_changed(cell: Vector2i) -> void:
+    if not _terrain_pending and not _terrain.is_empty():
+        _bake_cell(cell)
+
+
 func _schedule_terrain_bake() -> void:
     if _terrain_pending:
         return
@@ -401,34 +409,33 @@ func _bake_terrain() -> void:
     _apply_size_for_grid()
     _terrain = PackedByteArray()
     _terrain.resize(dims.x * dims.y * 4)
-    var theater := TerrainCatalog.get_active_theater()
-    var low := theater.low_radar_brightness if theater else 1.0
-    var high := theater.high_radar_brightness if theater else 1.6
     for y in dims.y:
         for x in dims.x:
-            var cell := Vector2i(x, y)
-            if not CellUtil.is_in_diamond(cell, grid):
-                continue
-            # Crop the permanently-shrouded rim: only the revealable play diamond
-            # is painted, so the inset bounds fill the control with no overflow.
-            if not in_play_area(cell, grid, _play_insets):
-                continue
-            var land_id := resolve_land_type_id(TerrainSystem.get_painted_land_type(cell))
-            var land_type := _lookup_land_type(land_id)
-            var art := TerrainCatalog.get_cell_art(TerrainSystem.get_cell(cell))
-            var color: Variant = shade_terrain(
-                art,
-                land_type,
-                TerrainSystem.get_cell_height_ratio(cell),
-                low,
-                high,
-            )
-            if color == null:
-                continue
-            _write_texel(cell_to_index(cell, dims.x), color)
+            _bake_cell(Vector2i(x, y))
     _working = _terrain.duplicate()
     _image = Image.create_from_data(dims.x, dims.y, false, Image.FORMAT_RGBA8, _working)
     _texture = ImageTexture.create_from_image(_image)
+
+
+## Writes the terrain colour of one cell. Crops the permanently-shrouded rim: only
+## the revealable play diamond is painted, so the inset bounds fill the control with
+## no overflow.
+func _bake_cell(cell: Vector2i) -> void:
+    if not CellUtil.is_in_diamond(cell, _map_cells):
+        return
+    if not in_play_area(cell, _map_cells, _play_insets):
+        return
+    var theater := TerrainCatalog.get_active_theater()
+    var land_id := resolve_land_type_id(TerrainSystem.get_painted_land_type(cell))
+    var color: Variant = shade_terrain(
+        TerrainCatalog.get_cell_art(TerrainSystem.get_cell(cell)),
+        _lookup_land_type(land_id),
+        TerrainSystem.get_cell_height_ratio(cell),
+        theater.low_radar_brightness if theater else 1.0,
+        theater.high_radar_brightness if theater else 1.6,
+    )
+    if color != null:
+        _write_texel(cell_to_index(cell, _grid_size.x), color)
 
 
 ## Resizes and re-centres the minimap in the right-hand HUD column so its

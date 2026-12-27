@@ -6,3 +6,4 @@
 script = ExtResource("1_script")
 id = "clear01"
 model_path = "res://games/ts/assets/models/theater/placeholder/placeholder_terrain01.gltf"
+ground_materials = PackedStringArray("ground_material01", "slope_material01")

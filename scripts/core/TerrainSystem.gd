@@ -3,6 +3,9 @@ extends Node
 signal cell_changed(cell_key: String, cell_data: Dictionary)
 signal grid_initialized
 signal cell_tag_changed(cell: Vector2i, tag_id: String)
+## The painted land type or its layer changed. Loading a map does not send it for
+## every cell; `grid_initialized` follows then.
+signal land_type_changed(cell: Vector2i)
 
 const HEIGHT_STEP: float = 0.815
 const MAX_HEIGHT: int = 10
@@ -11,6 +14,8 @@ const DEFAULT_GRID_CELLS: Vector2i = Vector2i(50, 50)
 const DEFAULT_LAND_TYPE: String = "clear"
 ## Land type reported for cells occupied by a resource crystal.
 const RESOURCE_LAND_TYPE: String = "resource"
+## Highest layer the ground texture can store.
+const MAX_LAND_LAYER: int = 65535
 
 var grid_cells: Vector2i = DEFAULT_GRID_CELLS:
     set(value):
@@ -21,6 +26,9 @@ var _vertex_grid: Array = []
 var _cells: Dictionary = {}
 ## Sparse per-cell land type overlay: cell_key -> land type id. Absent = DEFAULT_LAND_TYPE.
 var _land_types: Dictionary = {}
+## Which LAT lies on top: cell_key -> layer, set by paint_land_type. A cell without an
+## entry has the priority of its LAT. Persisted as "land_layers" in map JSON.
+var _land_layers: Dictionary = {}
 ## Cliff-stamp pins: cell_key -> pinned TerrainObject id. Pinned cells render
 ## their pinned object regardless of height-derived resolution and lock their
 ## vertices against height edits. Persisted as "cell_pins" in map JSON.
@@ -181,6 +189,7 @@ func clear() -> void:
     _init_vertex_grid()
     _cells.clear()
     _land_types.clear()
+    _land_layers.clear()
     _cell_pins.clear()
     _cell_tags.clear()
 
@@ -377,12 +386,88 @@ func get_painted_land_type(cell: Vector2i) -> String:
 
 
 ## Assigns a land type to a cell. Assigning the default land type clears the override.
-func set_land_type(cell: Vector2i, land_type_id: String) -> void:
+## This writes the data as given: `layer` -1 means that the placing order is unknown.
+## To place a LAT on the ground, use paint_land_type.
+func set_land_type(cell: Vector2i, land_type_id: String, layer: int = -1) -> void:
     var key: int = CellUtil.cell_key(cell)
-    if land_type_id == DEFAULT_LAND_TYPE or land_type_id.is_empty():
+    var land_id := "" if land_type_id == DEFAULT_LAND_TYPE else land_type_id
+    if land_id == _land_types.get(key, "") and layer == _land_layers.get(key, -1):
+        return
+    if land_id.is_empty():
         _land_types.erase(key)
     else:
-        _land_types[key] = land_type_id
+        _land_types[key] = land_id
+    if layer < 0:
+        _land_layers.erase(key)
+    else:
+        _land_layers[key] = mini(layer, MAX_LAND_LAYER)
+    land_type_changed.emit(cell)
+
+
+## Whether a LAT can be placed on this cell: any other LAT and any slope can take it,
+## surfaces with their own tiles (water, cliff, road) cannot.
+func can_paint_land_type(cell: Vector2i) -> bool:
+    if not CellUtil.is_in_diamond(cell, grid_cells):
+        return false
+    var land_type := _painted_land_type(cell)
+    return land_type != null and land_type.is_lat
+
+
+## Places a LAT on one or more cells, on top of what lies around them: the new cells
+## hold the edge towards other LATs, and cells next to the same LAT join it. Used for
+## one stroke of a brush or one placement. Cells that cannot take a LAT are skipped.
+## Returns the cells that have it now.
+func paint_land_type(cells: Array[Vector2i], land_type_id: String) -> Array[Vector2i]:
+    var placed: Dictionary[Vector2i, bool] = {}
+    var rules := GlobalRules.get_current()
+    var land_type := rules.get_land_type(land_type_id) if rules != null else null
+    if land_type == null or not land_type.is_lat:
+        push_warning("TerrainSystem: '%s' is not a LAT" % land_type_id)
+        return []
+    for cell in cells:
+        if can_paint_land_type(cell):
+            placed[cell] = true
+    var layer := 0
+    for cell in placed:
+        for z in range(cell.y - 1, cell.y + 2):
+            for x in range(cell.x - 1, cell.x + 2):
+                var neighbour := Vector2i(x, z)
+                if placed.has(neighbour) or not CellUtil.is_in_diamond(neighbour, grid_cells):
+                    continue
+                var on_top := 0 if _land_type_or_default(neighbour) == land_type_id else 1
+                layer = maxi(layer, get_land_layer(neighbour) + on_top)
+    for cell in placed:
+        set_land_type(cell, land_type_id, layer)
+    return placed.keys()
+
+
+## Layer of a cell's land type: where two different ones meet, the higher layer lies
+## on top and holds the edge. Falls back to the priority of the LAT.
+func get_land_layer(cell: Vector2i) -> int:
+    var layer: int = _land_layers.get(CellUtil.cell_key(cell), -1)
+    if layer >= 0:
+        return layer
+    var land_type := _painted_land_type(cell)
+    return land_type.lat_priority if land_type != null else 0
+
+
+## Every cell whose ground differs from untouched default ground.
+func get_land_cells() -> Array[Vector2i]:
+    var keys: Dictionary = _land_types.duplicate()
+    keys.merge(_land_layers)
+    var cells: Array[Vector2i] = []
+    for key: int in keys:
+        cells.append(CellUtil.cell_from_key(key))
+    return cells
+
+
+func _land_type_or_default(cell: Vector2i) -> String:
+    return _land_types.get(CellUtil.cell_key(cell), DEFAULT_LAND_TYPE)
+
+
+func _painted_land_type(cell: Vector2i) -> LandType:
+    var rules := GlobalRules.get_current()
+    return rules.get_land_type(_land_type_or_default(cell)) if rules != null else null
 
 
 func get_cell_max_height(cell: Vector2i) -> float:
@@ -1253,14 +1338,20 @@ func export_to_json(path: String, extra_data: Dictionary = {}) -> void:
     if not _cell_tags.is_empty():
         data["cell_tags"] = _cell_tags.duplicate()
     var land_out: Dictionary = {}
+    var layers_out: Dictionary = {}
     for cx in extent.x:
         for cz in extent.y:
             var land_cell := Vector2i(cx, cz)
             var land_id := get_painted_land_type(land_cell)
             if not land_id.is_empty():
                 land_out[CellUtil.cell_key_str(land_cell)] = land_id
+            var land_key := CellUtil.cell_key(land_cell)
+            if _land_layers.has(land_key):
+                layers_out[CellUtil.cell_key_str(land_cell)] = _land_layers[land_key]
     if not land_out.is_empty():
         data["land_types"] = land_out
+    if not layers_out.is_empty():
+        data["land_layers"] = layers_out
     data["visible_bounds"] = [
         int(BoundsSystem.left_inset),
         int(BoundsSystem.right_inset),
@@ -1283,6 +1374,7 @@ func import_from_json(path: String) -> void:
     _cell_pins.clear()
     _cell_tags.clear()
     _land_types.clear()
+    _land_layers.clear()
     var file: FileAccess = FileAccess.open(path, FileAccess.READ)
     if not file:
         return
@@ -1336,6 +1428,17 @@ func import_from_json(path: String) -> void:
             var land_id := _json_string(json_land[land_key])
             if not land_id.is_empty() and land_id != DEFAULT_LAND_TYPE:
                 _land_types[CellUtil.cell_key(land_cell)] = land_id
+
+    var json_layers: Variant = data.get("land_layers", {})
+    if json_layers is Dictionary:
+        for layer_key in json_layers:
+            var layer_parts: PackedStringArray = String(layer_key).split(",")
+            var layer: Variant = json_layers[layer_key]
+            if layer_parts.size() != 2 or typeof(layer) != TYPE_FLOAT:
+                continue
+            var layer_cell := Vector2i(int(layer_parts[0]), int(layer_parts[1]))
+            if CellUtil.is_in_diamond(layer_cell, grid_cells):
+                _land_layers[CellUtil.cell_key(layer_cell)] = clampi(int(layer), 0, MAX_LAND_LAYER)
 
     var json_tags: Variant = data.get("cell_tags", {})
     if json_tags is Dictionary:
