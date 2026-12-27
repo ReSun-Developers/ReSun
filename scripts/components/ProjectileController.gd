@@ -120,6 +120,7 @@ func _ready() -> void:
         _spawn_origin if _has_spawn_origin else _shooter.global_transform * _weapon.fire_offset
     )
     _aim_heading_at_target()
+    _max_range += _extra_way()
 
 
 ## Points the heading at the impact point from the spawn position. Without this
@@ -128,12 +129,25 @@ func _ready() -> void:
 ## them (distance increases during the first frames). Falls back to the ordered
 ## position so ground shots aim somewhere too.
 func _aim_heading_at_target() -> void:
-    var aim := _last_known_target_pos
-    if is_instance_valid(_target):
-        aim = _target.global_position
-    var to_target := aim - global_position
+    var to_target := _aim_point() - global_position
     if not to_target.is_zero_approx():
         _heading = to_target.normalized()
+
+
+func _aim_point() -> Vector3:
+    return _target.global_position if is_instance_valid(_target) else _last_known_target_pos
+
+
+## How much longer the way from the muzzle is than the distance that the range check
+## measures: that one is horizontal and starts at the shooter. A shot from a high muzzle
+## or from the air would otherwise end just before a target at maximum range.
+func _extra_way() -> float:
+    if not is_instance_valid(_shooter):
+        return 0.0
+    var aim := _aim_point()
+    var measured := aim - _shooter.global_position
+    measured.y = 0.0
+    return maxf(global_position.distance_to(aim) - measured.length(), 0.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -167,19 +181,20 @@ func _physics_process(delta: float) -> void:
     _update_visual_facing()
     if not target_valid:
         var remaining := global_position.distance_to(_last_known_target_pos)
-        # Ground shots have no live target to invalidate them, so they must be
-        # consumed at max range; otherwise a non-converging guided ground shot
-        # orbits forever (the entity-path range guard below is unreachable).
-        if _ground_shot and _traveled >= _max_range:
-            queue_free()
-        # Reached the point, or started past it and moved away from it.
-        elif remaining <= advance or (_prev_target_dist >= 0.0 and remaining > _prev_target_dist):
+        # Reached the point, or started past it and moved away from it. Comes before
+        # the range: the last step to a point at maximum range uses it up.
+        if remaining <= advance or (_prev_target_dist >= 0.0 and remaining > _prev_target_dist):
             if _ground_shot:
                 _detonate_on(null)
             else:
                 # The entity this shot was aimed at is gone: consume the shot
                 # without a blast, the long-standing behaviour for a dead target.
                 queue_free()
+        # Ground shots have no live target to invalidate them, so they must be
+        # consumed at max range; otherwise a non-converging guided ground shot
+        # orbits forever (the entity-path range guard below is unreachable).
+        elif _ground_shot and _traveled >= _max_range:
+            queue_free()
         else:
             _prev_target_dist = remaining
         return
