@@ -307,6 +307,77 @@ func test_every_shadow_quality_is_unsplit_and_finer_than_the_one_below():
     _restore(gs, saved)
 
 
+# The settings file as the game wrote it when Medium still had the shadow quality low.
+func _write_old_medium(overrides := {}) -> void:
+    var cfg := ConfigFile.new()
+    var stored := {
+        "preset": "medium",
+        "aa": "msaa2x",
+        "shadow_quality": "low",
+        "cloud_shadows": true,
+        "gi": "off",
+        "tonemap": "filmic",
+        "exposure": 1.0,
+        "texture_quality": "medium",
+    }
+    stored.merge(overrides, true)
+    for key: String in stored:
+        cfg.set_value("graphics", key, stored[key])
+    cfg.set_value("audio", "master", 0.3)
+    cfg.save(SCRATCH_CONFIG)
+
+
+func test_stored_medium_gets_the_new_shadows_once():
+    var gs := _get_gs()
+    if gs == null:
+        TestHelper.fail("GraphicsSettings not injected")
+        return
+    var saved := _redirect(gs)
+    _write_old_medium()
+    gs._load()
+    TestHelper.assert_eq(gs.get_value("shadow_quality"), "medium", "an old Medium is carried over")
+    TestHelper.assert_eq(gs.matching_preset(), "medium", "and is still shown as Medium")
+    gs._load()
+    TestHelper.assert_eq(gs.get_value("shadow_quality"), "medium", "it is stored")
+    var cfg := ConfigFile.new()
+    cfg.load(SCRATCH_CONFIG)
+    TestHelper.assert_eq(cfg.get_value("audio", "master"), 0.3, "other settings are kept")
+    gs.set_value("shadow_quality", "low")
+    gs._load()
+    TestHelper.assert_eq(gs.get_value("shadow_quality"), "low", "Low chosen later is kept")
+    _restore(gs, saved)
+
+
+func test_own_choices_are_not_carried_over():
+    var gs := _get_gs()
+    if gs == null:
+        TestHelper.fail("GraphicsSettings not injected")
+        return
+    var saved := _redirect(gs)
+    _write_old_medium({"aa": "off"})
+    gs._load()
+    TestHelper.assert_eq(gs.get_value("shadow_quality"), "low", "a changed Medium stays as it is")
+    gs.set_value("aa", "msaa2x")
+    gs._load()
+    TestHelper.assert_eq(gs.get_value("shadow_quality"), "low", "also when it matches later")
+    _write_old_medium({"preset": "high"})
+    gs._load()
+    TestHelper.assert_eq(gs.get_value("shadow_quality"), "low", "values set by hand stay")
+    # A new choice of Medium with Low shadows on top of it is a choice too.
+    _remove_scratch()
+    gs._load()
+    TestHelper.assert_true(
+        not FileAccess.file_exists(SCRATCH_CONFIG), "a first start writes nothing"
+    )
+    gs.apply_preset("medium")
+    gs.set_value("shadow_quality", "low")
+    gs._load()
+    TestHelper.assert_eq(
+        gs.get_value("shadow_quality"), "low", "Low on top of the new Medium stays"
+    )
+    _restore(gs, saved)
+
+
 func test_environment_applies_gi_and_tonemap():
     var gs := _get_gs()
     if gs == null:

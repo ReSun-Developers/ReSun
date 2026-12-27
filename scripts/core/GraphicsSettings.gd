@@ -18,6 +18,8 @@ const UserConfig := preload("res://scripts/core/UserConfig.gd")
 const CONFIG_PATH: String = "user://settings.cfg"
 const SECTION: String = "graphics"
 const PRESET_KEY: String = "preset"
+## Set once the stored values were carried over to the current Medium (#580).
+const CARRIED_OVER_KEY: String = "medium_shadows_carried_over"
 
 const DOMAIN_GRAPHICS: String = "graphics"
 const DOMAIN_DISPLAY: String = "display"
@@ -273,6 +275,7 @@ func apply_preset(name: String) -> void:
         to_write[field] = values[field]
     _preset = name
     to_write[PRESET_KEY] = name
+    to_write[CARRIED_OVER_KEY] = true
     UserConfig.set_section(_config_path, SECTION, to_write)
     _apply_fields(changed)
     settings_changed.emit(changed)
@@ -440,6 +443,25 @@ func _load() -> void:
     if not cfg.has_section_key(SECTION, "resolution"):
         _values["resolution"] = _default_resolution()
     _preset = String(cfg.get_value(SECTION, PRESET_KEY, "low"))
+    if (
+        cfg.has_section_key(SECTION, PRESET_KEY)
+        and not cfg.has_section_key(SECTION, CARRIED_OVER_KEY)
+    ):
+        _carry_over_medium()
+
+
+## Medium used the shadow quality Low before #580, and settings are stored field by
+## field. Whoever has that Medium unchanged gets the new one. Runs once, so that
+## choosing Low afterwards stays possible.
+func _carry_over_medium() -> void:
+    var to_write := {CARRIED_OVER_KEY: true}
+    if _preset == "medium" and get_value("shadow_quality") == "low":
+        _values["shadow_quality"] = PRESETS["medium"]["shadow_quality"]
+        if _matches_preset("medium"):
+            to_write["shadow_quality"] = _values["shadow_quality"]
+        else:
+            _values["shadow_quality"] = "low"
+    UserConfig.set_section(_config_path, SECTION, to_write)
 
 
 func _on_node_added(node: Node) -> void:

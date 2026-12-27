@@ -15,4 +15,4 @@ With the preset Medium, structures have a faint shadow in the wrong place and mo
 
 - Code: `GraphicsSettings.gd`.
 - Tests: `test_graphics_settings.gd`.
-- A saved Medium keeps its stored shadow quality Low. The picker then shows Custom until Medium is chosen again.
+- A saved Medium that was not changed by hand gets the new shadow quality at the next start, once.
