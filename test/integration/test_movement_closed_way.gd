@@ -545,3 +545,29 @@ func test_lost_ways_are_forgotten_in_game_time() -> void:
         searches.append(Pathfinder.find_path_call_count - before)
     TestHelper.assert_eq(searches, [1, 0, 1] as Array[int], "searches before and after a second")
     _teardown()
+
+
+# --- Factories ---
+
+
+func test_factory_is_free_again_when_a_new_unit_loses_its_way() -> void:
+    for close: bool in [false, true]:
+        _setup()
+        _build_wall([GAP_Z])
+        var factory := _spawn("GDI_WAR_FACTORY", Vector2i(52, GAP_Z))
+        var exit := factory.get_node("ExitComponent") as ExitComponent
+        var rally := factory.get_node("RallyPointComponent") as RallyPointComponent
+        rally.set_rally_point(GOAL)
+        var done: Array[int] = [0]
+        exit.exit_completed.connect(func() -> void: done[0] += 1)
+        var unit := _spawn(TANK, Vector2i(52, GAP_Z))
+        exit.on_unit_produced(unit)
+        exit._process(exit.exit_delay)
+        _drive_to_column(unit, 60)
+        TestHelper.assert_eq(done[0], 0, "fixture: on its way to the rally point")
+        if close:
+            _close([Vector2i(WALL_X, GAP_Z)])
+        _drive_to_rest(unit)
+        TestHelper.assert_eq(_cell(unit).x < WALL_X, close, "fixture: closed %s" % close)
+        TestHelper.assert_eq(done[0], 1, "the factory goes on, way closed: %s" % close)
+        _teardown()
