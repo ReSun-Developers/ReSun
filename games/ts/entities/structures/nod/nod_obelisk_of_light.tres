@@ -28,4 +28,3 @@ capturable = true
 adjacent = 2
 crewed = false
 explodes = false
-toggle_power = false

@@ -78,7 +78,7 @@ PowerGrid SHALL emit `grid_state_changed(player_id: int)` whenever a player's co
 - **THEN** `grid_state_changed` still emits so consumers' cached rates refresh
 
 ### Requirement: Runtime power state on PowerComponent
-`PowerComponent` SHALL expose a runtime `is_online` state (default `true`, independent of the data-level `powered` flag, which only marks that a structure *requires* power) and a `power_state_changed(is_online: bool)` signal emitted by `set_online()`. PowerGrid SHALL call `set_online()` on every affected registered component exactly when the owning player's grid crosses the low-power boundary, and SHALL NOT re-emit for components whose state does not change. Components whose entity lacks `powered = true` SHALL always remain online.
+`PowerComponent` SHALL expose a runtime `is_online` state (default `true`, independent of the data-level `powered` flag, which only marks that a structure *requires* power) and a `power_state_changed(is_online: bool)` signal emitted when that state changes. A structure SHALL be online when its grid supplies it (`set_online()`) and its owner has not switched it off (`set_switched_off()`). `set_switched_off()` SHALL emit `switched` on every change, and PowerGrid SHALL count a switched-off structure with zero power. PowerGrid SHALL call `set_online()` on every affected registered component exactly when the owning player's grid crosses the low-power boundary, and SHALL NOT re-emit for components whose state does not change. Low power SHALL NOT take components offline whose entity lacks `powered = true`.
 
 #### Scenario: Shutdown transition
 - **WHEN** the owning player's grid crosses into low power
@@ -95,6 +95,10 @@ PowerGrid SHALL emit `grid_state_changed(player_id: int)` whenever a player's co
 #### Scenario: Registered during an active deficit
 - **WHEN** a `powered = true` structure is registered while its owner's grid is already low power
 - **THEN** its PowerComponent starts offline via `set_online(false)` exactly once, without waiting for a boundary crossing
+
+#### Scenario: Two reasons at once
+- **WHEN** a `powered = true` structure is switched off during low power and the grid recovers
+- **THEN** it stays offline until its owner switches it on
 
 ### Requirement: Powered-down structures stop functioning
 When a structure is offline (`is_online == false`), its gameplay subsystems SHALL stop: `CombatComponent` SHALL NOT acquire targets or fire; `RadarComponent.has_radar()` SHALL return `false`; `ArtComponent` SHALL pause every animation clip whose entry has `requires_power = true` regardless of role except `BUILDUP`, and SHALL leave clips with `requires_power = false` playing, and SHALL turn off the model's gated lights and emission. When the structure returns online, paused `ACTIVE` clips SHALL resume; paused event-driven one-shot clips SHALL NOT auto-resume and wait for their next trigger. Structures that are online SHALL behave exactly as before this change.

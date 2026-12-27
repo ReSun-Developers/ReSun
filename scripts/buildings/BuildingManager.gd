@@ -5,6 +5,7 @@ signal building_placed(building: Node3D, entity_data: EntityData)
 signal building_sold(building: Node3D, entity_data: EntityData)
 signal building_repaired(building: Node3D, entity_data: EntityData)
 signal building_destroyed(building: Node3D, entity_data: EntityData)
+signal building_switched(building: Node3D, is_on: bool)
 
 var is_build_mode: bool = false
 var current_building_type: EntityData = null
@@ -761,6 +762,38 @@ func repair_building(building_node: Node3D) -> bool:
         var heal_amount: int = mini(repair_step, entity_data.strength - health.current_health)
         health.heal(heal_amount)
     building_repaired.emit(building_node, entity_data)
+    return true
+
+
+## Whether the acting (local) player may switch `building_node` off or on now: an own,
+## complete structure whose data allows it.
+func can_switch_power(building_node: Node3D) -> bool:
+    if not is_instance_valid(building_node) or building_node.is_queued_for_deletion():
+        return false
+    var stats := building_node.get_node_or_null("StatsComponent") as StatsComponent
+    if stats == null or stats.player_id != PlayerManager.get_local_player_id():
+        return false
+    var health := building_node.get_node_or_null("HealthComponent") as HealthComponent
+    if health and health.current_health <= 0:
+        return false
+    var data := EntityFactory.get_entity_data(stats.id)
+    return (
+        data != null
+        and data.can_switch_power()
+        and not StructureTransitionComponent.is_active_on(building_node)
+    )
+
+
+## Switches a structure off or on for its owner. The caller names the state it wants, so
+## that an order carried out twice does not undo itself. Returns false when nothing changed.
+func switch_power(building_node: Node3D, on: bool) -> bool:
+    if not can_switch_power(building_node):
+        return false
+    var power := building_node.get_node_or_null("PowerComponent") as PowerComponent
+    if power == null or power.is_switched_off != on:
+        return false
+    power.set_switched_off(not on)
+    building_switched.emit(building_node, on)
     return true
 
 

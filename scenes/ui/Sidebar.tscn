@@ -35,6 +35,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 text = "Sell"
+toggle_mode = true
 
 [node name="RepairButton" type="Button" parent="ActionButtons"]
 unique_name_in_owner = true
@@ -42,6 +43,15 @@ layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 text = "Repair"
+toggle_mode = true
+
+[node name="PowerButton" type="Button" parent="ActionButtons"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+text = "Power"
+toggle_mode = true
 
 [node name="TabBar" type="HBoxContainer" parent="."]
 layout_mode = 0

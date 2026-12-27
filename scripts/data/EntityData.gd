@@ -312,9 +312,9 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 @export var crewed: bool = false
 ## Whether the building explodes on death (affects debris and damage).
 @export var explodes: bool = false
-## Whether this building can be toggled on/off to save power.
-# ponytail: schema-first, no consumer yet
-@export var toggle_power: bool = false
+## False for a structure that the player cannot switch off in power mode. True has no effect
+## on one that neither drains nor requires power.
+@export var toggle_power: bool = true
 
 ## Gate
 @export_group("Gate")
@@ -436,6 +436,16 @@ func validate() -> PackedStringArray:
             elif art_data == null or art_data.get_socket(socket_id) == null:
                 errors.append("%s: mount group references unknown socket %s" % [id, socket_id])
     return errors
+
+
+## True for a structure that its owner may switch off and on in power mode.
+func can_switch_power() -> bool:
+    return (
+        entity_type == EntityType.BUILDING
+        and toggle_power
+        and (power < 0 or powered)
+        and not is_deployed_vehicle()
+    )
 
 
 ## True for a structure that is a deployed vehicle and not a base building: one

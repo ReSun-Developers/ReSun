@@ -65,7 +65,7 @@ behavior incomplete · **Spec-only** = described but no code · **Missing** = no
 - Destroy cleanup (cells + prereqs) — Implemented — `BuildingManager.gd:536`; `EntityFactory.gd:94`
 - MCV deploy / undeploy — Implemented — `DeployComponent.gd:300,401`; spec `deploy-undeploy`
 - Building upgrades — Missing — `EntityData.upgrades` schema-only (`EntityData.gd:167`)
-- Building power toggle — Missing — `EntityData.toggle_power` schema-only (`EntityData.gd:172`)
+- Building power toggle — Implemented — `PowerOrderGenerator.gd`; spec `power-mode`
 - Wall/gate building — Partial — wall/gate entities exist; no wall-drag build UI
 - Capability flags (construction_yard/weapons_factory/refinery/helipad) — Partial (schema-only)
 

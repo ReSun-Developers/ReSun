@@ -28,4 +28,3 @@ adjacent = 3
 crewed = false
 power = -10
 explodes = false
-toggle_power = false

@@ -54,7 +54,10 @@ func _ready() -> void:
     _compute_dock_cell()
     var transition := StructureTransitionComponent.of(get_parent())
     if transition:
-        transition.phase_changed.connect(_on_transition_phase_changed)
+        transition.phase_changed.connect(_dismiss_if_closed)
+    var power := get_parent().get_node_or_null("PowerComponent") as PowerComponent
+    if power:
+        power.switched.connect(_dismiss_if_closed)
 
 
 func _exit_tree() -> void:
@@ -64,17 +67,21 @@ func _exit_tree() -> void:
     _clear_queue("host freed")
 
 
-## A sale or undeploy lets everyone go when the building starts to fold up.
-func _on_transition_phase_changed() -> void:
+## A sale or undeploy lets everyone go when the building starts to fold up, and so does
+## switching it off.
+func _dismiss_if_closed() -> void:
     if not is_open():
         _release_current_docker()
         _clear_queue("host closing")
 
 
-## False once the building is being sold, undeployed or deleted.
+## False once the building is being sold, undeployed or deleted, and while it is
+## switched off.
 func is_open() -> bool:
     var building := get_parent()
     if building and building.is_queued_for_deletion():
+        return false
+    if building and PowerComponent.is_switched_off_on(building):
         return false
     var transition := StructureTransitionComponent.of(building)
     return transition == null or transition.phase != StructureTransitionComponent.Phase.CLOSING

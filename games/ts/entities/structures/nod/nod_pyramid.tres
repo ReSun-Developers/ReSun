@@ -23,4 +23,3 @@ buildable = false
 capturable = false
 crewed = false
 explodes = false
-toggle_power = false

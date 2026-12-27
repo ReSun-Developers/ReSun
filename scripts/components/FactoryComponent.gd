@@ -3,8 +3,8 @@ class_name FactoryComponent extends Node
 ## Building-level production interface. Declares what queue types this
 ## building produces and manages primary building selection.
 
-## Emitted when this factory joins/leaves the "factories" group or when its
-## primary state changes, so consumers can invalidate cached factory counts.
+## Emitted when this factory joins/leaves the "factories" group, is switched off or
+## on, or when its primary state changes, so consumers can invalidate cached factory counts.
 signal factories_changed
 
 ## Queue types this building handles (e.g., ["infantry"], ["vehicle"]).
@@ -40,6 +40,9 @@ func _ready() -> void:
     # entity enters the tree. Sync before announcing the factory so listeners
     # never observe a newly added factory with the sentinel owner -1.
     _sync_player_id()
+    var power := parent.get_node_or_null("PowerComponent") as PowerComponent if parent else null
+    if power:
+        power.switched.connect(factories_changed.emit)
     var opening := StructureTransitionComponent.opening_of(parent)
     if opening:
         opening.opened.connect(_join_factories, CONNECT_ONE_SHOT)

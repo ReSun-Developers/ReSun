@@ -26,4 +26,3 @@ power = 50
 capturable = false
 crewed = false
 explodes = false
-toggle_power = false
