@@ -126,14 +126,21 @@ its container and unloads as before.
 
 ## Charging weapons
 
-The glow of a weapon that charges, such as the crystal of the Obelisk, is a scene of its own with one clip from
-dark to fully charged. It shows only while the weapon charges and vanishes with the shot, so the body holds the
-dark look. In the structure's `ArtData`, add one `AnimClipData`: `role = CHARGE`, `model_path`, `clip_name`
-(`"charge"`) and `loop = false`. `damaged_model_path` works as above. The engine fits the clip to
-`WeaponData.charge_ticks`, 36 ticks or 1.2 seconds for the Obelisk.
+The glow of a weapon that charges, such as the crystal of the Obelisk, is a scene of its own: a thin shell just
+outside the glowing part of the body, with one clip. It shows only while the weapon charges and vanishes with
+the shot. The body holds the look at rest, and the first frame of the clip must match it, so nothing jumps.
 
-glTF cannot animate materials. Either animate the scale of glowing shells, or wrap the GLB in a `.tscn` whose
-`AnimationPlayer` changes the emission.
+In the original's 12 frames (`NAOBEL_B`) every pixel of the crystal gets brighter by one step per frame, within the
+owner's colour. The tip and the lit side come first, and the maximum is reached at the very end. There is no white
+core and no pause before the shot, and the struts and the collar around the crystal do not light up.
+
+In the structure's `ArtData`, add one `AnimClipData`: `role = CHARGE`, `model_path`, `clip_name` (`"charge"`) and
+`loop = false`. `damaged_model_path` works as above. The engine fits the clip to `WeaponData.charge_ticks`, 36 ticks
+or 1.2 seconds for the Obelisk.
+
+glTF cannot animate materials. So `model_path` may also name a `.tscn` that wraps the GLB and has an
+`AnimationPlayer` for a shader parameter. The GLB inside must have no animation then, because the first
+`AnimationPlayer` of the scene is used.
 
 ## Material
 
