@@ -2,11 +2,12 @@ class_name PlacementGridOverlay
 extends Node3D
 
 ## Renders build-mode placement highlight cells with per-cell color (#352):
-## white = reachable placement region, green = valid cells under the ghost,
-## red = blocked cells. Flat cells render as one MultiMesh of chamfered
-## octagon planes; non-flat (slope) cells render terrain-matched patches —
-## the shared octagon silhouette draped on the cell's two terrain-triangle
-## planes, split along the `derive_crease` diagonal rule (#386).
+## white = reachable placement region, green = valid cells under the ghost and
+## cells beside it that the placement fills too, red = blocked cells. Flat cells
+## render as one MultiMesh of chamfered octagon planes; non-flat (slope) cells
+## render terrain-matched patches — the shared octagon silhouette draped on the
+## cell's two terrain-triangle planes, split along the `derive_crease` diagonal
+## rule (#386).
 
 enum CellState { HIDDEN, FREE, BLOCKED }
 
@@ -26,6 +27,7 @@ const PATCH_POOL_CAP: int = 256
 ## func(cell: Vector2i) -> CellState — supplied by BuildingManager.
 var cell_state_resolver: Callable = _default_cell_state
 
+var _extra_cells: Array[Vector2i] = []
 var _white_cells: Dictionary = {}
 var _cursor_origin := Vector2i.ZERO
 var _cursor_footprint := Vector2i.ZERO
@@ -53,6 +55,7 @@ func set_cursor(origin: Vector2i, footprint: Vector2i, outside_white_blocked: bo
 
 
 func clear() -> void:
+    _extra_cells = []
     _white_cells.clear()
     _outside_white_blocked = false
     _has_cursor = false
@@ -60,10 +63,20 @@ func clear() -> void:
     _rebuild_patches({})
 
 
+## Cells beside the footprint that the placement fills too. They are green wherever they
+## are: the caller lists only cells that will be filled.
+func set_extra_cells(cells: Array[Vector2i]) -> void:
+    if cells == _extra_cells:
+        return
+    _extra_cells = cells
+    _rebuild()
+
+
 ## Pure per-cell color assignment — testable without rendering.
-## Cursor footprint cells win over white cells. White cells render only inside
-## the cursor-anchored window; with `outside_white_blocked`, free cursor cells
-## outside the white region show red (adjacency-bound ghosts).
+## Cursor footprint cells win over extra cells, and those over white cells. White
+## cells render only inside the cursor-anchored window; with
+## `outside_white_blocked`, free cursor cells outside the white region show red
+## (adjacency-bound ghosts).
 func compute_cell_colors() -> Dictionary:
     var cell_colors := {}
     var window := _white_window() if _has_cursor else _white_cells.keys()
@@ -73,6 +86,8 @@ func compute_cell_colors() -> Dictionary:
             continue
         cell_colors[cell] = RED_COLOR if state == CellState.BLOCKED else WHITE_COLOR
     if _has_cursor:
+        for cell in _extra_cells:
+            cell_colors[cell] = GREEN_COLOR
         for dx in _cursor_footprint.x:
             for dz in _cursor_footprint.y:
                 var cell := _cursor_origin + Vector2i(dx, dz)

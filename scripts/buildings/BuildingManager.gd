@@ -128,6 +128,7 @@ func enter_build_mode(building_type: EntityData) -> void:
     # Re-set white even when the overlay survives a type switch mid-session —
     # _ensure_grid_overlay only populates it on creation.
     _ensure_grid_overlay()
+    _grid_overlay.set_extra_cells([])
     _grid_overlay.set_white_cells(_white_cells_in_bounds(building_type))
     _create_building_preview()
     _show_preview(true)
@@ -575,17 +576,20 @@ func _update_preview_mesh(valid: bool, origin_cell: Vector2i) -> void:
         _update_section_previews(valid, origin_cell)
 
 
-## Shows the runs a laser fence post would get at the cell.
+## Shows the runs a laser fence post would get at the cell: ghosts and green cells.
 func _update_section_previews(valid: bool, cell: Vector2i) -> void:
     var found: Array[FenceRun] = []
     if valid:
         found = FenceRun.find(current_building_type, cell, PlayerManager.get_local_player_id())
     var masks: Dictionary[Vector2i, int] = {}
     var sides: Array[Vector2i] = []
+    var section_cells: Array[Vector2i] = []
     for run in found:
         sides.append(run.side)
+        section_cells.append_array(run.cells)
         for section_cell in run.cells:
             masks[section_cell] = run.section_mask()
+    _grid_overlay.set_extra_cells(section_cells)
     if _building_preview:
         (_building_preview.get_node("ArtComponent") as ArtComponent).join_sides(
             FenceRun.mask_of(sides)

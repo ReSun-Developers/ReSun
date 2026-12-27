@@ -527,6 +527,53 @@ func test_both_posts_have_to_work() -> void:
     _teardown()
 
 
+func test_one_post_switches_only_its_own_runs() -> void:
+    _setup()
+    _spawn(PLANT, Vector2i(25, 29))
+    var middle := _post(CENTRE)
+    var runs: Array[Vector2i] = []
+    var outer_runs: Array[Vector2i] = []
+    for direction in WallConnections.SIDES:
+        _post(CENTRE + direction * 3)
+        _post(CENTRE + direction * 6)
+        runs.append(CENTRE + direction)
+        runs.append(CENTRE + direction * 2)
+        outer_runs.append(CENTRE + direction * 4)
+        outer_runs.append(CENTRE + direction * 5)
+    for online: bool in [true, false, true]:
+        _set_online(middle, online)
+        TestHelper.assert_eq(_sections().size(), 16, "the sections stay")
+        for cell in runs:
+            TestHelper.assert_eq(_is_on(cell), online, "%s follows the post" % cell)
+        for cell in outer_runs:
+            TestHelper.assert_true(_is_on(cell), "%s is a run of two others" % cell)
+    _teardown()
+
+
+func test_post_that_goes_on_destroys_the_units_in_its_runs() -> void:
+    _setup()
+    var middle := _post(CENTRE)
+    _post(CENTRE + Vector2i(5, 0))
+    _post(CENTRE + Vector2i(0, 5))
+    _set_online(middle, false)
+    var inside: Array[Node3D] = []
+    var beside: Array[Node3D] = []
+    for player_id: int in [0, 1]:
+        var cell := CENTRE + Vector2i(1 + player_id, 0)
+        inside.append(_spawn(BUGGY, cell, player_id))
+        inside.append(_spawn(SOLDIER, CENTRE + Vector2i(0, 1 + player_id), player_id))
+        beside.append(_spawn(BUGGY, cell - Vector2i(0, 1), player_id))
+        beside.append(_spawn(SOLDIER, CENTRE + Vector2i(-1, 1 + player_id), player_id))
+    for unit in inside + beside:
+        TestHelper.assert_true(not _is_dead(unit), "all live while the post is off")
+    _set_online(middle, true)
+    for unit in inside:
+        TestHelper.assert_true(_is_dead(unit), "%s in a fence cell dies" % unit.name)
+    for unit in beside:
+        TestHelper.assert_true(not _is_dead(unit), "%s beside it lives" % unit.name)
+    _teardown()
+
+
 func test_what_flies_or_digs_survives() -> void:
     _setup()
     var west := _post(WEST)
@@ -655,6 +702,66 @@ func test_fence_that_comes_on_while_a_unit_approaches() -> void:
         TestHelper.assert_true(not entered[0], "%s stops before the fence" % id)
         TestHelper.assert_true(not _is_dead(unit), "%s lives" % id)
         _teardown()
+
+
+## Drives until the unit is idle. Returns the cells of the line from WEST to EAST, and of
+## its extension, on which it was.
+func _cross(unit: Node3D, target: Vector2i) -> Array[Vector2i]:
+    var crossed: Array[Vector2i] = []
+    var mover := _order(unit, target)
+    _step_until(
+        func() -> bool:
+            var cell := _cell(unit)
+            if cell.y == CENTRE.y and cell not in crossed:
+                crossed.append(cell)
+            return mover.is_idle()
+    )
+    return crossed
+
+
+func test_path_leads_around_the_fence_only_while_it_is_on() -> void:
+    var fence := _between(WEST, EAST)
+    for id: String in [BUGGY, SOLDIER]:
+        for online: bool in [true, false]:
+            _setup()
+            var west := _post(WEST)
+            _post(EAST)
+            _set_online(west, online)
+            var target := CENTRE + Vector2i(0, -3)
+            var unit := _spawn(id, CENTRE + Vector2i(0, 3))
+            var crossed := _cross(unit, target)
+            var through := crossed.filter(func(cell: Vector2i) -> bool: return cell in fence)
+            TestHelper.assert_eq(_cell(unit), target, "%s arrives" % id)
+            TestHelper.assert_true(not _is_dead(unit), "%s lives" % id)
+            TestHelper.assert_true(not crossed.is_empty(), "%s passes the line" % id)
+            TestHelper.assert_eq(through.is_empty(), online, "%s, fence on: %s" % [id, online])
+            _teardown()
+
+
+func test_unit_on_its_way_finds_the_detour_when_the_fence_comes_on() -> void:
+    var fence := _between(WEST, EAST)
+    for id: String in [BUGGY, SOLDIER]:
+        for distance: int in [1, 2, 4]:
+            _setup()
+            var west := _post(WEST)
+            _post(EAST)
+            _set_online(west, false)
+            var target := CENTRE + Vector2i(0, -4)
+            var unit := _spawn(id, CENTRE + Vector2i(0, 6))
+            _order(unit, target)
+            var is_near := func() -> bool: return _cell(unit).y <= CENTRE.y + distance
+            TestHelper.assert_true(_step_until(is_near), "%s is on its way" % id)
+            TestHelper.assert_true(_cell(unit).x in range(WEST.x + 1, EAST.x), "to the fence")
+            _set_online(west, true)
+            var entered := []
+            var is_there := func() -> bool:
+                if _cell(unit) in fence:
+                    entered.append(_cell(unit))
+                return _cell(unit) == target
+            TestHelper.assert_true(_step_until(is_there), "%s arrives from %d" % [id, distance])
+            TestHelper.assert_eq(entered, [], "%s takes the way around" % id)
+            TestHelper.assert_true(not _is_dead(unit), "%s lives" % id)
+            _teardown()
 
 
 # --- Structures on a run -----------------------------------------------------
@@ -842,6 +949,48 @@ func _previewed() -> Array[Vector2i]:
     return cells
 
 
+## Green cells of the preview, without the one of the post.
+func _highlighted(cursor: Vector2i) -> Array[Vector2i]:
+    var cells: Array[Vector2i] = []
+    var colors: Dictionary = _bm._grid_overlay.compute_cell_colors()
+    for cell: Vector2i in colors:
+        if colors[cell] == PlacementGridOverlay.GREEN_COLOR and cell != cursor:
+            cells.append(cell)
+    cells.sort()
+    return cells
+
+
+func test_cells_of_the_runs_are_highlighted() -> void:
+    _setup()
+    _post(CENTRE)
+    _post(CENTRE + Vector2i(9, 9))
+    var post: EntityData = _ef.get_entity_data(POST)
+    # Only white cells near the cursor are drawn, but the whole run.
+    post.adjacent = 1
+    var corner := CENTRE + Vector2i(9, 0)
+    var expected := _between(CENTRE, corner) + _between(corner, corner + Vector2i(0, 9))
+    expected.sort()
+    _bm.enter_build_mode(post)
+    _bm._update_preview_mesh(true, corner)
+    TestHelper.assert_eq(expected.size(), 16, "two runs")
+    TestHelper.assert_eq(_highlighted(corner), expected, "every cell of both is green")
+    TestHelper.assert_eq(_previewed(), expected, "and has its ghost")
+    var near := CENTRE + Vector2i(0, 3)
+    _bm._update_preview_mesh(true, near)
+    TestHelper.assert_eq(_highlighted(near), _between(CENTRE, near), "it follows")
+    _bm._update_preview_mesh(true, CENTRE + Vector2i(1, 1))
+    TestHelper.assert_eq(_highlighted(CENTRE + Vector2i(1, 1)), [], "no run, no green cell")
+    _bm._update_preview_mesh(true, near)
+    _bm._update_preview_mesh(false, near)
+    TestHelper.assert_eq(_highlighted(near), [], "nothing where no post can stand")
+    _bm._update_preview_mesh(true, near)
+    TestHelper.assert_eq(_highlighted(near).size(), 2, "back again")
+    _bm.enter_build_mode(_ef.get_entity_data(WALL))
+    _bm._update_preview_mesh(true, near)
+    TestHelper.assert_eq(_highlighted(near), [], "another structure has none")
+    _teardown()
+
+
 func test_preview_shows_the_runs() -> void:
     _setup()
     _post(WEST)
@@ -996,6 +1145,7 @@ func test_shipped_data() -> void:
     TestHelper.assert_eq([post.cost, post.strength, post.armor], [200, 300, "concrete"], "post")
     TestHelper.assert_eq([post.power, post.powered, post.tech_level], [-25, true, 8], "its needs")
     TestHelper.assert_eq([post.adjacent, post.sight], [3, 4], "how far it reaches and sees")
+    TestHelper.assert_true(post.toggle_power, "its owner may switch it off")
     TestHelper.assert_eq(Array(post.prerequisite), [PLANT], "the Advanced Power Plant")
     TestHelper.assert_eq([post.fence_section, post.fence_range], [SECTION, 10], "its fence")
     TestHelper.assert_true(post.buildable and not post.capturable, "built, not captured")

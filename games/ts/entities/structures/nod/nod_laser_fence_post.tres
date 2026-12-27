@@ -28,6 +28,6 @@ crewed = false
 explodes = false
 power = -25
 powered = true
-toggle_power = false
+toggle_power = true
 fence_section = "NOD_LASER_FENCE"
 fence_range = 10

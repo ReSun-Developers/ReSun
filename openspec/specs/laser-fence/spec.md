@@ -6,7 +6,7 @@ Laser fences: posts, and the free sections that appear between two posts of one 
 ## Requirements
 
 ### Requirement: Fence data
-`EntityData` SHALL have `fence_section` (the entity id of the sections; a structure with one is a post), `fence_range` (cells) and `targetable` (default `true`). A structure with `energy_barrier = true` and `targetable = false` is a fence section. The Nod post SHALL have the values of the original: cost 200, strength 300, concrete armour, power -25, tech level 8, the Advanced Power Plant as prerequisite and range 10. The section SHALL cost nothing and need no power.
+`EntityData` SHALL have `fence_section` (the entity id of the sections; a structure with one is a post), `fence_range` (cells) and `targetable` (default `true`). A structure with `energy_barrier = true` and `targetable = false` is a fence section. The Nod post SHALL have the values of the original: cost 200, strength 300, concrete armour, power -25, tech level 8, the Advanced Power Plant as prerequisite and range 10, and its owner may switch it off (`toggle_power = true`). The section SHALL cost nothing and need no power.
 
 #### Scenario: Build menu
 - **WHEN** a Nod player has an Advanced Power Plant and tech level 8
@@ -41,6 +41,12 @@ The sections of a run SHALL be energy barriers. They SHALL be on while both post
 - **WHEN** the power of the owner becomes too low
 - **THEN** the sections stay and are off, and they are on again when there is enough power
 
+#### Scenario: One post goes off and on
+- **WHEN** a post with runs in several directions goes offline
+- **THEN** all its runs are off, the runs between other posts stay on, and units take the way through its runs when it is the shorter one
+- **WHEN** it is online again
+- **THEN** its runs are on, ground units in their cells are destroyed, and units on their way take a detour if there is one
+
 #### Scenario: New post
 - **WHEN** a second post is placed in line
 - **THEN** the sections appear at once and are off until the post is finished
@@ -60,11 +66,15 @@ A player SHALL be able to place a post of the same type, or a gate, on sections 
 - **THEN** there are two runs with one section less in total, and then none
 
 ### Requirement: Fence preview
-While a post is being placed, the preview SHALL show the sections it would get at the current cell, and none where it cannot be placed.
+While a post is being placed, the preview SHALL show the sections it would get at the current cell and highlight each of their cells green, in all directions with a run. It SHALL show neither where the post cannot be placed.
 
 #### Scenario: Moving the preview
 - **WHEN** the preview moves out of line with another post
-- **THEN** the previewed sections disappear
+- **THEN** the previewed sections and their green cells disappear
+
+#### Scenario: Runs in two directions
+- **WHEN** the preview is in line with one post to the west and another to the north
+- **THEN** all cells of both runs are green and show a section
 
 ### Requirement: Fence looks
 A section SHALL join along its run only, and a post SHALL join only the sides that have a run, whatever stands beside them. A section SHALL be shown like an offline structure while it is off.
