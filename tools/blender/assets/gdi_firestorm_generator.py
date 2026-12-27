@@ -10,7 +10,7 @@ import random
 from buildup_poses import Bone, disc, late, mix, ramp
 from gdi_component_tower import dirt, grooves, prune, solid, torn, wounds
 from gdi_construction_yard import bevelled, holed, ragged
-from gdi_war_factory import inset, raised
+from gdi_plates import inset, raised
 
 NAME = "gdi_firestorm_generator"
 FOLDER, ART = "structures/gdi", "structures/gdi/gdi_firestorm_generator_art.tres"
@@ -426,7 +426,7 @@ def paint(t, variant):
     from types import SimpleNamespace
 
     import numpy as np
-    from gdi_war_factory import worn, yard
+    from gdi_plates import worn, yard
     from paint_lib import line, metal, mix, noise, rgb, stamp, step, text_mask
 
     p, n = t.p, t.n

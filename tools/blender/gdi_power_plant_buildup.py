@@ -18,21 +18,22 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import asset_lib as lib  # noqa: E402
 from buildup_lib import Bone, disc, finish, load, mix, ramp, rig, rise  # noqa: E402
-from gdi_power_plant_spec import BODY_PARTS, CONE_BOTTOM, CONE_SEAMS, CONE_TOP, D, LID_HEIGHT  # noqa: E402
+from gdi_power_plant_spec import (  # noqa: E402
+    BODY_PARTS, COLLAR_TOP, CONE_BOTTOM, CONE_SEAMS, CONE_TOP, D, LID_HEIGHT, base_radius,
+)
 
 SPRITE_FRAMES = 20
 SECONDS = 3.6  # BuildupTime=.06 minutes in rules.ini
 SECTORS = 8
 BASES = {"tower": (-D, D), "right": (D, D), "left": (-D, -D), "front": (D, -D)}
 HINGE = Vector((-0.55, D, 0.10))
-COLLAR_TOP = 1.08
 
 
 def telescope(height):
     """The chimney comes out of the collar top first. All plates arrive together."""
 
     def pose(f):
-        left = (CONE_TOP[1] - COLLAR_TOP) * (1 - ramp(f, 11.4, 17.6, "smooth"))
+        left = (CONE_TOP[1] - COLLAR_TOP - 0.02) * (1 - ramp(f, 11.4, 17.6, "smooth"))
         down = min(left, height)
         s = 1 - 0.2 * down / height
         # Before that the stack waits lower, inside the foot.
@@ -68,7 +69,7 @@ def bones():
     }
     heights = [CONE_BOTTOM[1], *CONE_SEAMS, CONE_TOP[1]]
     for i, top in enumerate(heights[1:]):
-        out[f"cone_{i}"] = Bone((x, y, 0), telescope(top - COLLAR_TOP))
+        out[f"cone_{i}"] = Bone((x, y, 0), telescope(top - COLLAR_TOP - 0.02))
     for base, late in (("left", 0.0), ("front", 0.7)):
         x, y = BASES[base]
         out[f"pad_{base}"] = Bone((x, y, 0), disc(3.0 + late, 4.4 + late))
@@ -90,13 +91,11 @@ def bone_of(part, c):
         return part
     if part in ("bracket", "insulator"):
         return "bracket"
-    if part == "cable":
-        return "hub"
     if part == "pipe":
         return "feed" if c.x < -1.3 and c.y > 0.3 else "hub"
     if part == "roof":
         return "cabinet" if c.x < -0.9 and c.y < 0.5 else "arm"
-    if part == "ledge" or (part == "concrete" and near == "tower" and r > 0.5 and abs(r - (0.86 - 0.533 * c.z)) < 0.03):
+    if part == "ledge" or (part == "concrete" and near == "tower" and r > 0.5 and abs(r - base_radius(c.z)) < 0.03):
         return "foot"
     if part in ("rim", "lid"):
         return "turbine" if near == "right" else f"lid_{near}"

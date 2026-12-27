@@ -117,7 +117,7 @@ def plates(t, sel, tones, size=0.30, seed=1, dirt=0.8):
     """Worn armour like that of the War Factory (worn), at the scale of a plug-in: large plates with a tone of their own, thin
     joints, runs of dirt, bright edges against dark corners."""
     import numpy as np
-    from gdi_war_factory import flat, patches
+    from gdi_plates import flat, patches
     from paint_lib import mix, noise, rgb, step
 
     if not sel.any():
@@ -145,7 +145,7 @@ def plates(t, sel, tones, size=0.30, seed=1, dirt=0.8):
 
 def common(t):
     """Paint of the parts that all three have."""
-    from gdi_war_factory import BROWN, GOLD, SAND
+    from gdi_plates import BROWN, GOLD, SAND
     from paint_lib import metal, noise, rgb
 
     plates(t, t["sand"], SAND, 0.28, 3)

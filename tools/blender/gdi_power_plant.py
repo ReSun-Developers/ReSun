@@ -12,8 +12,8 @@ import bpy
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import asset_lib as lib  # noqa: E402
 from gdi_power_plant_spec import (  # noqa: E402
-    BODY_PARTS, BREAKS, CONE_BOTTOM, CONE_TOP, D, LAMP_HALF_ANGLE, LAMP_ROWS, LID_HEIGHT, TURBINE_PARTS,
-    TURBINE_RIBS, TURBINE_TURN_SECONDS, WALL_TOP, WORKING_LAMPS, base_radius, broken_top, cone_radius,
+    BODY_PARTS, BREAKS, COLLAR_TOP, CONE_BOTTOM, CONE_TOP, D, DOOR, LAMP_HALF_ANGLE, LAMP_ROWS, LID_HEIGHT,
+    TURBINE_PARTS, TURBINE_RIBS, TURBINE_TURN_SECONDS, WALL_TOP, WORKING_LAMPS, base_radius, broken_top, cone_radius,
 )
 
 TOWER, RIGHT, LEFT, FRONT = (-D, D, 0), (D, D, 0), (-D, -D, 0), (D, -D, 0)
@@ -184,63 +184,54 @@ def body(damaged=False):
         ], 28)
     # Tower: concrete foot, collar and a plain cone.
     b.lathe(TOWER, [
-        (0.86, 0.0, "concrete"), (0.62, 0.45, "ledge"), (0.545, 0.45, "collar"), (0.545, 1.06, "collar"),
-        (0.60, 1.06, "cone"), (*CONE_BOTTOM, "cone"), (*CONE_TOP, "cone"), (0.325, 2.82, "cone_inside"),
+        (0.86, 0.0, "concrete"), (0.75, 0.4835 * WALL_TOP, "concrete"), (0.645, WALL_TOP, "ledge"),
+        (0.545, WALL_TOP, "collar"), (0.545, COLLAR_TOP, "collar"),
+        (0.60, COLLAR_TOP, "cone"), (*CONE_BOTTOM, "cone"), (*CONE_TOP, "cone"), (0.325, 2.82, "cone_inside"),
         (0.40, 1.9, "cone_inside"), (0.0, 1.9, "cone_inside"),
     ], 32)
+    low = WALL_TOP + 0.12  # of the lower brackets
     for i in range(8):
         a = -45 + 22.5 + i * 45
-        b.beam(polar(TOWER, 0.52, a, 1.0), polar(TOWER, 0.83, a, 1.06), 0.075, 0.06, "bracket")
-        b.beam(polar(TOWER, 0.52, a, 0.6), polar(TOWER, 0.80, a, 0.57), 0.075, 0.06, "bracket")
+        b.beam(polar(TOWER, 0.52, a, COLLAR_TOP - 0.06), polar(TOWER, 0.83, a, COLLAR_TOP), 0.075, 0.06, "bracket")
+        b.beam(polar(TOWER, 0.52, a, low + 0.03), polar(TOWER, 0.80, a, low), 0.075, 0.06, "bracket")
         # Plain hexagonal rods; their ribs are painted.
         x, y, _ = polar(TOWER, 0.735, a, 0)
-        b.lathe((x, y, 0.59), [(0.055, 0.0, "insulator"), (0.055, 0.43, "insulator")], 6)
+        b.lathe((x, y, 0), [(0.055, low + 0.02, "insulator"), (0.055, COLLAR_TOP - 0.04, "insulator")], 6)
     # Door and louvres on the collar, on the two sides the player sees.
     for a, w in ((-92, 0.22), (0, 0.26)):
-        c = polar(TOWER, 0.55, a, 0.76)
-        b.box(c, (0.07, w, 0.42), "bracket", yaw=a, floor=True)
+        c = polar(TOWER, 0.55, a, DOOR[0])
+        b.box(c, (0.07, w, 2 * DOOR[1]), "bracket", yaw=a, floor=True)
     # Plaza between the round bases.
     h = 1.06
     b.prism([(-h, -h, 0), (h, -h, 0), (h, h, 0), (-h, h, 0)],
             [(-h + 0.03, -h + 0.03, 0.06), (h - 0.03, -h + 0.03, 0.06), (h - 0.03, h - 0.03, 0.06),
              (-h + 0.03, h - 0.03, 0.06)], "plaza")
-    # Covered passage from the tower to the first turbine: falls from the ledge below the collar to just under the lid.
-    def block(half, z0, z1, taper=0.0):
-        """Four corners of a level that lies at z0 at the tower and at z1 at the turbine."""
-        x, y = 0.65 - taper, half - taper
-        return [(-x, D - y, z0), (x, D - y, z1), (x, D + y, z1), (-x, D + y, z0)]
-
-    b.prism(block(0.31, 0, 0), block(0.31, 0.40, LID_HEIGHT - 0.10), "concrete")
-    b.prism(block(0.37, 0.40, LID_HEIGHT - 0.10), block(0.37, 0.47, LID_HEIGHT - 0.03, 0.015), "roof", floor=True)
+    # Covered passage from the tower to the first turbine. Its roof runs from the ledge to just under the lid.
+    wall = LID_HEIGHT - 0.10
+    b.box((0.0, D, wall / 2), (1.3, 0.62, wall), "concrete")
+    b.box((0.0, D, wall + 0.035), (1.3, 0.74, 0.07), "roof", floor=True, taper=0.015)
     # Switch cabinet between the tower and the left base, with its feed lines.
-    b.box((-1.22, 0.06, 0.23), (0.46, 0.5, 0.46), "cabinet", taper=0.02)
-    b.box((-1.22, 0.06, 0.475), (0.36, 0.4, 0.03), "roof", taper=0.01)
-    for (x, y), z in (((-1.86, 0.78), 0.98), ((-1.80, 0.42), 0.66)):
+    b.box((-1.22, 0.06, WALL_TOP / 2), (0.46, 0.5, WALL_TOP), "cabinet", taper=0.02)
+    b.box((-1.22, 0.06, WALL_TOP + 0.015), (0.36, 0.4, 0.03), "roof", taper=0.01)
+    for (x, y), z in (((-1.86, 0.78), COLLAR_TOP - 0.08), ((-1.80, 0.42), COLLAR_TOP - 0.40)):
         b.tube([(x, y, 0), (x, y, z - 0.04)], 0.027, 6, "pipe")
         b.lathe((x, y, z), [(0.0, -0.06, "pipe"), (0.055, -0.03, "pipe"), (0.055, 0.03, "pipe"),
                             (0.0, 0.06, "pipe")], 6)
-    b.tube([(-1.86, 0.78, 0.98), (-1.5, 0.92, 0.98)], 0.024, 6, "pipe")
-    b.tube([(-1.80, 0.42, 0.66), (-1.42, 0.62, 0.66)], 0.024, 6, "pipe")
-    # Hub with four pipes and pairs of cables.
+    b.tube([(-1.86, 0.78, COLLAR_TOP - 0.08), (-1.5, 0.92, COLLAR_TOP - 0.08)], 0.024, 6, "pipe")
+    b.tube([(-1.80, 0.42, COLLAR_TOP - 0.40), (-1.40, 0.66, COLLAR_TOP - 0.40)], 0.024, 6, "pipe")
+    # Hub with four pipes.
     b.box((0, 0, 0.13), (0.66, 0.66, 0.14), "hub", taper=0.03)
     b.box((0, 0, 0.27), (0.56, 0.56, 0.14), "hub", taper=0.09)
     b.lathe((0, 0, 0.33), [(0.15, 0.0, "dome"), (0.14, 0.05, "dome"), (0.09, 0.09, "dome"),
                            (0.0, 0.105, "dome")], 14)
     q = math.sqrt(0.5)
-    for sx, sy, r, reach in ((1, 1, 0.052, 0.92), (-1, -1, 0.052, 0.92), (-1, 1, 0.10, 1.0)):
+    # To the three slots alike, and the main pipe to the chimney. They end inside the walls of the bases.
+    for sx, sy, r, reach in ((1, 1, 0.072, 0.82), (-1, -1, 0.072, 0.82), (1, -1, 0.072, 0.82), (-1, 1, 0.10, 1.0)):
         pts = [(sx * q * d, sy * q * d, z) for d, z in ((0.26, 0.22), (reach, 0.22))]
-        b.tube(pts, r, 8, "pipe")
+        b.tube(pts, r, 8, "pipe", cap=(sx, sy) == (1, -1))  # the end of that one is seen during the buildup
         for d in ((0.5, 0.62) if r < 0.1 else (0.45, 0.55, 0.65)):
             b.tube([(sx * q * d, sy * q * d, 0.22), (sx * q * (d + 0.05), sy * q * (d + 0.05), 0.22)],
                    r * 1.35, 8, "pipe", cap=True)
-    for s in (1, -1):
-        for off in (-0.045, 0.045):
-            # From the hub's front sides down to the plaza.
-            pts = []
-            for d, z in ((0.25, 0.26), (0.36, 0.31), (0.44, 0.24), (0.46, 0.06)):
-                x, y = (d, -0.12 + off) if s == 1 else (0.12 + off, -d)
-                pts.append((x, y, z))
-            b.tube(pts, 0.019, 5, "cable")
     if damaged:
         wreck(b)
     return b.finish("gdi_power_plant_damaged" if damaged else "gdi_power_plant")

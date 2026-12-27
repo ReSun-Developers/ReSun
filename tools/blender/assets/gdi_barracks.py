@@ -11,7 +11,7 @@ import random
 from buildup_poses import Bone, disc, late, mix, ramp
 from gdi_component_tower import prune, solid, torn, wounds
 from gdi_construction_yard import bevelled, holed, ragged
-from gdi_war_factory import mosaic, quad, raised
+from gdi_plates import mosaic, quad, raised
 
 NAME = "gdi_barracks"
 FOLDER, ART = "structures/gdi", "structures/gdi/gdi_barracks_art.tres"
@@ -545,7 +545,7 @@ TEAM = (0.88, 0.76, 0.94, 0.70, 0.82)
 
 def paint(t, variant):
     import numpy as np
-    from gdi_war_factory import worn, yard
+    from gdi_plates import worn, yard
     from paint_lib import line, metal, mix, noise, rgb, stamp, step
 
     p, n = t.p, t.n

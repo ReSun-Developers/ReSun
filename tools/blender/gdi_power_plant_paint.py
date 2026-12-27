@@ -3,7 +3,7 @@ import sys
 
 import numpy as np
 from gdi_power_plant_spec import (
-    BODY_PARTS, BREAKS, CONE_BOTTOM, CONE_HOLE, CONE_SEAMS, CONE_TOP, D, LAMP_HALF_ANGLE, LAMP_ROWS,
+    BODY_PARTS, BREAKS, CONE_BOTTOM, CONE_HOLE, CONE_SEAMS, CONE_TOP, D, DOOR, LAMP_HALF_ANGLE, LAMP_ROWS,
     LID_HEIGHT, TURBINE_PARTS, WALL_TOP, WORKING_LAMPS, base_radius, broken_top, cone_radius, crack_line,
 )
 from paint_lib import (
@@ -85,29 +85,37 @@ def body(folder, out, damaged=False):
     ang, rad, streak_p = around(p, cx, cy)
     streak_p = streak_p + np.stack([cx * 3, cy * 3, 0 * cx], 1).astype(np.float32)
 
+    # Concrete: pale where the rain washes it, else under ochre dust from the ground, rust from the rims and grime.
+    side = t["concrete"] & (p[:, 1] > 0) & (np.abs(p[:, 0]) < 0.66) & (np.abs(t.n[:, 1]) > 0.95)  # walls of the passage
+    streak_p[side] = np.stack([1.2 * p[side, 0] + 7, 0 * p[side, 0], 0.12 * z[side]], 1)
     s = t["concrete ledge"]
     big, fine = noise(p[s], 2.2, 5, 5), noise(p[s], 30, 3, 6)
-    runs = noise(streak_p[s], (9, 9, 9), 4, 7)
-    # Stains by height: 0.45 is the upper edge of a wall. The round bases are lower than the foot of the tower.
-    walls = np.interp(z[s], (0, 0.4835 * WALL_TOP, WALL_TOP), (0.86, 0.75, 0.645))
-    slot = ~((p[s, 0] < 0) & (p[s, 1] > 0)) & (np.abs(rad[s] - walls) < 0.02)
-    up = z[s] * np.where(slot, 0.455 / WALL_TOP, 1)
-    c = mix(rgb(108, 110, 96), rgb(158, 158, 140), big)
-    c = mix(c, rgb(150, 112, 52), 0.75 * step(0.48, 0.72, noise(p[s], 3.1, 4, 8)) * step(0.45, 0.05, up))
-    c = mix(c, rgb(62, 70, 48), 0.8 * step(0.46, 0.68, runs) * step(0.02, 0.45, up))
-    c = mix(c, rgb(70, 55, 38), 0.65 * step(0.10, 0.0, z[s] + 0.08 * (big - 0.5)))
-    t.col[s] = c * (0.88 + 0.24 * fine[:, None])
+    runs, thin = noise(streak_p[s], (9, 9, 9), 4, 7), noise(streak_p[s], (17, 17, 12), 3, 41)
+    patch, spots = noise(p[s], 2.7, 4, 42), noise(p[s], 7.5, 4, 43)
+    up = np.minimum(z[s] / WALL_TOP, 1)
+    c = mix(rgb(112, 109, 92), rgb(166, 161, 138), big)
+    c = mix(c, rgb(154, 124, 72), 0.50 * step(0.46, 0.68, 0.7 * patch + 0.3 * spots))
+    c = mix(c, rgb(64, 68, 46), 0.55 * step(0.50, 0.70, runs) * step(0.05, 1.0, up))
+    c = mix(c, rgb(128, 84, 42), 0.50 * step(0.52, 0.68, thin) * step(0.15, 0.95, up + 0.5 * (patch - 0.5)))
+    c = mix(c, rgb(144, 108, 58), 0.58 * step(0.42, -0.05, up + 0.9 * (spots - 0.5)))
+    c = mix(c, rgb(68, 52, 34), 0.72 * step(0.28, 0.0, up + 0.35 * (big - 0.5)))
+    c = mix(c, rgb(70, 58, 42), 0.45 * step(0.86, 1.0, up + 0.25 * (runs - 0.5)) * t["concrete"][s])
+    t.col[s] = c * (0.78 + 0.28 * fine[:, None])
     t.rough[s] = 0.92
-    joint = line(ang[s], 45, 0.9) * step(0.5, 0.55, rad[s])
-    t.col[s] *= 1 - 0.22 * joint[:, None]
+    joint = line(ang[s], 45, 0.9) * step(0.5, 0.55, rad[s]) * ~side[s]
+    grime = line(ang[s], 45, 4.0) * step(0.5, 0.55, rad[s]) * step(0.35, 0.62, spots) * ~side[s]
+    t.col[s] = mix(t.col[s], rgb(66, 50, 32), np.maximum(0.45 * joint, 0.40 * grime))
     t.h[s] += 0.004 * fine - 0.005 * joint
 
+    # The floor under the bases and the hub is only seen during the buildup: open ground, no shade.
+    t.ao[t["plaza"] & ((rad < 0.79) | (np.abs(p[:, :2]).max(1) < 0.31))] = 1
     s = t["plaza"]
     big, fine = noise(p[s], 2.5, 4, 9), noise(p[s], 38, 3, 10)
-    c = mix(rgb(120, 124, 116), rgb(170, 172, 160), big) * (0.75 + 0.5 * fine[:, None])
-    c = mix(c, rgb(84, 72, 52), 0.55 * step(0.52, 0.75, noise(p[s], 4.5, 4, 11)))
+    c = mix(rgb(120, 118, 104), rgb(172, 168, 148), big) * (0.70 + 0.5 * fine[:, None])
+    c = mix(c, rgb(146, 118, 72), 0.42 * step(0.45, 0.68, noise(p[s], 3.4, 4, 11)))
+    c = mix(c, rgb(74, 60, 42), 0.60 * step(0.80, 0.35, t.ao[s] + 0.3 * (noise(p[s], 7, 3, 44) - 0.5)))
     joint = np.maximum(line(p[s, 0], 0.53, 0.012), line(p[s, 1], 0.53, 0.012))
-    t.col[s] = c * (1 - 0.45 * joint[:, None])
+    t.col[s] = mix(c, rgb(60, 48, 32), 0.55 * joint)
     t.rough[s] = 0.95
     t.h[s] += 0.006 * fine - 0.01 * joint
 
@@ -157,7 +165,15 @@ def body(folder, out, damaged=False):
     t.col[s] = rgb(66, 40, 26) * (0.5 + noise(p[s], 6, 4, 17))[:, None] * step(1.75, 2.8, z[s])[:, None]
     t.rough[s] = 0.95
 
-    team_paint(t, t["rim"], 0.74, 0.60)
+    team_paint(t, t["rim"], 0.74, 0.58)
+    # Dust and grime on the rims, over the owner's colour: thin, most of it at the lower edge and in the corner to the lid.
+    s = t["rim"]
+    dust = noise(p[s], 6.0, 4, 45)
+    low = np.maximum(step(0.035, -0.03, z[s] - LID_HEIGHT), step(0.60, 0.575, rad[s]))
+    dust = np.clip(0.22 * step(0.52, 0.68, dust) + 0.42 * low * step(0.42, 0.62, dust), 0, 0.55)
+    t.col[s] = mix(t.col[s], rgb(112, 84, 48), dust)
+    t.team[s] *= 1 - 0.8 * dust
+    t.rough[s] = np.maximum(t.rough[s], 0.9 * dust)
     team_paint(t, t["dome"], 0.85, 0.75)
     team_paint(t, t["bracket"], 0.68, 0.62)
     team_paint(t, t["collar"], 0.58, 0.60)
@@ -166,18 +182,18 @@ def body(folder, out, damaged=False):
     t.col[s] *= 1 - 0.6 * joint[:, None]
     t.h[s] -= 0.006 * joint
     # Door (left) and louvres (right) on the two boxes in the collar.
-    s = t["bracket"] & (rad < 0.62) & (z > 0.545) & (z < 0.975)
+    s = t["bracket"] & (rad < 0.62) & (np.abs(z - DOOR[0]) < DOOR[1] + 0.005)
     left = np.abs(turn(ang, -92)) < 18
     right = np.abs(turn(ang, 0)) < 18
     side = turn(ang, np.where(left, -92, 0)) * np.radians(1) * 0.58
     d = s & left
-    frame = np.maximum(np.abs(side[d]) / 0.078, np.abs(z[d] - 0.76) / 0.165)
+    frame = np.maximum(np.abs(side[d]) / 0.078, np.abs(z[d] - DOOR[0]) / (DOOR[1] - 0.045))
     groove = step(0.86, 0.92, frame) * step(1.06, 1.0, frame)
-    knob = np.hypot(side[d] - 0.045, z[d] - 0.75) < 0.012
+    knob = np.hypot(side[d] - 0.045, z[d] - DOOR[0] + 0.01) < 0.012
     t.col[d] *= 1 - 0.7 * np.maximum(groove, knob)[:, None]
     t.h[d] -= 0.008 * groove
-    d = s & right & (np.abs(side) < 0.105) & (np.abs(z - 0.76) < 0.17)
-    slat = line(z[d], 0.048, 0.022)
+    d = s & right & (np.abs(side) < 0.105) & (np.abs(z - DOOR[0]) < DOOR[1] - 0.04)
+    slat = line(z[d] - DOOR[0], 0.048, 0.022)
     t.col[d] *= 1 - 0.8 * slat[:, None]
     t.h[d] -= 0.012 * slat
 
@@ -193,6 +209,14 @@ def body(folder, out, damaged=False):
     t.rough[s] = np.maximum(t.rough[s], pit)
     grime = step(0.50, 0.57, r + 0.06 * (noise(p[s], 6, 3, 18) - 0.5))
     t.col[s] *= 1 - 0.5 * grime[:, None]
+    # Ochre dust: a ring along the rim, some around the holes, thin drifts between them.
+    near, drift = noise(p[s], 9, 4, 46), noise(p[s], 3.2, 4, 47)
+    dust = 0.62 * step(0.43, 0.57, r + 0.20 * (near - 0.5))
+    dust = np.maximum(dust, 0.45 * step(0.13, 0.07, hole + 0.12 * (near - 0.5)))
+    dust = np.maximum(dust, 0.34 * step(0.48, 0.68, 0.7 * drift + 0.3 * near)) * (1 - pit)
+    t.col[s] = mix(t.col[s], rgb(124, 100, 64) * (0.75 + 0.5 * near[:, None]), dust)
+    t.metal[s] *= 1 - 0.8 * dust
+    t.rough[s] = np.maximum(t.rough[s], 0.45 + 0.45 * dust)
     t.h[s] += 0.002 * ring - 0.012 * step(0.075, 0.045, hole)
 
     metal(t, t["roof"], rgb(72, 78, 98), 0.6, 0.6, 0.4)
@@ -201,17 +225,16 @@ def body(folder, out, damaged=False):
     t.col[s] *= 1 - 0.55 * slat[:, None]
     t.h[s] -= 0.01 * slat
     metal(t, t["cabinet"], rgb(74, 80, 106), 0.8, 0.55, 0.4)
-    s = t["cabinet"] & (np.abs(z - 0.27) < 0.09) & (np.abs(t.n[:, 2]) < 0.5)
+    s = t["cabinet"] & (np.abs(z - 0.58 * WALL_TOP) < 0.075) & (np.abs(t.n[:, 2]) < 0.5)
     along = np.where(np.abs(t.n[s, 0]) > 0.5, p[s, 1] - 0.06, p[s, 0] + 1.22)
     vent = line(along, 0.085, 0.035) * (np.abs(along) < 0.17)
     t.col[s] *= 1 - 0.8 * vent[:, None]
     t.h[s] -= 0.012 * vent
     metal(t, t["insulator"], rgb(78, 84, 112), 0.3, 0.45, 0.0)
     s = t["insulator"]
-    rib = 0.5 + 0.5 * np.cos((z[s] - 0.63) / 0.072 * 2 * np.pi)
+    rib = 0.5 + 0.5 * np.cos((z[s] - WALL_TOP - 0.18) / 0.072 * 2 * np.pi)
     t.col[s] *= (0.22 + 0.95 * step(0.15, 0.7, rib))[:, None]
     t.h[s] += 0.012 * rib
-    metal(t, t["cable"], rgb(168, 168, 160), 0.4, 0.45, 0.3)
     metal(t, t["hub"], rgb(94, 70, 44), 1.0, 0.65, 0.5)
     s = t["hub"] & (t.n[:, 2] > 0.9) & (z > 0.3)
     grate = np.maximum(line(p[s, 0], 0.05, 0.02), line(p[s, 1], 0.05, 0.02))

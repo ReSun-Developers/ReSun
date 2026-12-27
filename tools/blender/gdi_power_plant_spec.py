@@ -3,14 +3,29 @@
 D = 1.05  # distance of the tower and the round bases from the centre, one in each cell
 BODY_PARTS = [
     "concrete", "rim", "lid", "collar", "cone", "cone_inside", "bracket", "insulator", "hub", "dome",
-    "pipe", "cable", "plaza", "roof", "cabinet", "ledge",
+    "pipe", "plaza", "roof", "cabinet", "ledge",
     # only in the damaged body: the hollow below a lid, broken concrete, edges of broken steel
     "pit", "torn", "shard",
 ]
 TURBINE_PARTS = ["shell", "rib", "glow", "cap", "shell_top"]
 
+# Every round base ends at the same height, the foot of the tower too. A lid lies 0.045 above that.
+LID_HEIGHT = 0.40
+WALL_TOP = LID_HEIGHT - 0.045  # upper edge of the concrete: where the rim lies on it, and the ledge of the tower
+
+
+def base_radius(z):
+    """Outer wall of the four round bases, the foot of the tower too: a little steeper in its upper half."""
+    knee = 0.4835 * WALL_TOP
+    return 0.86 - 0.11 * z / knee if z < knee else 0.75 - 0.105 * (z - knee) / (WALL_TOP - knee)
+
+
+# The collar stands on the foot. Door and louvres in it: middle and half of the height of their boxes.
+COLLAR_TOP = WALL_TOP + 0.61
+DOOR = (WALL_TOP + 0.31, 0.21)
+
 # The cone of the tower is one straight wall. Its plates are painted: the heights of their seams.
-CONE_BOTTOM, CONE_TOP = (0.645, 1.10), (0.365, 2.82)  # radius, height
+CONE_BOTTOM, CONE_TOP = (0.645, COLLAR_TOP + 0.04), (0.365, 2.82)  # radius, height
 CONE_SEAMS = (1.37, 1.68, 2.14, 2.59)
 
 
@@ -37,16 +52,6 @@ TURBINE_TURN_SECONDS = TURBINE_RIBS / 2 * CYCLE_SECONDS
 # The turbine model's origin is the middle of a lid, so one file serves every slot. Engine axes, for
 # AnimClipData.offset. The first is built with the plant; the others are the Power Turbine add-on, in
 # the order of PowerUp1Loc and PowerUp2Loc in art.ini.
-LID_HEIGHT = 0.40
-WALL_TOP = LID_HEIGHT - 0.045  # upper edge of the concrete, where the rim lies on it
-
-
-def base_radius(z):
-    """Outer wall of a round base: a little steeper in its upper half."""
-    knee = 0.4835 * WALL_TOP
-    return 0.86 - 0.11 * z / knee if z < knee else 0.75 - 0.105 * (z - knee) / (WALL_TOP - knee)
-
-
 TURBINE_SLOTS = {
     "built_in": (D, LID_HEIGHT, -D),  # right
     "add_on_1": (D, LID_HEIGHT, D),  # front

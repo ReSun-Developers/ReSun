@@ -2,9 +2,10 @@
 ideas come from the building of the mod Rewire, others from the original sprite.
 
 On a round body lie separate thick roof plates with dark gaps, two pairs of fans and a hatch of four metal panels; below
-them runs a ring in the owner's colour. A sharp wing stands on either side of the bay, which is open towards +X between two
-leaning legs of rusty steel. Behind the hatch a tall angular shell bends round the pit with the tanks and the pair of
-chimneys, and two ball tanks stand behind the roof. The harvester docks where it does at Nod's refinery
+them runs a ring in the owner's colour. A wing with a level top, curved like a blade, stands on either side of the bay, which is open towards +X between two
+leaning legs of rusty steel. Behind the drum two level bands run together in a pointed arch, as in the concept art: a
+broad crescent on the left and a narrow one on the right, with a wedge-shaped pit for the tanks between them and the pair of
+chimneys at the point. Two ball tanks stand on a ribbed platform outside the right band. The harvester docks where it does at Nod's refinery
 (nod_refinery.py): its tail at x = 1.5, on the axis y = 0."""
 import math
 
@@ -31,30 +32,48 @@ CHASE = {"seconds": 34 / 15, "steps": 13, "row_delay": 0, "warm": (1.0, 0.92, 0.
 MIDDLE, TOP, UNDER = (-0.65, 0.0), 1.62, 1.30  # the round roof
 HATCH = (-1.40, 0.12, 0.72)  # from, to, half its width
 FANS = [(x, y) for y in (-1.13, 1.13) for x in (-1.02, -0.26)]
-CHIMNEY, SECOND, STACK = (-3.36, 0.50), (-3.36, 0.90), 2.78
-TANK, SMALL = (-2.86, -0.34), (-2.02, 0.16)  # both stand upright in the pit
-BALLS = ((-1.12, 2.36), (-0.03, 2.40))
-BALL = (0.50, 1.10)  # radius, height of the middle
+CHIMNEY, SECOND, STACK = (-3.36, 0.50), (-3.26, 0.90), 2.78
+TANK, SMALL = (-2.72, 0.27), (-1.92, 0.28)  # both stand upright in the pit
+BALLS = ((-1.76, 2.04), (-0.36, 2.44))
+BALL = (0.50, 1.24)  # radius, height of the middle
 LEG = ((1.54, 1.46, 0.0), (1.08, 0.70, 1.42))  # one leg of the doorway, from foot to top
 LAMPS = [(1.48, -0.67, 1.13), (1.48, 0.67, 1.13)]
-PAD = [(0.72, -2.84), (1.02, -2.97), (2.35, -2.97), (3.97, -1.28), (3.93, 1.10), (3.64, 1.86), (2.47, 2.70), (1.33, 2.97), (0.60, 2.55), (-0.60, 0.95), (-0.60, -0.95), (0.40, -2.0)]
+PAD = [(0.60, -2.86), (1.02, -2.97), (2.35, -2.97), (3.97, -1.28), (3.93, 1.10), (3.64, 1.86), (2.47, 2.70), (1.75, 2.87), (0.70, 2.20), (-0.60, 0.95), (-0.60, -0.95), (0.0, -2.20)]
 RAMP = [(2.84, -1.64), (2.84, 1.64), (1.74, 1.64), (1.74, -1.64)]  # the striped field lies in front of the doorway
 FLOOR = [(1.70, -0.98), (1.70, 0.98), (-0.90, 1.06), (-0.90, -1.06)]
 
 GRAB = grabber.Grabber(rail=0.90, inner=-0.82, outer=1.06, ceiling=UNDER, park=1.02, way=grabber.HIGH)
 
-# The wings: outline on the ground, from the body along the outer edge to the point and back to the body; height of the
-# top at the first corner, at the point and at the last corner; share of the length where its one joint runs.
-NEAR = {"line": [(-1.95, -1.22), (-1.20, -2.36), (0.56, -2.88), (0.68, -2.76), (0.12, -1.50)], "high": (1.26, 0.70, 1.26), "joint": 0.30, "bone": "near",
-        "armour": ((0, 0.10, 0.62, 0.20, 0.80, 0.045, "sand4"), (1, 0.03, 0.34, 0.16, 0.84, 0.055, "sand2"), (1, 0.36, 0.72, 0.16, 0.56, 0.035, "sand4"), (1, 0.36, 0.72, 0.58, 0.82, 0.020, "skirt"), (1, 0.75, 0.97, 0.16, 0.80, 0.050, "sand2"),
-                   (3, 0.06, 0.50, 0.16, 0.80, 0.045, "sand4"), (3, 0.54, 0.96, 0.16, 0.46, 0.070, "brown"))}
-FAR = {"line": [(0.22, 1.60), (0.70, 2.70), (1.80, 2.84), (1.88, 2.70), (0.78, 1.20)], "high": (1.22, 0.66, 1.22), "joint": 0.34, "bone": "far",
-       "armour": ((0, 0.05, 0.42, 0.16, 0.80, 0.050, "sand2"), (0, 0.46, 0.94, 0.16, 0.52, 0.070, "sand4"), (0, 0.46, 0.94, 0.56, 0.82, 0.025, "skirt"), (2, 0.10, 0.90, 0.16, 0.80, 0.045, "sand4"), (3, 0.08, 0.92, 0.16, 0.80, 0.045, "sand2"))}
-# The shell round the pit: corners on the ground at its outer foot with the height of the wall, outwards on the right hand.
-SHELL = [(-3.84, 0.28, 1.34), (-3.92, -0.52, 1.64), (-3.44, -1.36, 1.54), (-2.62, -1.80, 1.34), (-1.62, -1.62, 1.12)]
-LOW = [(-2.10, 1.44, 0.90), (-2.95, 1.52, 0.80), (-3.62, 1.30, 0.66)]
+# Two wings with a level top. Seen from above each is a blade: "outer" bulges out, "inner" is hollow (start, pull and end of
+# either curve), and a short straight edge cuts off the tip. The first joints end at the drum ("root": their directions).
+# armour: (side, from joint, to joint, low, high, thickness, part), heights in shares of the wall.
+LEVEL = 0.90
+NEAR = {"bone": "near", "root": (225, 250, 275), "outer": ((-1.95, -1.20), (-1.40, -2.62), (0.58, -2.90)), "inner": ((0.12, -1.48), (0.00, -2.26), (0.67, -2.65)), "plates": (0, 2, 5, 7),
+        "armour": (("outer", 0, 2, 0.17, 0.84, 0.050, "sand2"), ("outer", 2, 4, 0.17, 0.52, 0.060, "sand4"), ("outer", 2, 4, 0.54, 0.84, 0.030, "skirt"), ("outer", 4, 6, 0.17, 0.84, 0.045, "sand1"), ("outer", 6, 7, 0.17, 0.84, 0.030, "sand4"),
+                   ("inner", 3, 5, 0.17, 0.84, 0.045, "sand4"), ("inner", 5, 7, 0.17, 0.50, 0.060, "brown"), ("inner", 5, 7, 0.52, 0.84, 0.030, "sand2"))}
+FAR = {"bone": "far", "root": (60, 50), "outer": ((0.20, 1.58), (0.60, 2.64), (1.74, 2.84)), "inner": ((0.86, 1.08), (1.10, 2.08), (1.89, 2.62)), "plates": (0, 2, 4, 6),
+       "armour": (("outer", 0, 3, 0.17, 0.84, 0.050, "sand2"), ("outer", 3, 6, 0.17, 0.52, 0.060, "sand4"), ("outer", 3, 6, 0.54, 0.84, 0.030, "skirt"),
+                  ("inner", 2, 4, 0.17, 0.84, 0.045, "sand4"), ("inner", 4, 6, 0.17, 0.50, 0.060, "brown"), ("inner", 4, 6, 0.52, 0.84, 0.030, "sand2"))}
+
+
+def curve(a, c, e, n):
+    """n + 1 points from a to e on a curve that is pulled towards c."""
+    return [tuple((1 - t) ** 2 * p + 2 * t * (1 - t) * q + t * t * r for p, q, r in zip(a, c, e)) for t in (i / n for i in range(n + 1))]
+
+
+# The arch behind the drum: two more level plateaus, higher than the wings, given joint by joint. A number stands for a point
+# inside the drum in that direction. "seen": first and last joint of either side that is not inside the drum.
+BACK = 1.26
+LEFT = {"bone": "shell", "level": BACK, "lines": ([256] + curve((-1.65, -1.74), (-3.03, -1.38), (-3.80, -0.02), 7), [240, 222, 206] + curve((-2.26, -0.68), (-2.76, -0.33), (-3.35, 0.14), 4) + [(-3.86, 0.14)]), "root": (0, 0, 0),
+        "plates": (0, 3, 6, 8), "armour": (("outer", 1, 3, 0.13, 0.86, 0.045, "sand2"), ("outer", 3, 5, 0.13, 0.48, 0.060, "sand4"), ("outer", 3, 5, 0.50, 0.86, 0.030, "skirt"), ("outer", 5, 8, 0.13, 0.86, 0.045, "sand3"))}
+RIGHT = {"bone": "shell", "level": BACK, "lines": ([(-3.62, 0.18), (-3.47, 0.58), (-3.28, 1.235), (-3.00, 1.17), (-2.74, 1.11), (-2.50, 1.13), (-2.17, 1.27), (-1.86, 1.47), 120],
+                                                   [(-3.38, 0.18), (-3.28, 0.53), (-3.10, 0.98), (-2.88, 0.90), (-2.64, 0.82), (-2.40, 0.82), 148, 138, 126]), "seen": ((0, 8), (0, 6)),
+         "plates": (0, 2, 5, 8), "armour": (("outer", 2, 4, 0.13, 0.86, 0.040, "sand4"), ("outer", 4, 7, 0.13, 0.86, 0.040, "sand2"))}
+# The platform of the ball tanks, a third arc from the point to the far wing.
+DECK = [(-3.26, 1.10)] + curve((-3.20, 1.42), (-2.50, 2.72), (-0.70, 2.90), 6) + [(0.10, 2.92), (0.85, 2.86), (1.45, 2.78), (0.55, 2.00), (0.10, 1.50), (-1.50, 1.20), (-2.30, 1.00), (-2.80, 1.00)]
+PIPE_ENDS, TORN = ((-2.72, -0.76), (-3.36, -0.28)), 2  # of the pipe on the left band; joint of that band at which its wall is broken
 EDGE = 0.10  # width of the coloured edge on top
-BADGE = (-0.22, -2.16, 0.42)  # emblem on the near wing: place and size
+BADGE = (-0.35, -2.16, 0.50, -16)  # emblem on the near wing: place, size and turn
 
 
 # --- Plates.
@@ -141,15 +160,42 @@ def block(b, outline, z0, z1, part, cap=True):
         b.loft([[(x, y, z) for x, y in outline] for z in (z0, z1)], part, cap=cap)
 
 
-def height(wing):
-    """The top of a wing is flat: its height as a function of x and y."""
-    line = wing["line"]
-    (x0, y0), (x1, y1), (x2, y2) = line[0], line[2], line[-1]
-    h0, h1, h2 = wing["high"]
-    det = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
-    gx = ((h1 - h0) * (y2 - y0) - (h2 - h0) * (y1 - y0)) / det
-    gy = ((x1 - x0) * (h2 - h0) - (x2 - x0) * (h1 - h0)) / det
-    return lambda x, y: h0 + gx * (x - x0) + gy * (y - y0)
+def blade(wing):
+    """The points of a wing at its joints, from the root to the tip: along the outer and along the inner side."""
+    if "lines" in wing:
+        return tuple([q if isinstance(q, tuple) else spot(q, 1.62)[:2] for q in side] for side in wing["lines"])
+    root = [spot(a, 1.60)[:2] for a in wing["root"]]
+    outer = curve(*wing["outer"], wing["plates"][-1])
+    return outer, root + curve(*wing["inner"], len(outer) - 1 - len(root))
+
+
+def bank():
+    """The two edges of the pit, each with the inner side on the right hand."""
+    return blade(LEFT)[1][7:2:-1], blade(RIGHT)[1][:7]
+
+
+def beads():
+    """The small lamps on the slopes of the pit."""
+    out = []
+    for line in bank():
+        for (x0, y0), (x1, y1) in zip(line, line[1:]):
+            d = math.hypot(x1 - x0, y1 - y0)
+            n = max(1, round(d / 0.21))
+            for i in range(n):
+                k = (i + 0.5) / n
+                x, y = mix(x0, x1, k) + 0.10 * (y1 - y0) / d, mix(y0, y1, k) - 0.10 * (x1 - x0) / d
+                if math.hypot(x - MIDDLE[0], y - MIDDLE[1]) > 1.92:
+                    out.append((x, y, BACK - 0.32))
+    return out
+
+
+def inside(line, x, y):
+    """Whether a place lies in an outline of any shape."""
+    hit = False
+    for (x0, y0), (x1, y1) in zip(line, line[1:] + line[:1]):
+        if (y0 > y) != (y1 > y) and x < x0 + (y - y0) / (y1 - y0) * (x1 - x0):
+            hit = not hit
+    return hit
 
 
 def round_(line):
@@ -182,58 +228,73 @@ def breach(b, corners):
     mid, way = (p + q + r + s) / 4, (q - p).cross(s - p).normalized()
     b.bm.normal_update()
     bmesh.ops.delete(b.bm, geom=[f for f in b.bm.faces if (f.calc_center_median() - mid).length < 0.01 and f.normal.dot(way) > 0.95], context="FACES")
-    holed(b, lambda u, v, w: tuple((p + (q - p) * u) * (1 - v) + (s + (r - s) * u) * v + way * w), [(0, 0), (1, 0), (1, 1), (0, 1)], ragged(0.40, 0.74, 0.34, 0.95, 8, 5, 0.34), "sand3", 0.05, 0.34)
+    holed(b, lambda u, v, w: tuple((p + (q - p) * u) * (1 - v) + (s + (r - s) * u) * v + way * w), [(0, 0), (1, 0), (1, 1), (0, 1)], ragged(0.07, 0.95, 0.30, 0.97, 8, 5, 0.30), "sand3", 0.05, 0.34)
 
 
-def wing_(b, wing, hole=None):
-    """A sharp wing: straight walls, a flat top of two plates that falls towards the point, a coloured edge around it.
-    hole: outline of a break in the top."""
+def wing_(b, wing, wound=None):
+    """A wing with straight walls and hard edges: a level top of a few plates, a coloured edge along the curve and round the
+    cut-off tip. wound: joint at which the broken piece of the outer wall begins, the broken plate on top and the hole in it."""
+    broken, hurt, hole = wound or (None, None, None)
+    level = wing.get("level", LEVEL)
     b.bone = wing["bone"]
-    top = height(wing)
-    line = round_(wing["line"])
-    foot = shrink(line, -0.05)
+    outer, inner = blade(wing)
+    n, first = len(outer) - 1, len(wing.get("root", ()))
+    line = outer + inner[::-1]
+    turned = round_(line) != line
+    way = lambda q: q[::-1] if turned else q  # noqa: E731
+    foot = shrink(way(line), -0.05)
     with solid(b):
-        b.loft([[(x, y, 0.02) for x, y in foot], [(x, y, top(x, y) - 0.03) for x, y in line]], "sand3", cap=hole is None)
-    edge = [(x, y, top(x, y)) for x, y in line]  # begins and ends in the body
-    lines = [edge]
-    if hole:
-        # The long wall is broken open as well, and a piece of the edge is gone.
-        breach(b, [(*foot[1], 0.02), (*foot[2], 0.02), (*edge[2][:2], edge[2][2] - 0.03), (*edge[1][:2], edge[1][2] - 0.03)])
-        p, q = ([mix(c, d, k) for c, d in zip(edge[1], edge[2])] for k in (0.42, 0.72))
-        lines = [edge[:2] + [p], [q] + edge[2:]]
-    for piece in lines:
+        b.loft([[(x, y, 0.02) for x, y in foot], [(x, y, level - 0.03) for x, y in way(line)]], "sand3", cap=hole is None)
+    side = lambda which, q: q if (which == "outer") != turned else q[::-1]  # noqa: E731
+    if "seen" in wing:
+        (o0, o1), (i0, i1) = wing["seen"]
+        edges = [side("outer", outer[o0:o1 + 1]), side("inner", inner[i0:i1 + 1])]
+    else:
+        edges = [way(outer + inner[:first - 1:-1])]  # begins and ends in the body
+    rails = [[(x, y, level) for x, y in q] for q in edges]
+    if wound:
+        k = broken if not turned else len(line) - 2 - broken
+        top = way(line)
+        breach(b, [(*foot[k], 0.02), (*foot[k + 1], 0.02), (*top[k + 1], level - 0.03), (*top[k], level - 0.03)])
+        k = broken if not turned else len(rails[0]) - 2 - broken
+        p, q = ([mix(c, d, u) for c, d in zip(rails[0][k], rails[0][k + 1])] for u in (0.10, 0.86))
+        rails = [rails[0][:k + 1] + [p], [q] + rails[0][k + 1:]]
+    for piece in rails:
         follow(b, piece, [(-EDGE, -0.05), (-EDGE, 0.045), (0.022, 0.045), (0.040, 0.025), (0.046, -0.105), (0.0, -0.105)], "team")
-    follow(b, [(x, y, 0.0) for x, y in foot], [(-0.03, 0.02), (0.035, 0.02), (0.035, 0.12), (0.0, 0.15), (-0.03, 0.15)], "frame")
-    # Two plates; the joint runs across the wing. The one at the root is a thick slab with a vent.
-    tip = [(p + q) / 2 for p, q in zip(wing["line"][2], wing["line"][3])]
-    root = [(p + q) / 2 for p, q in zip(wing["line"][0], wing["line"][-1])]
-    ax, ay = tip[0] - root[0], tip[1] - root[1]
-    inner = shrink(line, EDGE + 0.012)
-    for k0, k1, part, up in ((-1.0, wing["joint"], "sand2", 0.075), (wing["joint"], 2.0, "sand1", 0.020)):
-        box = [(root[0] + ax * k - ay * s, root[1] + ay * k + ax * s) for k, s in ((k0 + 0.006, 2), (k0 + 0.006, -2), (k1 - 0.006, -2), (k1 - 0.006, 2))]
-        plate = clip(inner, round_(box))
-        if hole and k1 > 1:
-            holed(b, lambda u, v, h: (u, v, top(u, v) + 0.02 + h), plate, hole, part, 0.05, 0.42)
+    for q in edges:
+        follow(b, [(x, y, 0.0) for x, y in q], [(0.02, 0.02), (0.085, 0.02), (0.085, 0.12), (0.05, 0.15), (0.02, 0.15)], "frame")
+    # Plates; the joints between them run across the wing. The one at the root is a thick slab.
+    rim = way(shrink(way(line), EDGE + 0.012))
+    rows = rim[:n + 1], rim[:n:-1]
+    for i, (k0, k1) in enumerate(zip(wing["plates"], wing["plates"][1:])):
+        sides = [row[k0:k1 + 1] for row in rows]
+        for row in sides:
+            if k0:
+                row[0] = tuple(mix(c, d, 0.03) for c, d in zip(row[0], row[1]))
+            if k1 < n:
+                row[-1] = tuple(mix(c, d, 0.03) for c, d in zip(row[-1], row[-2]))
+        plate, part, up = round_(sides[0] + sides[1][::-1]), ("sand2", "sand1", "sand2")[i], (0.070, 0.025, 0.045)[i]
+        if hole and i == hurt:
+            holed(b, lambda u, v, h: (u, v, level + 0.025 + h), plate, hole, part, 0.05, 0.42)
         else:
-            patch(b, [(x, y, top(x, y) - 0.04) for x, y in plate], [(x, y, top(x, y) + up) for x, y in shrink(plate, 0.018)], (0, 0, 1), part)
-    # Armour on the walls, in pieces of uneven depth: (wall, from, to, low, high, up, part) in shares of the wall.
-    for i, u0, u1, v0, v1, up, part in wing["armour"]:
-        if hole and i == 1 and u1 > 0.36:
-            continue
-        on = wall(foot[i], foot[(i + 1) % len(foot)], line[i], line[(i + 1) % len(line)], top)
-        tile(b, on, u0, u1, v0, v1, up, part, gap=0.0, cut=0.012)
-
-
-def wall(a, c, d, e, top):
-    """Place on a leaning wall between its foot (a to c) and its upper edge (d to e): shares along and up, and outwards."""
-    long = math.hypot(c[0] - a[0], c[1] - a[1])
-    nx, ny = (c[1] - a[1]) / long, -(c[0] - a[0]) / long
-
-    def on(u, v, w):
-        x, y = mix(mix(a[0], c[0], u), mix(d[0], e[0], u), v), mix(mix(a[1], c[1], u), mix(d[1], e[1], u), v)
-        return x + nx * w, y + ny * w, 0.02 + v * (top(mix(d[0], e[0], u), mix(d[1], e[1], u)) - 0.03)
-
-    return on
+            patch(b, [(x, y, level - 0.04) for x, y in plate], [(x, y, level + up) for x, y in shrink(plate, 0.018)], (0, 0, 1), part)
+    # Armour on the walls: plates that follow the curve, of uneven depth.
+    lean = lambda z: 0.05 * (1 - z / level)  # noqa: E731
+    for which, k0, k1, v0, v1, up, part in wing["armour"]:
+        if wound and which == "outer" and k0 <= broken < k1:
+            k0 = broken + 1  # what is left of it
+            if k0 == k1:
+                continue
+        q = side(which, (outer if which == "outer" else inner)[k0:k1 + 1])
+        z0, z1 = v0 * level, v1 * level
+        follow(b, [(x, y, 0) for x, y in q], [(lean(z0) - 0.02, z0), (lean(z1) - 0.02, z1), (lean(z1) + up, z1 - 0.012), (lean(z0) + up, z0 + 0.012)], part)
+    if "lines" in wing:
+        return
+    # The tip is cut off straight: a dark face with three ribs.
+    p, q = (outer[-1], inner[-1]) if not turned else (inner[-1], outer[-1])
+    at = lambda k: (mix(p[0], q[0], k), mix(p[1], q[1], k), 0)  # noqa: E731
+    for k0, k1, up, part in ((0.03, 0.97, 0.020, "dark"), (0.10, 0.28, 0.050, "steel"), (0.41, 0.59, 0.050, "steel"), (0.72, 0.90, 0.050, "steel")):
+        follow(b, [at(k0), at(k1)], [(0.0, 0.18), (0.0, 0.76), (lean(0.76) + up, 0.75), (lean(0.18) + up, 0.19)], part)
 
 
 def slab(b, outline, z0, z1, part, cut=0.022):
@@ -309,7 +370,7 @@ def roof(b, damaged):
     b.tube([(0.36, 1.10, TOP + 0.05), (0.36, 1.10, TOP + 0.62)], [0.018, 0.008], 4, "steel")
     b.box((0.36, 1.10, TOP + 0.09), (0.14, 0.14, 0.09), "sand4", taper=0.02)
     # Floor of the pit behind it.
-    b.box((-1.94, 0, UNDER - 0.10), (1.06, 1.44, 0.06), "bay")
+    b.box((-1.83, 0, UNDER - 0.10), (0.84, 1.44, 0.06), "bay")
 
 
 def drum(b):
@@ -326,10 +387,10 @@ def drum(b):
             patch(b, [(x * 0.97, y * 0.97, z) for x, y, z in q], q, (math.cos(mid), math.sin(mid), 0.2), "skirt" if i % 2 else "sand4")
         for i in range(15):
             x, y, _ = spot(40 + 20 * i, head + 0.12)
-            if any(clip([(x - 0.01, y - 0.01), (x + 0.01, y - 0.01), (x + 0.01, y + 0.01), (x - 0.01, y + 0.01)], round_(wing["line"])) for wing in (NEAR, FAR)):
+            if any(inside(outer + inner[::-1], x, y) for outer, inner in (blade(NEAR), blade(FAR), blade(LEFT), blade(RIGHT))):
                 continue
             b.ridge((0, 0, 0), 40 + 20 * i, 0.12, [(foot + 0.06, 0.02), (foot + 0.055, 0.12), (head + 0.055, 1.08)], [(foot - 0.10, 0.02), (foot - 0.10, 0.12), (head - 0.10, 1.08)], "sand3")
-        for turn in (306, 126):
+        for turn in (306,):
             with b.at(rot=(0, 0, turn)):
                 b.box((1.78, 0.02, 0.76), (0.30, 0.52, 0.46), "sand3", taper=0.03, floor=True)
                 b.box((1.93, 0.02, 0.76), (0.03, 0.42, 0.34), "dark")
@@ -391,64 +452,26 @@ def bay(b):
     GRAB.fixed(b)
 
 
-def shell_(b, line, seed, damaged=False):
-    """Tall angular wall: leaning armour outside, a narrow top and an inner edge in the owner's colour. line: outer foot and
-    height, outwards on the right hand when walking along it."""
+def arch(b, damaged):
+    """The two bands behind the drum, the slopes of the pit between them and a bent pipe between two sockets."""
+    wing_(b, LEFT, (TORN, None, None) if damaged else None)
+    wing_(b, RIGHT)
     b.bone = "shell"
-    pick = sands(seed)
-    n = len(line)
-    out = []
-    for i in range(n):
-        ways = []
-        for p, q in ([(line[i - 1], line[i])] if i else []) + ([(line[i], line[i + 1])] if i + 1 < n else []):
-            d = math.hypot(q[0] - p[0], q[1] - p[1])
-            ways.append(((q[1] - p[1]) / d, -(q[0] - p[0]) / d))
-        nx, ny = sum(w[0] for w in ways), sum(w[1] for w in ways)
-        k = len(ways) / (nx * nx + ny * ny)
-        out.append((nx * k, ny * k))
-
-    def at(i, o, z):
-        (x, y, h), (nx, ny) = line[i], out[i]
-        return x + nx * o, y + ny * o, z if z < 0.5 else h - 2 + z
-
-    def bars(profile, part, span=range(n)):
-        with solid(b):
-            b.loft([[at(i, o, z) for o, z in profile] for i in span], part)
-
-    # In heights, 2 stands for the upper edge.
-    bars([(0.0, 0.02), (-0.16, 1.90), (-0.20, 1.99), (-0.36, 1.99), (-0.42, 1.80), (-0.42, 0.02)], "joint")
-    bars([(-0.36, 1.96), (-0.36, 2.03), (-0.42, 2.03), (-0.64, 1.89), (-0.64, 1.74), (-0.42, 1.74)], "team")
-    bars([(0.05, 0.02), (0.05, 0.13), (0.0, 0.16), (-0.05, 0.16), (-0.05, 0.02)], "frame")
-    for i in range(n - 1):
-        long = math.dist(line[i][:2], line[i + 1][:2])
-        h = (line[i][2] + line[i + 1][2]) / 2
-
-        def on(u, v, w, i=i, long=long):
-            """u along the wall, v from the ground (0) to the shoulder (1), w outwards."""
-            p, q = at(i, mix(0.0, -0.16, v) + w, 0.02), at(i + 1, mix(0.0, -0.16, v) + w, 0.02)
-            u /= long
-            return mix(p[0], q[0], u), mix(p[1], q[1], u), 0.02 + v * (mix(line[i][2], line[i + 1][2], u) - 0.12)
-
-        def cap(u, v, w, i=i, long=long):
-            p, q = at(i, mix(-0.17, -0.36, v), 1.99), at(i + 1, mix(-0.17, -0.36, v), 1.99)
-            u /= long
-            return mix(p[0], q[0], u), mix(p[1], q[1], u), mix(p[2], q[2], u) + w
-
-        if damaged and i == 2:
-            holed(b, lambda u, v, w: on(u, v, w + 0.03), [(0, 0.14), (long, 0.14), (long, 1), (0, 1)], ragged(0.24 * long, 0.84 * long, 0.42, 1.0, 4, 5, 0.30), "sand3", 0.04, 0.16)  # noqa: B023
-        elif i % 2 == 0:
-            tile(b, on, 0, long, 0.14, 1.0, 0.030, pick(), cut=0.02)
-            tile(b, on, 0.14 * long, 0.80 * long, 0.20, 0.52, 0.075, pick(), cut=0.02)
-        else:
-            tile(b, on, 0, long, 0.62, 1.0, 0.060, pick(), cut=0.02)
-            tile(b, on, 0, 0.60 * long, 0.14, 0.61, 0.025, pick(), cut=0.02)
-            tile(b, on, 0.60 * long, long, 0.14, 0.61, 0.045, "skirt", cut=0.02)
-        if not (damaged and i == 2):
-            tile(b, cap, 0, long, 0, 1, 0.045 if i % 2 else 0.03, pick("sand1", "sand2"), cut=0.016)
-        # Struts inside.
-        p, q = at(i, -0.44, 0.02), at(i + 1, -0.44, 0.02)
-        x, y = mix(p[0], q[0], 0.5), mix(p[1], q[1], 0.5)
-        b.beam((x, y, 0.05), (x, y + 0.001, h - 0.22), 0.09, 0.09, "rust")
+    for line in bank():
+        follow(b, [(x, y, 0) for x, y in line], [(-0.02, 0.30), (-0.02, BACK - 0.12), (0.02, BACK - 0.12), (0.18, BACK - 0.52), (0.18, 0.30)], "dark")
+    (x0, y0), (x1, y1) = PIPE_ENDS
+    z = BACK + 0.02
+    for x, y in PIPE_ENDS:
+        b.lathe((x, y, z), [(0.19, 0.0, "frame"), (0.19, 0.045, "frame"), (0.155, 0.055, "frame"), (0.135, 0.015, "black"), (0, 0.015, "black")], 14)
+    if damaged:
+        b.tube([(x1, y1, z), (x1, y1, z + 0.12), (mix(x1, x0, 0.10), mix(y1, y0, 0.10), z + 0.19), (mix(x1, x0, 0.42), mix(y1, y0, 0.42), z + 0.23)], 0.062, 7, "steel", cap=True)
+    else:
+        b.tube([(x0, y0, z), (x0, y0, z + 0.12)] + [(mix(x0, x1, k), mix(y0, y1, k), z + 0.19) for k in (0.10, 0.90)] + [(x1, y1, z + 0.12), (x1, y1, z)], 0.062, 7, "steel")
+    # Collars round the feet of the chimneys, which stand in the band at the point.
+    for x, y in (CHIMNEY, SECOND):
+        b.lathe((x, y, BACK), [(0.225, -0.06, "frame"), (0.225, 0.085, "frame"), (0.195, 0.11, "frame"), (0.15, 0.11, "frame")], 11)
+    # A low step carries on round the drum to the far wing.
+    follow(b, [(*spot(a, 2.02)[:2], 0) for a in (62, 77, 92, 107, 124)], [(-0.30, 0.02), (-0.30, 0.62), (-0.03, 0.62), (0.0, 0.59), (0.05, 0.02)], "sand3")
 
 
 def upright(b, x, y, r, line, part="tank", n=16):
@@ -459,33 +482,29 @@ def plant(b, damaged):
     """In the pit a tall banded tank, a small one and the pair of chimneys; behind the roof two ball tanks."""
     b.bone = "tanks"
     x, y = TANK
-    block(b, [(-3.62, -0.75), (-2.9, -1.05), (-2.2, -1.0), (-2.2, 1.1), (-3.62, 1.1)], 0.0, 0.34, "bay")
+    block(b, [(-3.40, 0.10), (-2.20, -0.75), (-2.10, 0.86), (-3.14, 0.96)], 0.0, 0.40, "bay")
     band = lambda z: [(1.0, z, "steel"), (1.20, z + 0.02, "steel"), (1.20, z + 0.09, "steel"), (1.0, z + 0.11, "tank")]  # noqa: E731
     low = [(1.10, 0.30, "tank"), (1.10, 0.80, "tank"), (0.86, 0.94, "tank"), (0.86, 1.10, "tank")] + band(1.18) + [(0.90, 1.36, "tank"), (0.90, 1.50, "tank")] + band(1.62) + [(1.0, 1.96, "tank")]
     if damaged:
-        upright(b, x, y, 0.36, low + [(0.96, 1.98, "inner"), (0.80, 1.70, "inner"), (0, 1.70, "inner")], n=18)
+        upright(b, x, y, 0.33, low + [(0.96, 1.98, "inner"), (0.80, 1.70, "inner"), (0, 1.70, "inner")], n=18)
         for i, high in enumerate((0.26, 0.12, 0.20, 0.06, 0.16, 0.04, 0.10)):
             a0, a1 = math.tau * i / 7 + 1.2, math.tau * (i + 1) / 7 + 1.2
             on = lambda q, k, z: (x + k * math.cos(q), y + k * math.sin(q), z)  # noqa: B023, E731
             with solid(b):
-                b.loft([[on(a0, k, 1.95), on(a1, k, 1.95), on((a0 + a1) / 2 + 0.1, k - 0.2 * high, 1.97 + high)] for k in (0.36, 0.33)], "steel")
-        b.tube([(x + 0.46, y - 0.10, 0.34), (x + 0.46, y - 0.10, 1.50), (x + 0.52, y - 0.18, 1.72), (x + 0.66, y - 0.30, 1.78)], 0.036, 6, "steel", cap=True)
+                b.loft([[on(a0, k, 1.95), on(a1, k, 1.95), on((a0 + a1) / 2 + 0.1, k - 0.2 * high, 1.97 + high)] for k in (0.33, 0.30)], "steel")
+        b.tube([(x + 0.20, y - 0.42, 0.40), (x + 0.20, y - 0.42, 1.50), (x + 0.24, y - 0.50, 1.72), (x + 0.32, y - 0.64, 1.78)], 0.036, 6, "steel", cap=True)
     else:
-        upright(b, x, y, 0.36, low + band(1.98) + [(0.92, 2.14, "steel"), (0.78, 2.30, "steel"), (0.45, 2.42, "steel"), (0, 2.46, "steel")], n=18)
-        b.tube([(x, y, 2.42), (x, y, 2.60), (x + 0.08, y - 0.02, 2.70), (x + 0.26, y - 0.06, 2.70), (x + 0.42, y - 0.09, 2.58), (x + 0.46, y - 0.10, 2.40), (x + 0.46, y - 0.10, 0.34)], 0.036, 6, "steel")
+        upright(b, x, y, 0.33, low + band(1.98) + [(0.92, 2.14, "steel"), (0.78, 2.30, "steel"), (0.45, 2.42, "steel"), (0, 2.46, "steel")], n=18)
+        b.tube([(x, y, 2.42), (x, y, 2.60), (x + 0.03, y - 0.07, 2.70), (x + 0.11, y - 0.24, 2.70), (x + 0.18, y - 0.38, 2.58), (x + 0.20, y - 0.42, 2.40), (x + 0.20, y - 0.42, 0.40)], 0.036, 6, "steel")
     for z in (1.10, 1.58):
-        b.beam((x + 0.30, y - 0.06, z), (x + 0.50, y - 0.11, z), 0.07, 0.04, "frame")
-    # A fat bent pipe from the tank to the shell, a thin one beside it.
-    b.tube([(x - 0.10, y - 0.30, 0.62), (x - 0.13, y - 0.55, 0.66), (x - 0.15, y - 0.68, 0.78), (x - 0.15, y - 0.70, 1.02), (x - 0.18, y - 0.80, 1.16), (x - 0.24, y - 1.02, 1.18)], 0.085, 8, "steel")
-    b.tube([(x + 0.18, y - 0.32, 0.90), (x + 0.20, y - 0.62, 0.92), (x + 0.20, y - 0.70, 0.84), (x + 0.20, y - 0.72, 0.36)], 0.040, 6, "rust")
+        b.beam((x + 0.13, y - 0.27, z), (x + 0.22, y - 0.46, z), 0.07, 0.04, "frame")
     x, y = SMALL
     b.lathe((x, y, 0), [(0.27, 0.30, "tank"), (0.27, 1.40, "tank"), (0.22, 1.50, "tank"), (0.22, 1.62, "tank"), (0.32, 1.66, "steel"), (0.32, 1.76, "steel"), (0.27, 1.79, "steel"), (0.25, 1.74, "tank"), (0, 1.75, "tank")], 14)
     b.tube([(x, y - 0.04, 1.70), (x, y - 0.04, 1.96), (x + 0.03, y + 0.02, 2.05), (x + 0.10, y + 0.20, 2.05), (x + 0.13, y + 0.32, 1.94), (x + 0.13, y + 0.34, 1.20)], 0.060, 7, "steel")
     # Two balls of copper with white caps, equal in size, on legs.
     b.bone = "balls"
-    base = [(-1.70, 1.55), (0.42, 1.55), (0.42, 2.72), (0.20, 2.95), (-1.50, 2.95), (-1.70, 2.72)]
-    block(b, base, 0.0, 0.16, "frame")
-    flat(b, shrink(base, 0.05), 0.16, 0.02, "dark")
+    block(b, round_(DECK), 0.0, 0.16, "frame")
+    flat(b, round_(shrink(round_(DECK), 0.05)), 0.16, 0.02, "dark")
     r, z = BALL
     for i, (x, y) in enumerate(BALLS):
         for k in range(4):
@@ -496,8 +515,15 @@ def plant(b, damaged):
         b.lathe((x, y, z), [(0.0, -r, "copper")] + [(q * r * math.cos(math.radians(a)), r * math.sin(math.radians(a)), name) for a, q, name in ((-62, 1, "copper"), (-34, 1, "copper"), (-10, 1, "copper"), (-9, 1.06, "frame"), (3, 1.06, "copper"), (4, 1, "copper"), (30, 1, "copper"), (54, 1, "copper"))]
                 + ([(0.44 * r, 0.70 * r, "inner"), (0, 0.4 * r, "inner")] if torn else [(0.54 * r, 0.84 * r, "cap"), (0.54 * r, 1.04 * r, "cap"), (0.44 * r, 1.12 * r, "cap"), (0, 1.12 * r, "cap")]), 18)
     (x0, y0), (x1, y1) = BALLS
-    b.tube([(x0 + 0.95 * r, y0 + 0.02, z + 0.16), (x1 - 0.95 * r, y1 - 0.02, z + 0.16)], 0.050, 7, "steel")
-    b.tube([(x1 + 0.80 * r, y1 - 0.24, z + 0.10), (x1 + 0.62, y1 - 0.30, z + 0.10), (x1 + 0.70, y1 - 0.34, z), (x1 + 0.70, y1 - 0.34, 0.90)], 0.045, 6, "steel")
+    d = math.dist(*BALLS)
+    ux, uy = (x1 - x0) / d, (y1 - y0) / d
+    b.tube([(x0 + 0.95 * r * ux, y0 + 0.95 * r * uy, z + 0.16), (x1 - 0.95 * r * ux, y1 - 0.95 * r * uy, z + 0.16)], 0.050, 7, "steel")
+    # Thin pipes: from the rear tank to the band, from the front one to the far wing.
+    b.tube([(x0 - 0.40, y0 + 0.04, z - 0.12), (-2.86, y0 + 0.04, z - 0.12), (-2.94, y0 - 0.04, z - 0.12), (-2.94, 1.16, z - 0.12)], 0.034, 5, "cap")
+    b.tube([(x0 - 0.36, y0 - 0.20, z - 0.24), (-2.60, y0 - 0.20, z - 0.24), (-2.60, 1.12, z - 0.24)], 0.034, 5, "cap")
+    for i in range(3):
+        k = 0.13 * i
+        b.tube([(x1 + 0.42 - 0.3 * k, y1 - 0.16 + k, z - 0.20), (0.44 + 0.9 * k, y1 - 0.16 + k, z - 0.20), (0.50 + 0.9 * k, y1 - 0.16 + k, z - 0.28), (0.50 + 0.9 * k, y1 - 0.16 + k, 0.18)], 0.034, 5, "cap")
     b.bone = "chimneys"
     for i, (x, y) in enumerate((CHIMNEY, SECOND)):
         foot = [(0.165, 0.0, "rust"), (0.165, 1.02, "rust"), (0.130, 1.10, "rust"), (0.130, 1.72, "frame"), (0.095, 1.78, "steel")]
@@ -510,14 +536,14 @@ def plant(b, damaged):
             b.lathe((x, y, 0), foot + [(0.095, top - 0.36, "black"), (0.128, top - 0.34, "black"), (0.128, top - 0.22, "steel"), (0.100, top - 0.20, "steel"), (0.100, top - 0.10, "black"), (0.122, top - 0.09, "black"), (0.122, top, "black"), (0.088, top, "inner"), (0.080, top - 0.08, "inner"), (0, top - 0.08, "inner")], 11)
     for z in (1.30,) if damaged else (1.30, 2.16):
         b.beam((CHIMNEY[0], CHIMNEY[1] - 0.19, z), (SECOND[0], SECOND[1] + 0.19, z), 0.26, 0.05, "frame")
-    b.beam((-3.36, 0.62, 1.32), (-2.92, 0.02, 1.32), 0.06, 0.05, "frame")
+    b.beam((-3.30, 0.52, 1.62), (-2.96, 0.32, 1.62), 0.06, 0.05, "frame")
 
 
 def yard(b):
     """Beside the doorway: a rusty mast on the far wing, black hoses on the ground and a control box."""
     b.bone = "far"
-    x, y = 0.66, 2.02
-    z = height(FAR)(x, y)
+    x, y = 0.84, 1.80
+    z = LEVEL + 0.06
     b.box((x, y, z + 0.09), (0.24, 0.24, 0.14), "frame", taper=0.03)
     b.lathe((x, y, z), [(0.070, 0.12, "rust"), (0.070, 0.72, "frame"), (0.040, 0.76, "steel"), (0.040, 1.10, "black"), (0.068, 1.12, "black"), (0.068, 1.22, "steel"), (0.042, 1.25, "steel"), (0.042, 1.44, "steel"), (0, 1.45, "steel")], 8)
     b.bone = "bay"
@@ -544,7 +570,8 @@ def ground(b, damaged):
     b.loft([[(x, y, z) for x, y in q] for q, z in ((RAMP, 0.02), (shrink(RAMP, 0.012), 0.048))], "strip", floor=False)
 
 
-HOLE = ragged(-0.46, 0.26, -2.50, -1.98, 5, 5, 0.30)
+HOLE = [spot(256 + 29 * u, 1.78 + v)[:2] for u, v in ragged(0, 0.68, 0, 0.40, 5, 5, 0.30)]
+BREAK, HURT = 4, 1  # joint of the near wing at which the broken piece of its outer wall begins; the broken plate on top
 
 
 def ruin(b):
@@ -553,13 +580,11 @@ def ruin(b):
     for p, q in (((-0.66, -1.02, 1.56), (0.12, -1.24, 1.57)), ((-0.34, -1.56, 1.54), (-0.16, -0.78, 1.56))):
         b.beam(p, q, 0.06, 0.05, "steel")
     b.bone = "near"
-    top = height(NEAR)
-    for p, q in (((-0.46, -2.42), (0.30, -2.20)), ((-0.24, -2.66), (0.04, -1.96)), ((0.06, -2.66), (0.26, -2.02))):
-        b.beam((*p, top(*p) - 0.09), (*q, top(*q) - 0.07), 0.06, 0.05, "steel")
+    for p, q in (((253, 1.98), (279, 2.04)), ((260, 1.70), (263, 2.24)), ((269, 1.70), (271, 2.28))):
+        b.beam(spot(*p, LEVEL - 0.09), spot(*q, LEVEL - 0.07), 0.06, 0.05, "steel")
     # The torn edge hangs down over the breach; the cap of the ball tank rolled away.
-    (x0, y0), (x1, y1) = NEAR["line"][1:3]
-    p, q = ((mix(x0, x1, k), mix(y0, y1, k) - 0.05) for k in (0.41, 0.66))
-    b.beam((*p, top(*p) - 0.03), (q[0], q[1] - 0.03, top(*q) - 0.36), 0.04, 0.13, "team")
+    p, q = blade(NEAR)[0][BREAK:BREAK + 2]
+    b.beam((p[0], p[1] - 0.05, LEVEL - 0.03), (mix(p[0], q[0], 0.55), mix(p[1], q[1], 0.55) - 0.10, LEVEL - 0.40), 0.04, 0.13, "team")
     with b.at(loc=(2.62, 1.98, 0.16), rot=(24, 12, 0)):
         b.lathe((0, 0, 0), [(0.0, -0.12, "cap"), (0.25, -0.12, "cap"), (0.25, 0.06, "cap"), (0.20, 0.10, "cap"), (0, 0.10, "cap")], 14)
     # A plate that was thrown out leans on the wall.
@@ -576,10 +601,9 @@ def body(b, damaged):
     drum(b)
     bay(b)
     roof(b, damaged)
-    wing_(b, NEAR, HOLE if damaged else None)
+    wing_(b, NEAR, (BREAK, HURT, HOLE) if damaged else None)
     wing_(b, FAR)
-    shell_(b, SHELL, 5, damaged)
-    shell_(b, LOW, 3)
+    arch(b, damaged)
     yard(b)
     plant(b, damaged)
     if damaged:
@@ -861,13 +885,11 @@ def paint(t, variant):
     s = t["skirt"]
     groove(t, s, line(z[s], 0.155, 0.022), 0.55)
     # The emblem on the near wing.
-    (ax, ay), (cx, cy) = NEAR["line"][1:3]
-    long = math.hypot(cx - ax, cy - ay)
-    ax, ay = (cx - ax) / long, (cy - ay) / long
-    cx, cy, size = BADGE
+    cx, cy, size, turn = BADGE
+    ax, ay = math.cos(math.radians(turn)), math.sin(math.radians(turn))
     u, v = 0.5 + ((x - cx) * ax + (y - cy) * ay) / size, 0.5 + ((y - cy) * ax - (x - cx) * ay) / size
     s = t[" ".join(SANDS)] & (z < 1.10) & (n[:, 2] > 0.8) & (np.abs(u - 0.5) < 0.5) & (np.abs(v - 0.5) < 0.5)
-    worn = 1 - 0.75 * step(0.60, 0.74, noise(p[s], 11, 4, 77))
+    worn = 1 - 0.55 * step(0.62, 0.76, noise(p[s], 11, 4, 77))
     t.col[s] = mix(t.col[s], rgb(40, 38, 36), 0.90 * stamp(gdi_disc(), u[s], v[s]) * worn)
     t.col[s] = mix(t.col[s], rgb(206, 196, 168), 0.92 * stamp(gdi_emblem(), u[s], v[s]) * worn)
     # The hatch: brushed panels, dull in the middle, bright along the joints.
@@ -903,6 +925,21 @@ def paint(t, variant):
     if variant == "damaged":
         s = t["lamp"] & (y < 0)
         t.col[s], t.glow[s] = rgb(60, 58, 54), 0
+    # The ribbed platform of the ball tanks, and the rows of small lamps along the pit.
+    s = t["dark"] & level & (z < 0.25) & (y > 0.9)
+    t.col[s] = rgb(58, 57, 58) * (0.80 + 0.40 * noise(p[s], 6, 4, 81))[:, None]
+    t.col[s] = mix(t.col[s], rgb(96, 82, 58), 0.45 * step(0.52, 0.68, noise(p[s], 2.4, 4, 82)))
+    groove(t, s, line(x[s], 0.115, 0.050), 0.62, 0.012)
+    slope = t["dark"] & (z > 0.70) & (z < BACK - 0.08) & (np.hypot(x - MIDDLE[0], y) > 1.85) & (x < -1.9)
+    spots = beads()
+    for i, at in enumerate(spots):
+        if variant == "damaged" and (i % 3 == 0 or i < 4):
+            continue
+        d = np.linalg.norm(p - np.array(at, np.float32), axis=1)
+        s = slope & (d < 0.115)
+        t.col[s] = mix(t.col[s], rgb(210, 190, 140), 0.45 * step(0.115, 0.035, d[s]))
+        s = slope & (d < 0.036)
+        t.col[s], t.glow[s], t.rough[s] = rgb(248, 244, 230), rgb(250, 236, 200), 0.3
     # Pad: ochre dust outside, tracks of the harvester.
     s = t["pad"]
     stained(t, s, 1.10, (1.02, 1.02, 0.97))
@@ -943,6 +980,6 @@ def paint(t, variant):
         s = t[plates + " joint hatch"] & level & (z > 1.3)
         cracks(t, s, (x[s], y[s]), ((-0.25, -1.15, 0.9, 5), (-0.2, -0.4, 0.7, 3), (-1.5, 1.2, 0.6, 3)), 3, 0.020)
         s = t[plates + " team"] & (y < -1.7) & (x < 1.3) & (z < 1.10)
-        cracks(t, s, (x[s], y[s] + 0.8 * z[s]), ((-0.08, -2.30 + 0.8 * 0.75, 0.9, 5),), 7, 0.020)
-        soot(t, (((-2.92, -1.66, 1.05), 0.22, 0.75), ((-0.20, -1.14, 1.62), 0.36, 0.85), ((-0.08, -2.32, 0.75), 0.36, 0.90), ((SECOND[0], SECOND[1], 1.5), 0.15, 0.40), ((TANK[0], TANK[1], 1.75), 0.20, 0.60),
+        cracks(t, s, (x[s], y[s] + 0.8 * z[s]), ((-0.80, -2.06 + 0.8 * LEVEL, 0.95, 6),), 7, 0.020)
+        soot(t, (((-2.22, -1.55, 0.85), 0.20, 0.70), ((-0.20, -1.14, 1.62), 0.36, 0.85), ((-0.82, -2.14, 0.80), 0.30, 0.80), ((SECOND[0], SECOND[1], 1.5), 0.15, 0.40), ((TANK[0], TANK[1], 1.75), 0.20, 0.60),
                  ((-0.27, -0.37, 1.60), 0.18, 0.60), ((BALLS[1][0], BALLS[1][1], 1.55), 0.18, 0.45), ((1.3, -0.95, 0.9), 0.08, 0.35), ((1.7, 2.7, 0.6), 0.12, 0.45)))
