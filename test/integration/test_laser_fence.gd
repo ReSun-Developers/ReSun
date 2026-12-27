@@ -412,17 +412,20 @@ func test_post_that_changes_its_owner() -> void:
     _teardown()
 
 
-func test_new_owner_without_power_gets_a_fence_that_is_off() -> void:
+func test_post_that_overloads_its_new_owner_never_flashes_up() -> void:
     _setup()
-    _spawn("NOD_TEMPLE_OF_NOD", Vector2i(30, 50), 1)
-    TestHelper.assert_true(PowerGrid.is_low_power(1) == false, "just enough power")
+    _spawn("NOD_TECH_CENTER", Vector2i(30, 50), 1)
+    _spawn("NOD_RADAR", Vector2i(35, 50), 1)
+    _spawn("NOD_HELIPAD", Vector2i(40, 50), 1)
     var middle := _post(CENTRE)
-    var unit := _spawn(TANK, CENTRE + Vector2i(-2, 0))
     _post(WEST, 1)
-    TestHelper.assert_true(PowerGrid.is_low_power(1), "the new owner is short of power")
+    var tank := _spawn(TANK, CENTRE + Vector2i(-2, 0))
+    TestHelper.assert_true(not PowerGrid.is_low_power(1), "the new owner uses 195 of 200")
     (middle.get_node("StatsComponent") as StatsComponent).player_id = 1
+    TestHelper.assert_true(PowerGrid.is_low_power(1), "this post is too much")
     TestHelper.assert_eq(_sections(), _between(WEST, CENTRE), "the posts connect")
-    TestHelper.assert_true(not _is_dead(unit), "the fence was not on for a moment")
+    TestHelper.assert_true(not _is_on(CENTRE + Vector2i(-2, 0)), "the fence is off")
+    TestHelper.assert_true(not _is_dead(tank), "and was not on for a moment")
     _teardown()
 
 
