@@ -322,8 +322,7 @@ func test_shipped_structures_follow_the_original_rules() -> void:
     var checked := 0
     var found := {}
     for data: EntityData in _ef.get_all_by_type(EntityData.EntityType.BUILDING):
-        # The laser fence post belongs to #646.
-        if data.legacy_id.is_empty() or data.legacy_id == "NAPOST":
+        if data.legacy_id.is_empty():
             continue
         var expected := data.legacy_id not in not_switchable
         if not expected:
