@@ -550,7 +550,7 @@ func _find_burrow_exit(cell: Vector2i) -> Vector2i:
     )
 
 
-## Goes on underground when the ground was changed above the place to come up (pavement).
+## Digs on to the nearest place to come up when the ground above `cell` does not allow it.
 func _dig_past_closed_ground(cell: Vector2i) -> bool:
     if not is_underground() or TerrainSystem.allows_burrowing(cell):
         return false
@@ -641,7 +641,10 @@ func stop() -> void:
     if _is_fly and _state != State.IDLE:
         _stop_flight()
         return
-    if _state == State.IDLE:
+    if (
+        _state == State.IDLE
+        or _dig_past_closed_ground(CellUtil.world_to_cell(_parent.global_position))
+    ):
         return
     # A stopped unit no longer boards, so it cannot stay in a taken cell.
     _exact_target = false
@@ -994,11 +997,15 @@ func _set_target_position(
             var dig_dist := _ground_distance(_parent.global_position, target)
             var dig_threshold: float = _locomotor_data.subterranean_dig_distance
             var wants_to_dig := dig_threshold > 0.0 and dig_dist > dig_threshold
-            if path.is_empty() and not TerrainSystem.allows_burrowing(target_cell):
-                # No way on the surface, for example from under water: come up beside it.
+            var own_cell := CellUtil.world_to_cell(_parent.global_position)
+            var has_to_dig := path.is_empty()
+            if is_underground() and not TerrainSystem.allows_burrowing(own_cell):
+                has_to_dig = true
+            if has_to_dig and not TerrainSystem.allows_burrowing(target_cell):
+                # No way on the surface, from under water for example: come up beside it.
                 target_cell = _find_burrow_exit(target_cell)
                 target = CellUtil.cell_to_world(target_cell)
-            if (path.is_empty() or wants_to_dig) and _can_burrow_to(target_cell):
+            if (has_to_dig or wants_to_dig) and _can_burrow_to(target_cell):
                 hybrid_fallback = true
                 path = PackedVector3Array([target])
                 path_levels = PackedInt32Array([end_level])
@@ -1635,8 +1642,6 @@ func _handle_moving_movement(delta: float) -> void:
     if _spline_t >= float(_num_segments()):
         _spline_t = float(_num_segments())
         var final_cell := CellUtil.world_to_cell(final_pos)
-        if _dig_past_closed_ground(final_cell):
-            return
         # An airborne attack hold hovers at its in-range stop position regardless
         # of what occupies the ground cell below — re-targeting would push it off
         # the range circle and make it bounce back. Only landing moves (and ground
@@ -1647,7 +1652,8 @@ func _handle_moving_movement(delta: float) -> void:
             if _land_on_arrival
             else _is_destination_taken(final_cell)
         )
-        if not airborne_hold and not _exact_target and cannot_stop:
+        var digs_on := _dig_past_closed_ground(final_cell)
+        if digs_on or (not airborne_hold and not _exact_target and cannot_stop):
             if _is_jumpjet:
                 # A jumpjet can fly: don't freeze waiting for the cell to clear,
                 # glide to the nearest free cell instead (keeping its zone intent).
@@ -1664,7 +1670,7 @@ func _handle_moving_movement(delta: float) -> void:
                     _end_move(final_cell, true)
                     return
                 _retarget(CellUtil.cell_to_world(free_cell), not _land_on_arrival, level)
-            else:
+            elif not digs_on:
                 _state = State.WAIT
             return
 
