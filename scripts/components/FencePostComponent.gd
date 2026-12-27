@@ -66,6 +66,12 @@ func cell() -> Vector2i:
     return CellUtil.world_to_cell((get_parent() as Node3D).global_position)
 
 
+## Destroyed or sold: it is still there until the end of the frame.
+func is_lost() -> bool:
+    var health := get_parent().get_node_or_null("HealthComponent") as HealthComponent
+    return get_parent().is_queued_for_deletion() or (health and health.current_health <= 0)
+
+
 ## Complete, with power and not being sold.
 func is_working() -> bool:
     if StructureTransitionComponent.is_active_on(get_parent()):
@@ -88,6 +94,8 @@ func show_runs() -> void:
 
 func _connect_runs() -> Array[Vector2i]:
     var cells: Array[Vector2i] = []
+    if is_lost():
+        return cells
     for found in FenceRun.find(data, cell(), player_id()):
         if not runs.has(found.side):
             found.build(self)

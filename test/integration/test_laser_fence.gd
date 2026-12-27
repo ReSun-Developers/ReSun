@@ -412,6 +412,17 @@ func test_post_that_changes_its_owner() -> void:
     _teardown()
 
 
+func test_destroyed_post_that_changes_its_owner_does_not_connect() -> void:
+    _setup()
+    var west := _post(WEST)
+    _post(EAST, 1)
+    _kill(west)
+    (west.get_node("StatsComponent") as StatsComponent).player_id = 1
+    TestHelper.assert_true(west.is_inside_tree(), "it is still there in this frame")
+    TestHelper.assert_eq(_sections(), [], "a lost post gets no run")
+    _teardown()
+
+
 func test_post_that_overloads_its_new_owner_never_flashes_up() -> void:
     _setup()
     _spawn("NOD_TECH_CENTER", Vector2i(30, 50), 1)

@@ -80,9 +80,7 @@ static func _post_at(cell: Vector2i, post_id: String, player_id: int) -> FencePo
     var post := FencePostComponent.of(entity) if is_instance_valid(entity) else null
     if post == null or post.data.id != post_id or post.player_id() != player_id:
         return null
-    var health := (entity as Node).get_node_or_null("HealthComponent") as HealthComponent
-    var is_lost := (entity as Node).is_queued_for_deletion()
-    return null if is_lost or (health and health.current_health <= 0) else post
+    return null if post.is_lost() else post
 
 
 ## Position of a section on `cell`.
