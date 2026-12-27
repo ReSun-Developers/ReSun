@@ -117,15 +117,18 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 
 ## Aircraft behavior
 @export_group("Aircraft Behavior")
-## Altitude at which this aircraft flies (in world units).
-# ponytail: schema-first, no consumer yet
+## Altitude at which this aircraft flies (in world units); 0 = use GlobalRules.flight_level.
 @export var flight_level: float = 0.0
+## Whether orders may send it to ground its player has never explored.
+@export var move_to_shroud: bool = true
 ## Whether this aircraft can land on helipads or ground.
 # ponytail: schema-first, no consumer yet
 @export var landable: bool = false
-## Whether this aircraft can carry other units (e.g., carryall).
-# ponytail: schema-first, no consumer yet
+## Whether this aircraft picks up vehicles and sets them down (see CarryallComponent).
 @export var carryall: bool = false
+## Where the origin of a carried vehicle hangs, relative to the origin of the
+## aircraft. The aircraft hovers this high above the ground to take or release it.
+@export var cargo_offset: Vector3 = Vector3(0.0, -0.8, 0.0)
 
 ## Dock — building-side configuration for the dock system.
 @export_group("Dock")

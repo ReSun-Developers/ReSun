@@ -18,6 +18,8 @@ class_name Locomotor extends Resource
 @export var is_hover: bool = false
 ## Fly: air-only, ignores terrain and height restrictions.
 @export var is_fly: bool = false
+## Fly: comes down only where this locomotor can stand (e.g. "Track"). Empty = anywhere.
+@export var landing_locomotor: String = ""
 ## Jumpjet: walks by foot, flies when the target is far or unreachable by walk.
 @export var is_jumpjet: bool = false
 ## Subterranean: travels on the surface, digs when the target is far or unreachable.
