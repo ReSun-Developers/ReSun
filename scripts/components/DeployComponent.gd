@@ -105,6 +105,15 @@ static func is_entity_transitioning(entity: Node) -> bool:
     return deploy != null and deploy.is_transitioning()
 
 
+## True from the deploy order until the unit is replaced. It takes no target in
+## this time: aiming the body would work against the turn to `deploy_rotation`.
+static func is_unit_deploying(entity: Node) -> bool:
+    if entity == null:
+        return false
+    var deploy := entity.get_node_or_null("DeployComponent") as DeployComponent
+    return deploy != null and deploy.can_deploy() and deploy._state != DeployState.IDLE
+
+
 func get_order_for_target(
     target: Node3D,
     _target_cell: Vector2i,
@@ -375,6 +384,9 @@ func _find_deploy_cell(source_entity: Node3D, target_data: EntityData) -> Vector
 
 ## True when a foundation centred on `cell` is entirely free for the source.
 func _is_deploy_cell_valid(cell: Vector2i, target_data: EntityData, source_entity: Node3D) -> bool:
+    # A vehicle on a bridge would end up on the ground below it.
+    if target_data.is_deployed_vehicle() and SpatialHash.instance.has_bridge_on_cell(cell):
+        return false
     var origin := _origin_for_cell(cell, target_data.foundation)
     return _are_foundation_cells_free(origin, target_data.foundation, source_entity)
 
@@ -577,7 +589,7 @@ func _commit_undeploy(source_entity: Node3D) -> void:
 func _do_undeploy(
     source: Node3D,
     source_position: Vector3,
-    _target_data: EntityData,
+    target_data: EntityData,
     snap: Dictionary,
 ) -> void:
     if not _is_in_play(source):
@@ -610,6 +622,8 @@ func _do_undeploy(
     if not target_entity:
         push_error("[Deploy] Failed to create target entity: %s" % undeploys_into)
         return
+    # It comes out the way it went in: the model of the structure looks there.
+    target_entity.rotation.y = deg_to_rad(target_data.deploy_rotation)
     _apply_snapshot(target_entity, snap)
     # Issue pending move command to the new entity after creation.
     if _has_pending_move:
@@ -643,6 +657,8 @@ func _snapshot_entity(entity: Node3D) -> Dictionary:
     # Player ID
     var stats := entity.get_node_or_null("StatsComponent") as StatsComponent
     snap["player_id"] = stats.player_id if stats else -1
+    if stats and _is_deployed_vehicle_pair(stats.id):
+        snap["experience"] = stats.experience
     return snap
 
 
@@ -652,16 +668,26 @@ func _apply_snapshot(target: Node3D, snap: Dictionary) -> void:
     if transfer_health_ratio:
         var health := target.get_node_or_null("HealthComponent") as HealthComponent
         if health and health.max_health > 0:
-            health.current_health = int(float(health.max_health) * snap["health_ratio"])
+            # Rounded, so that deploying again and again does not wear a unit down.
+            health.current_health = maxi(roundi(health.max_health * snap["health_ratio"]), 1)
     # Player ID
     var stats := target.get_node_or_null("StatsComponent") as StatsComponent
     if stats:
         stats.player_id = snap["player_id"]
+        if snap.has("experience"):
+            stats.set_experience(snap["experience"])
     # Selection
     if snap["was_selected"]:
         var select := target.get_node_or_null("SelectComponent") as SelectComponent
         if select and select.is_selectable:
             SelectionManager.add_entity(select)
+
+
+## True when the structure of this swap is a deployed vehicle, which keeps its
+## rank. A Construction Yard is a base building and has none.
+func _is_deployed_vehicle_pair(source_id: String) -> bool:
+    var structure := EntityFactory.get_entity_data(deploys_into if can_deploy() else source_id)
+    return structure != null and structure.is_deployed_vehicle()
 
 
 ## --- Selection helpers -------------------------------------------------------

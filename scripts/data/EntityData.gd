@@ -418,6 +418,17 @@ func validate() -> PackedStringArray:
     return errors
 
 
+## True for a structure that is a deployed vehicle and not a base building: one
+## cell that packs up again, which is how the original tells them apart. It gives
+## no build radius and cannot be sold.
+func is_deployed_vehicle() -> bool:
+    return (
+        entity_type == EntityType.BUILDING
+        and not undeploys_into.is_empty()
+        and foundation == Vector2i.ONE
+    )
+
+
 ## Resolves the effective weapon mount groups for this entity. When no groups
 ## are declared and art_data declares exactly one socket, every weapon binds to
 ## that socket (one group per weapon so each keeps its own cooldown). Returns an

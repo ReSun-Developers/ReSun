@@ -26,6 +26,8 @@ owner = PackedStringArray("Nod")
 threat_posed = 25
 buildable = true
 prerequisite = PackedStringArray("NOD_WAR_FACTORY")
+deploys_into = "NOD_DEPLOYED_TICK_TANK"
+deploy_rotation = -90.0
 weight = 2.0
 
 buildable_queue = "VehicleType"

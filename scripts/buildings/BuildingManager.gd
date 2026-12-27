@@ -191,6 +191,7 @@ func _is_adjacency_satisfied(building_type: EntityData, origin_cell: Vector2i) -
 
 
 ## Foundation cells of every friendly (local-player) building in the registry.
+## Deployed vehicles are left out: they give no build radius.
 ## Uses the full foundation rect (origin + EntityData.foundation), not the
 ## stored non-bib cells: bib cells are part of the footprint and must dilate
 ## adjacency/white exactly like regular foundation cells (#352 follow-up).
@@ -205,6 +206,8 @@ func _friendly_building_cells() -> Array[Vector2i]:
         if not stats or stats.player_id != pid:
             continue
         var data := entry.get("type") as EntityData
+        if data and data.is_deployed_vehicle():
+            continue
         var origin: Vector2i = entry.get("origin", Vector2i.ZERO)
         if data:
             for cell in FoundationComponent.footprint_cells(data.foundation, origin):
@@ -527,7 +530,7 @@ func sell_building(building_node: Node3D) -> bool:
         return false
     var entry: Dictionary = _buildings[idx]
     var entity_data: EntityData = entry.get("type") as EntityData
-    if not entity_data:
+    if not entity_data or entity_data.is_deployed_vehicle():
         return false
     var owner_id := _building_owner(building_node, entry)
     # Selling is only allowed by the acting (local) player against their own
