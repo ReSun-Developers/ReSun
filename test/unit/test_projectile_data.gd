@@ -6,19 +6,6 @@ extends Node
 const PROJECTILE_DIR := "res://games/ts/projectiles/"
 const WEAPON_DIR := "res://games/ts/weapons/"
 
-var _test_passed := 0
-var _test_failed := 0
-
-
-func _pass(msg: String) -> void:
-    _test_passed += 1
-    print("    PASS: " + msg)
-
-
-func _fail(msg: String) -> void:
-    _test_failed += 1
-    print("    FAIL: " + msg)
-
 
 func _load_dir(dir_path: String) -> Array[Resource]:
     var out: Array[Resource] = []
@@ -39,30 +26,19 @@ func _load_dir(dir_path: String) -> Array[Resource]:
 
 func test_new_fields_default_to_noop():
     var p := ProjectileData.new()
-    if not p.rotates_to_face and not p.is_ranged and p.tint_color == Color(1, 1, 1, 1):
-        _pass("rotates_to_face/is_ranged default false, tint_color opaque white")
-    else:
-        _fail(
-            (
-                "defaults wrong: rotates=%s ranged=%s tint=%s"
-                % [p.rotates_to_face, p.is_ranged, p.tint_color]
-            )
-        )
+    TestHelper.assert_true(not p.rotates_to_face, "rotates_to_face defaults to false")
+    TestHelper.assert_true(not p.is_ranged, "is_ranged defaults to false")
+    TestHelper.assert_eq(p.tint_color, Color(1, 1, 1, 1), "tint_color defaults to opaque white")
 
 
 func test_empty_id_fails_validation():
     var p := ProjectileData.new()
-    if not p.validate().is_empty():
-        _pass("empty id reports a validation error")
-    else:
-        _fail("empty id should fail validation")
+    TestHelper.assert_true(not p.validate().is_empty(), "empty id reports a validation error")
 
 
 func test_all_projectiles_load_and_validate():
     var projectiles := _load_dir(PROJECTILE_DIR)
-    if projectiles.is_empty():
-        _fail("no projectile .tres files found")
-        return
+    TestHelper.assert_true(not projectiles.is_empty(), "projectile .tres files found")
     var bad: PackedStringArray = []
     for res in projectiles:
         if not (res is ProjectileData):
@@ -70,10 +46,7 @@ func test_all_projectiles_load_and_validate():
             continue
         if not res.validate().is_empty():
             bad.append("%s failed validate()" % res.resource_path)
-    if bad.is_empty():
-        _pass("all %d projectile .tres load and validate" % projectiles.size())
-    else:
-        _fail("invalid projectiles: %s" % ", ".join(bad))
+    TestHelper.assert_true(bad.is_empty(), "invalid projectiles: %s" % ", ".join(bad))
 
 
 func test_weapon_projectile_references_resolve():
@@ -81,13 +54,15 @@ func test_weapon_projectile_references_resolve():
     for res in _load_dir(PROJECTILE_DIR):
         if res is ProjectileData and not res.id.is_empty():
             ids[res.id] = true
+    var checked := 0
     var dangling: PackedStringArray = []
     for res in _load_dir(WEAPON_DIR):
-        if not (res is WeaponData):
+        if not (res is WeaponData) or res.projectile.is_empty():
             continue
-        if not res.projectile.is_empty() and not ids.has(res.projectile):
+        checked += 1
+        if not ids.has(res.projectile):
             dangling.append("%s -> '%s'" % [res.id, res.projectile])
-    if dangling.is_empty():
-        _pass("every weapon projectile reference resolves")
-    else:
-        _fail("dangling projectile references: %s" % ", ".join(dangling))
+    TestHelper.assert_true(checked > 0, "weapons with a projectile found")
+    TestHelper.assert_true(
+        dangling.is_empty(), "dangling projectile references: %s" % ", ".join(dangling)
+    )

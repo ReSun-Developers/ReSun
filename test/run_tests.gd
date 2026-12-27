@@ -1,10 +1,47 @@
 extends SceneTree
 
 # Test runner — no framework, no class_name dependencies
-# Usage: redot --headless -s test/run_tests.gd [-- --tap]
+# Usage: redot --headless -s test/run_tests.gd [-- --tap] [--dir=res://some/folder/]
 # Tests report through TestHelper only; the runner owns all output.
+# --dir runs the test files of that folder only (the runner's own test uses it).
+
+
+## Collects GDScript errors, which end the running function without a failed
+## assertion. push_error() and engine errors have other types and do not count:
+## the code runs on after them, so the assertions still judge the result.
+class ScriptErrorLog:
+    extends Logger
+
+    var _errors: Array[String] = []
+    var _mutex := Mutex.new()  # the engine may log from any thread
+
+    func _log_error(
+        _function: String,
+        file: String,
+        line: int,
+        code: String,
+        rationale: String,
+        _editor_notify: bool,
+        error_type: int,
+        _script_backtraces: Array[ScriptBacktrace]
+    ) -> void:
+        if error_type != ERROR_TYPE_SCRIPT:
+            return
+        _mutex.lock()
+        _errors.append("%s (%s:%d)" % [rationale if rationale != "" else code, file, line])
+        _mutex.unlock()
+
+    func take() -> Array[String]:
+        _mutex.lock()
+        var out := _errors.duplicate()
+        _errors.clear()
+        _mutex.unlock()
+        return out
+
 
 var _is_tap := false
+var _dirs: Array[String] = ["res://test/unit/", "res://test/integration/"]
+var _script_errors := ScriptErrorLog.new()
 var _suites: Array[Dictionary] = []
 var _records: Array[Dictionary] = []
 var _total_passed := 0
@@ -30,7 +67,9 @@ func _init() -> void:
         await create_timer(0.1).timeout
         waited += 1
 
+    OS.add_logger(_script_errors)
     _discover_and_run_tests()
+    OS.remove_logger(_script_errors)
     _render_results()
     quit(1 if _total_failed > 0 else 0)
 
@@ -39,11 +78,12 @@ func _parse_args() -> void:
     for arg in OS.get_cmdline_user_args():
         if arg == "--tap":
             _is_tap = true
+        elif arg.begins_with("--dir="):
+            _dirs = [arg.trim_prefix("--dir=")]
 
 
 func _discover_and_run_tests() -> void:
-    var dirs := ["res://test/unit/", "res://test/integration/"]
-    for dir_path in dirs:
+    for dir_path in _dirs:
         var files: Array[String] = []
         var dir := DirAccess.open(dir_path)
         if not dir:
@@ -63,8 +103,10 @@ func _discover_and_run_tests() -> void:
 
 
 func _run_test_file(path: String) -> void:
+    _script_errors.take()
     var script: GDScript = load(path)
-    if not script:
+    # A script with a parse error loads as an object that cannot be instantiated.
+    if not script or not script.can_instantiate():
         print("ERROR: Cannot load " + path)
         _total_failed += 1
         return
@@ -86,6 +128,7 @@ func _run_test_file(path: String) -> void:
         var test_start := Time.get_ticks_usec()
         TestHelper.reset()
         obj.call(method_name)
+        TestHelper.finish_test(_script_errors.take())
         var passed := TestHelper._passed
         var failed := TestHelper._failed
         var asserts := passed + failed
@@ -114,7 +157,8 @@ func _run_test_file(path: String) -> void:
         suite_asserts += asserts
         started_any = true
 
-    obj.free()
+    if not obj is RefCounted:
+        obj.free()
 
     if started_any:
         (

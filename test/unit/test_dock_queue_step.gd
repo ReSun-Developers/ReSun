@@ -2,6 +2,16 @@ extends Node
 
 # Comprehensive queue step tests — every branch of seek→queue→promote→dock flow.
 
+
+## Records the moves a dock client asks for instead of driving.
+class _RecordingMovement:
+    extends MovementController
+    var requested: Array[Vector3] = []
+
+    func move_to(target: Vector3) -> void:
+        requested.append(target)
+
+
 var _cancelled_emitted := false
 var _undocked_emitted := false
 var _failed_emitted := false
@@ -35,7 +45,7 @@ func _make_host(wait_steps: int = 10, stale: float = 5.0) -> Node3D:
 func _make_harvester(dock_id: String = "GDI_REFINERY") -> Node3D:
     var entity := Node3D.new()
     entity.name = "TestHarvester"
-    var mc := MovementController.new()
+    var mc := _RecordingMovement.new()
     mc.name = "MovementController"
     entity.add_child(mc)
     var client := _make_client(dock_id)
@@ -613,56 +623,33 @@ func test_queued_client_dock_undocked_self_clears():
 # --- Category 5: Scatter recovery while queued ---
 
 
-func test_queued_scatter_arrived_reroutes():
+func test_queued_scatter_returns_to_wait_cell_and_stays():
+    TerrainSystem.init_grid(50, 50)
+    var tree := Engine.get_main_loop() as SceneTree
     var host := _make_host()
-    add_child(host)
+    host.position = CellUtil.cell_to_world(Vector2i(25, 25))
+    tree.root.add_child(host)
     var h := _make_harvester()
-    add_child(h)
-
-    var c := _get_client(h)
-    c._queued_host = host
-    c._state = DockClientComponent.State.QUEUED
-
-    c._on_arrived(Vector3(999, 0, 999))
-
-    (
-        TestHelper
-        . assert_true(
-            c.get_state() == DockClientComponent.State.QUEUED,
-            "scatter arrived reroutes to wait cell: state=%d" % c.get_state(),
-        )
-    )
-
-    h.queue_free()
-    host.queue_free()
-
-
-func test_queued_scatter_arrived_at_wait_cell_noop():
-    var host := _make_host()
-    add_child(host)
-    var h := _make_harvester()
-    add_child(h)
+    tree.root.add_child(h)
 
     var dock_comp := host.get_node("DockHostComponent") as DockHostComponent
-    var wait_cell := dock_comp.find_wait_cell()
-    h.global_position = CellUtil.cell_to_world(wait_cell)
-
     var c := _get_client(h)
+    var mc := _get_mc(h) as _RecordingMovement
     c._queued_host = host
     c._state = DockClientComponent.State.QUEUED
 
+    h.global_position = CellUtil.cell_to_world(Vector2i(30, 25))
+    var expected: Array[Vector3] = [CellUtil.cell_to_world(dock_comp.find_wait_cell())]
     c._on_arrived(h.global_position)
+    TestHelper.assert_eq(mc.requested, expected, "a scattered unit is sent to the wait cell")
 
-    (
-        TestHelper
-        . assert_true(
-            c.get_state() == DockClientComponent.State.QUEUED,
-            "scatter at wait cell does nothing: state=%d" % c.get_state(),
-        )
-    )
+    h.global_position = expected[0]
+    c._on_arrived(h.global_position)
+    TestHelper.assert_eq(mc.requested, expected, "no further move from the wait cell")
+    TestHelper.assert_eq(c.get_state(), DockClientComponent.State.QUEUED, "stays queued")
 
-    h.queue_free()
-    host.queue_free()
+    h.free()
+    host.free()
 
 
 func test_queued_scatter_arrived_no_host_noop():

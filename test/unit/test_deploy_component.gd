@@ -3,6 +3,7 @@ extends Node
 # DeployComponent tests — component configuration, snapshot, and deploy/undeploy logic
 
 const DEPLOY_COMPONENT_SCRIPT: GDScript = preload("res://scripts/components/DeployComponent.gd")
+const SELECT_COMPONENT_SCENE: PackedScene = preload("res://scenes/components/SelectComponent.tscn")
 
 var _sm: Node = null
 var _bm: Node = null
@@ -220,7 +221,7 @@ func test_snapshot_captures_selection():
 
     _sm.deselect_all()
     var entity := Node3D.new()
-    var select_component := SelectComponent.new()
+    var select_component := SELECT_COMPONENT_SCENE.instantiate() as SelectComponent
     select_component.name = "SelectComponent"
     entity.add_child(select_component)
     var deploy := DeployComponent.new()
@@ -302,7 +303,7 @@ func test_apply_snapshot_restores_selection():
 
     _sm.deselect_all()
     var target := Node3D.new()
-    var select_component := SelectComponent.new()
+    var select_component := SELECT_COMPONENT_SCENE.instantiate() as SelectComponent
     select_component.name = "SelectComponent"
     target.add_child(select_component)
     var deploy := DeployComponent.new()
@@ -333,8 +334,7 @@ func test_apply_snapshot_does_not_select_non_selectable_target():
 
     _sm.deselect_all()
     var target := Node3D.new()
-    var scene := load("res://scenes/components/SelectComponent.tscn") as PackedScene
-    var select_component := scene.instantiate() as SelectComponent
+    var select_component := SELECT_COMPONENT_SCENE.instantiate() as SelectComponent
     select_component.name = "SelectComponent"
     select_component.is_selectable = false
     target.add_child(select_component)

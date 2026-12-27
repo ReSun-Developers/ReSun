@@ -176,7 +176,7 @@ func test_harvest_cargo_full_transitions_to_delivering():
 
 func test_full_harvester_no_friendly_refinery_idles_with_retry():
     var dock_entity := _make_dock_entity()
-    add_child(dock_entity)
+    (Engine.get_main_loop() as SceneTree).root.add_child(dock_entity)
     # Enemy refinery (owner 0) discoverable by the scene-wide seek.
     dock_entity.add_to_group("entities")
     var entity := _make_entity("GDI_REFINERY", 700, 1)
@@ -185,13 +185,9 @@ func test_full_harvester_no_friendly_refinery_idles_with_retry():
     client.name = "DockClientComponent"
     client.can_dock_with = ["GDI_REFINERY"]
     entity.add_child(client)
-    add_child(entity)
+    (Engine.get_main_loop() as SceneTree).root.add_child(entity)
 
     var harvest := _get_harvest(entity)
-    # No _ready() outside the tree — bind the client like _ready would.
-    harvest.dock_client = client
-    _init_harvest(harvest)
-    _init_dock(_get_dock_comp(dock_entity), dock_entity)
     var transport := _get_transport(entity)
 
     harvest._deliver_cargo(entity)
@@ -218,8 +214,8 @@ func test_full_harvester_no_friendly_refinery_idles_with_retry():
         transport.get_cargo_total() >= 700.0,
         "cargo retained while idling: total=%.1f" % transport.get_cargo_total()
     )
-    entity.queue_free()
-    dock_entity.queue_free()
+    entity.free()
+    dock_entity.free()
 
 
 func test_harvest_cancel_goes_to_idle():
@@ -242,7 +238,7 @@ func test_harvest_cancel_goes_to_idle():
 
 func test_harvest_dock_undocked_goes_to_seek_node():
     var entity := _make_entity()
-    add_child(entity)
+    (Engine.get_main_loop() as SceneTree).root.add_child(entity)
     var harvest := _get_harvest(entity)
     harvest._state = HarvestComponent.State.DELIVERING
     # Clear cargo so _assess_next_action hibernates (empty, no resources reachable)
@@ -261,7 +257,7 @@ func test_harvest_dock_undocked_goes_to_seek_node():
             % harvest._state
         )
     )
-    entity.queue_free()
+    entity.free()
 
 
 func test_harvest_dock_slot_failed_schedules_retry():
@@ -289,7 +285,7 @@ func test_harvest_dock_slot_failed_schedules_retry():
 
 func test_harvest_dock_cancelled_goes_to_seek_node():
     var entity := _make_entity()
-    add_child(entity)
+    (Engine.get_main_loop() as SceneTree).root.add_child(entity)
     var harvest := _get_harvest(entity)
     harvest._state = HarvestComponent.State.DELIVERING
     # Clear cargo so _assess_next_action hibernates (empty, no resources reachable)
@@ -308,12 +304,12 @@ func test_harvest_dock_cancelled_goes_to_seek_node():
             % harvest._state
         )
     )
-    entity.queue_free()
+    entity.free()
 
 
 func test_harvest_empty_no_resource_enters_hibernate():
     var entity := _make_entity()
-    add_child(entity)
+    (Engine.get_main_loop() as SceneTree).root.add_child(entity)
     var harvest := _get_harvest(entity)
     var transport := _get_transport(entity)
     transport.cargo = {}  # empty, and no resources exist in the group
@@ -332,7 +328,7 @@ func test_harvest_empty_no_resource_enters_hibernate():
             ),
         )
     )
-    entity.queue_free()
+    entity.free()
 
 
 func test_harvest_hibernate_ticks_research_timer():
