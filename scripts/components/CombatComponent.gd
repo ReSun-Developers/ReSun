@@ -273,9 +273,14 @@ func clear_target() -> void:
     _reset_channel_runtime()
 
 
-## Clears per-channel burst/wind-up state when the engagement changes.
+## Clears per-channel burst/wind-up state when the engagement changes. The rearm time
+## belongs to the weapon and stays.
 func _reset_channel_runtime() -> void:
     for channel in _channels:
+        if channel.burst_index >= 0:
+            # The group fired, so it rearms. The open gap counts as well: with a gap
+            # longer than the rearm time, cancelling would otherwise fire faster.
+            channel.cooldown = maxf(channel.burst_timer, 0.0) + _rof_seconds(channel.weapon)
         channel.burst_index = -1
         channel.burst_timer = 0.0
         channel.windup = 0.0
