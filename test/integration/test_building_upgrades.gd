@@ -111,7 +111,16 @@ func _setup(credits := 1000) -> void:
         "ready": ProductionManager._ready_to_place.duplicate(true),
         "waiting": ProductionManager._waiting_for_placement.duplicate(),
         "pid": pid,
+        "insets":
+        [
+            BoundsSystem.left_inset,
+            BoundsSystem.right_inset,
+            BoundsSystem.top_inset,
+            BoundsSystem.bottom_inset,
+        ],
     }
+    # Other suites leave insets behind that put the test cells outside the map.
+    BoundsSystem.apply_saved_bounds({})
     rules.fog_of_war = false
     rules.shroud_enabled = false
     _bm._buildings.clear()
@@ -204,6 +213,10 @@ func _teardown() -> void:
     PlayerManager._players.clear()
     PlayerManager._init_defaults()
     PlayerManager._local_player_id = _saved["pid"]
+    BoundsSystem.left_inset = _saved["insets"][0]
+    BoundsSystem.right_inset = _saved["insets"][1]
+    BoundsSystem.top_inset = _saved["insets"][2]
+    BoundsSystem.bottom_inset = _saved["insets"][3]
 
 
 func _on_node_added(node: Node) -> void:
