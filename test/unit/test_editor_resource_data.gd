@@ -631,3 +631,132 @@ func test_repo_map_round_trip_keeps_crystals() -> void:
     TerrainSystem.clear()
     TerrainSystem.init_grid(50, 50)
     TestHelper.restore_game_context(GameContext, snap)
+
+
+func _place(editor: Node3D, cell: Vector2i, id: String) -> Node3D:
+    var node := (
+        EntityFactory.spawn(
+            id, {"world_pos": editor._cell_world_pos(cell), "detached": true, "parent": editor}
+        )
+        as Node3D
+    )
+    editor._painted_entities["%d,%d" % [cell.x, cell.y]] = {"node": node, "data": {"id": id}}
+    return node
+
+
+## Ids that end up in the map file, by cell.
+func _saved_ids(editor: Node3D) -> Dictionary:
+    var save_load: Node = _SAVE_LOAD.new()
+    save_load.editor = editor
+    editor._player_start_tool = FakeStartTool.new()
+    var path := "user://test_erase_save.json"
+    save_load._on_save_file_selected(path)
+    var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+    DirAccess.remove_absolute(path)
+    editor._player_start_tool.free()
+    save_load.free()
+    var ids: Dictionary = {}
+    if parsed is Dictionary:
+        for entry: Dictionary in parsed.get("entities", []):
+            ids[entry.get("cell", "")] = entry.get("id", "")
+    return ids
+
+
+func test_erase_leaves_trees_buildings_and_units_alone() -> void:
+    _setup()
+    var types := {
+        "TEST_ERASE_BUILDING": EntityData.EntityType.BUILDING,
+        "TEST_ERASE_VEHICLE": EntityData.EntityType.VEHICLE,
+        "TEST_ERASE_INFANTRY": EntityData.EntityType.INFANTRY,
+    }
+    for id: String in types:
+        _register(id, "", 200, "", false, "")
+        var data := EntityFactory._entity_cache[id] as EntityData
+        data.entity_type = types[id]
+        data.procedural_resource_visual = false
+    var editor := FakeEditor.new()
+    var painter := _make_painter(editor)
+    var expected := {
+        "4,4": TREE_ID,
+        "5,4": "TEST_ERASE_BUILDING",
+        "4,5": "TEST_ERASE_VEHICLE",
+        "6,6": "TEST_ERASE_INFANTRY",
+    }
+    var nodes: Array[Node3D] = []
+    for key: String in expected:
+        var cell := Vector2i(int(key.get_slice(",", 0)), int(key.get_slice(",", 1)))
+        nodes.append(_place(editor, cell, expected[key]))
+    _place(editor, Vector2i(5, 5), CRYSTAL_ID)
+    TestHelper.assert_eq(_saved_ids(editor).size(), 5, "setup: everything is saved before")
+
+    editor._active_tool = FakeEditor.Tool.ERASE
+    painter.set_strength(100.0)
+    painter.set_radius(2)
+    _press(painter, true)
+    _drag_over(painter, editor, Vector2i(5, 4))
+    _press(painter, false)
+    TestHelper.assert_eq(
+        _saved_ids(editor), expected, "only the crystal under the brush leaves the saved map"
+    )
+    for node in nodes:
+        TestHelper.assert_true(
+            node != null and not node.is_queued_for_deletion() and node.get_parent() == editor,
+            "erase keeps the entity on the map"
+        )
+    painter.free()
+    editor.free()
+    for id: String in types:
+        EntityFactory._entity_cache.erase(id)
+    _teardown()
+
+
+func test_erase_stroke_removes_strength_once_per_cell() -> void:
+    _setup()
+    var editor := FakeEditor.new()
+    var painter := _make_painter(editor)
+    for cell: Vector2i in [Vector2i(5, 5), Vector2i(6, 5)]:
+        _place(editor, cell, CRYSTAL_ID)
+    editor._active_tool = FakeEditor.Tool.ERASE
+    painter.set_strength(30.0)
+    _press(painter, true)
+    for cell: Vector2i in [Vector2i(5, 5), Vector2i(6, 5), Vector2i(5, 5), Vector2i(6, 5)]:
+        _drag_over(painter, editor, cell)
+    _press(painter, false)
+    for key: String in ["5,5", "6,5"]:
+        TestHelper.assert_true(
+            absf(_amount_ratio(editor, key) - 0.7) < 0.005, "one stroke takes 30%% off %s" % key
+        )
+    editor._hovered_cell = Vector2i(5, 5)
+    _press(painter, true)
+    _press(painter, false)
+    TestHelper.assert_true(
+        absf(_amount_ratio(editor, "5,5") - 0.4) < 0.005, "a new click takes off another 30%"
+    )
+    painter.free()
+    editor.free()
+    _teardown()
+
+
+# Erase leaves trees alone, so a tree must be deletable by selection right after
+# it was placed, not only after the map was loaded again.
+func test_placed_tree_can_be_selected_and_deleted() -> void:
+    _setup()
+    var editor := FakeEditor.new()
+    var placer := _make_placer(editor)
+    placer._place_tree_on_cell(Vector2i(4, 7))
+    var tree := editor._painted_entities["4,7"].get("node") as Node3D
+    var select_comp := tree.get_node_or_null("EditorSelectComponent") as EditorSelectComponent
+    TestHelper.assert_true(select_comp != null, "a placed tree can be selected")
+    if select_comp:
+        var selector: Node = preload("res://scripts/editor/EntitySelector.gd").new()
+        selector.editor = editor
+        selector.select_component(select_comp)
+        selector.delete_selected()
+        TestHelper.assert_true(
+            not editor._painted_entities.has("4,7") and tree.is_queued_for_deletion(),
+            "deleting it removes model and saved entry together"
+        )
+        selector.free()
+    placer.free()
+    editor.free()
+    _teardown()

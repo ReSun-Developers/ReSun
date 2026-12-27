@@ -5,8 +5,8 @@ var editor: Node3D = null
 var _paint_strength: float = 50.0
 var _paint_radius: int = 1
 var _is_painting: bool = false
-## Cells already painted in the current stroke. Mouse motion repeats the brush
-## many times per cell; Strength must still be added only once.
+## Cells already painted or erased in the current stroke. Mouse motion repeats the
+## brush many times per cell; Strength must still be applied only once.
 var _stroke_cells: Dictionary = {}
 
 
@@ -43,11 +43,11 @@ func _apply_brush(center: Vector2i) -> void:
     for dx in range(-extent, extent + 1):
         for dz in range(-extent, extent + 1):
             var cell := center + Vector2i(dx, dz)
+            if _stroke_cells.has(cell):
+                continue
+            _stroke_cells[cell] = true
             var key := str(cell.x) + "," + str(cell.y)
             if editor._active_tool == editor.Tool.PAINT_RESOURCE:
-                if _stroke_cells.has(cell):
-                    continue
-                _stroke_cells[cell] = true
                 _paint_resource_cell(cell, key, resource_data)
             elif editor._active_tool == editor.Tool.ERASE:
                 _erase_resource_cell(cell, key)
@@ -100,8 +100,8 @@ func _erase_resource_cell(_cell: Vector2i, key: String) -> void:
         return
     var res_comp := node.get_node_or_null("ResourceComponent") as ResourceComponent
     var hp := node.get_node_or_null("HealthComponent") as HealthComponent
+    # Not a resource crystal: trees, buildings and units are deleted by selection.
     if not res_comp or not hp:
-        editor._painted_entities.erase(key)
         return
     var bales_to_remove: float = _paint_strength / 100.0 * res_comp.get_bale_capacity()
     res_comp.collect(bales_to_remove)

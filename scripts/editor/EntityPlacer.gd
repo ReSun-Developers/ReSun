@@ -168,12 +168,16 @@ func _place_entity_on_cell(cell: Vector2i) -> void:
         data["house_id"] = _selected_house_id
     var entry: Dictionary = {"node": entity, "data": data}
     editor._painted_entities[key] = entry
+    _make_selectable(entity, entity_data, key, entry)
+    _remove_preview()
+    _update_preview()
+
+
+func _make_selectable(entity: Node3D, data: EntityData, key: String, entry: Dictionary) -> void:
     var select_comp := EditorSelectComponent.new()
     select_comp.name = "EditorSelectComponent"
     entity.add_child(select_comp)
-    select_comp.configure(entity_data, key, entry)
-    _remove_preview()
-    _update_preview()
+    select_comp.configure(data, key, entry)
 
 
 func _place_tree_on_cell(cell: Vector2i) -> void:
@@ -196,5 +200,6 @@ func _place_tree_on_cell(cell: Vector2i) -> void:
     )
     if not entity:
         return
-    var data: Dictionary = {"id": tree_data.id}
-    editor._painted_entities[key] = {"node": entity, "data": data}
+    var entry: Dictionary = {"node": entity, "data": {"id": tree_data.id}}
+    editor._painted_entities[key] = entry
+    _make_selectable(entity, tree_data, key, entry)
