@@ -288,6 +288,7 @@ func test_a_yard_takes_no_rank_from_its_mcv() -> void:
     TestHelper.assert_true(yard != null, "the yard stands")
     if yard:
         TestHelper.assert_eq(_stats(yard).veteran_level, 0, "without a rank, as before")
+        yard.free()
     _teardown()
 
 
