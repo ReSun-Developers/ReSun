@@ -6,7 +6,7 @@ Defines how an aircraft with `EntityData.carryall` picks up a vehicle, carries i
 ## Requirements
 
 ### Requirement: Which vehicles can be lifted
-An empty Carryall SHALL offer a TOTE cursor and order over a living vehicle of its own player or of an ally. It SHALL NOT offer it over infantry, aircraft, structures, enemy or ownerless vehicles, over a vehicle that another Carryall carries or is on its way to, or while it carries a vehicle itself. It SHALL NOT offer it over a vehicle that deploys, unloads passengers, turns or unloads at a dock, stands on a structure's cell, or stands below a bridge deck.
+An empty Carryall SHALL offer a TOTE cursor and order over a living vehicle of its own player or of an ally. It SHALL NOT offer it over infantry, aircraft, structures, enemy or ownerless vehicles, over a vehicle that another Carryall carries or is on its way to, or while it carries a vehicle itself. It SHALL NOT offer it over a vehicle that deploys, unloads passengers, turns or unloads at a dock, travels underground, stands on a structure's cell, or stands below a bridge deck.
 
 #### Scenario: Allied vehicle
 - **WHEN** a Carryall is selected and the player clicks an allied vehicle
@@ -40,7 +40,7 @@ A vehicle that is to be picked up SHALL drop its orders, its target and its guar
 - **THEN** the Carryall lands and can lift another one
 
 ### Requirement: A carried vehicle is out of play
-While carried, a vehicle SHALL hang at `cargo_offset` below the aircraft and turn with it. It SHALL NOT block or reserve a cell, be selected, be hit, fire, move, take orders that were given before the lift, or reveal the map. Units that attack it SHALL lose their target. It SHALL keep its health, rank, cargo and passengers, and mission triggers SHALL still count it. The Carryall SHALL fly as fast as without a load.
+While carried, a vehicle SHALL hang at `cargo_offset` below the aircraft and turn with it. It SHALL NOT block or reserve a cell, be selected, be hit, fire, move, take orders that were given before the lift, or reveal the map. Units that attack it SHALL lose their target, shots already on their way SHALL miss it, and nobody SHALL board it. It SHALL keep its health, rank, cargo and passengers, and mission triggers SHALL still count it. The Carryall SHALL fly as fast as without a load.
 
 #### Scenario: Selected vehicle is lifted
 - **WHEN** a selected vehicle is taken on the hook

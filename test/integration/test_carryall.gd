@@ -898,3 +898,103 @@ func test_load_lost_in_the_air_frees_the_hook() -> void:
     _tick_until(func() -> bool: return _at_rest([carryall]))
     TestHelper.assert_true(absf(_altitude(carryall)) < 0.01, "it lands")
     _teardown()
+
+
+# --- Review findings (#616) ---
+
+
+func test_vehicle_can_be_lifted_again_and_again() -> void:
+    _setup()
+    var carryall := _spawn(CARRYALL, HERE)
+    var buggy := _spawn(BUGGY, PICK_UP)
+    # It has driven before, so it remembers a path that ended somewhere else.
+    _click([buggy], Vector2i(8, 0))
+    _tick_until(func() -> bool: return _at_rest([buggy]))
+    TestHelper.assert_eq(_cell(buggy), Vector2i(8, 0), "setup: it drove")
+    for spot: Vector2i in [DROP, Vector2i(2, -6), Vector2i(-7, -7)]:
+        _lift(carryall, buggy)
+        _deliver(carryall, buggy, spot)
+        TestHelper.assert_eq(_cell(buggy), spot, "set down at %s" % spot)
+    _teardown()
+
+
+func test_nobody_boards_a_transport_on_the_hook() -> void:
+    for lifted: bool in [false, true]:
+        _setup()
+        var carryall := _spawn(CARRYALL, Vector2i(3, 0))
+        var apc := _spawn(APC, PICK_UP)
+        var rifle := _spawn(RIFLE, Vector2i(-6, 0))
+        var seats := apc.get_node("TransportComponent") as TransportComponent
+        _click([rifle], HERE, apc)
+        _tick(10)
+        if lifted:
+            _lift(carryall, apc)
+            TestHelper.assert_eq(seats.current_passengers, 0, "setup: still on its way")
+        _tick(900)
+        TestHelper.assert_eq(seats.current_passengers, 0 if lifted else 1, "lifted: %s" % lifted)
+        TestHelper.assert_eq(rifle.is_inside_tree(), lifted, "lifted %s: outside" % lifted)
+        _teardown()
+
+
+func _missiles() -> Array[Node]:
+    var found: Array[Node] = []
+    for node: Node in Engine.get_main_loop().root.find_children("*", "Area3D", true, false):
+        if node is ProjectileController:
+            found.append(node)
+    return found
+
+
+func test_missile_in_flight_misses_a_lifted_vehicle() -> void:
+    for lifted: bool in [false, true]:
+        _setup()
+        var carryall := _spawn(CARRYALL, HERE)
+        var titan := _spawn(TITAN, PICK_UP)
+        var enemy := _spawn("GDI_ORCA_FIGHTER", Vector2i(1, 3), 1)
+        for unit: Node3D in [titan, enemy]:
+            unit.get_node("GuardComponent").process_mode = Node.PROCESS_MODE_DISABLED
+        # Left over from other tests; only the one missile below counts.
+        for old in _missiles():
+            old.free()
+        if lifted:
+            _lift(carryall, titan)
+        var combat := enemy.get_node("CombatComponent") as CombatComponent
+        var weapon := combat.weapons[0]
+        combat._spawn_projectile(
+            combat._resolve_projectile(weapon), weapon, titan, enemy.global_position + Vector3.UP
+        )
+        var missiles := _missiles()
+        TestHelper.assert_eq(missiles.size(), 1, "setup: one missile")
+        var before := _health(titan).current_health
+        for i in 300:
+            if missiles[0].is_queued_for_deletion():
+                break
+            missiles[0]._physics_process(DT)
+        TestHelper.assert_true(missiles[0].is_queued_for_deletion(), "the missile is spent")
+        missiles[0].free()
+        TestHelper.assert_eq(
+            _health(titan).current_health < before, not lifted, "hit, lifted: %s" % lifted
+        )
+        _teardown()
+
+
+func test_digging_vehicle_is_refused() -> void:
+    _setup()
+    _paint(Vector2i(-8, -40), Vector2i(8, 40), "water")
+    var carryall := _spawn(CARRYALL, Vector2i(-14, 0))
+    var apc := _spawn("NOD_SUBTERRANEAN_APC", Vector2i(-12, 0))
+    TestHelper.assert_true(_hook(carryall).can_pick_up(apc), "accepted on the surface")
+    _click([apc], Vector2i(12, 0))
+    TestHelper.assert_true(
+        _tick_until(func() -> bool: return _cell(apc).x > -4 and _cell(apc).x < 4),
+        "setup: it digs below the water"
+    )
+    TestHelper.assert_true(not _hook(carryall).can_pick_up(apc), "not while it digs")
+    TestHelper.assert_eq(
+        _click([carryall], HERE, apc) == CursorState.Type.TOTE, false, "no tote cursor"
+    )
+    TestHelper.assert_true(
+        _tick_until(func() -> bool: return _at_rest([apc])), "it is not stopped below the water"
+    )
+    TestHelper.assert_eq(_cell(apc), Vector2i(12, 0), "it comes up where it was sent")
+    TestHelper.assert_true(_hook(carryall).can_pick_up(apc), "accepted again")
+    _teardown()

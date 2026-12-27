@@ -161,7 +161,7 @@ func _is_friendly(stats: StatsComponent) -> bool:
 
 ## Occupied in a way that a lift would tear apart, or out of the hook's reach.
 func _is_busy(vehicle: Node3D, mover: MovementController) -> bool:
-    if DeployComponent.is_entity_transitioning(vehicle):
+    if DeployComponent.is_entity_transitioning(vehicle) or mover.is_underground():
         return true
     var transport := vehicle.get_node_or_null("TransportComponent") as TransportComponent
     if transport and transport.is_unloading():
@@ -203,7 +203,10 @@ func _fly_to_vehicle() -> void:
     _mc.landing_rule = func(_cell: Vector2i) -> bool: return false
     _mc.rest_height = 0.0
     _own_flight = true
-    _mc.board(_vehicle_mc.get_target_position())
+    # At rest it still knows the end of its last path, which may be anywhere.
+    _mc.board(
+        _vehicle_mc.get_target_position() if _vehicle_mc.is_moving() else _vehicle.global_position
+    )
     _own_flight = false
 
 
