@@ -516,6 +516,23 @@ func test_pointer_on_the_host_picks_it_and_marks_only_hosts() -> void:
     _teardown()
 
 
+func test_pointer_does_not_find_an_unseen_enemy_structure() -> void:
+    for owner_id: int in [0, 1]:
+        _setup()
+        var plant := _spawn(PLANT, PLANT_CELL, owner_id)
+        _data(PLANT).height = 6.0
+        # The ground behind the top of the plant is cells away from it.
+        var top := plant.global_position + Vector3(0, 5.5, 0)
+        var camera := _camera_at(top)
+        var origin: Variant = _bm.pointed_origin(
+            _data(TURBINE), camera, camera.unproject_position(top)
+        )
+        TestHelper.assert_eq(
+            origin == PLANT_CELL, owner_id == 0, "player %d: snaps to its own plant only" % owner_id
+        )
+        _teardown()
+
+
 func test_clicks_place_the_upgrade_in_both_placement_modes() -> void:
     _setup()
     var plant := _spawn(PLANT, PLANT_CELL)

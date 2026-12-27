@@ -474,7 +474,8 @@ func upgrade_position_at(upgrade: EntityData, cell: Vector2i) -> Variant:
     return (entry["node"] as Node3D).global_transform * offset
 
 
-## Registry entry of the nearest structure whose box the pointer ray enters, or {}.
+## Registry entry of the local player's nearest structure whose box the pointer ray
+## enters, or {}. Only an own one can be a host, and others may be hidden by fog.
 func _building_under_pointer(camera: Camera3D, screen_pos: Vector2) -> Dictionary:
     var from := camera.project_ray_origin(screen_pos)
     var direction := camera.project_ray_normal(screen_pos)
@@ -484,6 +485,8 @@ func _building_under_pointer(camera: Camera3D, screen_pos: Vector2) -> Dictionar
         var node := entry.get("node") as Node3D
         var data := entry.get("type") as EntityData
         if not is_instance_valid(node) or data == null:
+            continue
+        if _building_owner(node, entry) != PlayerManager.get_local_player_id():
             continue
         var size := Vector3(
             data.foundation.x * CellUtil.CELL_SIZE,
