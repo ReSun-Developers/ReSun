@@ -148,6 +148,27 @@ static func spiral_first_free(center: Vector2i, max_radius: int, is_occupied: Ca
     return center
 
 
+## Like `spiral_first_free`, but of the free cells in the innermost ring that has one it
+## takes the nearest to `from`.
+static func spiral_nearest_free(
+    center: Vector2i, max_radius: int, is_occupied: Callable, from: Vector2i
+) -> Vector2i:
+    var first := spiral_first_free(center, max_radius, is_occupied)
+    var ring := maxi(absi(first.x - center.x), absi(first.y - center.y))
+    var best := first
+    for dx in range(-ring, ring + 1):
+        for dz in range(-ring, ring + 1):
+            if absi(dx) != ring and absi(dz) != ring:
+                continue
+            var cell := center + Vector2i(dx, dz)
+            if (
+                (cell - from).length_squared() < (best - from).length_squared()
+                and not is_occupied.call(cell)
+            ):
+                best = cell
+    return best
+
+
 static func is_in_diamond(cell: Vector2i, grid_cells: Vector2i) -> bool:
     var w: int = grid_cells.x
     var h: int = grid_cells.y

@@ -831,22 +831,27 @@ func _move_toward_target(force: bool = false) -> void:
         # a wall: relocate to the nearest passable cell so the destination is
         # never blocked before the move is even issued.
         var own_cell := CellUtil.world_to_cell(entity.global_position)
-        var stop_cell := mc.find_nearest_free_cell(CellUtil.world_to_cell(stop_pos))
+        # Half the tolerance is left for the way there.
+        var stop_reach := range_world + RANGE_TOLERANCE * 0.5
+        var stop_cell := mc.find_nearest_free_cell(
+            CellUtil.world_to_cell(stop_pos), target_pos, stop_reach
+        )
         stop_pos = CellUtil.cell_to_world(stop_cell)
         # Relocation can push the stop beyond weapon range (short-range units).
         # Pull it back inside the range circle so the attacker fires on arrival
         # instead of idling out of range and re-planning forever. If it still
         # cannot be kept in range and passable, back off like a failed path.
         # The attacker is out of range where it stands, so its own cell is never
-        # a useful stop either. Half the tolerance is left for the way there.
-        var stop_reach := range_world + RANGE_TOLERANCE * 0.5
+        # a useful stop either.
         var re_to_target := target_pos - stop_pos
         var re_dist := Vector3(re_to_target.x, 0.0, re_to_target.z).length()
         if re_dist > stop_reach or stop_cell == own_cell:
             var approach := Vector3(to_target.x, 0.0, to_target.z).normalized()
             var inner := maxf(range_world - CellUtil.CELL_SIZE, range_world * 0.5)
             stop_pos = target_pos - approach * inner
-            stop_cell = mc.find_nearest_free_cell(CellUtil.world_to_cell(stop_pos))
+            stop_cell = mc.find_nearest_free_cell(
+                CellUtil.world_to_cell(stop_pos), target_pos, stop_reach
+            )
             stop_pos = CellUtil.cell_to_world(stop_cell)
             var re2 := Vector3(target_pos.x - stop_pos.x, 0.0, target_pos.z - stop_pos.z).length()
             if re2 > stop_reach or stop_cell == own_cell:

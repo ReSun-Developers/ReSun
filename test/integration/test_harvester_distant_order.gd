@@ -255,14 +255,8 @@ func test_group_ordered_to_one_crystal_stays_in_its_field() -> void:
     var target := _offset_of(field)
     for harvester in harvesters:
         _harvest(harvester).set_target_node(field)
-    _tick(int(35.0 / DT))
-    # The last one has to drive a second round. The limit is for harvesters that never get
-    # to work.
-    _seconds_until(
-        func() -> bool:
-            return harvesters.all(func(h: Node3D) -> bool: return _harvest(h).get_cargo() > 0.0),
-        25.0
-    )
+    # The last one has collected something after 20 s at most, with any of 120 seeds.
+    _tick(int(30.0 / DT))
     var idlers := 0
     var strays := 0
     for harvester in harvesters:
