@@ -15,8 +15,8 @@ from nod_hand_of_nod import rubble, soot, torn, unit, wound
 
 NAME = "nod_war_factory"
 FOLDER, ART = "structures/nod", "structures/nod/nod_war_factory_art.tres"
-SIZE = {"": 2048, "damaged": 2048, "door": 1024, "vents": 256}
-VARIANTS = ("", "damaged", "door", "vents")
+SIZE = {"": 2048, "damaged": 2048, "door": 1024, "door_damaged": 1024, "vents": 256}
+VARIANTS = ("", "damaged", "door", "door_damaged", "vents")
 PARTS = ["wall", "plate", "slot", "frame", "glass", "roof", "pit", "beam", "team", "leg", "steel", "pipe", "rust", "drum", "hall", "floor", "light", "pad", "door",
          "glow", "torn", "plate2", "plate3", "visor"]
 BEVEL = 0.015
@@ -387,7 +387,8 @@ def slat(k):
 NORMAL, UP = unit((1, 0, 0.6)), unit((-0.6, 0, 1))
 
 
-def door(b):
+def door(b, damaged):
+    """Damaged, it moves and covers the same: all that is gone is a corner of the visor, with a plate behind it."""
     n = NORMAL
     for k in range(SLATS):
         b.bone = f"d{k}"
@@ -423,24 +424,37 @@ def door(b):
     rows = [[at(y, z, 0.035) for y, z in edge], [at(y, z, 0.13) for y, z in edge], [at(y, z + 0.035, 0.145) for y, z in edge], [at(y * 0.985, z + 0.11, 0.125) for y, z in edge], [at(y * 0.985, z + 0.115, 0.075) for y, z in edge],
             [at(y, z - 0.035, 0.075) for y, z in top], [at(y, z - 0.03, 0.12) for y, z in top], [at(y, z + 0.03, 0.10) for y, z in top], [at(y, z + 0.03, 0.03) for y, z in top]]
     grid = [[b.bm.verts.new(p) for p in row] for row in rows]
-    for k, (lo, hi) in enumerate(zip(grid, grid[1:])):
-        for i in range(5):
-            b.face((lo[i], lo[i + 1], hi[i + 1], hi[i]), ("visor", "visor", "visor", "visor", "glass", "frame", "frame", "frame")[k])
+    parts = ("visor", "visor", "visor", "visor", "glass", "frame", "frame", "frame")
+    band = grid[5:]
+    if damaged:
+        # Lip and window end at a jagged break; the strip at the hinge runs on.
+        ends = [at(1.12, 1.202, 0.035), at(1.17, 1.208, 0.13), at(1.10, 1.235, 0.145), at(1.145, 1.32, 0.125), at(1.13, 1.32, 0.075), at(1.22, HINGE - 0.035, 0.075)]
+        for row, p in zip(grid, ends):
+            row[5].co = p
+        band = [grid[5] + [b.bm.verts.new(rows[5][5])]] + [row[:5] + [b.bm.verts.new((row[5].co - row[4].co) * 0.53 + row[4].co), row[5]] for row in grid[6:]]
+    for k, (lo, hi) in enumerate([*zip(grid[:5], grid[1:6]), *zip(band, band[1:])]):
+        for i in range(len(lo) - 1):
+            b.face((lo[i], lo[i + 1], hi[i + 1], hi[i]), parts[k])
             if k in (3, 4, 5):
                 b._seam(lo[i], lo[i + 1])
-    b.face([grid[0][i] for i in range(5, -1, -1)] + [grid[-1][0], grid[-1][5]], "slot")
+    b.face([grid[0][i] for i in range(5, -1, -1)] + [band[-1][0], band[-1][-1]], "slot")
     b.face([r[0] for r in grid][::-1], "visor")
-    b.face([r[-1] for r in grid], "visor")
+    b.face([r[-1] for r in (band if damaged else grid)], "visor")
+    if damaged:
+        b.face([r[-1] for r in grid[:6]], "torn")
+        line = [(1.02, 1.21), (1.13, 1.245), (1.20, 1.232), (1.26, 1.275), (1.31, 1.262), (1.355, 1.315), (1.395, 1.30), (1.385, 1.44), (1.02, 1.44)]
+        b.loft([[tuple(at(y, z, out)) for y, z in line] for out in (0.036, 0.084)], "torn")
     for y in (-1.36, -1.02, -0.72, -0.24, 0.24, 0.72, 1.02, 1.36):
         z = float(np.interp(abs(y), (0.72, 1.02, 1.40), (1.00, 1.19, 1.23)))
+        z = 1.31 if damaged and y > 1.3 else z  # a stump
         bar(b, at(y, z + 0.08, 0.090), at(y, HINGE - 0.01, 0.085), 0.06, 0.075, "visor")
     for s in (-1, 1):
         b.tube([at(s * 1.10, HINGE + 0.02, 0.07), at(s * 1.32, HINGE + 0.02, 0.07)], 0.055, 8, "steel", cap=True)
 
 
 def shape(b, variant):
-    if variant == "door":
-        door(b)
+    if variant.startswith("door"):
+        door(b, variant == "door_damaged")
         return
     if variant == "vents":
         for i, (x, y) in enumerate(VENTS):
@@ -501,7 +515,9 @@ def flashing(t):
 
 
 HINGE_AT = tuple(np.array((front(HINGE + 0.02), 0, HINGE + 0.02)) + NORMAL * 0.07)
-LOOPS = {"door": ({**{f"d{k}": (None, (0, 0, 0)) for k in range(SLATS)}, "visor": (None, HINGE_AT)}, {"open": (1.2, opening)}, "DOOR"),
+LIFT = ({**{f"d{k}": (None, (0, 0, 0)) for k in range(SLATS)}, "visor": (None, HINGE_AT)}, {"open": (1.2, opening)})
+# It opens without power as well, or a blackout would stop it with a unit in it.
+LOOPS = {"door": (*LIFT, "DOOR", False), "door_damaged": LIFT,
          "vents": ({f"v{i}": (None, (*VENTS[i], RIDGE)) for i in range(3)}, {"flash": (4.16, flashing)}, "PRODUCTION")}
 
 
@@ -525,6 +541,54 @@ def buildup():
 
 
 # ---- paint ---------------------------------------------------------------------------------------------------
+
+def battered(t):
+    """The damaged door, in the style of the damaged building: paint torn off, scratches, bullet dents, cracks, soot.
+    All of it only darkens or bares the paint; under cracks and soot the owner's colour stays."""
+    from paint_lib import fractures, mix, noise, rgb, step
+
+    p, front_side = t.p, t.n[:, 0] > 0.3
+    y, z = p[:, 1], p[:, 2] * math.hypot(1, 0.6)  # z along the slope
+    skin = t["door visor frame"] & front_side
+
+    def bare(mask, colour):
+        t.col[:] = mix(t.col, colour, mask)
+        t.team[:] *= 1 - mask
+        t.rough[:] += (0.45 - t.rough) * mask
+        t.metal[:] += (0.7 - t.metal) * mask
+
+    # Torn paint at the lips of the slats and round the strikes: a rim of rust, bare metal inside.
+    lip = step(0.055, 0.02, p[:, 2] % (HEAD / SLATS)) * t["door"]
+    q = noise(p, (15, 9, 15), 4, 61) + 0.12 * lip + 0.09 * step(0.50, 0.10, np.hypot(y - 0.42, z - 0.70)) + 0.07 * step(0.45, 0.10, np.hypot(y + 0.75, z - 0.95))
+    bare(0.80 * skin * step(0.700, 0.715, q), rgb(92, 64, 46))
+    bare(0.80 * skin * step(0.722, 0.737, q), rgb(140, 136, 130))
+    t.h -= 0.002 * skin * step(0.700, 0.715, q)
+    # Scratches: straight, thin, in a few bundles.
+    rng = np.random.default_rng(12)
+    for cy, cz, slant in ((-0.55, 0.55, 24), (0.95, 0.95, -32), (-0.95, 1.25, 12)):
+        for _ in range(4):
+            a = math.radians(slant + rng.uniform(-6, 6))
+            u0, v0, half = cy + rng.uniform(-0.18, 0.18), cz + rng.uniform(-0.14, 0.14), rng.uniform(0.12, 0.34)
+            u, v = (y - u0) * math.cos(a) + (z - v0) * math.sin(a), (z - v0) * math.cos(a) - (y - u0) * math.sin(a)
+            cut = skin * step(1.0, 0.7, np.abs(u) / half) * step(0.006, 0.003, np.abs(v)) * step(0.30, 0.45, noise(p, 14, 2, 62))
+            bare(0.8 * cut, rgb(168, 165, 160))
+            t.h -= 0.002 * cut
+    # Bullet dents: a dark pit, a bright rim.
+    for u0, v0, r in ((-0.98, 0.98, 0.030), (-0.83, 1.05, 0.026), (-0.72, 0.90, 0.032), (-0.55, 0.99, 0.024), (-0.42, 0.86, 0.028), (0.98, 0.28, 0.028), (0.84, 0.76, 0.026), (-0.30, 1.225, 0.024), (0.42, 1.24, 0.026)):
+        d = np.hypot(y - u0, z - v0) / r
+        bare(0.85 * skin * step(1.55, 1.15, d + 0.5 * (noise(p, 40, 2, 63) - 0.5)), rgb(160, 156, 150))
+        pit = skin * step(1.0, 0.75, d)
+        t.col[:] = mix(t.col, rgb(18, 17, 17), 0.9 * pit)
+        t.h -= 0.010 * skin * step(1.1, 0.2, d)
+    # The same cracks as in the building.
+    reach = np.hypot(y - 0.07, z - 0.72) + 0.7 * (noise(p, 2.2, 3, 64) - 0.5)
+    crack = fractures(p * (0.6, 0.6, 0.8) + (-0.7, 0.5, 0.9)) * skin * np.maximum(step(0.95, 0.70, reach), step(0.45, 0.30, np.abs(y - 1.05)) * step(1.15, 1.25, z))
+    t.col *= 1 - 0.85 * crack[:, None]
+    t.h -= 0.008 * crack
+    torn(t, t["torn"])
+    for centre, r in (((0.66, 0.82, 0.45), 0.52), ((0.30, 1.36, 1.30), 0.55), ((0.45, -1.15, 0.95), 0.38)):
+        soot(t, centre, r)
+
 
 def paint(t, variant):
     from paint_lib import fractures, line, metal, mix, nod_emblem, nod_shield, noise, rgb, stamp, step, team_paint
@@ -649,7 +713,7 @@ def paint(t, variant):
     t.col[s] *= (1 - 0.38 * low - 0.22 * step(0.56, 0.72, noise(p[s], (10, 10, 1.5), 3, 24)))[:, None]
     fans = s & (z > RIDGE + 0.02) & (np.abs(x + 0.42) < 0.27)
     t.col[fans] *= 0.72
-    if variant == "door":
+    if variant.startswith("door"):
         s = t["door"]
         hull(s, rgb(116, 114, 111), 0.9, 0.0)
         each = noise(np.stack([np.floor(z[s] / (HEAD / SLATS)) * 3.7, 0 * z[s], 0 * z[s]], 1).astype(np.float32), 1.0, 1, 26)
@@ -667,6 +731,8 @@ def paint(t, variant):
         t.col[s] = mix(t.col[s], np.repeat(shade[:, None], 3, 1).astype(np.float32), sign)
         t.team[s] = np.maximum(t.team[s], sign)
         t.metal[s] *= 1 - shield
+        if variant == "door_damaged":
+            battered(t)
         return
     # Yard: stained, cracked concrete with a striped mark in front of the door.
     s = t["pad"]

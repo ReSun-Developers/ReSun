@@ -7,6 +7,8 @@
 script = ExtResource("2_clip")
 role = 1
 model_path = "res://games/ts/assets/models/structures/nod/nod_war_factory_door.glb"
+damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_war_factory_door_damaged.glb"
+requires_power = false
 
 [sub_resource type="Resource" id="vents"]
 script = ExtResource("2_clip")
