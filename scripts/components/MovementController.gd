@@ -1903,7 +1903,9 @@ func get_order_for_target(
         null,
         target_pos,
         queued,
-        func(): move_to(target_pos),
+        func() -> void:
+            RepairClientComponent.abandon(_parent)
+            move_to(target_pos),
     )
 
 

@@ -505,6 +505,19 @@ func test_harvester_work_replaces_the_depot_order() -> void:
         _teardown()
 
 
+func test_move_order_together_with_a_deployed_building_ends_the_repair() -> void:
+    # With such a building in the selection each unit gets its own move order.
+    _setup()
+    var depot := _spawn(DEPOT, Vector2i.ZERO)
+    var yard := _spawn("GDI_CONSTRUCTION_YARD", Vector2i(-9, 0))
+    var tank := _start_repair(depot)
+    TestHelper.assert_eq(_click([yard, tank], null, Vector2i(9, 4)).orders.size(), 2, "two orders")
+    _tick(900)
+    TestHelper.assert_eq(_cell(tank), Vector2i(9, 4), "the tank arrives and does not turn back")
+    TestHelper.assert_eq(_missing(tank), DAMAGE - 3 * STEP, "health stays")
+    _teardown()
+
+
 func test_order_in_the_frame_the_depot_goes_is_kept() -> void:
     _setup()
     var depot := _spawn(DEPOT, Vector2i.ZERO)
