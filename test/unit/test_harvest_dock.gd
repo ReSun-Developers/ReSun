@@ -176,6 +176,9 @@ func test_harvest_cargo_full_transitions_to_delivering():
 
 func test_full_harvester_no_friendly_refinery_idles_with_retry():
     var dock_entity := _make_dock_entity()
+    var refinery := EntityData.new()
+    refinery.id = "GDI_REFINERY"
+    _get_dock_comp(dock_entity).configure(refinery)
     (Engine.get_main_loop() as SceneTree).root.add_child(dock_entity)
     # Enemy refinery (owner 0) discoverable by the scene-wide seek.
     dock_entity.add_to_group("entities")
@@ -214,6 +217,11 @@ func test_full_harvester_no_friendly_refinery_idles_with_retry():
         transport.get_cargo_total() >= 700.0,
         "cargo retained while idling: total=%.1f" % transport.get_cargo_total()
     )
+
+    # Only the owner stood in the way: captured, the same refinery is taken.
+    _get_stats(dock_entity).player_id = 1
+    harvest._deliver_cargo(entity)
+    TestHelper.assert_eq(client._target_host, dock_entity, "own refinery is taken")
     entity.free()
     dock_entity.free()
 
