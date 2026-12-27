@@ -213,6 +213,37 @@ func test_captured_silo_shows_the_level_of_its_new_owner() -> void:
     _teardown()
 
 
+func test_structure_of_a_mod_shows_its_own_resource() -> void:
+    _setup()
+    var data: EntityData = _ef.get_entity_data(SILO)
+    data.storage_capacity = {"weed": 200}
+    var tank := _spawn(SILO, Vector2i.ZERO)
+    _em.add(0, 1000, "harvest")
+    _tick(2.0)
+    TestHelper.assert_true(_shows(tank, 0.0), "tiberium is not in it: %s" % _level(tank))
+    _em.add(0, 50, "harvest", "weed")
+    _tick(2.0)
+    TestHelper.assert_true(_shows(tank, 0.25), "a quarter of the weed: %s" % _level(tank))
+    _teardown()
+
+
+func test_level_without_any_storage_or_owner_is_empty() -> void:
+    _setup()
+    _em.add(0, 750, "harvest")
+    var silo := _spawn(SILO, Vector2i.ZERO)
+    _tick(2.0)
+    TestHelper.assert_true(_shows(silo, 0.5), "fixture: half full")
+    # The only storage is lost, as for a silo that burns down while it is still in view.
+    _bm.unregister_building_entity(silo)
+    TestHelper.assert_eq(_em.get_storage_capacity(0), 0, "fixture: no storage")
+    _tick(2.0)
+    TestHelper.assert_true(_shows(silo, 0.0), "no storage: %s" % _level(silo))
+    var unowned := _spawn(SILO, Vector2i(5, 0), -1)
+    _tick(2.0)
+    TestHelper.assert_true(_shows(unowned, 0.0), "nobody's silo: %s" % _level(unowned))
+    _teardown()
+
+
 # --- Movement ----------------------------------------------------------------
 
 
