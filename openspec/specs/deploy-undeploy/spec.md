@@ -63,6 +63,8 @@ centre of the chosen cell before rotating to the deploy orientation and
 transforming. Deploy SHALL cancel the entity's combat engagement, harvesting, and
 transport unloading so they do not resume after the transform. When no valid
 cell exists, deploy SHALL fail and leave the entity's current orders untouched.
+When a structure has appeared on the foundation while the entity turned, the
+deploy SHALL end and the entity SHALL stay a vehicle.
 
 #### Scenario: Deploy while moving
 - **WHEN** a deploying entity is moving and a cell ahead on its path has a free
@@ -98,8 +100,12 @@ cell exists, deploy SHALL fail and leave the entity's current orders untouched.
 - **THEN** the deploy SHALL be cancelled, the unit SHALL become commandable
   again, and it SHALL NOT resume the deploy
 
+#### Scenario: Laser fence appears on the site
+- **WHEN** a run of a laser fence appears on the foundation while the unit turns
+- **THEN** the unit does not transform, and the run stays
+
 ### Requirement: Structure transition
-A structure SHALL unfold after a deploy, and a structure with a usable `BUILDUP` clip SHALL fold up before an undeploy or a sale commits. The transition SHALL last as long as the `BUILDUP` clip: the length of its animation divided by its `speed_scale`. A deploy of a structure without a usable clip SHALL take `GlobalRules.clipless_deploy_time` seconds (default 0.5), and its undeploy and sale SHALL commit at once. A structure that is placed or loaded with a map SHALL start complete.
+A structure SHALL unfold after a deploy, and a structure with a usable `BUILDUP` clip SHALL fold up before an undeploy or a sale commits. The transition SHALL last as long as the `BUILDUP` clip: the length of its animation divided by its `speed_scale`. A deploy of a structure without a usable clip SHALL take `GlobalRules.clipless_deploy_time` seconds (default 0.5), and its undeploy and sale SHALL commit at once. A structure that is placed or loaded with a map SHALL start complete, except a placed fence post, which unfolds first (see `laser-fence`).
 
 The length SHALL be read from the clip resource before the transition starts and rounded to whole `MatchClock` ticks, at least one. It SHALL depend on neither the frame rate nor the loading state of the models. A listed clip that cannot play (missing file, no such animation, `speed_scale` of 0 or less) SHALL count as no clip.
 

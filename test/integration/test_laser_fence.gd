@@ -655,6 +655,30 @@ func test_what_cannot_be_placed_on_a_run() -> void:
     _teardown()
 
 
+func test_vehicle_that_deploys_while_a_run_appears() -> void:
+    for has_fence: bool in [false, true]:
+        _setup()
+        _replace("NOD_DEPLOYED_TICK_TANK")
+        _post(WEST)
+        var tank := _spawn("NOD_TICK_TANK", CENTRE)
+        var deploy := tank.get_node("DeployComponent") as DeployComponent
+        tank.rotation.y = deg_to_rad(deploy.deploy_rotation) + PI * 0.5
+        TestHelper.assert_true(deploy.execute_deploy(tank), "the vehicle turns to deploy")
+        if has_fence:
+            _place(POST, EAST)
+            TestHelper.assert_eq(_sections().size(), 9, "the run appears")
+        for i in 600:
+            if deploy._state != DeployComponent.DeployState.ROTATING_DEPLOY:
+                break
+            deploy._process(DT)
+        var expected := DeployComponent.DeployState.TRANSFORMING
+        if has_fence:
+            expected = DeployComponent.DeployState.IDLE
+        TestHelper.assert_eq(deploy._state, expected, "deploys, with fence: %s" % has_fence)
+        TestHelper.assert_true(not _is_dead(tank), "the fence is off, so the vehicle lives")
+        _teardown()
+
+
 func test_sections_do_not_extend_the_base() -> void:
     _setup()
     _post(WEST)

@@ -26,9 +26,11 @@ The Laser Fence Post and the fence section exist as data, but the post cannot be
 - `wall-connections`: a fence joins along its run only.
 - `foundation-component`: an energy barrier registers its cell itself.
 - `art-component`: clips that are hidden while offline.
+- `deploy-undeploy`: a placed fence post unfolds first; a deploy ends when a structure appears on its site.
+- `transport-passengers`: nobody gets out into a structure.
 
 ## Impact
 
-- Code: new `EnergyBarrierComponent`, `FencePostComponent`, `FenceRun`; small hooks in `EntityFactory`, `BuildingManager`, `SpatialHash`, `FoundationComponent`, `ProjectileController`, `MovementController`, `ArtComponent`, `WallConnections`, `MapLoader`.
+- Code: new `EnergyBarrierComponent`, `FencePostComponent`, `FenceRun`; small hooks in `EntityFactory`, `BuildingManager`, `SpatialHash`, `FoundationComponent`, `ProjectileController`, `MovementController`, `ArtComponent`, `WallConnections`, `MapLoader`, `DeployComponent`, `TransportComponent`, `EntityBrowser`.
 - Data: `nod_laser_fence_post.tres`, `nod_laser_fence.tres`.
 - Out of scope: EMP and a button to switch a structure off (neither exists yet), the infantry death `InfDeath=5` (the game has one death for all causes), runs in the map editor, the Firestorm Defense.

@@ -506,6 +506,12 @@ func _complete_deploy(source_entity: Node3D) -> void:
         _state = DeployState.IDLE
         return
     var origin := _origin_for_cell(_target_cell, target_data.foundation)
+    # A laser fence can appear on the site while the unit turns.
+    for cell in FoundationComponent.footprint_cells(target_data.foundation, origin):
+        if SpatialHash.instance.get_cell_occupancy(cell).building:
+            push_warning("[Deploy] Deploy cell became blocked")
+            _state = DeployState.IDLE
+            return
     var snap := _snapshot_entity(source_entity)
     _deselect_entity(source_entity)
     _remove_source_from_systems(source_entity)
