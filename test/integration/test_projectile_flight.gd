@@ -483,6 +483,45 @@ func test_physical_projectile_damages_large_building_from_edge_range():
     _restore_rules()
 
 
+## Fires from `height` above a shooter at the origin at a point `distance` away on the
+## ground plane, with a weapon range of 10 units. Returns whether the shot goes off there.
+func _reaches(distance: float, height: float, speed: float, at_ground: bool) -> bool:
+    _inject_test_rules()
+    var shooter := _make_shooter()
+    var point := Vector3(distance, 0, 0)
+    var victim: Node3D = null if at_ground else _make_entity(1, "none", point)
+    var weapon := _make_weapon(20, 5.0)
+    weapon.speed = speed
+    var p := PROJECTILE_SCENE.instantiate() as ProjectileController
+    p.setup(_make_data(), weapon, shooter, victim, point)
+    p.set_spawn_origin(Vector3(0, height, 0))
+    _tree().root.add_child(p)
+    _tick(p, 240)
+    var went_off := p._detonated
+    var is_over := p.is_queued_for_deletion()
+    _cleanup([shooter, victim, p])
+    _restore_rules()
+    TestHelper.assert_true(is_over, "the shot ends, %s away" % distance)
+    return went_off
+
+
+func test_shot_reaches_everything_the_range_check_allows():
+    # The range check is horizontal, starts at the shooter and has a tolerance.
+    var last := 10.0 + CombatComponent.RANGE_TOLERANCE * 0.99
+    for at_ground: bool in [true, false]:
+        for height: float in [0.0, 0.5, 6.0]:
+            for speed: float in [12.0, 24.0, 25.0]:
+                for distance: float in [9.9, 10.0, 10.001, last]:
+                    var label := "%s, height %s, speed %s, ground %s"
+                    label = label % [distance, height, speed, at_ground]
+                    var went_off := _reaches(distance, height, speed, at_ground)
+                    TestHelper.assert_true(went_off, label)
+            # An entity counts as hit from one unit away.
+            var beyond := 11.0 if at_ground else 13.0
+            var too_far := _reaches(beyond, height, 24.0, at_ground)
+            TestHelper.assert_true(not too_far, "out of range, height %s" % height)
+
+
 func test_target_death_continues_to_last_known_position_then_frees():
     _inject_test_rules()
     var shooter := _make_shooter()

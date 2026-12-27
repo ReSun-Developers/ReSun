@@ -34,6 +34,11 @@ const CHASE_REPLAN_MIN_INTERVAL: float = 0.15
 ## pathfinding every physics tick.
 const CHASE_RETRY_BACKOFF: float = 0.5
 
+## World units a target may be beyond weapon range and still count as in range. A unit
+## stops exactly at its range and may miss that point by the arrival tolerance of its
+## MovementController (0.001); without this it would never fire from there.
+const RANGE_TOLERANCE: float = 0.01
+
 @export_group("Combat")
 @export var weapons: Array[WeaponData] = []
 @export var elite_weapons: Array[WeaponData] = []
@@ -510,7 +515,11 @@ func _target_in_range() -> bool:
     var weapon := _longest_range_weapon()
     if weapon == null:
         return false
-    return _horizontal_distance() <= weapon.attack_range * CellUtil.CELL_SIZE
+    return _reaches(weapon, _horizontal_distance())
+
+
+func _reaches(weapon: WeaponData, distance: float) -> bool:
+    return distance <= weapon.attack_range * CellUtil.CELL_SIZE + RANGE_TOLERANCE
 
 
 func _longest_range_weapon() -> WeaponData:
@@ -574,7 +583,7 @@ func _tick_channel(channel: FireChannel, delta: float, body_aligned: bool, close
 func _channel_in_range(channel: FireChannel) -> bool:
     if channel.weapon == null:
         return false
-    return _horizontal_distance() <= channel.weapon.attack_range * CellUtil.CELL_SIZE
+    return _reaches(channel.weapon, _horizontal_distance())
 
 
 ## Fires a channel's socket(s) per its fire discipline. SALVO and single-socket
@@ -741,7 +750,7 @@ func _move_toward_target(force: bool = false) -> void:
     var target_pos := _effective_target_pos()
     var to_target := target_pos - global_position
     var horizontal_distance := Vector3(to_target.x, 0.0, to_target.z).length()
-    if horizontal_distance <= range_world:
+    if _reaches(weapon, horizontal_distance):
         return
     var stop_pos: Vector3
     if mc.is_airborne_jumpjet():
@@ -783,17 +792,18 @@ func _move_toward_target(force: bool = false) -> void:
         # instead of idling out of range and re-planning forever. If it still
         # cannot be kept in range and passable, back off like a failed path.
         # The attacker is out of range where it stands, so its own cell is never
-        # a useful stop either.
+        # a useful stop either. Half the tolerance is left for the way there.
+        var stop_reach := range_world + RANGE_TOLERANCE * 0.5
         var re_to_target := target_pos - stop_pos
         var re_dist := Vector3(re_to_target.x, 0.0, re_to_target.z).length()
-        if re_dist > range_world + 0.01 or stop_cell == own_cell:
+        if re_dist > stop_reach or stop_cell == own_cell:
             var approach := Vector3(to_target.x, 0.0, to_target.z).normalized()
             var inner := maxf(range_world - CellUtil.CELL_SIZE, range_world * 0.5)
             stop_pos = target_pos - approach * inner
             stop_cell = mc.find_nearest_free_cell(CellUtil.world_to_cell(stop_pos))
             stop_pos = CellUtil.cell_to_world(stop_cell)
             var re2 := Vector3(target_pos.x - stop_pos.x, 0.0, target_pos.z - stop_pos.z).length()
-            if re2 > range_world + 0.01 or stop_cell == own_cell:
+            if re2 > stop_reach or stop_cell == own_cell:
                 _chase_retry_after = _now() + CHASE_RETRY_BACKOFF
                 return
     _combat_move = true

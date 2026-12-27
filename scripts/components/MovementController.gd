@@ -163,6 +163,8 @@ var _rest_generation: int = -1
 var _hybrid_active: bool = false
 var _land_on_arrival: bool = false
 var _landing_retries: int = 0
+## The current move leads to a place to fire from, see `_spiral_bounded`.
+var _attack_approach: bool = false
 ## Exact-target move: destination stays put even when occupied (boarding a
 ## transport); the unit walks a straight final leg onto it and arrives instead
 ## of waiting for the cell to clear.
@@ -750,6 +752,8 @@ func _set_target_position(
     _exact_target = exact_target
     if not internal:
         _landing_retries = 0
+    # A re-target goes on with the approach unless it is one that lands.
+    _attack_approach = keep_zone and (_attack_approach or not internal)
     if (
         is_nan(target.x)
         or is_nan(target.y)
@@ -2038,9 +2042,10 @@ func _is_heading_for(cell: Vector2i) -> bool:
 ## footprints, gates, and present units. Public for chasing destinations
 ## (CombatComponent) that must never aim into a blocked or building cell. Falls
 ## back to the unit's own cell (always passable) when the radius is exhausted,
-## so it never returns a blocked destination.
+## so it never returns a blocked destination. For a jumpjet it is a place to fire
+## from, not to land on: any cell of the map will do.
 func find_nearest_free_cell(cell: Vector2i) -> Vector2i:
-    var free := _find_nearest_free_idle_cell(cell)
+    var free := _spiral_bounded(cell, false, _is_no_place_to_stay, true)
     if not _is_no_place_to_stay(free):
         return free
     return CellUtil.world_to_cell(_parent.global_position)
@@ -2076,16 +2081,22 @@ func _find_nearest_free_sub_slot_cell(
 ## `BoundsSystem.ORDER_EDGE_INSET`, see `BoundsSystem.is_in_order_area`) count
 ## as occupied so an occupied-cell sidestep can't push the destination past the
 ## margin. AI/auto controllers leave `bounded` false and keep unbounded
-## behavior, except jumpjets: no missing path stops them at the edge.
-func _spiral_bounded(cell: Vector2i, bounded: bool, is_occupied: Callable) -> Vector2i:
+## behavior, except jumpjets: no missing path stops them at the edge. They land
+## inside the order area, and stay on the map when they look for a place to fire from.
+func _spiral_bounded(
+    cell: Vector2i, bounded: bool, is_occupied: Callable, to_fire: bool = _attack_approach
+) -> Vector2i:
     var radius := JUMPJET_RELOCATION_RADIUS if _is_jumpjet else RELOCATION_RADIUS
     if not bounded and not _is_jumpjet:
         return CellUtil.spiral_first_free(cell, radius, is_occupied)
+    var is_in_area: Callable = (
+        BoundsSystem.is_in_map_bounds if to_fire and not bounded else BoundsSystem.is_in_order_area
+    )
     return CellUtil.spiral_first_free(
         cell,
         radius,
         func(c: Vector2i) -> bool:
-            if not BoundsSystem.is_in_order_area(c):
+            if not is_in_area.call(c):
                 return true
             return is_occupied.call(c)
     )
