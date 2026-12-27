@@ -34,8 +34,8 @@ func _ready() -> void:
     set_process(false)
 
 
-## Sends idle own units off the plate when the next unit gets the slot. One that was
-## stopped or parked there would keep everyone else out.
+## Sends idle units off the plate when the next unit gets the slot, unless they are an
+## enemy's. One that was stopped or parked there would keep everyone else out.
 func _clear_plate(docker: Node) -> void:
     var depot := get_parent() as Node3D
     var foundation := depot.get_node_or_null("FoundationComponent") as FoundationComponent
@@ -51,13 +51,14 @@ func _clear_plate(docker: Node) -> void:
                 continue
             if movement.is_airborne_jumpjet() or DeployComponent.is_entity_transitioning(unit):
                 continue
-            if not DockHostComponent.owners_match(unit, depot):
+            var unit_owner := DockHostComponent.resolve_owner_id(unit)
+            if PlayerManager.is_enemy(DockHostComponent.resolve_owner_id(depot), unit_owner):
                 continue
             # Straight outwards, so that several units do not head for the same cell.
             var out := pad + (cell - pad) * 2
             if cell == pad or not _host.is_cell_available(out):
-                out = _host.find_wait_cell()
-            movement.return_to(CellUtil.cell_to_world(out), 0)
+                out = _host.find_wait_cell(movement.get_locomotor_data())
+            movement.step_aside(out)
 
 
 ## Called by the client that has arrived on the pad.

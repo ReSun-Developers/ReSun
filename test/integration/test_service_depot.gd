@@ -12,6 +12,8 @@ const ORCA: String = "GDI_ORCA_FIGHTER"
 const HARVESTER: String = "GDI_HARVESTER"
 const RIFLE: String = "GDI_LIGHT_INFANTRY"
 const MEDIC: String = "GDI_MEDIC"
+const REPAIRER: String = "NOD_MOBILE_REPAIR_VEHICLE"
+const TICK_TANK: String = "NOD_TICK_TANK"
 const ARM: String = "res://__depot_arm__.tscn"
 const LIGHTS: String = "res://__depot_lights__.tscn"
 const UNLOADING: int = DockClientComponent.State.UNLOADING
@@ -51,10 +53,11 @@ func _setup(credits: int = CREDITS) -> void:
     _saved = {
         "free": data.free_credits,
         "stored": data.stored_by_category.duplicate(),
-        "teams": [data.team_id, _pm.get_player_data(1).team_id],
+        "teams": range(3).map(func(id: int) -> int: return _pm.get_player_data(id).team_id),
     }
-    data.team_id = 0
-    _pm.get_player_data(1).team_id = 1
+    # Player 2 is an ally of player 0, player 1 an enemy.
+    for id in 3:
+        _pm.get_player_data(id).team_id = id % 2
     data.free_credits = credits
     data.stored_by_category.clear()
     ShroudSystem.explore_area(0, CENTER, 25)
@@ -79,8 +82,8 @@ func _teardown() -> void:
     var data: PlayerData = _pm.get_player_data(0)
     data.free_credits = _saved["free"]
     data.stored_by_category = _saved["stored"]
-    data.team_id = _saved["teams"][0]
-    _pm.get_player_data(1).team_id = _saved["teams"][1]
+    for id in 3:
+        _pm.get_player_data(id).team_id = _saved["teams"][id]
     ShroudSystem.cover_shroud(0)
     CellReservation.instance.clear()
     _sh.clear_reservations()
@@ -109,14 +112,18 @@ func _spawn(
     return entity
 
 
-func _tick(frames: int) -> void:
+## `guard` lets idle units look for targets by themselves.
+func _tick(frames: int, guard: bool = false) -> void:
+    var bodies: Array[String] = ["MovementController", "CombatComponent"]
+    if guard:
+        bodies.append("GuardComponent")
     for i in frames:
         _sh._physics_process(DT)
         _sm._process(DT)
         for entity in _entities:
             if not is_instance_valid(entity) or not entity.is_inside_tree():
                 continue
-            for part in ["MovementController", "CombatComponent"]:
+            for part in bodies:
                 var body := entity.get_node_or_null(part)
                 if body:
                     body._physics_process(DT)
@@ -126,6 +133,7 @@ func _tick(frames: int) -> void:
                 "DockClientComponent",
                 "RepairClientComponent",
                 "HarvestComponent",
+                "DeployComponent",
             ]:
                 var component := entity.get_node_or_null(part)
                 if component and component.is_processing():
@@ -442,15 +450,17 @@ func test_units_on_the_plate_make_room_for_the_next_one() -> void:
     _teardown()
 
 
-func test_unit_of_another_player_is_not_moved() -> void:
+func test_enemy_unit_is_not_moved() -> void:
     _setup()
     var depot := _spawn(DEPOT, Vector2i.ZERO)
     var enemy := _spawn(HARVESTER, Vector2i(1, 1), 0, 1)
     var own := _spawn(HARVESTER, Vector2i(1, -1))
+    var allied := _spawn(HARVESTER, Vector2i(-1, 1), 0, 2)
     var hurt := _spawn(TANK, Vector2i(6, 0), DAMAGE)
     _click([hurt], depot)
     _tick(300)
     TestHelper.assert_true(not _on_plate(own), "the own one goes")
+    TestHelper.assert_true(not _on_plate(allied), "so does one of an ally")
     TestHelper.assert_eq(_cell(enemy), Vector2i(1, 1), "the enemy stays")
     _teardown()
 
@@ -528,6 +538,102 @@ func test_order_in_the_frame_the_depot_goes_is_kept() -> void:
     _click([tank], null, Vector2i(9, 4))
     _tick(900)
     TestHelper.assert_eq(_cell(tank), Vector2i(9, 4), "the tank goes where it was sent")
+    _teardown()
+
+
+func test_mobile_repair_vehicle_helps_the_depot() -> void:
+    # The depot alone takes 38 steps for 300 health.
+    for how: String in ["ordered", "by itself"]:
+        _setup()
+        var depot := _spawn(DEPOT, Vector2i.ZERO)
+        var tank := _spawn(TANK, Vector2i(6, 0), 300)
+        _click([tank], depot)
+        TestHelper.assert_true(
+            _tick_until(func() -> bool: return _repair(depot).is_repairing, 900),
+            "%s: the depot starts" % how
+        )
+        var amounts: Array[int] = []
+        _health(tank).healed.connect(func(amount: int) -> void: amounts.append(amount))
+        var repairer := _spawn(REPAIRER, Vector2i(2, 0))
+        var combat := repairer.get_node("CombatComponent") as CombatComponent
+        if how == "ordered":
+            TestHelper.assert_eq(
+                _click([repairer], tank).cursor, CursorState.Type.REPAIR, "it may help"
+            )
+        _tick(1500, how == "by itself")
+        TestHelper.assert_true(50 in amounts and STEP in amounts, "%s: both work" % how)
+        TestHelper.assert_eq(_missing(tank), 0, "%s: the tank is whole" % how)
+        # The last heal may be a cut-off step or a cut-off shot of the helper. The first
+        # step was made before the signal was connected.
+        var least := (amounts.count(STEP) + 1) * STEP_COST
+        TestHelper.assert_true(
+            CREDITS - _credits() in [least, least + STEP_COST],
+            "%s: the depot's steps are paid and nothing else" % how
+        )
+        TestHelper.assert_true(least < 30 * STEP_COST, "%s: fewer than without help" % how)
+        TestHelper.assert_true(not _on_plate(tank), "%s: the tank leaves" % how)
+        TestHelper.assert_eq(_host(depot).current_docker, null, "%s: the depot is free" % how)
+        TestHelper.assert_true(not combat.is_engaged(), "%s: the helper is done" % how)
+        _teardown()
+
+
+func test_unit_mended_on_the_way_pays_nothing() -> void:
+    _setup()
+    var depot := _spawn(DEPOT, Vector2i.ZERO)
+    var tank := _spawn(TANK, Vector2i(9, 0), DAMAGE)
+    _click([tank], depot)
+    _tick(30)
+    _health(tank).heal(DAMAGE)
+    _tick(1500)
+    TestHelper.assert_eq(_credits(), CREDITS, "nothing to pay for")
+    TestHelper.assert_eq(_host(depot).current_docker, null, "the depot is free")
+    TestHelper.assert_true(not _on_plate(tank), "nobody blocks it: %s" % _cell(tank))
+    _teardown()
+
+
+func test_mobile_repair_vehicle_is_repaired_while_it_repairs() -> void:
+    _setup()
+    var depot := _spawn(DEPOT, Vector2i.ZERO)
+    var repairer := _spawn(REPAIRER, Vector2i(6, 0), 80)
+    _click([repairer], depot)
+    TestHelper.assert_true(
+        _tick_until(func() -> bool: return _repair(depot).is_repairing, 900), "the repair starts"
+    )
+    # Its own choice of a patient is no order, so the repair goes on.
+    var patient := _spawn(TANK, Vector2i(1, 2), DAMAGE)
+    _tick(1200, true)
+    TestHelper.assert_eq(_missing(patient), 0, "it mends the tank beside the depot")
+    TestHelper.assert_eq(_missing(repairer), 0, "and is mended itself")
+    TestHelper.assert_eq(_host(depot).current_docker, null, "the depot is free")
+    _teardown()
+
+
+func test_deploy_order_on_the_pad_ends_the_repair_and_frees_the_depot() -> void:
+    _setup()
+    var depot := _spawn(DEPOT, Vector2i.ZERO)
+    var tank := _spawn(TICK_TANK, Vector2i(6, 0), DAMAGE)
+    var deploy := tank.get_node("DeployComponent") as DeployComponent
+    # An order to the depot replaces the order to deploy.
+    tank.rotation.y = PI * 0.5
+    TestHelper.assert_true(deploy.execute_deploy(tank), "it starts to deploy")
+    TestHelper.assert_true(deploy.is_transitioning(), "and turns")
+    _click([tank], depot)
+    TestHelper.assert_true(not deploy.is_transitioning(), "the depot order ends that")
+    TestHelper.assert_true(
+        _tick_until(func() -> bool: return _repair(depot).is_repairing, 900), "the repair starts"
+    )
+    _click([tank], tank)
+    var missing := _missing(tank)
+    TestHelper.assert_true(deploy.is_transitioning(), "it obeys the order to deploy")
+    TestHelper.assert_true(
+        _tick_until(
+            func() -> bool: return deploy._state == DeployComponent.DeployState.TRANSFORMING, 900
+        ),
+        "it gets ready to unfold"
+    )
+    TestHelper.assert_true(not _on_plate(tank), "beside the depot: %s" % _cell(tank))
+    TestHelper.assert_eq(_missing(tank), missing, "without any more repair")
+    TestHelper.assert_eq(_host(depot).current_docker, null, "the depot is free")
     _teardown()
 
 

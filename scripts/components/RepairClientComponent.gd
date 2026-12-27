@@ -149,6 +149,6 @@ func _leave_pad(host: DockHostComponent) -> void:
     var movement := entity.get_node_or_null("MovementController") as MovementController
     if movement == null:
         return
-    var cell := host.find_wait_cell()
+    var cell := host.find_wait_cell(movement.get_locomotor_data())
     if cell != CellUtil.world_to_cell(entity.global_position):
         movement.move_to(CellUtil.cell_to_world(cell))

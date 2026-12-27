@@ -1040,8 +1040,11 @@ func _cover_with(record: Dictionary) -> void:
 ## `clip_finished` is emitted. False when the art has no such animation or has not
 ## loaded yet; nothing changes then and no signal follows, so do not wait for it.
 ## Gameplay must not wait for it in any case: a clip is only visual.
+## GATE clips are refused: the state of the gate alone poses them.
 func play_clip(role: AnimClipData.Role, clip_name: String = "", loop: bool = false) -> bool:
     var plays := false
+    if role == AnimClipData.Role.GATE:
+        return plays
     for record in _clips:
         if record["entry"].role != role:
             continue
@@ -1069,6 +1072,8 @@ func play_clip(role: AnimClipData.Role, clip_name: String = "", loop: bool = fal
 ## Ends what play_clip() started: a SPECIAL clip goes back to its first frame, any
 ## other is hidden.
 func rest_clip(role: AnimClipData.Role) -> void:
+    if role == AnimClipData.Role.GATE:
+        return
     for record in _clips:
         if record["entry"].role != role:
             continue
