@@ -227,6 +227,33 @@ func test_move_order_after_an_attack_in_the_border_lands_in_the_area() -> void:
     TestHelper.assert_true(inside, "inside the order area, got %s" % cell)
 
 
+func test_walk_without_an_attack_stays_in_the_area_when_its_goal_is_taken() -> void:
+    _setup()
+    # The last cell of the order area on this side. It and its neighbours in the area are
+    # taken while the jumpjet walks there, so that the nearest free cells lie outside.
+    var edge := CENTER
+    while BoundsSystem.is_in_order_area(edge + Vector2i(1, -1)):
+        edge += Vector2i(1, -1)
+    var mover := _mover(_spawn(JUMPJET, edge + Vector2i(-5, 5), 0))
+    mover.move_to(CellUtil.cell_to_world(edge))
+    for i in 30:
+        mover._physics_process(DT)
+    var walks := mover.is_moving() and not mover.is_airborne_jumpjet()
+    var around := _map_cells_around(edge, 2)
+    _take(around.filter(func(c: Vector2i) -> bool: return BoundsSystem.is_in_order_area(c)))
+    for i in 60 * 40:
+        _sh._physics_process(DT)
+        mover._physics_process(DT)
+    var cell := _cell_of(_entities[0])
+    var inside: bool = BoundsSystem.is_in_order_area(cell)
+    var landed := mover.is_idle() and not mover.is_airborne_jumpjet()
+    var taken := cell in _taken
+    _teardown()
+    TestHelper.assert_true(walks, "fixture: on foot")
+    TestHelper.assert_true(landed and not taken, "it stops on a free cell, got %s" % cell)
+    TestHelper.assert_true(inside, "inside the order area, got %s" % cell)
+
+
 func test_airborne_jumpjet_fires_from_every_direction() -> void:
     var silent: Array[Vector2i] = []
     var restless: Array[Vector2i] = []
