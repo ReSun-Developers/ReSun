@@ -5,4 +5,5 @@
 [resource]
 script = ExtResource("1_script")
 id = "NOD_WALL"
+connects_to = PackedStringArray("NOD_WALL", "NOD_GATE_A", "NOD_GATE_B")
 placeholder_size = Vector3(2.0, 1.5, 2.0)

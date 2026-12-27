@@ -432,6 +432,7 @@ func _update_preview_mesh(_valid: bool, origin_cell: Vector2i) -> void:
             var max_height := _get_max_height(origin_cell, current_building_type.foundation)
             world_pos.y = max_height
             _building_preview.position = world_pos
+            WallConnections.refresh(_building_preview)
             _building_preview.visible = true
 
 
