@@ -23,6 +23,7 @@ The component tower's Vulcan cannon, RPG launcher and SAM and the power plant's 
 ### Modified Capabilities
 
 - `building-manager`: placement check and sale.
+- `build-gate`: what the player has ordered stays in the build list.
 - `power-grid`: changes of a registered structure.
 - `entity-validation`: an upgrade has no strength of its own.
 

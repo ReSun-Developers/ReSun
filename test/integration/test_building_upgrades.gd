@@ -6,6 +6,7 @@ extends Node
 # takes out one upgrade at a time for half its price, a lost host pays nothing.
 
 const EditorSaveLoad: GDScript = preload("res://scripts/editor/EditorSaveLoad.gd")
+const SIDEBAR_SCENE: PackedScene = preload("res://scenes/ui/Sidebar.tscn")
 const PLANT := "TEST_UP_PLANT"
 const TOWER := "TEST_UP_TOWER"
 const TURBINE := "TEST_UP_TURBINE"
@@ -108,6 +109,7 @@ func _setup(credits := 1000) -> void:
         "prereqs": PrerequisiteSystem._player_buildings.duplicate(true),
         "cells": SpatialHash.instance._building_cells.duplicate(),
         "ready": ProductionManager._ready_to_place.duplicate(true),
+        "waiting": ProductionManager._waiting_for_placement.duplicate(),
         "pid": pid,
     }
     rules.fog_of_war = false
@@ -198,6 +200,7 @@ func _teardown() -> void:
     PrerequisiteSystem._player_buildings = _saved["prereqs"]
     SpatialHash.instance._building_cells = _saved["cells"]
     ProductionManager._ready_to_place = _saved["ready"]
+    ProductionManager._waiting_for_placement = _saved["waiting"]
     PlayerManager._players.clear()
     PlayerManager._init_defaults()
     PlayerManager._local_player_id = _saved["pid"]
@@ -362,6 +365,88 @@ func test_installing_repairs_the_host() -> void:
     _set_health(plant, 40)
     TestHelper.assert_true(not _place(TURBINE, PLANT_CELL), "a refused one")
     TestHelper.assert_eq(_health(plant), 40, "repairs nothing")
+    _teardown()
+
+
+# --- Sidebar -----------------------------------------------------------------
+
+
+## The words on the cameo of `id` once the sidebar has done its pending refresh, or
+## null when it has no such cameo.
+func _cameo_text(sidebar: Control, id: String) -> Variant:
+    if sidebar._grid_dirty:
+        sidebar._refresh_grid()
+    for button: Button in sidebar._cameo_buttons:
+        if button.get_meta("entity_id") == id:
+            var labels := button.find_children("*", "Label", true, false)
+            return " ".join(labels.map(func(label: Label) -> String: return label.text))
+    return null
+
+
+## A sidebar with the shipped Vulcan cannon finished for the tower that is returned.
+func _finish_vulcan(sidebar: Control) -> Node3D:
+    PrerequisiteSystem.register_building(0, _data("GDI_CONSTRUCTION_YARD"))
+    PrerequisiteSystem.register_building(0, _data("GDI_BARRACKS"))
+    var tower := _spawn("GDI_COMPONENT_TOWER", TOWER_CELL)
+    _root.add_child(sidebar)
+    var vulcan := _data("GDI_VULCAN_CANNON")
+    TestHelper.assert_true(ProductionManager.start_production(0, vulcan), "it can be built")
+    ProductionManager._complete_item(ProductionManager.get_queue_key(0, vulcan.buildable_queue), 0)
+    TestHelper.assert_eq(_credits(), 850, "and is paid")
+    TestHelper.assert_true(
+        str(_cameo_text(sidebar, vulcan.id)).contains("Ready"), "its cameo says so"
+    )
+    return tower
+
+
+func test_cameo_is_no_longer_ready_after_the_upgrade_is_placed() -> void:
+    _setup()
+    var sidebar := SIDEBAR_SCENE.instantiate() as Control
+    var tower := _finish_vulcan(sidebar)
+    ProductionManager.place_ready_building(0, "GDI_VULCAN_CANNON")
+    var preview := _bm._building_preview as Node3D
+    _cameo_text(sidebar, "GDI_VULCAN_CANNON")
+    TestHelper.assert_true(_place("GDI_VULCAN_CANNON", TOWER_CELL), "placed")
+    _bm.exit_build_mode()
+    preview.free()
+    TestHelper.assert_eq(_installed(tower), ["GDI_VULCAN_CANNON"], "on the tower")
+    var text: Variant = _cameo_text(sidebar, "GDI_VULCAN_CANNON")
+    TestHelper.assert_true(text != null, "another one can be built")
+    TestHelper.assert_true(not str(text).contains("Ready"), "but is not ready: %s" % text)
+    _teardown()
+
+
+func test_finished_upgrade_can_be_cancelled_after_the_last_host_is_lost() -> void:
+    _setup()
+    var sidebar := SIDEBAR_SCENE.instantiate() as Control
+    var tower := _finish_vulcan(sidebar)
+    var vulcan := _data("GDI_VULCAN_CANNON")
+    (tower.get_node("HealthComponent") as HealthComponent).take_damage(9999)
+    TestHelper.assert_true(not PrerequisiteSystem.can_build(0, vulcan), "no new one")
+    # Without its cameo the paid upgrade is lost, and it blocks the construction yard.
+    TestHelper.assert_true(_cameo_text(sidebar, vulcan.id) != null, "the paid one keeps its cameo")
+    ProductionManager.handle_cameo_click(0, vulcan, MOUSE_BUTTON_RIGHT, false)
+    TestHelper.assert_eq(_credits(), 1000, "a right click pays it back")
+    TestHelper.assert_eq(_cameo_text(sidebar, vulcan.id), null, "and removes the cameo")
+    _teardown()
+
+
+func test_upgrade_in_production_keeps_its_cameo_without_a_host() -> void:
+    _setup()
+    var sidebar := SIDEBAR_SCENE.instantiate() as Control
+    PrerequisiteSystem.register_building(0, _data("GDI_CONSTRUCTION_YARD"))
+    PrerequisiteSystem.register_building(0, _data("GDI_BARRACKS"))
+    var tower := _spawn("GDI_COMPONENT_TOWER", TOWER_CELL)
+    _root.add_child(sidebar)
+    var vulcan := _data("GDI_VULCAN_CANNON")
+    TestHelper.assert_true(ProductionManager.start_production(0, vulcan), "in production")
+    (tower.get_node("HealthComponent") as HealthComponent).take_damage(9999)
+    TestHelper.assert_true(_cameo_text(sidebar, vulcan.id) != null, "it keeps its cameo")
+    TestHelper.assert_eq(_cameo_text(sidebar, "GDI_SAM_UPGRADE"), null, "unlike the others")
+    ProductionManager.cancel_production(
+        0, ProductionManager.get_queue_key(0, vulcan.buildable_queue), 0
+    )
+    TestHelper.assert_eq(_cameo_text(sidebar, vulcan.id), null, "until it is cancelled")
     _teardown()
 
 

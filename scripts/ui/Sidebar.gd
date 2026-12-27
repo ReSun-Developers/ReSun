@@ -107,6 +107,8 @@ func _ready() -> void:
     OrderSystem.generator_changed.connect(_sync_action_buttons)
     # Placing mode refreshes the grid (all entities shown while armed).
     EntityPlacer.placing_mode_changed.connect(_on_placing_mode_changed)
+    # A placed upgrade is no new structure, so nothing else reports it.
+    BuildingManager.build_mode_changed.connect(_on_build_mode_changed)
 
     PrerequisiteSystem.prerequisites_changed.connect(_on_prerequisites_changed)
 
@@ -248,9 +250,20 @@ func _get_current_entities() -> Array[EntityData]:
     for etype in types:
         var all := EntityFactory.get_all_by_type(etype as EntityData.EntityType)
         for data in all:
-            if PrerequisiteSystem.evaluate_build(player_id, data).enabled:
+            if _is_listed(player_id, data):
                 result.append(data)
     return sort_buildables(result, _tab_types)
+
+
+## What the player has already ordered stays, or it could be neither placed nor
+## cancelled once its prerequisite is lost.
+func _is_listed(player_id: int, data: EntityData) -> bool:
+    return (
+        PrerequisiteSystem.evaluate_build(player_id, data).enabled
+        or ProductionManager.is_ready_to_place(player_id, data.id)
+        or ProductionManager.is_ready_to_spawn(player_id, data.id)
+        or ProductionManager.get_queue_count(player_id, data) > 0
+    )
 
 
 ## Returns a copy sorted into sidebar order: entity type group (rank derived
@@ -685,6 +698,10 @@ func _sync_action_buttons() -> void:
 
 
 func _on_placing_mode_changed(_active: bool) -> void:
+    _queue_refresh()
+
+
+func _on_build_mode_changed(_active: bool, _player_id: int) -> void:
     _queue_refresh()
 
 
