@@ -1083,6 +1083,11 @@ func _finish_buildup() -> void:
     buildup_finished.emit()
 
 
+## True while the BUILDUP clip stands in for the structure.
+func is_building_up() -> bool:
+    return not _cover.is_empty()
+
+
 ## Shows a clip in place of the body and every other clip; {} shows the structure
 ## again.
 func _cover_with(record: Dictionary) -> void:

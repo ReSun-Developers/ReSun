@@ -161,7 +161,7 @@ After a docker leaves while others wait, the slot stays closed until the dock ce
 - **THEN** the clients behind it in the queue are released like the others
 
 ### Requirement: A closing host lets its clients go
-A dock host SHALL be closed from the moment its building starts to fold up for a sale or undeploy, or is queued for deletion. When the folding starts, the host SHALL release its current docker, every queued docker and its dock cell reservation, in the same way as when it leaves the world. A closed host SHALL NOT be returned by `find_nearest_host()`, and `request_dock()` SHALL neither dock nor queue anyone. `seek_dock()` with a closed host as the specific host SHALL return false and leave the client `IDLE`. A building without a usable `BUILDUP` clip does not fold up, so its host is open until the sale commits.
+A dock host SHALL be closed from the moment its building starts to fold up for a sale or undeploy, or is queued for deletion, and while its owner has switched it off. When the folding starts or the building is switched off, the host SHALL release its current docker, every queued docker and its dock cell reservation, in the same way as when it leaves the world. A closed host SHALL NOT be returned by `find_nearest_host()`, and `request_dock()` SHALL neither dock nor queue anyone. `seek_dock()` with a closed host as the specific host SHALL return false and leave the client `IDLE`. A building without a usable `BUILDUP` clip does not fold up, so its host is open until the sale commits.
 
 #### Scenario: Sold with a clip while in use
 - **WHEN** a refinery with a `BUILDUP` clip is sold while a harvester drives to it, rotates, unloads or queues there
@@ -178,6 +178,10 @@ A dock host SHALL be closed from the moment its building starts to fold up for a
 #### Scenario: Sold without a clip
 - **WHEN** a refinery without a `BUILDUP` clip is sold
 - **THEN** its host is open until the sale, which commits at once, and its harvester is released when the building is gone
+
+#### Scenario: Switched off in power mode
+- **WHEN** a service depot with a unit on its dock and another one waiting is switched off
+- **THEN** both are released, and nobody can dock or queue until it is switched on again
 
 ### Requirement: Hosts that cannot be reached are skipped
 When a client's move to its host finds no path, the client SHALL check whether the terrain alone, without units and buildings, leaves a way to the dock. If there is none, it SHALL give the slot back, emit `dock_cancelled` on its next tick, and remember the host as cut off. `find_nearest_host()` SHALL skip a host that is cut off for this client until the terrain changes (`TerrainSystem.height_snapshot_generation`, which a destroyed or repaired bridge also advances) or an order names that host. When no other host is left and the client stands somewhere else than where it last found one cut off, the nearest cut off host SHALL be returned after all, because the way can be open from there. A way that only units or buildings block SHALL NOT count as cut off.

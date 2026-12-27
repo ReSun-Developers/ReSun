@@ -550,6 +550,76 @@ func test_one_post_switches_only_its_own_runs() -> void:
     _teardown()
 
 
+## Clicks a structure in power mode. Returns the cursor over it.
+func _switch(structure: Node3D) -> int:
+    ShroudSystem.explore_area(0, _cell(structure), 5)
+    OrderSystem.set_generator(PowerOrderGenerator.new())
+    var resolution := OrderSystem.resolve(
+        structure, _cell(structure), structure.global_position, {}
+    )
+    OrderSystem.issue(resolution.orders)
+    OrderSystem.cancel()
+    return resolution.cursor
+
+
+func test_power_mode_switches_a_post_with_all_its_runs() -> void:
+    _setup(false)
+    var plant := _spawn(PLANT, Vector2i(25, 25))
+    var middle := _post(CENTRE)
+    _post(CENTRE + Vector2i(5, 0))
+    _post(CENTRE + Vector2i(0, 5))
+    var runs := _between(CENTRE, CENTRE + Vector2i(5, 0))
+    runs.append_array(_between(CENTRE, CENTRE + Vector2i(0, 5)))
+    TestHelper.assert_eq(runs.size(), 8, "fixture: two runs of four")
+    var expect_all := func(is_on: bool, when: String) -> void:
+        for cell in runs:
+            TestHelper.assert_true(_section(cell) != null, "%s stays, %s" % [cell, when])
+            TestHelper.assert_eq(_is_on(cell), is_on, "%s %s" % [cell, when])
+    expect_all.call(true, "before the switch")
+    var drain := PowerGrid.get_drain(0)
+
+    TestHelper.assert_eq(
+        _switch(_section(runs[0])), CursorState.Type.POWER_BLOCKED, "a section has no switch"
+    )
+    expect_all.call(true, "after a click on a section")
+    TestHelper.assert_eq(_switch(middle), CursorState.Type.POWER, "a post has one")
+    expect_all.call(false, "after the switch")
+    TestHelper.assert_eq(PowerGrid.get_drain(0), drain - 25, "it drains nothing")
+    var buggy := _spawn(BUGGY, runs[0])
+
+    # Low power that ends does not switch it on.
+    var supply := plant.get_node("PowerComponent") as PowerComponent
+    var output := supply.power
+    supply.power = 10
+    TestHelper.assert_true(PowerGrid.is_low_power(0), "fixture: low power")
+    supply.power = output
+    TestHelper.assert_true(not PowerGrid.is_low_power(0), "fixture: power is back")
+    expect_all.call(false, "after a blackout")
+
+    # Switched on without power it waits, and never flashes up.
+    supply.power = 10
+    _switch(middle)
+    expect_all.call(false, "switched on in a blackout")
+    TestHelper.assert_true(not _is_dead(buggy), "the unit in the fence lives")
+    supply.power = output
+    expect_all.call(true, "when power is back")
+    TestHelper.assert_true(_is_dead(buggy), "the unit in the fence dies")
+    _teardown()
+
+
+func test_run_to_a_switched_off_post_starts_off() -> void:
+    _setup()
+    var west := _post(WEST)
+    _switch(west)
+    _post(EAST)
+    TestHelper.assert_eq(_sections().size(), 9, "the run is there")
+    TestHelper.assert_true(not _is_on(CENTRE), "but off")
+    _switch(west)
+    for cell in _between(WEST, EAST):
+        TestHelper.assert_true(_is_on(cell), "%s is on with both posts" % cell)
+    _teardown()
+
+
 func test_post_that_goes_on_destroys_the_units_in_its_runs() -> void:
     _setup()
     var middle := _post(CENTRE)

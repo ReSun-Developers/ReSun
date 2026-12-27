@@ -27,7 +27,6 @@ capturable = true
 adjacent = 2
 crewed = true
 explodes = false
-toggle_power = false
 spawn_offset = Vector3(-1, 0, 0)
 exit_offset = Vector3(5, 0, 0)
 exit_facing = 270

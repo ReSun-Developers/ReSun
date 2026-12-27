@@ -1,0 +1,9 @@
+# Design
+
+- **Original rules.** The mode offers the switch for an own structure with `TogglePower=yes` (the default) that drains power or has `Powered=yes`, unless it is a deployed vehicle. Switched off, it has neither drain nor output. Its state is independent of low power and is kept on capture. Repair and sale work as usual. Its light and its powered animations stop, which everybody sees; the blinking `POWEROFF` icon is only for the owner. EVA says that the building is offline or online. P is the default key.
+- **What the original stops.** Weapons, radar, stealth, sensors, fence posts and super weapon timers. A dock refuses everyone. When every factory of a kind is off, its production is suspended, goes on by itself later, and nothing new can be ordered. A switched-off factory still counts as a prerequisite and for the speed bonus of several factories.
+- **Two reasons.** `PowerComponent` keeps the supply of the grid and the switch apart and derives `is_online` from both, so every listener of `power_state_changed` works unchanged. `switched` is a signal of its own because factories and docks react to the switch but not to low power.
+- **Order of events.** The grid is recomputed before the structure goes online. A structure whose own drain causes low power therefore never works for a moment in between.
+- **Command path.** The click becomes an `OrderResult` that calls `BuildingManager.switch_power(building, on)`, like sell and repair. The order names the state it wants, as the two events of the original do, so running it twice does no harm. `BuildingManager` checks owner and rules again.
+- **Buildup of a placed structure.** It is only a visual here, and the structure works at once. The mode still waits for its end. Only the cursor asks the animation, never the command.
+- **Differences from the original.** A unit under repair is let go when its depot is switched off; the original finishes that repair.

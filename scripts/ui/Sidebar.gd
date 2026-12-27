@@ -61,9 +61,12 @@ const GRID_ROWS: int = 5
 const TINY5_FONT: FontFile = preload("res://assets/fonts/Tiny5/Tiny5-Regular.ttf")
 const TINY5_CAMEO_SIZE: int = 14
 const TINY5_OUTLINE_RATIO := 0.5
+## Cameos whose factories are all switched off.
+const HALTED_TINT := Color(0.45, 0.45, 0.45)
 
 @onready var sell_button: Button = %SellButton
 @onready var repair_button: Button = %RepairButton
+@onready var power_button: Button = %PowerButton
 ## Tab buttons in display order, resolved from the active game's sidebar_tabs
 ## (see GameDefinition) at _ready; the scene supplies the button pool.
 @onready var tab_bar: HBoxContainer = $TabBar
@@ -102,13 +105,17 @@ func _ready() -> void:
 
     sell_button.pressed.connect(_on_sell_pressed)
     repair_button.pressed.connect(_on_repair_pressed)
-    # Button visuals sync from the mode owner's signal — sell/repair state is
+    power_button.pressed.connect(_on_power_pressed)
+    # Button visuals sync from the mode owner's signal — sell/repair/power state is
     # OrderSystem's active generator type; the Sidebar keeps no mode booleans.
     OrderSystem.generator_changed.connect(_sync_action_buttons)
     # Placing mode refreshes the grid (all entities shown while armed).
     EntityPlacer.placing_mode_changed.connect(_on_placing_mode_changed)
     # A placed upgrade is no new structure, so nothing else reports it.
     BuildingManager.build_mode_changed.connect(_on_build_mode_changed)
+    # Production waits while every factory for it is switched off. Not `prerequisites_changed`:
+    # that comes while a destroyed factory still counts.
+    ProductionManager.factories_changed.connect(_queue_refresh)
 
     PrerequisiteSystem.prerequisites_changed.connect(_on_prerequisites_changed)
 
@@ -136,6 +143,12 @@ func _input(event: InputEvent) -> void:
             if get_global_rect().has_point(get_viewport().get_mouse_position()):
                 _on_scroll_down()
                 get_viewport().set_input_as_handled()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+    if event.is_action_pressed("power_mode"):
+        _on_power_pressed()
+        get_viewport().set_input_as_handled()
 
 
 func _on_tab_pressed(tab_index: int) -> void:
@@ -429,6 +442,10 @@ func _create_cameo(data: EntityData) -> Button:
             "progress", current_progress
         )
 
+    var halted := pm.is_halted(pm.get_queue_key(player_id, data.buildable_queue))
+    if halted:
+        btn.modulate = HALTED_TINT
+
     # Queue overlay for non-active queued items
     if _is_queued_non_active(pm, data):
         var queue_overlay := ColorRect.new()
@@ -453,7 +470,7 @@ func _create_cameo(data: EntityData) -> Button:
         _add_ready_overlay(btn)
 
     # On hold overlay for paused items
-    elif _is_paused(pm, data):
+    elif _is_paused(pm, data) or (halted and pm.get_queue_count(player_id, data) > 0):
         var hold_label := Label.new()
         hold_label.text = "On hold"
         hold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -681,9 +698,20 @@ func _on_repair_pressed() -> void:
         OrderSystem.set_generator(RepairOrderGenerator.new())
 
 
+func _on_power_pressed() -> void:
+    if OrderSystem.is_power_mode():
+        OrderSystem.cancel()
+    elif BuildingManager.is_build_mode or EntityPlacer.is_placing():
+        # The hotkey must not arm a mode under a building that waits to be placed.
+        _sync_action_buttons()
+    else:
+        OrderSystem.set_generator(PowerOrderGenerator.new())
+
+
 func _sync_action_buttons() -> void:
     sell_button.button_pressed = OrderSystem.is_sell_mode()
     repair_button.button_pressed = OrderSystem.is_repair_mode()
+    power_button.button_pressed = OrderSystem.is_power_mode()
 
 
 func _on_placing_mode_changed(_active: bool) -> void:

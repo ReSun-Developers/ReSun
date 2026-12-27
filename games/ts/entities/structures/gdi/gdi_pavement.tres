@@ -25,4 +25,3 @@ buildable_queue = "BuildingType"
 capturable = false
 crewed = false
 explodes = false
-toggle_power = false

@@ -67,6 +67,8 @@ func _ready():
     _draw_node = DrawNode.new()
     add_child(_draw_node)
 
+    add_child(SwitchedOffIcons.new())
+
     _connect_to_selection_manager()
 
 

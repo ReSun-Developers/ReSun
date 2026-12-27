@@ -395,6 +395,26 @@ func test_lost_depot_ends_the_repair() -> void:
         _teardown()
 
 
+func test_switched_off_depot_ends_the_repair() -> void:
+    _setup()
+    var depot := _spawn(DEPOT, Vector2i.ZERO)
+    var tank := _start_repair(depot)
+    var power := depot.get_node("PowerComponent") as PowerComponent
+    power.set_switched_off(true)
+    var credits := _credits()
+    _tick(STEP_TICKS * 4)
+    TestHelper.assert_true(not _repair(depot).is_repairing, "the depot stops working")
+    TestHelper.assert_eq(_missing(tank), DAMAGE - 3 * STEP, "the tank gets no more health")
+    TestHelper.assert_eq(_credits(), credits, "and its owner pays no more")
+    TestHelper.assert_eq(_click([tank], depot).orders.size(), 0, "nobody can be sent there")
+    power.set_switched_off(false)
+    _click([tank], depot)
+    TestHelper.assert_true(
+        _tick_until(func() -> bool: return _missing(tank) == 0, 1200), "on again, it is repaired"
+    )
+    _teardown()
+
+
 func test_new_order_ends_the_repair() -> void:
     for how: String in ["move", "attack", "stop"]:
         _setup()

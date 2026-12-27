@@ -126,7 +126,7 @@ func _ground_shroud_gate(target: Node3D, ground_pos: Vector3, modifiers: Diction
     return filtered
 
 
-## Sell/repair mode is derived from the active generator's type — no parallel
+## Sell/repair/power mode is derived from the active generator's type — no parallel
 ## booleans anywhere. is_action_mode() is the generic "not unit orders" query
 ## for gameplay guards (MouseHandler order routing, PauseMenu ESC handling),
 ## which must read these instead of any UI script's mode state.
@@ -136,6 +136,10 @@ func is_sell_mode() -> bool:
 
 func is_repair_mode() -> bool:
     return active_generator is RepairOrderGenerator
+
+
+func is_power_mode() -> bool:
+    return active_generator is PowerOrderGenerator
 
 
 func is_action_mode() -> bool:

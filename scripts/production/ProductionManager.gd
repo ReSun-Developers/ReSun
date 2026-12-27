@@ -12,6 +12,8 @@ signal production_paused(queue_key: String)
 ## (stalls) and once when it can pay again. The EVA "insufficient funds" trigger.
 signal production_stalled(queue_key: String)
 signal production_resumed(queue_key: String)
+## A factory came, left, was switched off or on, or became primary: `is_halted()` may differ.
+signal factories_changed
 
 ## queue_key → Array[ProductionQueue]
 var _queues: Dictionary = {}
@@ -80,6 +82,8 @@ func start_production(player_id: int, entity_data: EntityData, count: int = 1) -
         return false
 
     var key := _queue_key(player_id, queue_type)
+    if is_halted(key):
+        return false
     if not _queues.has(key):
         _queues[key] = []
     var queue: Array = _queues[key]
@@ -202,7 +206,7 @@ func _process(delta: float) -> void:
         if active >= queue.size():
             continue
         var item: ProductionQueue = queue[active] as ProductionQueue
-        if item.is_paused:
+        if item.is_paused or is_halted(key):
             continue
 
         var player_id := int(key.get_slice(":", 0))
@@ -348,12 +352,13 @@ func _spawn_unit(entity_data: EntityData, player_id: int) -> void:
             _add_ready_to_spawn(entity_data, player_id, "")
 
 
-## Single-pass factory search: returns the best spawn factory and raw matching
-## factory count. Callers that need the historical one-factory speed baseline
-## clamp the count at the speed lookup boundary.
+## Single-pass factory search: returns the best spawn factory, the raw matching
+## factory count and how many of them are switched off. Callers that need the
+## historical one-factory speed baseline clamp the count at the speed lookup boundary.
 func _find_factories(player_id: int, factory_type: String) -> Dictionary:
     var factories := get_tree().get_nodes_in_group("factories")
     var count := 0
+    var switched_off := 0
     var primary: Node3D = null
     var first_match: Node3D = null
     for f in factories:
@@ -366,6 +371,9 @@ func _find_factories(player_id: int, factory_type: String) -> Dictionary:
         if not factory_type in fc.produces:
             continue
         count += 1
+        if PowerComponent.is_switched_off_on(fc.get_parent()):
+            switched_off += 1
+            continue
         # A factory that folds up still carries its queue but releases no unit.
         if StructureTransitionComponent.is_active_on(fc.get_parent()):
             continue
@@ -373,7 +381,17 @@ func _find_factories(player_id: int, factory_type: String) -> Dictionary:
             primary = f.get_parent() as Node3D
         elif not first_match:
             first_match = f.get_parent() as Node3D
-    return {"factory": primary if primary else first_match, "count": count}
+    return {
+        "factory": primary if primary else first_match,
+        "count": count,
+        "switched_off": switched_off,
+    }
+
+
+## True while the player has factories for the queue and every one is switched off. The
+## queue keeps its items and goes on when one is switched on again.
+func is_halted(queue_key: String) -> bool:
+    return _get_production_speed(queue_key) <= 0.0
 
 
 ## Returns a free cell near the factory to spawn a unit, or null if none is free
@@ -407,7 +425,10 @@ func _get_production_speed(queue_key: String) -> float:
     # without a live factory. The raw count remains available to lifecycle
     # handling so zero factories can be distinguished from one.
     var factory_count: int = maxi(result.count, 1)
+    # As in the original, a switched-off factory still counts for the speed of the others.
     var speed: float = 1.0 + (factory_count - 1) * multiple_factory
+    if result.count > 0 and result.switched_off == result.count:
+        speed = 0.0
     # Low power slows (never halts) construction: multiply by the grid's
     # interpolated build rate.
     speed *= PowerGrid.get_build_rate(player_id)
@@ -459,6 +480,7 @@ func _on_factories_changed() -> void:
 
     for queue_key_variant in changed_keys.keys():
         production_cancelled.emit(String(queue_key_variant))
+    factories_changed.emit()
 
 
 ## Cancels every item in an unsupported queue through the normal refund path.

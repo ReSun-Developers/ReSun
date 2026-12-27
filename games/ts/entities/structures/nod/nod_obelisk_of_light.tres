@@ -30,4 +30,3 @@ crewed = false
 explodes = false
 power = -150
 powered = true
-toggle_power = false

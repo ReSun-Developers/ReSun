@@ -62,6 +62,9 @@ var _active_select_by_voice: Dictionary = {}
 ## of credits. Inert until an audio asset with this id is imported; the call
 ## below returns silently while it is absent.
 const EVA_INSUFFICIENT_FUNDS: String = "EVA_INSUFFICIENT_FUNDS"
+## EVA lines for a structure that the player switches off or on. Inert like the above.
+const EVA_BUILDING_OFFLINE: String = "EVA_BUILDING_OFFLINE"
+const EVA_BUILDING_ONLINE: String = "EVA_BUILDING_ONLINE"
 
 
 func _ready() -> void:
@@ -72,6 +75,7 @@ func _ready() -> void:
     GameContext.game_changed.connect(_on_game_changed)
     _load_from_context()
     ProductionManager.production_stalled.connect(_on_production_stalled)
+    BuildingManager.building_switched.connect(_on_building_switched)
 
 
 ## Announce a stalled build queue. Local player only, suppressed by the no-cost
@@ -81,9 +85,17 @@ func _on_production_stalled(queue_key: String) -> void:
         return
     if Cheats.no_cost:
         return
-    if get_audio_data(EVA_INSUFFICIENT_FUNDS) == null:
-        return
-    play_sound(EVA_INSUFFICIENT_FUNDS)
+    _play_eva(EVA_INSUFFICIENT_FUNDS)
+
+
+## Only the owner can switch a structure, so nobody else hears this.
+func _on_building_switched(_building: Node3D, is_on: bool) -> void:
+    _play_eva(EVA_BUILDING_ONLINE if is_on else EVA_BUILDING_OFFLINE)
+
+
+func _play_eva(id: String) -> void:
+    if get_audio_data(id) != null:
+        play_sound(id)
 
 
 ## Registers audio data from the active game's layer roots. Pulled at _ready

@@ -281,6 +281,40 @@ func test_clip_shows_only_during_the_charge_and_fits_it() -> void:
     _teardown()
 
 
+func test_switched_off_while_it_charges() -> void:
+    _setup(true)
+    var power := _obelisk.get_node("PowerComponent") as PowerComponent
+    _spawn("NOD_ADVANCED_POWER_PLANT", Vector2i(-8, 0), 1)
+    var local_player: int = PlayerManager._local_player_id
+    PlayerManager._local_player_id = 1
+    var record := _art()._first_role(AnimClipData.Role.CHARGE)
+    var node: Node3D = record["node"]
+    var damaged: Node3D = record["damaged_node"]
+    _combat.set_target(_spawn_target())
+    _tick(CHARGE / 2)
+    TestHelper.assert_true(node.visible, "fixture: it charges")
+    TestHelper.assert_true(_bm.switch_power(_obelisk, false), "its owner may switch it off")
+    TestHelper.assert_true(not power.is_online, "fixture: it is offline")
+    _tick(1)
+    TestHelper.assert_true(not node.visible and not damaged.visible, "dark with the next tick")
+    _tick(CHARGE * 2)
+    TestHelper.assert_eq(_shots.size(), 0, "no shot while it is off")
+    TestHelper.assert_true(not node.visible and not damaged.visible, "and it stays dark")
+
+    TestHelper.assert_true(_bm.switch_power(_obelisk, true), "and on again")
+    TestHelper.assert_true(power.is_online, "fixture: there is power for it")
+    PlayerManager._local_player_id = local_player
+    _tick(CHARGE / 2)
+    TestHelper.assert_true(node.visible, "it charges again")
+    var height := (node.get_node("Box") as Node3D).position.y
+    TestHelper.assert_true(absf(height - 0.5) < 0.05, "from the start: %s" % height)
+    TestHelper.assert_eq(_shots.size(), 0, "the old charge is gone")
+    _tick(CHARGE / 2 + 2)
+    TestHelper.assert_eq(_shots.size(), 1, "one shot after a whole charge")
+    TestHelper.assert_true(not node.visible, "dark after the shot")
+    _teardown()
+
+
 func test_charge_sound_plays_once_per_charge() -> void:
     _am.register_data_set("res://games/ts/audio/")
     var weapon := load("res://games/ts/weapons/laserfire.tres") as WeaponData
