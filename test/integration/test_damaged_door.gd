@@ -334,6 +334,44 @@ func test_blackout_stops_the_damaged_door() -> void:
     _teardown()
 
 
+## A factory works during a blackout as well, only slower, and its door opens for the units.
+func test_door_that_opens_during_a_blackout_does_not_stop_at_a_swap() -> void:
+    for path: String in [DOOR_DAMAGED, ""]:
+        _setup(
+            func(data: EntityData) -> void: data.art_data.animations[0].damaged_model_path = path
+        )
+        var has_damaged := not path.is_empty()
+        for factory: Node3D in [_factory, _intact]:
+            _art(factory)._on_power_state_changed(false)
+        _start_exit()
+        _run(0.25)
+        _assert_height("Door", false, 0.5, "opens in the dark")
+        _set_health(30)
+        _run(0.25)
+        _assert_height("Door", has_damaged, 1.0, "damaged, model '%s'" % path)
+        _set_health(100)
+        _run(0.25)
+        _assert_height("Door", false, 1.5, "repaired, model '%s'" % path)
+        _teardown()
+
+
+func test_door_that_opens_during_a_blackout_does_not_stop_after_the_buildup() -> void:
+    _setup(
+        func(data: EntityData) -> void:
+            data.art_data.animations.append(_clip(AnimClipData.Role.BUILDUP, BUILDUP))
+    )
+    _art(_factory)._on_power_state_changed(false)
+    _art(_factory).play_buildup()
+    TestHelper.assert_true(_art(_factory).is_building_up(), "fixture: the buildup plays")
+    _start_exit()
+    _run(0.25)
+    _art(_factory)._finish_buildup()
+    _run(0.25)
+    for part: String in ["Door", "Under"]:
+        _assert_height(part, false, 1.0, "goes on")
+    _teardown()
+
+
 func test_buildup_hides_the_damaged_door() -> void:
     _setup(
         func(data: EntityData) -> void:

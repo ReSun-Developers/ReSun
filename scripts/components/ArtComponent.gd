@@ -874,7 +874,9 @@ func _role_starts_visible(role: AnimClipData.Role) -> bool:
 ## clip plays; one-shot clips only pause on a blackout (they are event-driven and
 ## never auto-resume). The cover clip keeps playing: pausing BUILDUP would leave
 ## the structure hidden for good.
-func _apply_clip_state(record: Dictionary) -> void:
+## A factory goes on working during a blackout, so its door can start then. Only with
+## `stops_offline`, for the blackout itself, does a one-shot clip pause.
+func _apply_clip_state(record: Dictionary, stops_offline: bool = false) -> void:
     var entry: AnimClipData = record.get("entry")
     if entry == null:
         return
@@ -900,7 +902,7 @@ func _apply_clip_state(record: Dictionary) -> void:
         elif _role_starts_visible(entry.role) or is_producing or record.get("shown", false):
             _show_variant(record, true)
         if not powered and not is_same(record, _cover):
-            if one_shot != null and one_shot.is_playing():
+            if stops_offline and one_shot != null and one_shot.is_playing():
                 one_shot.pause()
         elif powered and record.has("playing"):
             _set_player_running(one_shot, record["playing"], true)
@@ -960,7 +962,7 @@ func _on_power_state_changed(is_online: bool) -> void:
     _power_online = is_online
     refresh_visual()
     for record in _clips:
-        _apply_clip_state(record)
+        _apply_clip_state(record, true)
 
 
 func _on_health_changed(_new_health: int, _old_health: int) -> void:
@@ -1183,7 +1185,7 @@ func play_clip(role: AnimClipData.Role, clip_name: String = "", loop: bool = fal
         record["playing"] = anim_name
         record["requested"] = clip_name
         record["shown"] = true
-        _apply_clip_state(record)
+        _apply_clip_state(record, true)
     return plays
 
 

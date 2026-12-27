@@ -284,6 +284,10 @@ The damaged model of a `DOOR` or `UNDER_DOOR` clip SHALL always be at the same s
 - **WHEN** a damaged factory gives out the next unit while its door is still open
 - **THEN** the damaged door stays open
 
+#### Scenario: Damaged during a blackout
+- **WHEN** the door opens for a unit while the factory is without power, and the factory drops to half health
+- **THEN** the door goes on opening
+
 #### Scenario: No damaged door
 - **WHEN** a factory whose `DOOR` clip has no `damaged_model_path` drops to half health
 - **THEN** its intact door stays and goes on
