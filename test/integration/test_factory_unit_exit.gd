@@ -352,6 +352,35 @@ func test_unit_with_another_order_goes_there_and_not_to_the_rally_point() -> voi
     _teardown()
 
 
+## Inside there is no way to the goal yet, so the order is carried out after the exit.
+func test_order_given_inside_the_building_is_followed_after_the_exit() -> void:
+    for goal: Vector2i in [HOME + Vector2i(6, 12), HOME + Vector2i(-4, 1)]:
+        _setup()
+        var unit := _run_into("delay")
+        _mover(unit).player_move(CellUtil.cell_to_world(goal), null, TerrainSystem)
+        _run(DT * 3)
+        TestHelper.assert_eq(_cell(unit), HOME + Vector2i(1, 1), "fixture: no way out yet")
+        if _run_until_count(2):
+            _run(30.0)
+        TestHelper.assert_eq(_cell(unit), goal, "where the player has sent it")
+        TestHelper.assert_eq(_cell(_units.back()), FAR, "the next one goes to the rally point")
+        _teardown()
+
+
+func test_last_order_given_on_the_way_out_counts() -> void:
+    _setup()
+    var unit := _run_into("delay")
+    var first := HOME + Vector2i(6, 12)
+    var last := HOME + Vector2i(8, -8)
+    _mover(unit).player_move(CellUtil.cell_to_world(first), null, TerrainSystem)
+    _run_until(func() -> bool: return _cell(unit).x > HOME.x + 2, "it is on the bib")
+    _mover(unit).player_move(CellUtil.cell_to_world(last), null, TerrainSystem)
+    if _run_until_count(2):
+        _run(30.0)
+    TestHelper.assert_eq(_cell(unit), last, "not to the first goal")
+    _teardown()
+
+
 func test_unit_that_stops_inside_is_sent_out_again() -> void:
     _setup()
     var unit := _run_into("exit")

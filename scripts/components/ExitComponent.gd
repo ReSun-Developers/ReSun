@@ -30,6 +30,8 @@ var _is_leaving: bool = false
 var _delay_timer: float = 0.0
 ## Null when the unit has got another order.
 var _rally_component: RallyPointComponent = null
+## Goal (Vector3) of an order that the unit can only follow once it is out, or null.
+var _next_goal: Variant = null
 
 
 func configure(data: EntityData) -> void:
@@ -55,6 +57,7 @@ func _process(delta: float) -> void:
         var cell := CellUtil.world_to_cell(_unit.global_position)
         if SpatialHash.instance.is_bib_cell(cell):
             _rally_component = null
+            _next_goal = null
             _finish_exit(_unit)
         else:
             _delay_timer = RETRY_SECONDS
@@ -74,6 +77,7 @@ func on_unit_produced(unit: Node3D) -> void:
     _watch_orders(false)
     _unit = unit
     _is_leaving = true
+    _next_goal = null
     _rally_component = building.get_node_or_null("RallyPointComponent") as RallyPointComponent
     _watch_orders(true)
 
@@ -124,12 +128,19 @@ func _watch_orders(on: bool) -> void:
         return
     if on:
         mc.movement_started.connect(_on_other_order)
+        mc.order_blocked_inside.connect(_on_order_blocked_inside)
     else:
         mc.movement_started.disconnect(_on_other_order)
+        mc.order_blocked_inside.disconnect(_on_order_blocked_inside)
+
+
+func _on_order_blocked_inside(target: Vector3) -> void:
+    _next_goal = target
 
 
 func _on_other_order() -> void:
     _rally_component = null
+    _next_goal = null
     _delay_timer = 0.0
 
 
@@ -137,15 +148,18 @@ func _on_other_order() -> void:
 ## own business.
 func _finish_exit(unit: Node3D) -> void:
     _watch_orders(false)
-    var rally := _rally_component
+    var goal: Variant = _next_goal
+    if goal == null and _rally_component and _rally_component.has_rally_point():
+        goal = _rally_component.get_target_position()
     _unit = null
     _is_leaving = false
     _delay_timer = 0.0
     _rally_component = null
-    if unit and rally and rally.has_rally_point():
+    _next_goal = null
+    if unit and goal != null:
         var mc := _mover_of(unit)
         if mc:
-            mc.move_to(rally.get_target_position())
+            mc.move_to(goal)
     exit_completed.emit()
 
 
