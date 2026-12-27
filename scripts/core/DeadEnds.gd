@@ -22,7 +22,8 @@ static var _stamp: Vector3i = Vector3i.ZERO
 ## dictionary. It is the same way when the unit can walk straight to the start of the
 ## remembered search, and from its goal straight to the other one. A cell that was closed
 ## for that search and is open for this unit can be a way out, so then it does not count:
-## units may have left, and gates and infantry do not stop everybody.
+## units may have left, and gates and infantry do not stop everybody. `goal_offset` 0 only
+## takes a search for this very goal.
 static func find(
     mover: Locomotor,
     start: Vector2i,
@@ -30,13 +31,14 @@ static func find(
     goal: Vector2i,
     goal_level: int,
     blocked: Dictionary,
+    goal_offset: int = MAX_GOAL_OFFSET,
 ) -> Dictionary:
     _drop_outdated()
     for entry in _entries:
         if (
             entry["mover"] == mover
             and _is_near(start, entry["start"], MAX_START_OFFSET)
-            and _is_near(goal, entry["goal"], MAX_GOAL_OFFSET)
+            and _is_near(goal, entry["goal"], goal_offset)
             and has_straight_way(
                 mover, start, start_level, entry["start"], entry["start_level"], blocked
             )

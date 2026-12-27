@@ -1,0 +1,187 @@
+extends Node
+
+# Where a unit goes that cannot stay on the ordered cell: with a crowd, a wall or water around
+# that cell (#648).
+
+const MAP: Vector2i = Vector2i(64, 64)
+const CELL: Vector2i = Vector2i(60, 60)
+const DT: float = 1.0 / 60.0
+const TANK: String = "GDI_WOLVERINE"
+const SOLDIER: String = "GDI_LIGHT_INFANTRY"
+
+var _units: Array[Node3D] = []
+var _buildings: Array[Vector2i] = []
+
+
+func _setup() -> void:
+    _teardown()
+    # The speeds are random.
+    seed(1)
+
+
+func _teardown() -> void:
+    DeadEnds.clear()
+    for unit in _units:
+        if is_instance_valid(unit):
+            unit.free()
+    _units.clear()
+    SpatialHash.instance.unregister_building_cells(_buildings)
+    _buildings.clear()
+    SpatialHash.instance.clear_reservations()
+    SpatialHash.instance.rebuild()
+    CellReservation.instance.clear()
+    TerrainSystem.init_grid(MAP.x, MAP.y)
+    TerrainSystem.clear()
+
+
+## Cells are offsets from CELL everywhere below.
+func _spawn(id: String, offset: Vector2i) -> Node3D:
+    var info := {
+        "world_pos": CellUtil.cell_to_world(CELL + offset),
+        "player_id": 0,
+        "parent": (Engine.get_main_loop() as SceneTree).root,
+    }
+    var unit := EntityFactory.spawn(id, info) as Node3D
+    _units.append(unit)
+    SpatialHash.instance.rebuild()
+    return unit
+
+
+func _build(offsets: Array[Vector2i]) -> void:
+    for offset in offsets:
+        _buildings.append(CELL + offset)
+    SpatialHash.instance.register_building_cells(_buildings)
+
+
+## The river leaves no way round: it goes across the whole map.
+func _dig_river(x: int, width: int) -> void:
+    for z in MAP.y * 2:
+        for i in width:
+            TerrainSystem.set_land_type(Vector2i(CELL.x + x + i, z), "water")
+
+
+func _mc(unit: Node3D) -> MovementController:
+    return unit.get_node("MovementController") as MovementController
+
+
+func _cell(unit: Node3D) -> Vector2i:
+    return CellUtil.world_to_cell(unit.global_position) - CELL
+
+
+func _destination(unit: Node3D) -> Vector2i:
+    return CellUtil.world_to_cell(_mc(unit).get_target_position()) - CELL
+
+
+static func _distance(offset: Vector2i) -> int:
+    return maxi(absi(offset.x), absi(offset.y))
+
+
+func _square(radius: int) -> Array[Vector2i]:
+    var offsets: Array[Vector2i] = []
+    for x in range(-radius, radius + 1):
+        for z in range(-radius, radius + 1):
+            offsets.append(Vector2i(x, z))
+    return offsets
+
+
+## Ticks all units until they rest. Returns whether they do. `each_tick` sees every step.
+func _drive(seconds: float, each_tick: Callable = Callable()) -> bool:
+    for i in int(seconds / DT):
+        SpatialHash.instance._physics_process(DT)
+        for unit in _units:
+            _mc(unit).tick(DT)
+        if each_tick.is_valid():
+            each_tick.call()
+        if _units.all(func(unit: Node3D) -> bool: return _mc(unit).is_idle()):
+            return true
+    return false
+
+
+func test_tank_that_loses_its_cell_again_stays_next_to_the_ordered_one() -> void:
+    _setup()
+    _spawn("GDI_TITAN", Vector2i.ZERO)
+    var tank := _spawn(TANK, Vector2i(-8, 0))
+    _mc(tank).move_to(CellUtil.cell_to_world(CELL))
+    TestHelper.assert_eq(_destination(tank), Vector2i(-1, 0), "fixture: beside the ordered cell")
+    _drive(1.5)
+    TestHelper.assert_true(_cell(tank).x in [-6, -5, -4, -3], "fixture: %s" % _cell(tank))
+    # The cells in front of the ordered one are taken now, those behind them are not.
+    for z in [-1, 0, 1]:
+        _spawn("GDI_TITAN", Vector2i(-1, z))
+    var at_rest := _drive(30.0)
+    var rest := _cell(tank)
+    _teardown()
+    TestHelper.assert_true(at_rest, "it comes to rest")
+    TestHelper.assert_eq(_distance(rest), 1, "next to the ordered cell: %s" % rest)
+
+
+func test_unit_sent_into_a_large_crowd_goes_to_its_edge() -> void:
+    _setup()
+    # More than a search for a way to the middle could get around: that one costs the most.
+    _build(_square(5))
+    var tank := _spawn(TANK, Vector2i(-12, 0))
+    var searches := Pathfinder.find_path_call_count
+    _mc(tank).move_to(CellUtil.cell_to_world(CELL))
+    searches = Pathfinder.find_path_call_count - searches
+    var destination := _destination(tank)
+    _teardown()
+    TestHelper.assert_eq(destination, Vector2i(-6, 0), "the first free cell on its side")
+    TestHelper.assert_eq(searches, 0, "and it drives straight there")
+
+
+func test_group_finds_the_way_round_a_wall() -> void:
+    _setup()
+    # A wall around the goal, open on the side away from the group.
+    var wall: Array[Vector2i] = []
+    for offset in _square(6):
+        if _distance(offset) == 6 and offset != Vector2i(-6, 0):
+            wall.append(offset)
+    _build(wall)
+    for i in 12:
+        _spawn(TANK, Vector2i(9 + 2 * (i / 4), 2 * (i % 4) - 3))
+    for unit in _units:
+        _mc(unit).move_to(CellUtil.cell_to_world(CELL))
+    var at_rest := _drive(60.0)
+    var outside := _units.map(_cell).filter(func(c: Vector2i) -> bool: return _distance(c) > 6)
+    _teardown()
+    TestHelper.assert_true(at_rest, "all come to rest")
+    TestHelper.assert_eq(outside, [], "nobody stays outside: there is a way in for all")
+
+
+func test_group_sent_to_a_river_bank_stays_on_this_side() -> void:
+    for id: String in [TANK, SOLDIER]:
+        _setup()
+        _dig_river(1, 1)
+        for i in 12:
+            _spawn(id, Vector2i(-8 - 2 * (i / 4), 2 * (i % 4) - 3))
+        var searches := Pathfinder.find_path_call_count
+        for unit in _units:
+            _mc(unit).move_to(CellUtil.cell_to_world(CELL))
+        searches = Pathfinder.find_path_call_count - searches
+        var destinations := _units.map(_destination)
+        var at_rest := _drive(60.0)
+        var cells := _units.map(_cell)
+        _teardown()
+        var is_wrong := func(c: Vector2i) -> bool: return c.x > 0 or _distance(c) > 4
+        TestHelper.assert_eq(destinations.filter(is_wrong), [], "%s: sent to this bank" % id)
+        TestHelper.assert_eq(searches, 0, "%s: without a search across the river" % id)
+        TestHelper.assert_true(at_rest, "%s: all come to rest" % id)
+        TestHelper.assert_eq(cells.filter(is_wrong), [], "%s: they rest on it" % id)
+
+
+func test_tank_that_centres_itself_forgets_its_last_order() -> void:
+    _setup()
+    var tank := _spawn(TANK, Vector2i.ZERO)
+    _mc(tank).move_to(CellUtil.cell_to_world(CELL + Vector2i(-14, 14)))
+    _mc(tank).tick(DT)
+    _mc(tank).stop()
+    TestHelper.assert_true(_mc(tank).is_idle(), "fixture: that order is over")
+    tank.global_position += Vector3(0.3, 0.0, 0.0) * CellUtil.CELL_SIZE
+    _spawn("GDI_TITAN", Vector2i.ZERO)
+    # As before it deploys. The other one has taken the cell.
+    _mc(tank).move_to_point(CellUtil.cell_to_world(CELL))
+    var at_rest := _drive(40.0)
+    var rest := _cell(tank)
+    _teardown()
+    TestHelper.assert_true(at_rest, "it comes to rest")
+    TestHelper.assert_eq(_distance(rest), 1, "beside the cell: %s" % rest)

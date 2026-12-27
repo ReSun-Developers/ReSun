@@ -11,8 +11,12 @@ count, units that share cells SHALL NOT claim cells against each other, and an e
 
 Every search for a free cell during a move SHALL go around the cell that was ordered, or around the
 end of the way when the ordered cell cannot be reached. Of the free cells in the innermost ring that
-has one, the unit SHALL take the nearest to itself. When the way to such a replacement closes and
-the unit already is within the relocation radius of the ordered cell, it SHALL stay where it is.
+has one, the unit SHALL take the nearest to itself. A cell whose terrain does not carry the unit
+SHALL NOT count as free. Cells within 4 cells to which a straight way leads from the ordered cell
+SHALL go first, and any other cell within 12 cells SHALL only be taken when there is none. When the
+way to such a replacement closes and the unit already is within the relocation radius of the ordered
+cell, it SHALL stay where it is. A unit that is farther away and finds no way to the replacement
+SHALL drive to the ordered cell first, when nobody rests there and there is a way to it.
 
 #### Scenario: Large group
 - **WHEN** 20 vehicles are ordered to one cell in open terrain
@@ -25,6 +29,14 @@ the unit already is within the relocation radius of the ordered cell, it SHALL s
 #### Scenario: Claim ends
 - **WHEN** the first vehicle is stopped, destroyed, loaded or sent elsewhere, and then a second one is ordered to the cell
 - **THEN** the second one drives to the ordered cell
+
+#### Scenario: Group in front of a wall
+- **WHEN** a group is ordered to a cell behind a wall whose only gap is on the far side, and there is a way to that cell
+- **THEN** all of them get behind the wall
+
+#### Scenario: River bank
+- **WHEN** a group is ordered to a cell beside a river
+- **THEN** all of them come to rest on that side, and none in the water
 
 ### Requirement: New path for a cell on the way
 

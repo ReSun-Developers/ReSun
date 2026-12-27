@@ -28,6 +28,8 @@ const REPULSION_STRENGTH: float = 0.1
 ## flies there, so it may go farther than a unit that has to find a way.
 const RELOCATION_RADIUS: int = 4
 const JUMPJET_RELOCATION_RADIUS: int = 12
+## For a crowd that fills all cells within RELOCATION_RADIUS.
+const CROWD_RELOCATION_RADIUS: int = 12
 ## Taken landing places in a row after which a jumpjet ends its move in the air.
 const MAX_LANDING_RETRIES: int = 5
 
@@ -880,6 +882,35 @@ func _set_target_position(
         )
         path = routed["path"]
         path_levels = routed["levels"]
+        var way_end := CellUtil.world_to_cell(
+            _parent.global_position if path.is_empty() else path[-1]
+        )
+        if (
+            not exact_target
+            and way_end != target_cell
+            and _can_go_to_ordered_cell(target_cell, end_level, blocked)
+        ):
+            # A search has a limit, and this cell may lie just beyond it: behind a wall the
+            # cell on the side of the unit has the longest way round. The unit can also look
+            # for its place once it gets to the ordered cell.
+            routed = _greedy_or_search_path(
+                CellUtil.cell_to_world(_ordered_cell),
+                _ordered_cell,
+                blocked,
+                unblock_buildings,
+                cost_cache,
+                terrain,
+                end_level,
+                0
+            )
+            var way: PackedVector3Array = routed["path"]
+            if not way.is_empty() and CellUtil.world_to_cell(way[-1]) == _ordered_cell:
+                path = way
+                path_levels = routed["levels"]
+                target_cell = _ordered_cell
+                target = CellUtil.cell_to_world(target_cell)
+                if _shares_cell:
+                    _assign_sub_slot_at_cell(target_cell, end_level)
         if (
             path.is_empty()
             and not _shares_cell
@@ -1132,6 +1163,8 @@ func move_to_point(target: Vector3, internal: bool = false) -> void:
     var full_path := PackedVector3Array([_parent.global_position, target])
     var full_levels := PackedInt32Array([_surface_level, _surface_level])
     full_path[1].y = TerrainSystem.get_height_at_world_smooth(target)
+    if not internal:
+        _ordered_cell = CellUtil.world_to_cell(target)
     _waypoints = full_path
     _waypoint_levels = full_levels
     _has_sub_slot = false
@@ -1171,6 +1204,7 @@ func _greedy_or_search_path(
     cost_cache: Pathfinder.PathCostCache,
     terrain: Node = null,
     end_level: int = 0,
+    dead_end_offset: int = DeadEnds.MAX_GOAL_OFFSET,
 ) -> Dictionary:
     const GREEDY_BUDGET: int = 64
     # Cells that another unit's end may be closer without being worth the way.
@@ -1226,7 +1260,13 @@ func _greedy_or_search_path(
     )
     if can_share:
         dead_end = DeadEnds.find(
-            _locomotor_data, current, current_level, target_cell, end_level, blocked
+            _locomotor_data,
+            current,
+            current_level,
+            target_cell,
+            end_level,
+            blocked,
+            dead_end_offset
         )
     if not dead_end.is_empty():
         # Another unit has just found out that there is no way. Go where it was sent, or
@@ -1671,15 +1711,26 @@ func _is_way_closed(seg: int) -> bool:
     return false
 
 
+## True when the unit was sent to `target_cell` in place of the ordered one, and could also
+## go to that one first: it is not near it yet, and nobody rests there.
+func _can_go_to_ordered_cell(target_cell: Vector2i, level: int, blocked: Dictionary) -> bool:
+    return (
+        target_cell != _ordered_cell
+        and not _is_near_ordered_cell()
+        and not blocked.has(CellUtil.cell_level_key(_ordered_cell, level))
+        and not (_shares_cell and _is_cell_unavailable_for_sub_slot(_ordered_cell, level))
+    )
+
+
+func _is_near_ordered_cell() -> bool:
+    var apart := CellUtil.world_to_cell(_parent.global_position) - _ordered_cell
+    return maxi(absi(apart.x), absi(apart.y)) <= RELOCATION_RADIUS
+
+
 ## Ends the move here when the unit is close to the ordered cell and was only on its way to a
 ## replacement for it that cannot be reached: this cell is as good.
 func _settle_here(target_cell: Vector2i) -> bool:
-    var apart := CellUtil.world_to_cell(_parent.global_position) - _ordered_cell
-    if (
-        target_cell == _ordered_cell
-        or maxi(absi(apart.x), absi(apart.y)) > RELOCATION_RADIUS
-        or not _take_stand()
-    ):
+    if target_cell == _ordered_cell or not _is_near_ordered_cell() or not _take_stand():
         return false
     move_to_point(_stand_position, true)
     return true
@@ -2146,6 +2197,8 @@ func find_nearest_free_cell(
             Vector2(gap.x, gap.z).length() > limit
             or claimed.has(CellUtil.cell_level_key(c, _level_on_cell(c)))
             or _is_no_place_to_stay(c)
+            # A jumpjet also fires from above the water.
+            or (not _is_jumpjet and not _can_rest_on(c, _level_on_cell(c)))
             or (_shares_cell and not _is_jumpjet and _is_cell_unavailable_for_sub_slot(c))
         )
     var free := _spiral_bounded(cell, false, is_unfit, true)
@@ -2167,16 +2220,30 @@ func _find_nearest_free_idle_cell(
     cell: Vector2i, bounded: bool = false, level: int = -1
 ) -> Vector2i:
     var claimed := _get_claimed_cells()
-    return _spiral_bounded(
-        cell,
-        bounded,
-        func(c: Vector2i) -> bool:
-            var query_level: int = level if level >= 0 else _level_on_cell(c)
-            return (
-                claimed.has(CellUtil.cell_level_key(c, query_level))
-                or _is_no_place_to_stay(c, query_level)
+    var is_taken := func(c: Vector2i) -> bool:
+        var query_level: int = level if level >= 0 else _level_on_cell(c)
+        return (
+            claimed.has(CellUtil.cell_level_key(c, query_level))
+            or _is_no_place_to_stay(c, query_level)
+            or not _can_rest_on(c, query_level)
+        )
+    # Rather on this side of a river or a wall than on the other.
+    var buildings: Dictionary = SpatialHash.instance.get_building_cells() if level <= 0 else {}
+    var center_level: int = level if level >= 0 else _level_on_cell(cell)
+    var is_cut_off := func(c: Vector2i) -> bool:
+        var to_level: int = level if level >= 0 else _level_on_cell(c)
+        return (
+            is_taken.call(c)
+            or not DeadEnds.has_straight_way(
+                _locomotor_data, cell, center_level, c, to_level, buildings
             )
-    )
+        )
+    var free := _spiral_bounded(cell, bounded, is_cut_off)
+    if not is_taken.call(free):
+        return free
+    # Without a free cell the unit would be sent to the taken one, and a search for a way
+    # there costs the most: it goes on until its limit.
+    return _spiral_bounded(cell, bounded, is_taken, _attack_approach, CROWD_RELOCATION_RADIUS)
 
 
 ## Cells to which other units are on their way and where this one could not stay with them,
@@ -2222,9 +2289,12 @@ func _find_nearest_free_sub_slot_cell(
 ## behavior, except jumpjets: no missing path stops them at the edge. They land
 ## inside the order area, and stay on the map when they look for a place to fire from.
 func _spiral_bounded(
-    cell: Vector2i, bounded: bool, is_occupied: Callable, to_fire: bool = _attack_approach
+    cell: Vector2i,
+    bounded: bool,
+    is_occupied: Callable,
+    to_fire: bool = _attack_approach,
+    radius: int = JUMPJET_RELOCATION_RADIUS if _is_jumpjet else RELOCATION_RADIUS
 ) -> Vector2i:
-    var radius := JUMPJET_RELOCATION_RADIUS if _is_jumpjet else RELOCATION_RADIUS
     var own_cell := CellUtil.world_to_cell(_parent.global_position)
     if not bounded and not _is_jumpjet:
         return CellUtil.spiral_nearest_free(cell, radius, is_occupied, own_cell)
@@ -2246,11 +2316,12 @@ func _spiral_bounded(
 ## cliff, which no missing path keeps the jumpjet away from.
 func _is_destination_unusable(cell: Vector2i, level: int = -1) -> bool:
     var query_level: int = level if level >= 0 else _level_on_cell(cell)
-    return not _can_land_on(cell, query_level) or _is_no_place_to_stay(cell, query_level)
+    return not _can_rest_on(cell, query_level) or _is_no_place_to_stay(cell, query_level)
 
 
-func _can_land_on(cell: Vector2i, level: int) -> bool:
-    if not _is_jumpjet or not _locomotor_data:
+## True when the ground of the cell, or its deck at `level`, carries the unit.
+func _can_rest_on(cell: Vector2i, level: int) -> bool:
+    if not _locomotor_data:
         return true
     if level > 0:
         return _cell_has_surface(cell, level)
@@ -2265,7 +2336,7 @@ func _find_landing_cell(cell: Vector2i, bounded: bool, level: int) -> Vector2i:
 
 func _is_cell_unavailable_for_sub_slot(cell: Vector2i, level: int = -1) -> bool:
     var query_level: int = level if level >= 0 else _level_on_cell(cell)
-    if not _can_land_on(cell, query_level):
+    if not _can_rest_on(cell, query_level):
         return true
     if SpatialHash.instance.is_cell_blocked(cell, query_level):
         return true
