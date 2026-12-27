@@ -723,7 +723,7 @@ func _set_target_position(
         if _shares_cell and not keep_zone:
             # Never fly into an occupied landing cell: relocate up front, like
             # the ground branch, before booking so arrival is clean.
-            if _is_cell_occupied(target_cell, end_level):
+            if _is_destination_unusable(target_cell, end_level):
                 var free := _find_nearest_free_idle_cell(target_cell, bounded, end_level)
                 target = CellUtil.cell_to_world(free)
                 target_cell = free
@@ -743,7 +743,13 @@ func _set_target_position(
         # Ground move: normal infantry booking, then walk pathfinding.
         # Exact-target moves (boarding) keep the occupied destination and walk
         # a straight final leg onto it instead of relocating.
-        if not exact_target and _is_cell_occupied(target_cell, end_level):
+        # An attack approach keeps a stop on bad ground: it ends in the air there.
+        var relocates := (
+            _is_cell_occupied(target_cell, end_level)
+            if keep_zone
+            else _is_destination_unusable(target_cell, end_level)
+        )
+        if not exact_target and relocates:
             var free := _find_nearest_free_idle_cell(target_cell, bounded, end_level)
             target = CellUtil.cell_to_world(free)
             target_cell = free
@@ -1288,21 +1294,28 @@ func _handle_moving_movement(delta: float) -> void:
         # the range circle and make it bounce back. Only landing moves (and ground
         # movers) re-target off a blocked cell.
         var airborne_hold := is_airborne_jumpjet() and not _land_on_arrival
-        if not airborne_hold and not _exact_target and _is_cell_occupied(final_cell):
+        var cannot_stop := (
+            _is_destination_unusable(final_cell, _destination_level())
+            if _land_on_arrival
+            else _is_cell_occupied(final_cell)
+        )
+        if not airborne_hold and not _exact_target and cannot_stop:
             if _is_jumpjet:
                 # A jumpjet can fly: don't freeze waiting for the cell to clear,
                 # glide to the nearest free cell instead (keeping its zone intent).
-                var free_cell := _find_nearest_free_idle_cell(final_cell)
+                var level := _destination_level()
+                var free_cell := _find_nearest_free_idle_cell(final_cell, false, level)
                 _landing_retries += 1
-                if _landing_retries > MAX_LANDING_RETRIES or _is_cell_occupied(free_cell):
+                if (
+                    _landing_retries > MAX_LANDING_RETRIES
+                    or _is_destination_unusable(free_cell, level)
+                ):
                     # Nowhere to land: the order ends here, hovering.
                     _land_on_arrival = false
                     _apply_zone_desire(VerticalState.AIR)
                     _end_move(final_cell, true)
                     return
-                _retarget(
-                    CellUtil.cell_to_world(free_cell), not _land_on_arrival, _destination_level()
-                )
+                _retarget(CellUtil.cell_to_world(free_cell), not _land_on_arrival, level)
             else:
                 _state = State.WAIT
             return
@@ -1648,6 +1661,21 @@ func _is_cell_occupied(cell: Vector2i, level: int = -1) -> bool:
     return occ.shared_count > 0 or occ.shared_moving
 
 
+## True when a move must not end on the cell: it is taken, or a jumpjet, which no
+## missing path keeps away from water and cliffs, could not stand there.
+func _is_destination_unusable(cell: Vector2i, level: int = -1) -> bool:
+    var query_level: int = level if level >= 0 else _level_on_cell(cell)
+    return not _can_land_on(cell, query_level) or _is_cell_occupied(cell, query_level)
+
+
+func _can_land_on(cell: Vector2i, level: int) -> bool:
+    if not _is_jumpjet or not _locomotor_data:
+        return true
+    if level > 0:
+        return _cell_has_surface(cell, level)
+    return Pathfinder._is_terrain_passable(_locomotor_data, TerrainSystem.get_land_type(cell), cell)
+
+
 ## Nearest passable cell to `cell`: the cell itself when passable, otherwise a
 ## spiral search for the closest free cell. Considers blocked cells, building
 ## footprints, and present units. Public for chasing destinations
@@ -1667,7 +1695,7 @@ func _find_nearest_free_idle_cell(
     cell: Vector2i, bounded: bool = false, level: int = -1
 ) -> Vector2i:
     return _spiral_bounded(
-        cell, bounded, func(c: Vector2i) -> bool: return _is_cell_occupied(c, level)
+        cell, bounded, func(c: Vector2i) -> bool: return _is_destination_unusable(c, level)
     )
 
 
@@ -1684,10 +1712,10 @@ func _find_nearest_free_sub_slot_cell(
 ## `BoundsSystem.ORDER_EDGE_INSET`, see `BoundsSystem.is_in_order_area`) count
 ## as occupied so an occupied-cell sidestep can't push the destination past the
 ## margin. AI/auto controllers leave `bounded` false and keep unbounded
-## behavior.
+## behavior, except jumpjets: no missing path stops them at the edge.
 func _spiral_bounded(cell: Vector2i, bounded: bool, is_occupied: Callable) -> Vector2i:
     var radius := JUMPJET_RELOCATION_RADIUS if _is_jumpjet else RELOCATION_RADIUS
-    if not bounded:
+    if not bounded and not _is_jumpjet:
         return CellUtil.spiral_first_free(cell, radius, is_occupied)
     return CellUtil.spiral_first_free(
         cell,
@@ -1701,6 +1729,8 @@ func _spiral_bounded(cell: Vector2i, bounded: bool, is_occupied: Callable) -> Ve
 
 func _is_cell_unavailable_for_sub_slot(cell: Vector2i, level: int = -1) -> bool:
     var query_level: int = level if level >= 0 else _level_on_cell(cell)
+    if not _can_land_on(cell, query_level):
+        return true
     if SpatialHash.instance.is_cell_blocked(cell, query_level):
         return true
     var key := CellUtil.cell_key(cell)

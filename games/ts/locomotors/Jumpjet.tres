@@ -12,6 +12,7 @@ terrain_speeds = {
 "green": 1.0,
 "mold": 1.0,
 "pavement": 1.0,
+"railroad": 1.11,
 "resource": 0.9,
 "road": 1.11,
 "rough": 0.89,

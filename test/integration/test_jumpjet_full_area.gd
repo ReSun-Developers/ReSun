@@ -69,8 +69,12 @@ func _is_settled(mover: MovementController) -> bool:
 
 ## Orders the unit to the centre and ticks until it settled for a whole second.
 func _order_to_centre(mover: MovementController) -> Dictionary:
+    return _order_to(mover, CENTER)
+
+
+func _order_to(mover: MovementController, cell: Vector2i) -> Dictionary:
     var paths := mover._path_generation
-    mover.move_to(CellUtil.cell_to_world(CENTER))
+    mover.move_to(CellUtil.cell_to_world(cell))
     var settled := 0
     var ticks := 0
     while settled < 60 and ticks < 60 * 40:
@@ -181,3 +185,70 @@ func test_group_into_a_full_block_all_settle() -> void:
     _teardown()
     TestHelper.assert_eq(settled, 6, "every unit settles")
     TestHelper.assert_true(most_paths <= MAX_PATHS, "at most %d paths" % most_paths)
+
+
+## Every cell from `inner` to `outer` cells away from the target gets this land type.
+func _paint_ring(inner: int, outer: int, land: String) -> void:
+    for x in range(-outer, outer + 1):
+        for z in range(-outer, outer + 1):
+            if maxi(absi(x), absi(z)) >= inner:
+                _ts.set_land_type(CENTER + Vector2i(x, z), land)
+
+
+## Distance of the landing cell from the target, or -1 when it did not land.
+func _landing_distance(result: Dictionary) -> int:
+    if not result["settled"] or result["zone"] != GROUND:
+        return -1
+    var offset: Vector2i = result["offset"]
+    return maxi(absi(offset.x), absi(offset.y))
+
+
+func test_no_landing_on_ground_it_cannot_stand_on() -> void:
+    # The same block with clear ground around it as control.
+    for land: String in ["clear", "water", "cliff"]:
+        for start: Vector2i in STARTS:
+            _setup()
+            _fill(4)
+            _paint_ring(5, 6, land)
+            var result := _order_to_centre(_spawn(start))
+            _teardown()
+            var expected := 5 if land == "clear" else 7
+            var label := "%s from %s" % [land, start]
+            TestHelper.assert_eq(_landing_distance(result), expected, "lands beyond it, " + label)
+            TestHelper.assert_true(result["paths"] <= MAX_PATHS, "few paths, " + label)
+
+
+func test_order_onto_a_lake_ends_on_the_shore_or_in_a_hover() -> void:
+    for radius: int in [3, 15]:
+        for start: Vector2i in STARTS:
+            _setup()
+            _paint_ring(0, radius, "water")
+            var result := _order_to_centre(_spawn(start - Vector2i(6, 0)))
+            _teardown()
+            var label := "lake radius %d from %s" % [radius, start]
+            TestHelper.assert_true(result["settled"], "it settles, " + label)
+            if radius == 3:
+                TestHelper.assert_eq(_landing_distance(result), 4, "on the shore, " + label)
+            else:
+                TestHelper.assert_eq(result["zone"], AIR, "no shore in reach, " + label)
+
+
+func test_landing_place_is_inside_the_order_area() -> void:
+    _setup()
+    # The corner of the map with the smallest x, all cells around it taken.
+    var target := CENTER
+    while BoundsSystem.is_in_order_area(target + Vector2i(-1, 1)):
+        target += Vector2i(-1, 1)
+    for x in range(-4, 5):
+        for z in range(-4, 5):
+            if BoundsSystem.is_in_order_area(target + Vector2i(x, z)):
+                _taken.append(target + Vector2i(x, z))
+    _sh.register_building_cells(_taken)
+    var result := _order_to(_spawn(Vector2i(-20, 20)), target)
+    var cell: Vector2i = CENTER + result["offset"]
+    var on_block := cell in _taken
+    var inside: bool = BoundsSystem.is_in_order_area(cell)
+    _teardown()
+    TestHelper.assert_true(result["settled"], "it settles")
+    TestHelper.assert_eq(result["zone"], GROUND, "it lands")
+    TestHelper.assert_true(inside and not on_block, "on a free cell of the area, got %s" % cell)
