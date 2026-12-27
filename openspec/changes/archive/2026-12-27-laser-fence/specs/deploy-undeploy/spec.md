@@ -1,0 +1,107 @@
+## MODIFIED Requirements
+
+### Requirement: Deploy selects a free foundation cell and centres there
+Issuing deploy to a deployable entity SHALL first choose a cell whose entire
+building foundation is free. A moving entity SHALL follow its current path
+forward and take the first cell ahead that fits, never reversing to the cell it
+is leaving; an idle entity SHALL use its own cell when valid, otherwise the
+nearest valid cell within a bounded search radius. The entity SHALL move to the
+centre of the chosen cell before rotating to the deploy orientation and
+transforming. Deploy SHALL cancel the entity's combat engagement, harvesting, and
+transport unloading so they do not resume after the transform. When no valid
+cell exists, deploy SHALL fail and leave the entity's current orders untouched.
+When a structure has appeared on the foundation while the entity turned, the
+deploy SHALL end and the entity SHALL stay a vehicle.
+
+#### Scenario: Deploy while moving
+- **WHEN** a deploying entity is moving and a cell ahead on its path has a free
+  foundation
+- **THEN** it SHALL continue forward to that cell's centre and rotate there, and
+  SHALL NOT reverse to the cell it is leaving
+
+#### Scenario: Deploy when the current cell is blocked
+- **WHEN** a deploying entity's current cell foundation is blocked and a free
+  cell exists within the search radius
+- **THEN** it SHALL select the nearest free cell and drive to that cell's centre
+  before rotating
+
+#### Scenario: Deploy when already stationary
+- **WHEN** an idle deployable entity stands on a valid cell but off its centre
+- **THEN** it SHALL drive to the centre (not teleport) and rotate
+
+#### Scenario: Deploy while engaging
+- **WHEN** a deploying entity is attacking or harvesting and deploy is issued
+- **THEN** it SHALL clear the engagement/harvest before the seek
+
+#### Scenario: Deploying unit is not displaced
+- **WHEN** a unit is mid-deploy and other units attempt to scatter or nudge it
+- **THEN** it SHALL hold its position until the transform completes
+
+#### Scenario: No free cell
+- **WHEN** no cell within the search radius has a free foundation
+- **THEN** deploy SHALL fail and the entity SHALL keep its current orders and
+  position
+
+#### Scenario: Stop cancels an in-flight deploy
+- **WHEN** the player issues Stop while a unit is seeking or rotating to deploy
+- **THEN** the deploy SHALL be cancelled, the unit SHALL become commandable
+  again, and it SHALL NOT resume the deploy
+
+#### Scenario: Laser fence appears on the site
+- **WHEN** a run of a laser fence appears on the foundation while the unit turns
+- **THEN** the unit does not transform, and the run stays
+
+### Requirement: Structure transition
+A structure SHALL unfold after a deploy, and a structure with a usable `BUILDUP` clip SHALL fold up before an undeploy or a sale commits. The transition SHALL last as long as the `BUILDUP` clip: the length of its animation divided by its `speed_scale`. A deploy of a structure without a usable clip SHALL take `GlobalRules.clipless_deploy_time` seconds (default 0.5), and its undeploy and sale SHALL commit at once. A structure that is placed or loaded with a map SHALL start complete, except a placed fence post, which unfolds first (see `laser-fence`).
+
+The length SHALL be read from the clip resource before the transition starts and rounded to whole `MatchClock` ticks, at least one. It SHALL depend on neither the frame rate nor the loading state of the models. A listed clip that cannot play (missing file, no such animation, `speed_scale` of 0 or less) SHALL count as no clip.
+
+While it unfolds, the structure SHALL be registered, reserve its foundation cells and be destructible, and SHALL NOT count for tech, storage, power, radar or production. These SHALL start once, when it is unfolded.
+
+While it folds up, the structure SHALL keep its registration, tech, power, radar and foundation cells and be destructible. When it is folded up, the sale or undeploy SHALL commit once. If it is destroyed first, there SHALL be no refund and no unit.
+
+In both directions the structure SHALL hold its fire, SHALL release no produced unit, SHALL stay selected, and SHALL refuse a sale, an undeploy and the Stop command. A blackout SHALL NOT stop the transition.
+
+#### Scenario: Deployed structure
+- **WHEN** an MCV deploys into a yard with a 2 s `BUILDUP` clip
+- **THEN** the yard occupies its cells at once, and gives tech, power, radar and production after 60 ticks
+
+#### Scenario: Undeployed structure
+- **WHEN** such a yard is ordered to undeploy
+- **THEN** it counts as a building for 60 ticks, and is then replaced by one MCV with the health ratio the yard has at that moment
+
+#### Scenario: Destroyed while it unfolds
+- **WHEN** a yard is destroyed while it unfolds and its owner has another yard
+- **THEN** the tech and power of the other yard are unchanged
+
+#### Scenario: Destroyed while it folds up
+- **WHEN** a yard is destroyed while it folds up
+- **THEN** no unit appears, no refund is paid, and tech and trigger counts drop once
+
+#### Scenario: Sold while it turns
+- **WHEN** a yard is sold while it turns for an undeploy
+- **THEN** the sale commits and no unit appears
+
+#### Scenario: Frame rate
+- **WHEN** a structure is sold at 7, 30 or 144 frames per second
+- **THEN** the sale commits on the same tick
+
+#### Scenario: The world is removed
+- **WHEN** a match world is removed during a transition
+- **THEN** no refund, tech or power reaches the next match
+
+#### Scenario: Playback speed
+- **WHEN** the 2 s clip has a `speed_scale` of 2
+- **THEN** a deploy, an undeploy and a sale each take 30 ticks
+
+#### Scenario: Deploy without a clip
+- **WHEN** an MCV deploys into a yard without a `BUILDUP` clip
+- **THEN** the yard stands there in its normal look, and gives tech, power, radar and production after 15 ticks
+
+#### Scenario: Undeploy and sale without a clip
+- **WHEN** a structure without a `BUILDUP` clip is undeployed or sold
+- **THEN** the action takes effect at once
+
+#### Scenario: Clip that cannot play
+- **WHEN** the file of a listed `BUILDUP` clip is missing
+- **THEN** the structure deploys, undeploys and sells like one without a clip

@@ -12,6 +12,9 @@ signal impacted(position: Vector3)
 ## Detonation trigger: within this distance of the target counts as contact.
 const SNAP_DISTANCE: float = 1.0
 
+## A quarter of a cell, so that a fast shot does not jump over an energy barrier.
+const BARRIER_PROBE_STEP: float = 0.25 * CellUtil.CELL_SIZE
+
 ## Fallback degrees/second per unit of ProjectileData.homing_turn_rate when no
 ## rules are active.
 const DEFAULT_TURN_DEG_PER_SEC_PER_UNIT: float = 60.0
@@ -173,8 +176,13 @@ func _physics_process(delta: float) -> void:
         return
     # Sweep the segment about to be traveled BEFORE moving, so fast
     # projectiles cannot tunnel through thin hitboxes.
+    var barrier_distance := _distance_to_barrier(advance)
+    advance = minf(advance, barrier_distance)
     var hit_victim := _cast_along_motion(_heading * advance)
-    if hit_victim:
+    if hit_victim or barrier_distance <= advance:
+        if hit_victim == null:
+            global_position += _heading * advance
+            _last_known_target_pos = global_position
         _detonate_on(hit_victim)
         return
     global_position += _heading * advance
@@ -268,6 +276,21 @@ func _cast_along_motion(motion: Vector3) -> Node3D:
             best_dist = dist
             best = entity
     return best
+
+
+## Way to an energy barrier that stops this shot, or INF when none is that near.
+func _distance_to_barrier(advance: float) -> float:
+    var sh := SpatialHash.instance
+    if sh == null or not sh.has_energy_barriers():
+        return INF
+    var steps := ceili(advance / BARRIER_PROBE_STEP)
+    for i in range(1, steps + 1):
+        var distance := advance * i / steps
+        var point := global_position + _heading * distance
+        var barrier := sh.get_energy_barrier(CellUtil.world_to_cell(point))
+        if barrier and barrier.stops_shot(_data, _shooter_player_id, point):
+            return distance
+    return INF
 
 
 ## Shooter and same-team victims are immune; enemies, neutrals, and statless

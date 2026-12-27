@@ -26,8 +26,9 @@ const _FOG_HIDDEN: int = 2
 ## entity_root(Node3D) -> entry
 ## entry: {model_path, mesh, model_root, region, slot, offset, ...}; `model_path`
 ## is the bake key. `custom` is the live custom data. While the unit is in fog its
-## slot holds a frozen copy, and `custom_stale` marks that the two differ. Units
-## with body clips also have {clips, clip, base_clip, clip_end, phase}.
+## slot holds a frozen copy, and `custom_stale` marks that the two differ.
+## `next_body` is what set_body() asked for in the meantime. Units with body clips also
+## have {clips, clip, clip_end}.
 var _registry: Dictionary = {}
 ## region_key(Vector2i) -> {model_path -> bucket}
 ## bucket: {mmi, multimesh, active_count, custom, owners}. `custom` is the per-slot
@@ -132,6 +133,8 @@ func register(
         "custom": custom,
         "custom_stale": false,
         "cell": CellUtil.world_to_cell(entity_root.global_position),
+        "phase": phase,
+        "base_clip": AnimClipData.Role.IDLE,
         "stats": entity_root.get_node_or_null("StatsComponent") as StatsComponent,
         "turret": entity_root.get_node_or_null("TurretComponent") as TurretComponent,
     }
@@ -142,18 +145,7 @@ func register(
     entry["sockets"] = _alloc_sockets(sockets, region, custom)
     _registry[entity_root] = entry
     if clip_set:
-        (
-            entry
-            . merge(
-                {
-                    "clips": clip_set,
-                    "clip": AnimClipData.Role.IDLE,
-                    "base_clip": AnimClipData.Role.IDLE,
-                    "clip_end": 0,
-                    "phase": phase,
-                }
-            )
-        )
+        entry.merge({"clips": clip_set, "clip": AnimClipData.Role.IDLE, "clip_end": 0})
         set_process(true)
     model_root.visible = entry["slot"] < 0
     _active_count += 1
@@ -183,6 +175,67 @@ func _alloc_sockets(sockets: Array, region: Vector2i, custom: Color) -> Array:
             continue
         entries.append(entry)
     return entries
+
+
+## Draws a registered unit with another baked model from now on. A unit in fog keeps the
+## one it was last seen with until it is visible again. False when the unit has no
+## instance to draw it with, now or afterwards; its GLB tree is on display then.
+func set_body(
+    entity_root: Node3D,
+    model_path: String,
+    model_offset: Transform3D,
+    is_remappable: bool,
+    clips: Array[AnimClipData] = [],
+) -> bool:
+    var entry: Dictionary = _registry.get(entity_root, {})
+    if entry.is_empty() or entry.get("clip", -1) == AnimClipData.Role.DIE:
+        return false
+    var bake := ModelBaker.bake_model(model_path, is_remappable, clips)
+    if bake.is_empty():
+        return false
+    entry["next_body"] = {
+        "key": ModelBaker.bake_key(model_path, clips),
+        "mesh": bake["mesh"],
+        "clip_set": bake["clip_set"],
+        "offset": model_offset,
+    }
+    if not entry["fogged"]:
+        _apply_next_body(entry)
+    return entry["slot"] >= 0
+
+
+func _apply_next_body(entry: Dictionary) -> void:
+    var body: Dictionary = entry["next_body"]
+    entry.erase("next_body")
+    if body["key"] == entry["model_path"]:
+        return
+    var region: Vector2i = entry["region"]
+    var old_key: String = entry["model_path"]
+    var old_slot: int = entry["slot"]
+    var custom := Color(entry["custom"].r, 0.0, 0.0, 0.0)
+    var clip_set: UnitClipSet = body["clip_set"]
+    for key: String in ["clips", "clip", "clip_end"]:
+        entry.erase(key)
+    if clip_set:
+        var base_clip: AnimClipData.Role = entry["base_clip"]
+        custom = clip_set.start_settled(custom, base_clip, entry["phase"], _ticks)
+        entry.merge({"clips": clip_set, "clip": base_clip, "clip_end": 0})
+        set_process(true)
+    entry["custom"] = custom
+    if old_slot >= 0:
+        var pose := _get_multimesh(old_key, region).get_instance_transform(old_slot)
+        if _alloc_slot(entry, body["key"], region, body["mesh"], custom):
+            # Drawn this frame already, not only after the next physics step.
+            _get_multimesh(body["key"], region).set_instance_transform(
+                entry["slot"], pose * entry["offset"].affine_inverse() * body["offset"]
+            )
+        else:
+            push_warning("UnitMeshRenderer: region %s full for %s" % [region, body["key"]])
+            _show_model_tree(entry)
+    entry["model_path"] = body["key"]
+    entry["mesh"] = body["mesh"]
+    entry["offset"] = body["offset"]
+    _release_slot(old_key, region, old_slot)
 
 
 func unregister(entity_root: Node3D, force: bool = false) -> void:
@@ -245,14 +298,19 @@ func set_team_color(entity_root: Node3D, team_color: float) -> void:
 ## nothing for a unit without body clips.
 func play_clip(entity_root: Node3D, role: AnimClipData.Role) -> void:
     var entry: Dictionary = _registry.get(entity_root, {})
+    if entry.is_empty():
+        return
+    var last_base: AnimClipData.Role = entry["base_clip"]
+    # Remembered without clips as well, for the next body that has some.
+    if role == AnimClipData.Role.IDLE or role == AnimClipData.Role.MOVE:
+        entry["base_clip"] = role
     if not entry.has("clips") or entry["clip"] == AnimClipData.Role.DIE:
         return
     var clips: UnitClipSet = entry["clips"]
     match role:
         AnimClipData.Role.IDLE, AnimClipData.Role.MOVE:
-            if entry["base_clip"] == role:
+            if last_base == role:
                 return
-            entry["base_clip"] = role
         AnimClipData.Role.FIRE:
             if entry["base_clip"] == AnimClipData.Role.MOVE or not clips.has_clip(role):
                 return
@@ -626,6 +684,8 @@ func _physics_process(_delta: float) -> void:
         entry["fogged"] = false
         entry["hidden"] = false
         entry["ghost_invalid"] = false
+        if entry.has("next_body"):
+            _apply_next_body(entry)
         if entry["custom_stale"]:
             _write_entry_custom(entry)
         if entry["slot"] >= 0:

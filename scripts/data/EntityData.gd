@@ -223,6 +223,9 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 @export var dock: String = ""
 ## Whether this unit is a harvester (auto-seeks resources and docks when full).
 @export var harvester: bool = false
+## Entity whose model this harvester shows while its container is in the refinery (TS
+## `UnloadingHarvester`, RA2 `UnloadingClass`). Empty = it keeps its own.
+@export var unloading_class: String = ""
 ## Resource categories this harvester collects. Empty = every category.
 @export var harvestable_categories: PackedStringArray = []
 ## Maximum resource bales this unit can carry (raw units, not credit value).
@@ -326,6 +329,21 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 ## occupied, until it closes.
 @export var gate_close_delay_ticks: int = 180
 
+## Fences and walls of energy
+@export_group("Energy Fence")
+## Post of a laser fence: entity id of the sections that appear between two such posts
+## (empty = no post).
+@export var fence_section: String = ""
+## Largest distance to the next post in cells (TS `GuardRange`). A distance of 10 leaves
+## room for 9 sections.
+@export var fence_range: int = 0
+## Can be switched on and off: solid for every ground unit while on, and no obstacle
+## while off. One cell only.
+@export var energy_barrier: bool = false
+## False for something that cannot be selected, attacked, damaged or repaired (TS
+## `LegalTarget`). It gets no health.
+@export var targetable: bool = true
+
 ## Build menu
 @export_group("Build Menu")
 ## Whether this entity appears in the build sidebar.
@@ -406,6 +424,10 @@ func validate() -> PackedStringArray:
             errors.append("%s: weapon has empty id" % id)
     if buildable and strength <= 0 and not is_upgrade():
         errors.append("%s: buildable building must have strength > 0" % id)
+    if not fence_section.is_empty() and fence_range <= 0:
+        errors.append("%s: fence_section needs a positive fence_range" % id)
+    if energy_barrier and foundation != Vector2i.ONE:
+        errors.append("%s: an energy barrier takes one cell" % id)
     var rules := GlobalRules.get_current()
     if rules:
         var lm := rules.get_locomotor(locomotor)
@@ -447,6 +469,12 @@ func is_deployed_vehicle() -> bool:
         and not undeploys_into.is_empty()
         and foundation == Vector2i.ONE
     )
+
+
+## True for a section of a laser fence. It exists only between two posts, and is never
+## placed, sold or listed by itself.
+func is_fence_section() -> bool:
+    return energy_barrier and not targetable
 
 
 ## Resolves the effective weapon mount groups for this entity. When no groups

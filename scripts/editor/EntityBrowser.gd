@@ -94,8 +94,8 @@ func _refresh_list(filter: String = "") -> void:
     _entity_list.clear()
     _filtered_entities.clear()
     for entity in _entities:
-        # An upgrade exists only on its host, never on the ground.
-        if entity.id.is_empty() or entity.is_upgrade():
+        # An upgrade exists only on its host, and a fence section only between posts.
+        if entity.id.is_empty() or entity.is_upgrade() or entity.is_fence_section():
             continue
         if (
             filter.is_empty()

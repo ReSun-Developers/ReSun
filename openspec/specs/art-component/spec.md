@@ -63,7 +63,7 @@ When `ArtData.new_theater` is true and the active theater id is non-empty, every
 
 ### Requirement: Per-animation power gating
 
-On `PowerComponent.power_state_changed(false)`, `ArtComponent` SHALL pause every clip whose entry has `requires_power = true`, regardless of role except a playing `BUILDUP` clip and a `GATE` clip, and SHALL leave clips with `requires_power = false` playing. On `power_state_changed(true)`, paused `ACTIVE` clips SHALL resume from their preserved playhead; paused one-shot clips SHALL NOT auto-resume and SHALL wait for their next trigger. A `BUILDUP` clip SHALL keep playing, because it stands in for the hidden structure. Clips whose entity has no `PowerComponent` SHALL play unaffected.
+On `PowerComponent.power_state_changed(false)`, `ArtComponent` SHALL pause every clip whose entry has `requires_power = true`, regardless of role except a playing `BUILDUP` clip and the `GATE`, `PRE_PRODUCTION` and `CHARGE` clips, and SHALL leave clips with `requires_power = false` playing. On `power_state_changed(true)`, paused `ACTIVE` clips SHALL resume from their preserved playhead; paused one-shot clips SHALL NOT auto-resume and SHALL wait for their next trigger. A `BUILDUP` clip SHALL keep playing, because it stands in for the hidden structure. Clips whose entity has no `PowerComponent` SHALL play unaffected.
 
 #### Scenario: Power-required clip pauses
 - **WHEN** a structure whose `ActiveAnimData` has `requires_power = true` goes offline
@@ -95,7 +95,7 @@ On `PowerComponent.power_state_changed(false)`, `ArtComponent` SHALL pause every
 
 ### Requirement: Damaged-state clip swap
 
-`ArtComponent` SHALL connect to `HealthComponent.health_changed` and, while an ACTIVE or GATE clip entry has a non-empty `damaged_model_path`, SHALL hide the normal clip node and show the damaged node (playing the damaged animation; a GATE clip has the pose of the gate) when the health ratio is at or below 0.5, and SHALL show the normal node again and hide the damaged node when the ratio rises above 0.5. Entries without a `damaged_model_path` SHALL be unaffected. An entity without a `HealthComponent` SHALL keep its normal clips.
+`ArtComponent` SHALL connect to `HealthComponent.health_changed` and, while an ACTIVE, GATE, PRE_PRODUCTION or CHARGE clip entry has a non-empty `damaged_model_path`, SHALL hide the normal clip node and show the damaged node (playing the damaged animation; the other three have the pose of the normal node) when the health ratio is at or below 0.5, and SHALL show the normal node again and hide the damaged node when the ratio rises above 0.5. Entries without a `damaged_model_path` SHALL be unaffected. An entity without a `HealthComponent` SHALL keep its normal clips.
 
 #### Scenario: Swap below threshold
 - **WHEN** health drops to exactly 50% and the entry has a `damaged_model_path`
@@ -215,7 +215,7 @@ While a structure is offline, `ArtComponent` SHALL turn off every `Light3D` and 
 
 ### Requirement: Clips played by name
 
-`ArtComponent.play_clip(role, clip_name, loop)` SHALL show every clip of `role` whose model has the animation `clip_name`, and play it from its start, once or in a loop. An empty `clip_name` SHALL mean the animation that the entry names. An animation played once SHALL hold its last frame, and `clip_finished(role, clip_name)` SHALL be emitted at its end. When no clip of the role has the animation, the call SHALL change nothing and return `false`. `rest_clip(role)` SHALL end the playing: a `SPECIAL` clip returns to the first frame of its entry's animation and stays visible, any other role except `ACTIVE` and `DOOR` is hidden. A `SPECIAL` clip SHALL be visible on that first frame from the start. A clip that pauses because of missing power SHALL go on when power returns. Both calls SHALL leave a `GATE` clip alone, and `play_clip` SHALL return `false` for that role.
+`ArtComponent.play_clip(role, clip_name, loop)` SHALL show every clip of `role` whose model has the animation `clip_name`, and play it from its start, once or in a loop. An empty `clip_name` SHALL mean the animation that the entry names. An animation played once SHALL hold its last frame, and `clip_finished(role, clip_name)` SHALL be emitted at its end. When no clip of the role has the animation, the call SHALL change nothing and return `false`. `rest_clip(role)` SHALL end the playing: a `SPECIAL` clip returns to the first frame of its entry's animation and stays visible, any other role except `ACTIVE` and `DOOR` is hidden. A `SPECIAL` clip SHALL be visible on that first frame from the start. A clip that pauses because of missing power SHALL go on when power returns. Both calls SHALL leave `GATE`, `PRE_PRODUCTION` and `CHARGE` clips alone, and `play_clip` SHALL return `false` for these roles.
 
 #### Scenario: Played once
 - **WHEN** a clip is played without a loop and its animation ends
@@ -228,6 +228,24 @@ While a structure is offline, `ArtComponent` SHALL turn off every `Light3D` and 
 #### Scenario: Missing animation
 - **WHEN** no clip of the role has the asked animation
 - **THEN** `play_clip` returns `false` and nothing changes
+
+### Requirement: Posed clips
+`ArtComponent.pose_clip(role, share)` SHALL hold every clip of `role`, and its damaged model, at a share of the clip's length from 0 to 1. A clip that is created later SHALL have the last pose given. A `PRE_PRODUCTION` clip SHALL be visible on its first frame from the start.
+
+#### Scenario: Damaged in the middle
+- **WHEN** a structure with a posed clip drops to half health
+- **THEN** the damaged model shows the same pose
+
+### Requirement: Charge clip
+A `CHARGE` clip SHALL be visible only while a weapon of the entity charges, played once and fitted to the time of the charge whatever its own length and `speed_scale` are. It SHALL be hidden with the shot and when the charge is lost.
+
+#### Scenario: Charge
+- **WHEN** half of the charge time has passed
+- **THEN** the clip is visible at half its length
+
+#### Scenario: Charge lost
+- **WHEN** the weapon loses its target during the charge
+- **THEN** the clip is hidden at once
 
 ### Requirement: Gate clip
 A `GATE` clip SHALL show the barrier of a gate, from closed to open. `ArtComponent` SHALL play it forward while the gate opens and backward while it closes, fitted to `EntityData.gate_travel_ticks` whatever the clip's own length and `speed_scale` are, and SHALL hold the first frame while the gate is closed and the last while it is open. A clip that is created while the gate moves or stands open SHALL start at the gate's present position. A gate without such a clip, or with a model without the named animation, SHALL work the same without a moving barrier.
@@ -243,3 +261,10 @@ A `GATE` clip SHALL show the barrier of a gate, from closed to open. `ArtCompone
 #### Scenario: Damaged while open
 - **WHEN** an open gate drops to half health
 - **THEN** the damaged barrier replaces the intact one in the open pose
+
+### Requirement: Clips hidden while offline
+An `ACTIVE` clip with `AnimClipData.hidden_offline = true` SHALL be hidden while its structure is offline, or while its energy barrier is off. An energy barrier that is off SHALL count as offline for the lights, the emissive surfaces and the clips of its model. The pieces of a clip's model SHALL fit the neighbours like those of the body, when the art has `connects_to`.
+
+#### Scenario: Beams of a fence
+- **WHEN** a laser fence is switched off
+- **THEN** its beam clip is hidden and its body stays, and both have the shape of the run

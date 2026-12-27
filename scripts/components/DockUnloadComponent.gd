@@ -12,6 +12,7 @@ const DEFAULT_UNLOAD_RATE: float = 2.0
 var _economy_manager: Node = null
 var _credit_accumulator: float = 0.0
 var _global_rules: GlobalRules = null
+var _transfer: ContainerTransfer = ContainerTransfer.new(self)
 
 
 func _ready() -> void:
@@ -20,7 +21,15 @@ func _ready() -> void:
     var dock := get_parent().get_node_or_null("DockHostComponent") as DockHostComponent
     if dock:
         dock.docker_undocked.connect(_on_docker_undocked)
+    # A dock that closes lets its docker go without `docker_undocked`.
+    var transition := StructureTransitionComponent.of(get_parent())
+    if transition:
+        transition.phase_changed.connect(_on_transition_phase_changed)
     set_process(false)
+
+
+func _exit_tree() -> void:
+    _transfer.end()
 
 
 func configure(data: EntityData) -> void:
@@ -47,12 +56,18 @@ func begin_unload() -> void:
 
 func _on_docker_undocked(_docker: Node) -> void:
     set_process(false)
+    _transfer.end()
+
+
+func _on_transition_phase_changed() -> void:
+    _transfer.end()
 
 
 func _process(delta: float) -> void:
     var dock := get_parent().get_node_or_null("DockHostComponent") as DockHostComponent
     if not dock or not dock.current_docker:
         set_process(false)
+        _transfer.end()
         return
 
     var docker_node := dock.current_docker as Node
@@ -108,6 +123,8 @@ func _process(delta: float) -> void:
 
     if transport.get_cargo_total() <= 0.0:
         dock.leave_dock(docker_node)
+    elif removed > 0.0:
+        _transfer.advance(entity, delta, transport.get_cargo_total() / get_effective_unload_rate())
 
 
 func _validate_cargo(transport: TransportComponent) -> bool:

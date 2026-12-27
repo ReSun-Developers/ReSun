@@ -4,8 +4,8 @@ class_name EntityModels extends RefCounted
 ## whoever loads models ahead of time loads all of them.
 
 
-## Every model of the entities in `list` and of what they deploy or undeploy into,
-## once each. Entries may be null.
+## Every model of the entities in `list`, of what they deploy or undeploy into and of
+## what they look like at a refinery, once each. Entries may be null.
 static func of_entities(list: Array) -> Array[String]:
     var paths: Array[String] = []
     for data: EntityData in list:
@@ -15,6 +15,7 @@ static func of_entities(list: Array) -> Array[String]:
             data,
             EntityFactory.get_entity_data(data.deploys_into),
             EntityFactory.get_entity_data(data.undeploys_into),
+            EntityFactory.get_entity_data(data.unloading_class),
         ]:
             if shown and shown.art_data:
                 for path in of_art(shown.art_data, shown.entity_type):
@@ -37,7 +38,7 @@ static func of_art(art: ArtData, entity_type: int) -> Array[String]:
         if clip == null or clip.is_body_clip():
             continue
         authored.append(clip.model_path)
-        if clip.role == AnimClipData.Role.ACTIVE:
+        if clip.has_damaged_model():
             authored.append(clip.damaged_model_path)
     var theater := TerrainCatalog.get_active_theater_id()
     var paths: Array[String] = []

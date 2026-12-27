@@ -71,6 +71,12 @@ const STRUCTURE_TRANSITION_COMPONENT_SCRIPT: GDScript = preload(
     "res://scripts/components/StructureTransitionComponent.gd"
 )
 const GATE_COMPONENT_SCRIPT: GDScript = preload("res://scripts/components/GateComponent.gd")
+const ENERGY_BARRIER_COMPONENT_SCRIPT: GDScript = preload(
+    "res://scripts/components/EnergyBarrierComponent.gd"
+)
+const FENCE_POST_COMPONENT_SCRIPT: GDScript = preload(
+    "res://scripts/components/FencePostComponent.gd"
+)
 const ICE_COMPONENT_SCRIPT: GDScript = preload("res://scripts/components/IceComponent.gd")
 const BRIDGE_COMPONENT_SCRIPT: GDScript = preload("res://scripts/components/BridgeComponent.gd")
 const VOICE_COMPONENT_SCRIPT: GDScript = preload("res://scripts/components/VoiceComponent.gd")
@@ -261,8 +267,27 @@ func spawn(entity_id: String, placement: Dictionary = {}) -> Node3D:
     parent.add_child(entity)
 
     if not detached:
-        spawned.emit(entity, _resolve_data(entity_id, overrides), player_id)
+        var data := _resolve_data(entity_id, overrides)
+        _track_map_object(entity, data)
+        spawned.emit(entity, data, player_id)
     return entity
+
+
+## Tells the spatial hash of a tree, a rock, a bridge or another object that is neither a
+## structure nor a resource. Nothing else knows on which cells they are.
+func _track_map_object(entity: Node3D, data: EntityData) -> void:
+    if data.entity_type not in [EntityData.EntityType.TERRAIN, EntityData.EntityType.OVERLAY]:
+        return
+    if not SpatialHash.instance or not entity.is_inside_tree():
+        return
+    # Tiberium is no obstacle, but a tiberium tree is.
+    if data.resource_category != "" and not data.resource_spawner:
+        return
+    var cell := CellUtil.world_to_cell(entity.global_position)
+    SpatialHash.instance.register_map_object(cell)
+    entity.tree_exiting.connect(
+        SpatialHash.instance.unregister_map_object.bind(cell), CONNECT_ONE_SHOT
+    )
 
 
 ## EntityData as the entity was actually built: the cached resource, or — when
@@ -279,7 +304,7 @@ func _resolve_data(entity_id: String, overrides: Dictionary) -> EntityData:
 func _add_components(entity: Node3D, data: EntityData) -> void:
     _add_stats_component(entity, data)
     _add_health_component(entity, data)
-    if data.resource_category == "":
+    if data.resource_category == "" and data.targetable:
         _add_hitbox_component(entity, data)
         _add_select_component(entity, data)
     _add_combat_component(entity, data)
@@ -306,6 +331,7 @@ func _add_components(entity: Node3D, data: EntityData) -> void:
     _add_deploy_component(entity, data)
     _add_structure_transition_component(entity, data)
     _add_gate_component(entity, data)
+    _add_fence_components(entity, data)
     _add_exit_component(entity, data)
     _add_voice_component(entity, data)
     _add_vision_component(entity, data)
@@ -325,7 +351,7 @@ func _add_stats_component(entity: Node3D, _data: EntityData) -> void:
 
 
 func _add_health_component(entity: Node3D, data: EntityData) -> void:
-    if data.strength > 0:
+    if data.strength > 0 and data.targetable:
         var component := HEALTH_COMPONENT_SCENE.instantiate()
         component.name = "HealthComponent"
         entity.add_child(component)
@@ -786,6 +812,23 @@ func _add_gate_component(entity: Node3D, data: EntityData) -> void:
     component.set_script(GATE_COMPONENT_SCRIPT)
     entity.add_child(component)
     component.owner = entity
+
+
+func _add_fence_components(entity: Node3D, data: EntityData) -> void:
+    if data.entity_type != EntityData.EntityType.BUILDING:
+        return
+    if data.energy_barrier:
+        var barrier := Node.new()
+        barrier.name = EnergyBarrierComponent.COMPONENT_NAME
+        barrier.set_script(ENERGY_BARRIER_COMPONENT_SCRIPT)
+        entity.add_child(barrier)
+        barrier.owner = entity
+    if not data.fence_section.is_empty():
+        var post := Node.new()
+        post.name = FencePostComponent.COMPONENT_NAME
+        post.set_script(FENCE_POST_COMPONENT_SCRIPT)
+        entity.add_child(post)
+        post.owner = entity
 
 
 ## Breakable surface entities (data.breakable_surface), gated by the game's

@@ -23,7 +23,8 @@ func _ready() -> void:
     var stats := entity.get_node_or_null("StatsComponent") as StatsComponent
     if stats and stats.entity_type != EntityData.EntityType.BUILDING:
         return
-    if not SpatialHash.instance:
+    # An energy barrier blocks its cell only while it is on, and does that itself.
+    if EnergyBarrierComponent.of(entity) or not SpatialHash.instance:
         return
     var origin_cell := CellUtil.world_to_cell_origin(entity.global_position, foundation)
     _registered_cells = get_foundation_cells(origin_cell)
@@ -137,13 +138,18 @@ static func is_cell_buildable(cell: Vector2i) -> bool:
     return TerrainSystem.is_cell_buildable(cell)
 
 
-static func footprint_buildable(footprint: Vector2i, origin_cell: Vector2i) -> bool:
+## `is_free` tells whether a cell is free, by default `is_cell_buildable`.
+static func footprint_buildable(
+    footprint: Vector2i,
+    origin_cell: Vector2i,
+    is_free: Callable = FoundationComponent.is_cell_buildable
+) -> bool:
     var min_h := INF
     var max_h := -INF
     for dx in footprint.x:
         for dz in footprint.y:
             var cell := origin_cell + Vector2i(dx, dz)
-            if not FoundationComponent.is_cell_buildable(cell):
+            if not is_free.call(cell):
                 return false
             var h := TerrainSystem.get_cell_max_height(cell)
             min_h = minf(min_h, h)

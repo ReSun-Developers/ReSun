@@ -114,6 +114,42 @@ body. In the gate's `ArtData`, add one `AnimClipData` to `animations`: `role = G
 `clip_name` (`"open"`). `damaged_model_path` is the barrier shown at half health; it needs the same clip.
 The engine fits the clip to the gate's travel time, so its length does not matter.
 
+## Refineries
+
+A refinery can take the container off a harvester. That takes two GLBs besides the bodies:
+
+- The clamp with the container, one clip. It starts with the clamp parked and the container scaled to almost 0,
+  and ends with the container inside. By the second frame the container has its full size and stands exactly
+  where the harvester has it. The harvester faces away from the refinery on the dock cell
+  (`EntityData.dock_position` and `dock_rotation`). In the refinery's `ArtData`, add one `AnimClipData`:
+  `role = PRE_PRODUCTION`, `model_path`, `clip_name` (`"dock"`) and `loop = false`. `damaged_model_path` is the
+  model at half health; it needs the same clip.
+  The clamp is always visible, parked when nobody unloads. The role `SPECIAL` does not work here.
+- The harvester without its container, as the model of an entity of its own that is not buildable. The
+  harvester's `EntityData.unloading_class` names it.
+
+The clip plays at its own speed on the way in, holds its last frame, and plays backward. The unloading does not
+wait: with a small load the clip turns back before its end. Without one of the two models, the harvester keeps
+its container and unloads as before.
+
+## Charging weapons
+
+The glow of a weapon that charges, such as the crystal of the Obelisk, is a scene of its own: a thin shell just
+outside the glowing part of the body, with one clip. It shows only while the weapon charges and vanishes with
+the shot. The body holds the look at rest, and the first frame of the clip must match it, so nothing jumps.
+
+In the original's 12 frames (`NAOBEL_B`) every pixel of the crystal gets brighter by one step per frame, within the
+owner's colour. The tip and the lit side come first, and the maximum is reached at the very end. There is no white
+core and no pause before the shot, and the struts and the collar around the crystal do not light up.
+
+In the structure's `ArtData`, add one `AnimClipData`: `role = CHARGE`, `model_path`, `clip_name` (`"charge"`) and
+`loop = false`. `damaged_model_path` works as above. The engine fits the clip to `WeaponData.charge_ticks`, 36 ticks
+or 1.2 seconds for the Obelisk.
+
+glTF cannot animate materials. So `model_path` may also name a `.tscn` that wraps the GLB and has an
+`AnimationPlayer` for a shader parameter. The GLB inside must have no animation then, because the first
+`AnimationPlayer` of the scene is used.
+
 ## Material
 
 One opaque Principled BSDF per model, with **Backface Culling** on (Blender exports the material as
@@ -186,6 +222,21 @@ shapes, in place, and the engine shows those that fit. `ArtData.connects_to` lis
 - Copies of a piece can share their mesh. All pieces share one material.
 - The damaged body needs the same shapes. Its pieces may be different ones.
 - A gate is joined at its two ends only and needs no pieces, nor does a tower.
+
+### Laser fence
+
+The fence is off when a post has no power or is not finished, and "off" must be visible. It takes two GLBs for
+the section:
+
+- The body is the look when off: rail, bed or emitters, without beams.
+- The beams are a GLB of their own. In the section's `ArtData`, add one `AnimClipData` to `animations`:
+  `role = ACTIVE`, `model_path`, and `hidden_offline = true`. It may have an animation, but does not need one.
+- Both need pieces for a run from north to south (`aaaa` or `f0f0`) and from west to east (`cccc` or `ff00`).
+  A section has only these two shapes. Emissive surfaces of the body are dark while the fence is off.
+
+The post is a wall model with one arm per side. An arm shows only where a run starts. Things that glow go in the
+body, where they are dark without power, or in an `ACTIVE` clip. A `BUILDUP` clip is optional; the fence stays
+off for as long as it plays.
 
 ## Export and import
 

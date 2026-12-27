@@ -8,6 +8,7 @@ extends Node
 const MODEL_PATH := "res://__test_unit_mesh_slots__.tscn"
 const SOCKET_KEYS: Array[String] = ["__socket:slots_a", "__socket:slots_b", MODEL_PATH]
 const DIE_TICKS: int = 15
+const NO_CLIPS: Array[AnimClipData] = []
 
 ## One cell per region, all inside the playable map. The local player never explores
 ## the last one.
@@ -207,6 +208,10 @@ func _register(unit: Dictionary) -> void:
         unit["clips"]
     )
     TestHelper.assert_true(registered, "unit registers")
+
+
+func _set_body(unit: Dictionary) -> bool:
+    return _renderer.set_body(unit["node"], MODEL_PATH, Transform3D.IDENTITY, false, unit["clips"])
 
 
 ## Moves the renderer and the model on by one frame.
@@ -432,6 +437,15 @@ func _random_step() -> String:
     return step
 
 
+## Another model: with the die clip, or without it. A ghost has its own test.
+func _change_body(unit: Dictionary) -> void:
+    if unit.is_empty() or unit["aboard"] or unit["ghost_at"] >= 0:
+        return
+    unit["clips"] = _die_clip() if unit["clips"].is_empty() else NO_CLIPS
+    TestHelper.assert_true(_set_body(unit), "the unit gets the other body")
+    _count("body")
+
+
 func test_random_life_keeps_every_owner_on_its_slot():
     var totals: Dictionary[String, int] = {}
     for run in 4:
@@ -447,6 +461,8 @@ func test_random_life_keeps_every_owner_on_its_slot():
         var buckets: Array = []
         for i in 500:
             var step := _random_step()
+            if i % 8 == 0:
+                _change_body(_units[i % _units.size()] if _units else {})
             _frame()
             _count(step)
             var difference := _difference()
@@ -466,6 +482,7 @@ func test_random_life_keeps_every_owner_on_its_slot():
     for event: String in [
         "region_change",
         "recolour",
+        "body",
         "unload",
         "remove",
         "corpse",
@@ -506,4 +523,50 @@ func test_release_finds_the_moved_owner_without_the_unit_list():
     _renderer._registry.erase(first["node"])
     _renderer._active_count -= 1
     TestHelper.assert_eq(_owned_colours(last_entry, {}).count(last["colour"]), 3, "on its own data")
+    _teardown()
+
+
+func test_enemy_in_fog_keeps_the_body_it_was_last_seen_with():
+    _setup()
+    _reveal(0)
+    var unit := _add_unit(0, true, false, [])
+    _frame()
+    var seen_as := _body_key(unit)
+    var entry: Dictionary = _renderer._registry[unit["node"]]
+    _hide(0)
+    _frame()
+    TestHelper.assert_true(entry["fogged"], "fixture: it is a ghost")
+    unit["clips"] = _die_clip()
+    TestHelper.assert_true(_set_body(unit), "the change is accepted")
+    _frame()
+    TestHelper.assert_eq(entry["model_path"], seen_as, "the ghost tells nothing")
+    _reveal(0)
+    _frame()
+    TestHelper.assert_eq(entry["model_path"], _body_key(unit), "in sight it has the new body")
+    TestHelper.assert_eq(_difference(), "", "and one slot")
+    # Changed and changed back in fog: nothing to show afterwards.
+    _hide(0)
+    _frame()
+    var clips: Array[AnimClipData] = unit["clips"]
+    unit["clips"] = NO_CLIPS
+    _set_body(unit)
+    unit["clips"] = clips
+    _set_body(unit)
+    _reveal(0)
+    _frame()
+    TestHelper.assert_eq(entry["model_path"], _body_key(unit), "the last request counts")
+    TestHelper.assert_eq(_difference(), "", "and one slot again")
+    _teardown()
+
+
+func test_unit_without_an_instance_stays_a_model_tree():
+    _setup()
+    var unit := _add_unit(0, false, false, [])
+    var entry: Dictionary = _renderer._registry[unit["node"]]
+    _renderer._release_slot(entry["model_path"], entry["region"], entry["slot"])
+    entry["slot"] = -1
+    unit["clips"] = _die_clip()
+    TestHelper.assert_true(not _set_body(unit), "it cannot show another body")
+    TestHelper.assert_eq(entry["slot"], -1, "it gets no slot")
+    TestHelper.assert_true(_renderer._buckets.is_empty(), "nothing is drawn as an instance")
     _teardown()

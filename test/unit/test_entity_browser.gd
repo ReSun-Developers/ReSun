@@ -146,3 +146,14 @@ func test_category_switching():
             ),
         )
     )
+
+
+func test_fence_section_is_not_listed():
+    if not _guard():
+        return
+    _browser._on_category_changed(0)
+    _browser._on_search_changed("Laser Fence")
+    var ids: Array = _browser._filtered_entities.map(
+        func(data: EntityData) -> String: return data.id
+    )
+    TestHelper.assert_eq(ids, ["NOD_LASER_FENCE_POST"], "only the post can go on a map")
