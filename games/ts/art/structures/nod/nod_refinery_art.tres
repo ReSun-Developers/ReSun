@@ -10,7 +10,7 @@ requires_power = false
 
 [sub_resource type="Resource" id="container"]
 script = ExtResource("2_clip")
-role = 7
+role = 4
 model_path = "res://games/ts/assets/models/structures/nod/nod_refinery_container.glb"
 damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_refinery_container_damaged.glb"
 clip_name = "dock"

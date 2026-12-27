@@ -7,6 +7,7 @@
 script = ExtResource("2_clip")
 model_path = "res://games/ts/assets/models/structures/nod/nod_laser_fence_post_energy.glb"
 damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_laser_fence_post_energy_damaged.glb"
+hidden_offline = true
 
 [sub_resource type="Resource" id="buildup"]
 script = ExtResource("2_clip")

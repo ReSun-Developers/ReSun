@@ -11,6 +11,7 @@ requires_power = false
 
 [sub_resource type="Resource" id="fill"]
 script = ExtResource("2_clip")
+role = 15
 model_path = "res://games/ts/assets/models/structures/nod/nod_silo_fill.glb"
 requires_power = false
 clip_name = "fill"

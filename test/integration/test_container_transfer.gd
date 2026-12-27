@@ -64,6 +64,8 @@ func _set_art(id: String, model_path: String, clips: Array[AnimClipData]) -> voi
     var data: EntityData = _shipped[id].duplicate()
     data.art_data = data.art_data.duplicate()
     data.art_data.model_path = model_path
+    # Only the small models from here: one that is not loaded holds back all of them.
+    data.art_data.damaged_model_path = ""
     data.art_data.animations = clips
     _ef._entity_cache[id] = data
 

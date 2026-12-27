@@ -358,7 +358,7 @@ if "bpy" in sys.modules:
 # They stand in the art file beside the lamps and need no power. "fill" grows from the bottom of the basin.
 LEVELS = {"heap": (None, (MIDDLE[0], MIDDLE[1], FLOOR))}, {"fill": (1.0, lambda t: {"heap": ((0, 0, 0), (0, 0, 0), (max(t, 0.001),) * 3)})}
 LOOPS = {"glass": (None, None, "ACTIVE", False), "glass_damaged": (None, None), "fill": (*LEVELS, "ACTIVE", False)}
-# Until the game sets the level (#439) the clip runs once and stays at its end: full.
+# The game sets the level: from empty at the first frame to full at the last one.
 CLIP_DATA = {"fill": {"clip_name": "fill", "loop": False}}
 NEXT_ROLE = {"fill": "FILL"}
 

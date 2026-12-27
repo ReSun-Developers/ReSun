@@ -1036,6 +1036,10 @@ func test_vehicle_picked_up_at_its_factory_is_whole() -> void:
     var info := {"world_pos": at, "player_id": 0, "parent": Engine.get_main_loop().root}
     var factory := _ef.spawn("GDI_WAR_FACTORY", info) as Node3D
     _entities.append(factory)
+    # A ceiling that ends near the bib, whatever the model of the factory looks like.
+    var art := factory.get_node("ArtComponent") as ArtComponent
+    art.art_data = art.art_data.duplicate() as ArtData
+    art.art_data.exit_edge = Vector2(1.0, 1.4)
     var carryall := _spawn(CARRYALL, HERE)
     var titan := _spawn(TITAN, PICK_UP)
     var exit := factory.get_node("ExitComponent") as ExitComponent

@@ -399,7 +399,7 @@ def flare(t):
 
 LOOPS = {
     "flame": ({n: (None, (TOWER[0] + dx, TOWER[1] + dy, STACK - 0.05 + dz)) for n, (dx, dy, dz, _, _) in TONGUES.items()}, {"burn": (CALM, flare)}, "ACTIVE", False),
-    # The grabber and what it carries: the original's NAREFN_A. Not played by the game yet.
+    # The grabber and what it carries: the original's NAREFN_A. The game plays it while a harvester unloads.
     "container": GRAB.loop(),
     "container_damaged": GRAB.loop(),
 }
