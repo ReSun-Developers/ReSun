@@ -24,6 +24,13 @@ enum VerticalState { GROUND, ASCENDING, AIR, DESCENDING }
 
 const REPULSION_STRENGTH: float = 0.1
 
+## How far around a taken destination a free cell is searched, in cells. A jumpjet
+## flies there, so it may go farther than a unit that has to find a way.
+const RELOCATION_RADIUS: int = 4
+const JUMPJET_RELOCATION_RADIUS: int = 12
+## Taken landing places in a row after which a jumpjet ends its move in the air.
+const MAX_LANDING_RETRIES: int = 5
+
 ## Timing thresholds in seconds, derived from the frame counts they replaced at 60 FPS.
 ## Delta-accumulated, so they stay frame-rate independent and scale with game speed.
 const REPAIR_INTERVAL: float = 10.0 / 60.0
@@ -116,6 +123,7 @@ var _is_jumpjet: bool = false
 var _is_subterranean: bool = false
 var _hybrid_active: bool = false
 var _land_on_arrival: bool = false
+var _landing_retries: int = 0
 ## Exact-target move: destination stays put even when occupied (boarding a
 ## transport); the unit walks a straight final leg onto it and arrives instead
 ## of waiting for the cell to clear.
@@ -581,6 +589,7 @@ func _finish_stop() -> void:
 func _end_move(release_cell: Vector2i, announce: bool) -> void:
     _has_sub_slot = false
     _hybrid_active = false
+    _landing_retries = 0
     _ramp_speed = 0.0
     _state = State.IDLE
     _idle_snapped = false
@@ -663,6 +672,8 @@ func _set_target_position(
     end_level: int = -1,
 ) -> void:
     _exact_target = exact_target
+    if not internal:
+        _landing_retries = 0
     if (
         is_nan(target.x)
         or is_nan(target.y)
@@ -1282,6 +1293,13 @@ func _handle_moving_movement(delta: float) -> void:
                 # A jumpjet can fly: don't freeze waiting for the cell to clear,
                 # glide to the nearest free cell instead (keeping its zone intent).
                 var free_cell := _find_nearest_free_idle_cell(final_cell)
+                _landing_retries += 1
+                if _landing_retries > MAX_LANDING_RETRIES or _is_cell_occupied(free_cell):
+                    # Nowhere to land: the order ends here, hovering.
+                    _land_on_arrival = false
+                    _apply_zone_desire(VerticalState.AIR)
+                    _end_move(final_cell, true)
+                    return
                 _retarget(
                     CellUtil.cell_to_world(free_cell), not _land_on_arrival, _destination_level()
                 )
@@ -1668,11 +1686,12 @@ func _find_nearest_free_sub_slot_cell(
 ## margin. AI/auto controllers leave `bounded` false and keep unbounded
 ## behavior.
 func _spiral_bounded(cell: Vector2i, bounded: bool, is_occupied: Callable) -> Vector2i:
+    var radius := JUMPJET_RELOCATION_RADIUS if _is_jumpjet else RELOCATION_RADIUS
     if not bounded:
-        return CellUtil.spiral_first_free(cell, 4, is_occupied)
+        return CellUtil.spiral_first_free(cell, radius, is_occupied)
     return CellUtil.spiral_first_free(
         cell,
-        4,
+        radius,
         func(c: Vector2i) -> bool:
             if not BoundsSystem.is_in_order_area(c):
                 return true
