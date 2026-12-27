@@ -1804,11 +1804,11 @@ func _spiral_bounded(cell: Vector2i, bounded: bool, is_occupied: Callable) -> Ve
     )
 
 
-## True when a jumpjet cannot land on the cell: it is taken, or it is water or a cliff,
-## which no missing path keeps the jumpjet away from.
+## True when a jumpjet cannot land on the cell: it is taken or a gate, or it is water or a
+## cliff, which no missing path keeps the jumpjet away from.
 func _is_destination_unusable(cell: Vector2i, level: int = -1) -> bool:
     var query_level: int = level if level >= 0 else _level_on_cell(cell)
-    return not _can_land_on(cell, query_level) or _is_cell_occupied(cell, query_level)
+    return not _can_land_on(cell, query_level) or _is_no_place_to_stay(cell, query_level)
 
 
 func _can_land_on(cell: Vector2i, level: int) -> bool:

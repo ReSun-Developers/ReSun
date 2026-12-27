@@ -23,6 +23,9 @@ const TANK := "GDI_MAMMOTH_TANK"
 const BUGGY := "NOD_ATTACK_BUGGY"
 const HOVER := "GDI_HOVER_MLRS"
 const SOLDIER := "GDI_LIGHT_INFANTRY"
+const JUMPJET := "GDI_JUMPJET_INFANTRY"
+## Start cells of a jumpjet: near enough to walk to the gate, and far enough to fly.
+const JUMPJET_STARTS: Array[Vector2i] = [Vector2i(40, 48), Vector2i(40, 67)]
 
 var _ts: Node = null
 var _sh: Node = null
@@ -428,6 +431,74 @@ func test_unit_does_not_settle_in_the_gate():
     TestHelper.assert_true(_cell(mover) != before_gate, "the ordered cell is taken")
     TestHelper.assert_true(not GATE_CELLS.has(_cell(mover)), "it does not wait in the gate")
     _teardown()
+
+
+func _has_landed(mover: MovementController) -> bool:
+    return mover.is_idle() and mover._vertical_state == MovementController.VerticalState.GROUND
+
+
+func test_jumpjet_does_not_land_in_a_gate():
+    for start in JUMPJET_STARTS:
+        for gate_owner: int in [-1, 0, 1]:
+            for is_open: bool in [false, true]:
+                if gate_owner < 0 and is_open:
+                    continue
+                _setup()
+                _ef._entity_cache[GATE].gate_close_delay_ticks = 100000
+                var mover := _spawn(JUMPJET, start, 0).get_node("MovementController")
+                if gate_owner >= 0:
+                    var gate := _spawn_gate(gate_owner)
+                    if is_open:
+                        gate.open()
+                        _ticks(TRAVEL)
+                    TestHelper.assert_eq(gate.is_open(), is_open, "fixture: state of the gate")
+                _order(mover.get_parent(), GATE_CENTRE)
+                var flies: bool = mover._hybrid_active
+                var landed := _step_until(func() -> bool: return _has_landed(mover))
+                var cell := _cell(mover)
+                _teardown()
+                var label := "from %s, owner %d, open %s" % [start, gate_owner, is_open]
+                TestHelper.assert_eq(flies, start == JUMPJET_STARTS[1], "fixture: flies, " + label)
+                TestHelper.assert_true(landed, "it lands, " + label)
+                if gate_owner < 0:
+                    TestHelper.assert_eq(
+                        cell, GATE_CENTRE, "without a gate it lands there, " + label
+                    )
+                    continue
+                TestHelper.assert_true(not GATE_CELLS.has(cell), "not in the gate, " + label)
+                TestHelper.assert_eq(absi(cell.y - GATE_CENTRE.y), 1, "right beside it, " + label)
+
+
+func test_jumpjet_sent_to_a_taken_cell_does_not_land_in_the_gate():
+    for start in JUMPJET_STARTS:
+        _setup()
+        _spawn_gate()
+        var before_gate := GATE_CENTRE + Vector2i(0, 1)
+        # Everything around the taken cell but the gate is taken as well.
+        for x in range(-1, 2):
+            for y in range(0, 2):
+                _spawn(TANK, before_gate + Vector2i(x, y), 0)
+        var mover := _order(_spawn(JUMPJET, start, 0), before_gate)
+        var landed := _step_until(func() -> bool: return _has_landed(mover))
+        var cell := _cell(mover)
+        _teardown()
+        TestHelper.assert_true(landed, "it lands, from %s" % start)
+        TestHelper.assert_true(not GATE_CELLS.has(cell), "not in the gate, from %s" % start)
+
+
+func test_gate_built_below_a_jumpjet_that_is_about_to_land():
+    for gate_owner: int in [0, 1]:
+        _setup()
+        var mover := _order(_spawn(JUMPJET, JUMPJET_STARTS[1], 0), GATE_CENTRE)
+        var above := func() -> bool:
+            return mover.is_airborne_jumpjet() and _cell(mover) == GATE_CENTRE + Vector2i(0, 1)
+        TestHelper.assert_true(_step_until(above), "fixture: it is in the air before the gate")
+        _spawn_gate(gate_owner)
+        var landed := _step_until(func() -> bool: return _has_landed(mover))
+        var cell := _cell(mover)
+        _teardown()
+        TestHelper.assert_true(landed, "it lands, gate of player %d" % gate_owner)
+        TestHelper.assert_true(not GATE_CELLS.has(cell), "not in it, player %d" % gate_owner)
 
 
 func test_nothing_is_built_in_an_open_gate():
