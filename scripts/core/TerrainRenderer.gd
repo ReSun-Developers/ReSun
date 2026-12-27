@@ -30,6 +30,7 @@ func _ready() -> void:
     _reload_ground()
     TerrainSystem.cell_changed.connect(_on_cell_changed)
     TerrainSystem.land_type_changed.connect(_lat_ground.update_cell)
+    TerrainSystem.cliffs_changed.connect(_lat_ground.update_cell)
     TerrainSystem.grid_initialized.connect(_lat_ground.rebuild_cells)
     TerrainCatalog.theater_changed.connect(_reload_ground)
     var existing := TerrainSystem.get_all_cells()
@@ -46,6 +47,7 @@ func _exit_tree() -> void:
     if TerrainSystem.cell_changed.is_connected(_on_cell_changed):
         TerrainSystem.cell_changed.disconnect(_on_cell_changed)
         TerrainSystem.land_type_changed.disconnect(_lat_ground.update_cell)
+        TerrainSystem.cliffs_changed.disconnect(_lat_ground.update_cell)
         TerrainSystem.grid_initialized.disconnect(_lat_ground.rebuild_cells)
         TerrainCatalog.theater_changed.disconnect(_reload_ground)
     clear_all()

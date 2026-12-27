@@ -105,7 +105,7 @@ func test_placing_a_lat_reaches_the_renderer():
     for x in 16:
         for y in 16:
             TestHelper.assert_eq(
-                image.get_pixel(x, y).a8 == 255,
+                image.get_pixel(x, y).a8 > 0,
                 CellUtil.is_in_diamond(Vector2i(x, y), Vector2i(10, 6)),
                 "map shape at %d,%d" % [x, y]
             )
@@ -193,3 +193,56 @@ func test_change_of_theater_is_reported_once():
     TerrainCatalog.theater_changed.disconnect(listener)
     TerrainCatalog.set_active_theater(before)
     TerrainCatalog._theaters.erase("test_snow")
+
+
+func test_flat_ground_keeps_its_colour_and_slopes_do_not():
+    var ground := LatGround.new()
+    ground.reload()
+    var shader := LatShaderRunner.new(ground, [])
+    for strength: float in [0.0, 0.5, 1.0, 3.0]:
+        TestHelper.assert_eq(shader.slope_shade(Vector2.ZERO, strength), 1.0, "flat ground")
+    # One height step per cell, towards each of the eight sides that a tile can face.
+    var fall := TerrainSystem.HEIGHT_STEP / CellUtil.CELL_SIZE
+    for x in [-1, 0, 1]:
+        for y in [-1, 0, 1]:
+            var slope := Vector2(x, y) * fall
+            if slope == Vector2.ZERO:
+                continue
+            var shade := shader.slope_shade(slope, 1.0)
+            TestHelper.assert_eq(shader.slope_shade(slope, 0.0), 1.0, "0 = no shading")
+            TestHelper.assert_true(absf(shade - 1.0) > 0.09, "%s stands out: %f" % [slope, shade])
+            TestHelper.assert_true(shade > 0.0, "%s is never black" % slope)
+            var strong := shader.slope_shade(slope, 2.0)
+            TestHelper.assert_true(
+                absf(strong - 1.0) > absf(shade - 1.0), "a higher value shades more"
+            )
+            TestHelper.assert_true(
+                (shade > 1.0) != (shader.slope_shade(-slope, 1.0) > 1.0),
+                "the side facing away from %s is the other way round" % slope
+            )
+    # The two sides that the camera sees.
+    TestHelper.assert_true(shader.slope_shade(Vector2.DOWN * fall, 1.0) > 1.0, "south is lit")
+    TestHelper.assert_true(shader.slope_shade(Vector2.RIGHT * fall, 1.0) < 1.0, "east is dark")
+
+
+func test_theater_sets_the_shading_of_all_slopes():
+    var theater := TheaterData.new()
+    theater.id = "test_shading"
+    theater.slope_shading = 0.35
+    TerrainCatalog.register_theater(theater)
+    var before := TerrainCatalog.get_active_theater_id()
+    var usual := TerrainCatalog.get_active_theater().slope_shading
+    TestHelper.assert_true(usual > 0.0, "slopes are shaded by default")
+    var renderer := _renderer()
+    for setting: Array in [[before, usual], ["test_shading", 0.35], [before, usual]]:
+        TerrainCatalog.set_active_theater(setting[0])
+        for tile: String in ["clear01", "slope_edge", "slope_corner"]:
+            var materials := _materials(renderer, tile)
+            for id: String in materials:
+                TestHelper.assert_eq(
+                    materials[id].get_shader_parameter("slope_shading"),
+                    setting[1],
+                    "%s of %s in %s" % [id, tile, setting[0]]
+                )
+    _free_renderer(renderer)
+    TerrainCatalog._theaters.erase("test_shading")

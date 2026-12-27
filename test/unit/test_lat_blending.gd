@@ -5,8 +5,10 @@ extends Node
 
 const GRID := Vector2i(8, 8)
 const LATS: Array[String] = ["clear", "rough", "sand", "pavement", "green", "crystal", "mold"]
-## Sample positions inside a cell for the pictures: at both borders and in the middle.
-const SAMPLES: Array[float] = [0.02, 0.5, 0.98]
+## An edge ends before this distance from the border of the cells, on both sides.
+const EDGE_REACH := 0.25
+## Sample positions inside a cell for the pictures: just past the edges and in the middle.
+const SAMPLES: Array[float] = [EDGE_REACH, 0.5, 1.0 - EDGE_REACH]
 
 var _ts: Node = null
 
@@ -49,7 +51,7 @@ func _picture(id: String, from: Vector2i, to: Vector2i) -> String:
             for x in range(from.x, to.x + 1):
                 for sx in SAMPLES:
                     var share := runner.share(Vector2(x + sx, y + sy), id)
-                    row += "#" if share > 0.99 else ("." if share < 0.1 else "+")
+                    row += "#" if share == 1.0 else ("." if share == 0.0 else "+")
             rows.append(row)
     return "\n" + "\n".join(rows)
 
@@ -60,7 +62,7 @@ func _assert_picture(patches: Array, id: String, from: Vector2i, rows: Array, ms
     TestHelper.assert_eq(_picture(id, from, to), "\n" + "\n".join(PackedStringArray(rows)), msg)
 
 
-func test_single_cell_is_white_in_a_black_ring():
+func test_single_cell_fills_its_cell():
     _assert_picture(
         [["pavement", [7, 7]]],
         "pavement",
@@ -69,9 +71,9 @@ func test_single_cell_is_white_in_a_black_ring():
             ".........",
             ".........",
             ".........",
-            ".........",
-            "....#....",
-            ".........",
+            "...###...",
+            "...###...",
+            "...###...",
             ".........",
             ".........",
             ".........",
@@ -80,66 +82,78 @@ func test_single_cell_is_white_in_a_black_ring():
     )
 
 
-func test_line_keeps_a_solid_middle():
+func test_line_is_as_wide_as_its_cells():
     _assert_picture(
         [["pavement", [6, 7], [7, 7], [8, 7]]],
         "pavement",
-        Vector2i(6, 7),
+        Vector2i(5, 6),
         [
-            ".........",
-            ".#######.",
-            ".........",
+            "...............",
+            "...............",
+            "...............",
+            "...#########...",
+            "...#########...",
+            "...#########...",
+            "...............",
+            "...............",
+            "...............",
         ],
         "line of one cell",
     )
 
 
-func test_l_shape_has_a_notch_in_the_inner_corner():
+func test_l_shape_leaves_its_inner_corner_free():
     _assert_picture(
         [["pavement", [7, 7], [7, 8], [8, 8]]],
         "pavement",
         Vector2i(7, 7),
         [
-            "......",
-            ".#....",
-            ".#....",
-            ".#....",
-            ".####.",
-            "......",
+            "###...",
+            "###...",
+            "###...",
+            "######",
+            "######",
+            "######",
         ],
         "L shape",
     )
 
 
-func test_filled_block_has_edges_only_outside():
+func test_filled_block_has_no_edges_inside():
     _assert_picture(
         [_rect("pavement", Vector2i(6, 6), Vector2i(7, 7))],
         "pavement",
-        Vector2i(6, 6),
+        Vector2i(5, 5),
         [
-            "......",
-            ".####.",
-            ".####.",
-            ".####.",
-            ".####.",
-            "......",
+            "............",
+            "............",
+            "............",
+            "...######...",
+            "...######...",
+            "...######...",
+            "...######...",
+            "...######...",
+            "...######...",
+            "............",
+            "............",
+            "............",
         ],
         "filled block",
     )
 
 
-func test_diagonal_contact_does_not_connect():
+func test_diagonal_contact_leaves_the_other_two_cells_full():
     _assert_picture(
         [["pavement", [7, 7], [8, 8]]],
         "pavement",
         Vector2i(7, 7),
         [
-            "......",
-            ".#....",
-            "......",
-            "......",
-            "....#.",
-            "......",
+            "###...",
+            "###...",
+            "###...",
+            "...###",
+            "...###",
+            "...###",
         ],
         "diagonal contact",
     )
@@ -150,17 +164,13 @@ func test_map_border_has_no_edge():
     TestHelper.assert_true(CellUtil.is_in_diamond(Vector2i(3, 4), GRID), "fixture: on the map")
     TestHelper.assert_true(not CellUtil.is_in_diamond(Vector2i(2, 4), GRID), "fixture: border")
     TestHelper.assert_true(not CellUtil.is_in_diamond(Vector2i(3, 3), GRID), "fixture: border")
-    _assert_picture(
-        [["pavement", [3, 4]]],
-        "pavement",
-        Vector2i(3, 4),
-        [
-            "##.",
-            "##.",
-            "...",
-        ],
-        "map border",
-    )
+    _paint([["pavement", [3, 4]]])
+    var runner := _runner()
+    for i in 30:
+        var along := i / 40.0
+        for point: Vector2 in [Vector2(3.001, 4 + along), Vector2(3 + along, 4.001)]:
+            TestHelper.assert_eq(runner.share(point, "pavement"), 1.0, "full at %s" % point)
+    TestHelper.assert_true(_mean_share(runner, "pavement", 4.0, 4.3, 4.7) < 0.9, "edge to clear")
 
 
 func test_pavement_on_green_shows_no_clear():
@@ -174,24 +184,82 @@ func test_pavement_on_green_shows_no_clear():
             if shares.get("pavement", 0.0) > 0.1 and shares.get("green", 0.0) > 0.1:
                 mixed += 1
     TestHelper.assert_true(mixed > 20, "pavement and green blend with each other")
-    TestHelper.assert_eq(runner.share(Vector2(6.99, 7.5), "green"), 1.0, "the green stays full")
 
 
-func test_the_cell_on_top_holds_the_edge():
-    var inside := Vector2(7.02, 7.5)
-    var outside := Vector2(6.98, 7.5)
-    _paint([_rect("green", Vector2i(6, 6), Vector2i(8, 8)), ["pavement", [7, 7]]])
+## Mean share of a LAT on the line x = `x` between two values of y.
+func _mean_share(
+    runner: LatShaderRunner, id: String, x: float, from: float, to: float, count: int = 100
+) -> float:
+    var sum := 0.0
+    for i in count:
+        sum += runner.share(Vector2(x, lerpf(from, to, i / float(count))), id)
+    return sum / count
+
+
+func test_a_patch_looks_as_large_as_its_cells():
+    # The edge lies on the border of the cells: what it takes from a cell it gives back
+    # outside. Single cells and strips are where a patch looked too small.
+    _ts.clear()
+    _ts.init_grid(16, 16)
+    var singles: Array[Vector2i] = []
+    for x in range(9, 22, 3):
+        for y in range(9, 16, 3):
+            singles.append(Vector2i(x, y))
+    var strip: Array[Vector2i] = []
+    for x in range(9, 21):
+        strip.append(Vector2i(x, 19))
+    _ts.paint_land_type(singles, "pavement")
+    TestHelper.assert_eq(_ts.paint_land_type(strip, "sand").size(), 12, "fixture: strip placed")
     var runner := _runner()
-    TestHelper.assert_true(runner.share(inside, "green") > 0.9, "pavement cell fades to green")
-    TestHelper.assert_eq(runner.share(outside, "green"), 1.0, "green cell stays full")
-    _paint([_rect("pavement", Vector2i(6, 6), Vector2i(8, 8)), ["green", [7, 7]]])
-    runner = _runner()
-    TestHelper.assert_true(runner.share(inside, "pavement") > 0.9, "green cell fades to pavement")
-    TestHelper.assert_eq(runner.share(outside, "pavement"), 1.0, "pavement cell stays full")
-    _paint([_rect("pavement", Vector2i(6, 6), Vector2i(8, 8)), ["clear", [7, 7]]])
-    runner = _runner()
-    TestHelper.assert_true(runner.share(inside, "pavement") > 0.9, "clear on top fades as well")
-    TestHelper.assert_eq(runner.share(Vector2(7.5, 7.5), "clear"), 1.0, "and has a full middle")
+    var area := 0.0
+    for cell in singles:
+        for i in 30:
+            for j in 30:
+                var point := Vector2(cell) + Vector2(i + 0.5, j + 0.5) / 15.0 - Vector2.ONE * 0.5
+                area += runner.share(point, "pavement") / 225.0
+    area /= singles.size()
+    TestHelper.assert_true(absf(area - 1.0) < 0.05, "a single cell covers %f cells" % area)
+    var width := 0.0
+    for i in 400:
+        for j in 30:
+            width += runner.share(Vector2(10 + i / 40.0, 18.5 + (j + 0.5) / 15.0), "sand") / 6000.0
+    TestHelper.assert_true(absf(width - 1.0) < 0.05, "a strip is %f cells wide" % width)
+
+
+func test_the_edge_reaches_equally_far_to_both_sides():
+    _ts.clear()
+    _ts.init_grid(16, 16)
+    var cells: Array[Vector2i] = []
+    for x in range(12, 16):
+        for y in range(8, 24):
+            cells.append(Vector2i(x, y))
+    TestHelper.assert_eq(_ts.paint_land_type(cells, "pavement").size(), 64, "fixture: placed")
+    var runner := _runner()
+    for distance: float in [0.0, 0.05, 0.1, 0.15]:
+        var inside := _mean_share(runner, "pavement", 12 + distance, 9, 23, 600)
+        var outside := _mean_share(runner, "pavement", 12 - distance, 9, 23, 600)
+        TestHelper.assert_true(
+            absf(inside + outside - 1.0) < 0.06,
+            "at %f: %f inside, %f outside" % [distance, inside, outside]
+        )
+    var spilled := _mean_share(runner, "pavement", 11.95, 9, 23, 600)
+    TestHelper.assert_true(spilled > 0.1, "the lower cell draws its part: %f" % spilled)
+
+
+func test_the_cell_on_top_decides_the_course_of_the_edge():
+    # The course depends on the place on the map and on who lies on top, not on the LATs.
+    var course: Array[Array] = []
+    for pair: Array in [["pavement", "green"], ["green", "pavement"], ["clear", "sand"]]:
+        _paint([_rect(pair[1], Vector2i(6, 6), Vector2i(8, 8)), [pair[0], [7, 7]]])
+        var runner := _runner()
+        var row: Array = []
+        for i in 40:
+            for x: float in [6.92, 7.0, 7.08]:
+                row.append(runner.share(Vector2(x, 7 + i / 40.0), pair[0]))
+        course.append(row)
+    TestHelper.assert_true(course[0].max() > 0.9 and course[0].min() < 0.1, "fixture: an edge")
+    TestHelper.assert_eq(course[1], course[0], "green on pavement as pavement on green")
+    TestHelper.assert_eq(course[2], course[0], "clear on top as well")
 
 
 func test_growing_a_patch_leaves_no_edge_inside():
@@ -270,7 +338,7 @@ func test_no_cell_border_shows_a_step():
     TestHelper.assert_true(blended > 300, "borders with a blend were reached: %d" % blended)
 
 
-func test_shares_add_up_and_never_spill_downwards():
+func test_shares_add_up_and_come_from_cells_nearby():
     var random := RandomNumberGenerator.new()
     random.seed = 7
     _paint([])
@@ -278,26 +346,55 @@ func test_shares_add_up_and_never_spill_downwards():
         for y in range(5, 11):
             _ts.set_land_type(Vector2i(x, y), LATS[random.randi() % 7], random.randi() % 5)
     var runner := _runner()
+    var spilled := 0
     for i in 1500:
         var point := Vector2(random.randf_range(5, 11), random.randf_range(5, 11))
-        var cell := Vector2i(point)
+        var own: String = _ts.get_land_type(Vector2i(point))
         var sum := 0.0
         var shares := runner.shares(point)
         for id in shares:
             sum += shares[id]
-            if id == _ts.get_land_type(cell):
+            if id == own:
                 continue
-            var from_below := false
-            for x in range(cell.x - 1, cell.x + 2):
-                for y in range(cell.y - 1, cell.y + 2):
-                    var other := Vector2i(x, y)
-                    if (
-                        _ts.get_land_type(other) == id
-                        and _ts.get_land_layer(other) <= _ts.get_land_layer(cell)
-                    ):
-                        from_below = true
-            TestHelper.assert_true(from_below, "%s spills down into %s" % [id, cell])
+            spilled += 1
+            var near := false
+            for side: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.DOWN, Vector2.ONE]:
+                var at := point + (side * 2.0 - Vector2.ONE) * EDGE_REACH
+                near = near or _ts.get_land_type(Vector2i(at)) == id
+            TestHelper.assert_true(near, "%s at %s comes from too far away" % [id, point])
         TestHelper.assert_true(absf(sum - 1.0) < 0.0001, "shares add up to 1 at %s" % point)
+    TestHelper.assert_true(spilled > 300, "fixture: LATs blend at many points: %d" % spilled)
+
+
+func test_four_lats_around_one_corner_blend_without_a_seam():
+    # Once round the corner, for every order of the four layers: the shares never jump.
+    var around: Array[Vector2i] = [Vector2i(6, 6), Vector2i(7, 6), Vector2i(6, 7), Vector2i(7, 7)]
+    var ids: Array[String] = ["sand", "green", "pavement", "crystal"]
+    var orders := 0
+    for order in 256:
+        var layers: Array[int] = [order & 3, order >> 2 & 3, order >> 4 & 3, order >> 6]
+        if not (0 in layers and 1 in layers and 2 in layers and 3 in layers):
+            continue
+        orders += 1
+        _paint([])
+        for i in 4:
+            _ts.set_land_type(around[i], ids[i], layers[i] + 1)
+        var runner := _runner()
+        for radius: float in [0.01, 0.1]:
+            var before := runner.shares(Vector2(7 + radius, 7))
+            var seen: Dictionary[String, bool] = {}
+            for step in range(1, 361):
+                var direction := Vector2.from_angle(TAU * step / 360)
+                var shares := runner.shares(Vector2(7, 7) + direction * radius)
+                for id in ids:
+                    var jump := absf(shares.get(id, 0.0) - before.get(id, 0.0))
+                    if jump > 0.05:
+                        TestHelper.assert_true(false, "%s jumps by %f, %s" % [id, jump, layers])
+                    if shares.get(id, 0.0) > 0.0:
+                        seen[id] = true
+                before = shares
+            TestHelper.assert_true(seen.size() >= 3, "several LATs show at %f: %s" % [radius, seen])
+    TestHelper.assert_eq(orders, 24, "every order of four layers")
 
 
 func test_edge_is_ragged_and_not_repeated():
@@ -307,7 +404,7 @@ func test_edge_is_ragged_and_not_repeated():
     for x in range(6, 9):
         var row: Array = []
         for i in 20:
-            row.append(snappedf(runner.share(Vector2(x + i / 20.0, 7.15), "pavement"), 0.01))
+            row.append(snappedf(runner.share(Vector2(x + i / 20.0, 7.0), "pavement"), 0.01))
         profile.append(row)
         TestHelper.assert_true(row.max() - row.min() > 0.3, "the edge wanders in cell %d" % x)
     TestHelper.assert_true(profile[0] != profile[1], "neighbouring cells differ")
@@ -315,28 +412,43 @@ func test_edge_is_ragged_and_not_repeated():
 
 
 func test_pavement_joins_a_road_without_an_edge():
-    var beside := Vector2(7.02, 7.5)
-    var under := Vector2(7.5, 7.98)
     _paint([])
     _ts.set_land_type(Vector2i(6, 7), "sand")
     _ts.paint_land_type([Vector2i(7, 7)] as Array[Vector2i], "pavement")
-    TestHelper.assert_true(_runner().share(beside, "pavement") < 0.1, "fixture: edge to sand")
+    var to_sand := _mean_share(_runner(), "pavement", 7.02, 7.25, 7.75)
+    TestHelper.assert_true(to_sand < 0.9, "fixture: edge to sand, %f" % to_sand)
     _paint([])
     _ts.set_land_type(Vector2i(6, 7), "road")
     _ts.paint_land_type([Vector2i(7, 7)] as Array[Vector2i], "pavement")
     var runner := _runner()
-    TestHelper.assert_eq(runner.share(beside, "pavement"), 1.0, "no edge to the road")
-    TestHelper.assert_eq(runner.share(Vector2(6.98, 7.5), "road"), 1.0, "the road stays full")
-    TestHelper.assert_true(runner.share(under, "pavement") < 0.1, "but one to the clear")
+    TestHelper.assert_eq(
+        _mean_share(runner, "pavement", 7.001, 7.25, 7.75), 1.0, "no edge to the road"
+    )
+    TestHelper.assert_eq(_mean_share(runner, "road", 6.999, 7.25, 7.75), 1.0, "the road stays full")
+    TestHelper.assert_true(
+        _mean_share(runner, "pavement", 7.98, 7.25, 7.75) < 0.9, "but one to the clear"
+    )
 
 
 func test_order_is_the_priority_when_no_layer_is_known():
+    # Same cells once without layers and once with sand below pavement: the same edge.
     _paint([])
     _ts.set_land_type(Vector2i(7, 7), "sand")
     _ts.set_land_type(Vector2i(8, 7), "pavement")
-    var runner := _runner()
-    TestHelper.assert_eq(runner.share(Vector2(7.98, 7.5), "sand"), 1.0, "sand lies below")
-    TestHelper.assert_true(runner.share(Vector2(8.02, 7.5), "sand") > 0.9, "pavement on top")
+    var unknown := _picture_row(_runner())
+    _ts.set_land_type(Vector2i(7, 7), "sand", 1)
+    _ts.set_land_type(Vector2i(8, 7), "pavement", 2)
+    TestHelper.assert_eq(unknown, _picture_row(_runner()), "pavement lies on top of sand")
+    _ts.set_land_type(Vector2i(7, 7), "sand", 3)
+    TestHelper.assert_true(unknown != _picture_row(_runner()), "fixture: the order matters")
+
+
+## Shares of pavement along the border between the cells (7, 7) and (8, 7).
+func _picture_row(runner: LatShaderRunner) -> Array[float]:
+    var row: Array[float] = []
+    for i in 30:
+        row.append(runner.share(Vector2(8.0, 7.2 + i / 50.0), "pavement"))
+    return row
 
 
 func test_same_edges_after_saving_and_loading():
@@ -380,14 +492,17 @@ func test_changing_a_cell_changes_only_its_surroundings():
             if old_image.get_pixel(x, y) != ground.cell_image().get_pixel(x, y):
                 changed.append(Vector2i(x, y))
     TestHelper.assert_eq(changed, [Vector2i(7, 7)] as Array[Vector2i], "one texel changed")
-    for x in range(5, 10):
-        for y in range(5, 10):
-            for sample in [Vector2(0.03, 0.4), Vector2(0.5, 0.5), Vector2(0.96, 0.9)]:
-                var point: Vector2 = Vector2(x, y) + sample
-                if Vector2i(x, y) != Vector2i(7, 7):
-                    TestHelper.assert_eq(
-                        after.shares(point), before.shares(point), "unchanged at %s" % point
-                    )
+    var near := Rect2(7, 7, 1, 1).grow(EDGE_REACH)
+    var spilled := 0
+    for i in 100:
+        for j in 100:
+            var point := Vector2(5 + i / 20.0, 5 + j / 20.0)
+            var same := after.shares(point) == before.shares(point)
+            if not near.has_point(point):
+                TestHelper.assert_true(same, "unchanged at %s" % point)
+            elif not same and Vector2i(point) != Vector2i(7, 7):
+                spilled += 1
+    TestHelper.assert_true(spilled > 0, "the neighbours draw their part of the edge")
     TestHelper.assert_eq(after.share(Vector2(7.5, 7.5), "pavement"), 1.0, "the cell changed")
 
 
@@ -401,9 +516,12 @@ func test_a_new_lat_as_data_only_blends_with_the_others():
     _paint([_rect("green", Vector2i(6, 6), Vector2i(8, 8)), ["ash", [7, 7]]])
     var runner := _runner()
     TestHelper.assert_eq(runner.share(Vector2(7.5, 7.5), "ash"), 1.0, "full in the middle")
-    TestHelper.assert_true(runner.share(Vector2(7.02, 7.5), "green") > 0.9, "fades to green")
+    var share := _mean_share(runner, "ash", 7.0, 7.25, 7.75)
+    TestHelper.assert_true(share > 0.1 and share < 0.9, "blends with green: %f" % share)
     _paint([["ash", [7, 7]], ["pavement", [8, 7]]])
     runner = _runner()
-    TestHelper.assert_true(runner.share(Vector2(8.02, 7.5), "ash") > 0.9, "lies under pavement")
+    share = _mean_share(runner, "ash", 8.0, 7.25, 7.75)
+    TestHelper.assert_true(share > 0.1 and share < 0.9, "blends with pavement: %f" % share)
+    TestHelper.assert_eq(_mean_share(runner, "clear", 8.0, 7.25, 7.75), 0.0, "and nothing else")
     rules.land_types.erase("ash")
     _paint([])

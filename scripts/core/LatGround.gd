@@ -3,12 +3,16 @@ class_name LatGround extends RefCounted
 ## Ground look of the terrain: gives the ground surfaces of the terrain tiles a
 ## material that shows the LAT of every cell and blends neighbouring LATs
 ## (shaders/maps/LatGround.gdshader). The map is one small texture with the land
-## type and layer of each cell, so changing a cell writes one texel and touches no
+## type, layer and cliffs of each cell, so changing a cell writes one texel and touches no
 ## mesh. Without any ground texture the tiles keep their own materials.
 
 const SHADER: Shader = preload("res://shaders/maps/LatGround.gdshader")
 ## Land types the shader can tell apart (LAT_MAX_TYPES).
 const MAX_LAND_TYPES: int = 32
+## Bits of a cell in the alpha of the cell texture (LAT_ON_MAP and so on).
+const _ON_MAP: int = 1
+const _CLIFF_EAST: int = 2
+const _CLIFF_SOUTH: int = 4
 const _MAPS: PackedStringArray = ["albedo", "normal", "roughness"]
 ## Stand-ins for a missing map: flat normal, fully rough.
 const _DEFAULT_COLORS: Dictionary = {
@@ -72,7 +76,7 @@ func rebuild_cells() -> void:
     _size = CellUtil.get_diamond_extent(grid)
     _cells = PackedByteArray()
     _cells.resize(_size.x * _size.y * 4)
-    var ground := _encode(0, 0)
+    var ground := _encode(0, 0, _ON_MAP)
     for z in _size.y:
         # The cells of row z inside the map diamond (CellUtil.is_in_diamond).
         var from := maxi(maxi(grid.x - z - 1, z - grid.x), 0)
@@ -81,12 +85,16 @@ func rebuild_cells() -> void:
             _cells.encode_u32((z * _size.x + x) * 4, ground)
     for cell in TerrainSystem.get_land_cells():
         _write_cell(cell)
+    for cell in TerrainSystem.get_stamped_cells():
+        _write_cell(cell)
+        _write_cell(cell + Vector2i.LEFT)
+        _write_cell(cell + Vector2i.UP)
     _cell_texture.set_image(cell_image())
     for material: ShaderMaterial in _materials.values():
         _apply_grid(material)
 
 
-## Takes over the land type and layer of one cell. The neighbours follow by
+## Takes over the land type, layer and cliffs of one cell. The neighbours follow by
 ## themselves, because the shader looks them up.
 func update_cell(cell: Vector2i) -> void:
     if not _write_cell(cell) or _upload_pending:
@@ -128,12 +136,17 @@ func _write_cell(cell: Vector2i) -> bool:
         return false
     var index := land_index(TerrainSystem.get_painted_land_type(cell))
     var layer := TerrainSystem.get_land_layer(cell)
-    _cells.encode_u32((cell.y * _size.x + cell.x) * 4, _encode(index, layer))
+    var bits := _ON_MAP
+    if TerrainSystem.has_cliff_towards(cell, Vector2i.RIGHT):
+        bits |= _CLIFF_EAST
+    if TerrainSystem.has_cliff_towards(cell, Vector2i.DOWN):
+        bits |= _CLIFF_SOUTH
+    _cells.encode_u32((cell.y * _size.x + cell.x) * 4, _encode(index, layer, bits))
     return true
 
 
-static func _encode(index: int, layer: int) -> int:
-    return index | layer << 8 | 255 << 24
+static func _encode(index: int, layer: int, bits: int) -> int:
+    return index | layer << 8 | bits << 24
 
 
 ## Numbers the land types from the lowest priority to the highest, so that the
@@ -248,6 +261,8 @@ func _apply_look(material: ShaderMaterial) -> void:
     material.set_shader_parameter("lat_slots", _slots)
     material.set_shader_parameter("lat_joins", _joins)
     material.set_shader_parameter("lat_tile_size", _tile_sizes)
+    var theater := TerrainCatalog.get_active_theater()
+    material.set_shader_parameter("slope_shading", theater.slope_shading if theater else 0.0)
     for map in _textures:
         material.set_shader_parameter("lat_" + map, _textures[map])
 

@@ -1,11 +1,14 @@
 class_name LatShaderRunner
 
-## Runs shaders/maps/LatMask.gdshaderinc without a GPU: translates its source to
+## Runs the includes of the ground shader without a GPU: translates their source to
 ## GDScript line by line and feeds it the cell texture and the join table that
 ## LatGround gives the real shader. So the tests check the shader itself and not a
-## copy of its formulas. Knows only the constructs which that file uses.
+## copy of its formulas. Knows only the constructs which those files use.
 
-const SOURCE := "res://shaders/maps/LatMask.gdshaderinc"
+const SOURCES: Array[String] = [
+    "res://shaders/maps/LatMask.gdshaderinc",
+    "res://shaders/maps/SlopeShade.gdshaderinc",
+]
 const _TYPES := {
     "int": "int",
     "float": "float",
@@ -27,6 +30,14 @@ func textureSize(image: Image, _lod: int) -> Vector2i:
 func texelFetch(image: Image, cell: Vector2i, _lod: int) -> Vector4:
 \tvar color := image.get_pixelv(cell)
 \treturn Vector4(color.r, color.g, color.b, color.a)
+
+
+func length(v: Vector2) -> float:
+\treturn v.length()
+
+
+func dot(a: Vector2, b: Vector2) -> float:
+\treturn a.dot(b)
 """
 
 static var _script: GDScript = null
@@ -38,7 +49,10 @@ var _ids: Dictionary[int, String] = {}
 func _init(ground: LatGround, land_types: Array) -> void:
     if _script == null:
         _script = GDScript.new()
-        _script.source_code = translate(FileAccess.get_file_as_string(SOURCE))
+        var source := ""
+        for path in SOURCES:
+            source += FileAccess.get_file_as_string(path) + "\n"
+        _script.source_code = translate(source)
         _script.reload()
     _shader = _script.new() as RefCounted
     _shader.set("lat_cells", ground.cell_image())
@@ -51,11 +65,11 @@ func _init(ground: LatGround, land_types: Array) -> void:
 func shares(point: Vector2) -> Dictionary[String, float]:
     var weights: Array = []
     var keys: Array = []
-    weights.resize(9)
-    keys.resize(9)
+    weights.resize(4)
+    keys.resize(4)
     _shader.call("lat_weights", point, weights, keys)
     var result: Dictionary[String, float] = {}
-    for i in 9:
+    for i in 4:
         if weights[i] != 0.0:
             var id := _ids[int(keys[i]) % LatGround.MAX_LAND_TYPES]
             result[id] = result.get(id, 0.0) + float(weights[i])
@@ -64,6 +78,11 @@ func shares(point: Vector2) -> Dictionary[String, float]:
 
 func share(point: Vector2, land_type_id: String) -> float:
     return shares(point).get(land_type_id, 0.0)
+
+
+## Factor for the colour of ground that falls this much per metre to the east and south.
+func slope_shade(slope: Vector2, strength: float) -> float:
+    return _shader.call("slope_shade", slope, strength)
 
 
 ## GDScript for the shader source.
@@ -91,7 +110,7 @@ static func _statement(code: String, top_level: bool) -> String:
         "^for \\(int (\\w+) = (\\w+); \\w+ < (\\w+); \\w+\\+\\+\\) \\{$",
         "for $1 in range($2, $3):"
     )
-    code = _sub(code, "^const (\\w+) (\\w+) = ", "const $2: $1 = ")
+    code = _sub(code, "^const \\w+ (\\w+) = ", "const $1 = ")
     if top_level and code.ends_with(") {"):
         var head := code.get_slice("(", 0).split(" ")
         var names := PackedStringArray()
