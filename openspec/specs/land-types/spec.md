@@ -3,9 +3,11 @@
 ## Purpose
 
 LandType is the surface-identity registry: each terrain surface type (clear, rough, road, water, cliff, resource, the editor LAT paint types sand/pavement/green/crystal/mold, and modder-defined types) has an id, display name, editor color, and editor grouping. LandTypes carry no movement behavior — speed and passability per surface live in the Locomotor registry. The `resource` type marks resource-occupied crystal fields; `TerrainSystem.get_land_type()` resolves those cells dynamically. The sparse painted overlay records non-default land types on the terrain grid and round-trips through map JSON.
+
 ## Requirements
+
 ### Requirement: LandType resource class
-The system SHALL provide a `LandType.gd` resource class defining a terrain surface type's identity and editor presentation. Properties SHALL include `id: String`, `display_name: String`, `color: Color` (editor/debug), and `group: String` (editor bottom-bar tileset grouping, default empty). Surface identity is the only functional property — all movement behavior for a surface is defined by per-locomotor terrain speeds, not by the LandType itself. `group` is presentation-only and SHALL have no gameplay effect.
+The system SHALL provide a `LandType.gd` resource class defining a terrain surface type's identity and editor presentation. Properties SHALL include `id: String`, `display_name: String`, `color: Color` (editor/debug), and `group: String` (editor bottom-bar tileset grouping, default empty). Surface identity is the only functional property — all movement behavior for a surface is defined by per-locomotor terrain speeds, not by the LandType itself. `group` is presentation-only and SHALL have no gameplay effect. For the ground look a LandType SHALL also carry `is_lat: bool` (default false: a surface with its own tiles), `lat_priority: int` (default 0) and `joins: PackedStringArray` (land types met without an edge; naming one side is enough).
 
 #### Scenario: Create clear land type
 - **WHEN** a LandType resource is created with `id = "clear"`, `display_name = "Clear"`, `color = Color(0.4, 0.7, 0.3)`
@@ -18,6 +20,10 @@ The system SHALL provide a `LandType.gd` resource class defining a terrain surfa
 #### Scenario: Grouped browsing
 - **WHEN** two LandTypes share the group `"Sand"`
 - **THEN** the editor bottom bar lists them together under the Sand group
+
+#### Scenario: The seven LATs
+- **WHEN** the land types of Tiberian Sun are loaded
+- **THEN** `clear`, `rough`, `sand`, `pavement`, `green`, `crystal` and `mold` have `is_lat` set, and `water`, `cliff`, `road`, `railroad` and `resource` do not
 
 ### Requirement: LandType registry in GlobalRules
 GlobalRules SHALL contain a `land_types: Dictionary` mapping land type id strings to `LandType` resources, SHALL expose `get_land_type(id: String) -> LandType`, and SHALL support unlimited user-defined types. The dictionary SHALL be customizable — modders can register new `.tres` files (e.g. a "lava" type). The shipped registry SHALL additionally include the editor LAT paint types `sand`, `pavement`, `green`, `crystal`, and `mold`, each with an id, display name, editor color, and group.
@@ -53,7 +59,7 @@ Every locomotor whose `terrain_speeds` lists `clear` SHALL list the five editor 
 - **THEN** it lists `sand`, `pavement`, `green`, `crystal`, and `mold` at the same multiplier and passes all five
 
 ### Requirement: Painted land type overlay persists in map JSON
-`TerrainSystem` SHALL persist the sparse painted land-type overlay: assigning a non-default land type SHALL record it, assigning the default (`clear`) or an empty id SHALL clear the override, and `export_to_json` SHALL write only the non-default overrides as a `"land_types"` object. `import_from_json` SHALL restore the overlay, and a map without the key SHALL load with no overrides.
+`TerrainSystem` SHALL persist the sparse painted land-type overlay: assigning a non-default land type SHALL record it, assigning the default (`clear`) or an empty id SHALL clear the override, and `export_to_json` SHALL write only the non-default overrides as a `"land_types"` object. `import_from_json` SHALL restore the overlay, and a map without the key SHALL load with no overrides. Known layers SHALL be written as a `"land_layers"` object (cell -> number), also for cells of the default land type, and restored on import; a malformed entry SHALL be skipped.
 
 #### Scenario: Override round-trip
 - **WHEN** a cell is painted `rough` and the map is exported and re-imported
@@ -66,6 +72,14 @@ Every locomotor whose `terrain_speeds` lists `clear` SHALL list the five editor 
 #### Scenario: Absent key loads clean
 - **WHEN** a map with no `"land_types"` key is imported
 - **THEN** every cell reports no painted override
+
+#### Scenario: Layers round-trip
+- **WHEN** clear is placed into a pavement patch and the map is exported and re-imported
+- **THEN** the clear cell still lies on top of the pavement
+
+#### Scenario: Older map without layers
+- **WHEN** a map has `"land_types"` but no `"land_layers"`
+- **THEN** each cell has the `lat_priority` of its land type as its layer
 
 ### Requirement: Deck passability is the road row
 Bridge deck passability and cost SHALL be taken from the land row the deck cell resolves, with the destination terrain figure skipped entirely. A road-bridge lane SHALL use the locomotor's Road row; a rail-bridge middle lane SHALL use its Railroad row. This SHALL hold regardless of the ground land type beneath the deck (water, beach, clear). A water-only locomotor SHALL NOT treat the deck as passable.
@@ -85,4 +99,3 @@ Bridge deck passability and cost SHALL be taken from the land row the deck cell 
 #### Scenario: Ship refused on deck
 - **WHEN** `is_passable` is evaluated for a Ship locomotor on a deck surface
 - **THEN** the deck is not passable
-

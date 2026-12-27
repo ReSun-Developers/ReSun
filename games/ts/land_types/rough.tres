@@ -8,3 +8,5 @@ id = "rough"
 display_name = "Rough"
 color = Color(0.55, 0.5, 0.35, 1)
 group = "Rough"
+is_lat = true
+lat_priority = 1

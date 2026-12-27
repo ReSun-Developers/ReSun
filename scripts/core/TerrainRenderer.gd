@@ -17,6 +17,7 @@ var _pink_multimesh: MultiMesh = null
 var _pink_mmi: MultiMeshInstance3D = null
 var _pink_counts: int = 0
 var _pink_data: Dictionary = {}
+var _lat_ground := LatGround.new()
 
 
 func _ready() -> void:
@@ -26,7 +27,12 @@ func _ready() -> void:
     add_child(_terrain_parent)
     _extract_meshes()
     _setup_multimesh_nodes()
+    _reload_ground()
     TerrainSystem.cell_changed.connect(_on_cell_changed)
+    TerrainSystem.land_type_changed.connect(_lat_ground.update_cell)
+    TerrainSystem.cliffs_changed.connect(_lat_ground.update_cell)
+    TerrainSystem.grid_initialized.connect(_lat_ground.rebuild_cells)
+    TerrainCatalog.theater_changed.connect(_reload_ground)
     var existing := TerrainSystem.get_all_cells()
     var mesh_keys := _multimesh_meshes.keys()
     if OS.is_stdout_verbose():
@@ -40,6 +46,10 @@ func _ready() -> void:
 func _exit_tree() -> void:
     if TerrainSystem.cell_changed.is_connected(_on_cell_changed):
         TerrainSystem.cell_changed.disconnect(_on_cell_changed)
+        TerrainSystem.land_type_changed.disconnect(_lat_ground.update_cell)
+        TerrainSystem.cliffs_changed.disconnect(_lat_ground.update_cell)
+        TerrainSystem.grid_initialized.disconnect(_lat_ground.rebuild_cells)
+        TerrainCatalog.theater_changed.disconnect(_reload_ground)
     clear_all()
     if _glb_instance:
         _glb_instance.queue_free()
@@ -99,6 +109,26 @@ func _setup_multimesh_nodes() -> void:
         _multimesh_nodes[mesh_name] = mmi
         _multimesh_meshes[mesh_name] = multimesh
         _active_counts[mesh_name] = 0
+
+
+## Gives the ground surfaces of all tiles the look of the active theater: the blending
+## LAT material, or the tiles' own materials when there is no ground texture. Water,
+## cliff, shore and road surfaces always keep their own.
+func _reload_ground() -> void:
+    _lat_ground.reload()
+    var art := TerrainCatalog.get_art("clear01")
+    if art == null:
+        return
+    for mesh_name in _mesh_cache:
+        var mesh: ArrayMesh = _mesh_cache[mesh_name]["mesh"]
+        var materials: Array = _mesh_cache[mesh_name]["materials"]
+        for i in materials.size():
+            var own := materials[i] as BaseMaterial3D
+            if own == null or not art.ground_materials.has(own.resource_name):
+                continue
+            mesh.surface_set_material(
+                i, _lat_ground.material_for(own) if _lat_ground.has_textures() else own
+            )
 
 
 func render_cell(cell: Vector2i, data: Dictionary) -> void:

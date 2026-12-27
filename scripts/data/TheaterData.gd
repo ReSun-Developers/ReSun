@@ -11,6 +11,12 @@ class_name TheaterData extends Resource
 ## Human-readable name shown in the new-map dialog.
 @export var display_name: String = ""
 
+@export_group("Ground")
+## How much slopes are lightened or darkened by the side they face, on all LATs alike and on
+## top of the sun (shaders/maps/SlopeShade.gdshaderinc). 0 = sun only, flat ground never
+## changes. This is the one value to tune when the ground textures of a theater change.
+@export_range(0.0, 3.0, 0.05) var slope_shading: float = 1.25
+
 @export_group("Radar")
 ## Brightness multiplier applied to terrain map colors at height ratio 0
 ## (flat ground). Terrain shading lerps from this to high_radar_brightness by
