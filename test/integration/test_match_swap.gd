@@ -225,3 +225,36 @@ func test_runtime_content_is_released_on_match_swap() -> void:
     )
 
     _teardown(scene)
+
+
+## A finished unit that waits for a busy factory belongs to its match (#667).
+func test_waiting_unit_does_not_come_in_the_next_match() -> void:
+    if not _guard():
+        return
+    _gc.select_game("ts")
+    var scene := MAIN_SCENE.instantiate()
+    _tree().root.add_child(scene)
+    _gc.start_mission(MISSION_ID)
+    var data := EntityFactory.get_entity_data("GDI_LIGHT_INFANTRY")
+    var barracks := EntityFactory.get_entity_data("GDI_BARRACKS")
+    var at := CellUtil.cell_to_world(Vector2i(20, 20))
+    var factory := EntityPlacer.place_entity(barracks, at, 0)
+    (factory.get_node("FactoryComponent") as FactoryComponent).is_busy = true
+    ProductionManager._add_ready_to_spawn(data, 0, "")
+    ProductionManager._process(0.1)
+    TestHelper.assert_true(ProductionManager.is_ready_to_spawn(0, data.id), "fixture: it waits")
+
+    _gc.start_mission(MISSION_ID)
+
+    var credits: int = EconomyManager.get_balance(0)
+    var came: Array[Node3D] = []
+    var note := func(entity: Node3D, _data: EntityData) -> void: came.append(entity)
+    EntityPlacer.entity_placed.connect(note)
+    EntityPlacer.place_entity(barracks, at, 0)
+    came.clear()
+    ProductionManager._process(0.1)
+    EntityPlacer.entity_placed.disconnect(note)
+    TestHelper.assert_eq(came.size(), 0, "nobody comes out of the new barracks")
+    TestHelper.assert_true(not ProductionManager.is_ready_to_spawn(0, data.id), "nobody waits")
+    TestHelper.assert_eq(EconomyManager.get_balance(0), credits, "and nothing is refunded")
+    _teardown(scene)

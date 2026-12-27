@@ -550,7 +550,7 @@ func test_lost_ways_are_forgotten_in_game_time() -> void:
 # --- Factories ---
 
 
-func test_factory_is_free_again_when_a_new_unit_loses_its_way() -> void:
+func test_factory_is_free_when_a_new_unit_is_out_whatever_happens_to_its_way() -> void:
     for close: bool in [false, true]:
         _setup()
         _build_wall([GAP_Z])
@@ -563,11 +563,15 @@ func test_factory_is_free_again_when_a_new_unit_loses_its_way() -> void:
         var unit := _spawn(TANK, Vector2i(52, GAP_Z))
         exit.on_unit_produced(unit)
         exit._process(exit.exit_delay)
-        _drive_to_column(unit, 60)
-        TestHelper.assert_eq(done[0], 0, "fixture: on its way to the rally point")
+        exit._process(DT)
+        TestHelper.assert_eq(done[0], 0, "still inside")
+        _drive_to_column(unit, 55)
+        exit._process(DT)
+        TestHelper.assert_eq(done[0], 1, "out, and the factory goes on")
         if close:
             _close([Vector2i(WALL_X, GAP_Z)])
         _drive_to_rest(unit)
-        TestHelper.assert_eq(_cell(unit).x < WALL_X, close, "fixture: closed %s" % close)
-        TestHelper.assert_eq(done[0], 1, "the factory goes on, way closed: %s" % close)
+        exit._process(DT)
+        TestHelper.assert_eq(_cell(unit).x < WALL_X, close, "the way is closed: %s" % close)
+        TestHelper.assert_eq(done[0], 1, "the exit has ended once, way closed: %s" % close)
         _teardown()

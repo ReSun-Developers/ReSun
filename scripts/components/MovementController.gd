@@ -3,6 +3,9 @@ class_name MovementController extends Node3D
 signal arrived(position: Vector3)
 signal movement_started
 signal pathfinding_failed
+## Emitted before `pathfinding_failed` when an order finds no way because the unit is still
+## inside a building. Its way out goes on.
+signal order_blocked_inside(target: Vector3)
 ## Emitted when the unit starts or stops being in motion (turning included, waiting
 ## for a blocked cell not). Unlike `movement_started` it also covers moves the
 ## controller issues itself, and every way of stopping. Listeners must not start a
@@ -868,6 +871,7 @@ func _set_target_position(
     )
     if is_new_move:
         _ordered_cell = target_cell
+    var ordered_cell := _ordered_cell
 
     var path: PackedVector3Array
     var path_levels: PackedInt32Array = PackedInt32Array()
@@ -1057,6 +1061,8 @@ func _set_target_position(
             if internal and _wait_for_way():
                 return
             _give_way_up()
+        if not internal and _is_in_building():
+            order_blocked_inside.emit(CellUtil.cell_to_world(ordered_cell))
         pathfinding_failed.emit()
         return
 
