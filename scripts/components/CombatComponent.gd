@@ -688,9 +688,7 @@ func _move_toward_target(force: bool = false) -> void:
     if not entity:
         return
     var mc := entity.get_node_or_null("MovementController") as MovementController
-    if not mc:
-        return
-    if not force and not _should_replan(mc):
+    if not mc or (not force and not _should_replan(mc)):
         return
     var weapon := _longest_range_weapon()
     if not weapon:
@@ -718,6 +716,15 @@ func _move_toward_target(force: bool = false) -> void:
         var stop_offset := target_pos - stop_pos
         if stop_offset.length() > range_world:
             stop_pos = target_pos - stop_offset.normalized() * range_world
+    elif mc.is_flying_mover():
+        # Aircraft do not queue up or push each other aside, so each one picks a
+        # place of its own around the target.
+        var direct := target_pos - to_target * (range_world / horizontal_distance)
+        var firing_cell := mc.find_firing_cell(direct, target_pos, range_world)
+        if firing_cell == CellUtil.world_to_cell(entity.global_position):
+            _chase_retry_after = _now() + CHASE_RETRY_BACKOFF
+            return
+        stop_pos = CellUtil.cell_to_world(firing_cell)
     else:
         var angle := atan2(to_target.x, to_target.z)
         stop_pos = target_pos - Vector3(sin(angle) * range_world, 0.0, cos(angle) * range_world)

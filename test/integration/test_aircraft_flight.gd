@@ -3,6 +3,7 @@ extends Node
 # How aircraft get around (#582): straight through the air, whatever is below, and
 # down on a free cell. Driven as in a match, with orders resolved from clicks.
 
+const HOVER_TOOLTIP_SCRIPT: GDScript = preload("res://scripts/ui/HoverTooltip.gd")
 const DT: float = 1.0 / 60.0
 const CENTER: Vector2i = Vector2i(60, 60)
 const TITAN: String = "GDI_TITAN"
@@ -230,4 +231,118 @@ func test_attack_order_flies_into_range_and_fires() -> void:
     TestHelper.assert_true(
         _tick_until(func() -> bool: return shots[0] > 0), "it flies there and fires"
     )
+    _teardown()
+
+
+# --- Several aircraft at one place ---
+
+
+func _taken_cells(units: Array[Node3D]) -> Dictionary:
+    var cells := {}
+    for unit in units:
+        cells[_cell(unit)] = true
+    return cells
+
+
+func test_aircraft_that_arrive_together_land_apart() -> void:
+    _setup()
+    var orcas: Array[Node3D] = []
+    # Same way and same speed to one cell, not spread out by a group order.
+    for start: Vector2i in [Vector2i(-8, 0), Vector2i(8, 0), Vector2i(0, -8), Vector2i(0, 8)]:
+        var orca := _spawn(ORCA, start)
+        _mover(orca)._speed_jitter = 1.0
+        orca.look_at(CellUtil.cell_to_world(CENTER))
+        orcas.append(orca)
+    for orca in orcas:
+        _mover(orca).move_to(CellUtil.cell_to_world(CENTER))
+    TestHelper.assert_true(_tick_until(func() -> bool: return orcas.all(_is_down)), "all land")
+    TestHelper.assert_eq(_taken_cells(orcas).size(), orcas.size(), "each on a cell of its own")
+    TestHelper.assert_true(_taken_cells(orcas).has(Vector2i.ZERO), "one of them where ordered")
+    _teardown()
+
+
+func test_attackers_keep_apart_and_all_fire() -> void:
+    for id: String in [ORCA, "NOD_BANSHEE"]:
+        _setup()
+        var group: Array[Node3D] = []
+        var fired := {}
+        for i in 5:
+            var unit := _spawn(id, Vector2i(-12, i - 2))
+            group.append(unit)
+            (unit.get_node("CombatComponent") as CombatComponent).weapon_fired.connect(
+                func(_weapon: WeaponData, _target: Node3D) -> void: fired[unit] = true
+            )
+        var enemy := _spawn(TITAN, Vector2i(6, 0), 1)
+        enemy.get_node("CombatComponent").process_mode = Node.PROCESS_MODE_DISABLED
+        var health := enemy.get_node("HealthComponent") as HealthComponent
+        health.max_health = 60000
+        health.current_health = 60000
+        _click(group, Vector2i.ZERO, enemy)
+        TestHelper.assert_true(
+            _tick_until(func() -> bool: return fired.size() == group.size()), "%s: all fire" % id
+        )
+        _tick(300)
+        TestHelper.assert_eq(
+            _taken_cells(group).size(), group.size(), "%s: no two in one spot" % id
+        )
+        _teardown()
+
+
+func test_landing_place_frees_up_for_one_of_two() -> void:
+    _setup()
+    # Water all around one dry cell, and a vehicle on that cell.
+    for x in range(-14, 15):
+        for z in range(-14, 15):
+            if x != 0 or z != 0:
+                _ts.set_land_type(CENTER + Vector2i(x, z), "water")
+    var titan := _spawn(TITAN, Vector2i.ZERO)
+    var orcas: Array[Node3D] = [_spawn(ORCA, Vector2i(-20, 0)), _spawn(ORCA, Vector2i(20, 0))]
+    for orca in orcas:
+        _mover(orca).move_to(CellUtil.cell_to_world(CENTER))
+    TestHelper.assert_true(
+        _tick_until(
+            func() -> bool: return orcas.all(func(o: Node3D) -> bool: return _mover(o).is_idle())
+        ),
+        "both arrive"
+    )
+    _tick(60)
+    for orca in orcas:
+        TestHelper.assert_true(_altitude(orca) > 4.0, "no room: stays in the air")
+    _entities.erase(titan)
+    titan.free()
+    _sh.rebuild()
+    _tick(300)
+    TestHelper.assert_eq(orcas.filter(_is_down).size(), 1, "one of them lands")
+    _teardown()
+
+
+func test_tooltip_of_an_enemy_aircraft() -> void:
+    _setup()
+    var harpy := _spawn("NOD_HARPY", Vector2i.ZERO, 1)
+    var stats := harpy.get_node("StatsComponent") as StatsComponent
+    TestHelper.assert_eq(HOVER_TOOLTIP_SCRIPT._enemy_label(stats), "ENEMY UNIT", "on the ground")
+    _mover(harpy).move_to(CellUtil.cell_to_world(CENTER + Vector2i(10, 0)))
+    _tick(60)
+    TestHelper.assert_eq(HOVER_TOOLTIP_SCRIPT._enemy_label(stats), "ENEMY AIRCRAFT", "in the air")
+    _tick_until(func() -> bool: return _is_down(harpy))
+    TestHelper.assert_eq(HOVER_TOOLTIP_SCRIPT._enemy_label(stats), "ENEMY UNIT", "landed again")
+    _teardown()
+
+
+func test_landed_aircraft_follows_the_ground() -> void:
+    _setup()
+    var orca := _spawn(ORCA, Vector2i.ZERO)
+    _tick(60)
+    TestHelper.assert_true(_is_down(orca), "setup: at rest")
+    # At rest it does nothing until something changes below or around it.
+    orca.global_position = CellUtil.cell_to_world(CENTER + Vector2i(4, 0)) + Vector3.UP
+    _tick(60)
+    TestHelper.assert_true(absf(_altitude(orca)) < 0.01, "moved from outside: comes down")
+    for corner: Vector2i in [Vector2i(4, 0), Vector2i(5, 0), Vector2i(4, 1), Vector2i(5, 1)]:
+        _ts.set_vertex(CENTER.x + corner.x, CENTER.y + corner.y, 2)
+    # As a bridge does that comes or goes.
+    _ts.invalidate_height_snapshot()
+    _tick(60)
+    TestHelper.assert_true(orca.global_position.y > 1.0, "raised ground lifts it")
+    TestHelper.assert_true(absf(_altitude(orca)) < 0.01, "and it stands on it")
     _teardown()

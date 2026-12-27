@@ -69,7 +69,10 @@ const AIR_LEVEL: int = 99
 const LANDING_SCAN_RADIUS: int = 8
 ## Height above the ground at which a landed aircraft comes to rest. Above 0 it
 ## hovers there, e.g. with a load on the hook.
-var rest_height: float = 0.0
+var rest_height: float = 0.0:
+    set(value):
+        rest_height = value
+        _idle_snapped = false
 ## Replaces the check whether the aircraft may come down on a cell:
 ## func(cell: Vector2i) -> bool.
 var landing_rule: Callable = Callable()
@@ -129,6 +132,8 @@ var _is_fly: bool = false
 var _flight_height: float = 0.0
 var _moves_to_shroud: bool = true
 var _landing_locomotor: Locomotor = null
+## Terrain state in which the aircraft came to rest.
+var _rest_generation: int = -1
 var _hybrid_active: bool = false
 var _land_on_arrival: bool = false
 ## Exact-target move: destination stays put even when occupied (boarding a
@@ -473,6 +478,17 @@ func _vertical_split_factor() -> float:
     return 0.5
 
 
+## True while the unit is off the ground: a jumpjet in the air or an aircraft that
+## has not come down.
+func is_airborne() -> bool:
+    return _surface_level == AIR_LEVEL or is_airborne_jumpjet()
+
+
+## True while a subterranean unit travels below the surface.
+func is_underground() -> bool:
+    return _is_subterranean and _hybrid_active and _state != State.IDLE
+
+
 func is_airborne_jumpjet() -> bool:
     return _is_jumpjet and _vertical_state != VerticalState.GROUND
 
@@ -614,7 +630,9 @@ func _end_move(release_cell: Vector2i, announce: bool) -> void:
     _state = State.IDLE
     _idle_snapped = false
     SpatialHash.instance.release_cell(release_cell, _surface_level)
-    CellReservation.instance.release_all(_parent)
+    # An aircraft keeps its landing place until its next flight.
+    if not _is_fly:
+        CellReservation.instance.release_all(_parent)
     if debug_show_path:
         DebugVisualizer.clear_path(get_path())
     if not announce:
@@ -1994,6 +2012,9 @@ func _set_flight_target(target: Vector3, keep_target: bool, bounded: bool, inter
     if not keep_target:
         target = CellUtil.cell_to_world(find_landing_cell(CellUtil.world_to_cell(target), bounded))
     target.y = _surface_height_at(target)
+    CellReservation.instance.reserve_sub_slot(
+        CellUtil.world_to_cell(target), _parent, -1, AIR_LEVEL
+    )
     _exact_target = keep_target
     _has_sub_slot = false
     _waypoints = PackedVector3Array([_parent.global_position, target])
@@ -2040,6 +2061,13 @@ func _tick_flight(delta: float) -> void:
 
 ## Comes to rest, or stays up while there is something below.
 func _settle(delta: float) -> void:
+    var generation: int = TerrainSystem.height_snapshot_generation
+    if (
+        _idle_snapped
+        and _parent.global_position == _last_position
+        and _rest_generation == generation
+    ):
+        return
     if _surface_level == AIR_LEVEL:
         var cell := CellUtil.world_to_cell(_parent.global_position)
         if not can_land_on(cell):
@@ -2047,7 +2075,11 @@ func _settle(delta: float) -> void:
             return
         # Taken from here on, so that nothing drives below while it comes down.
         _surface_level = _top_level(cell)
+    var before := _parent.global_position.y
     _approach_height(rest_height, delta)
+    _idle_snapped = _parent.global_position.y == before
+    _last_position = _parent.global_position
+    _rest_generation = generation
 
 
 ## Flies on to the next cell and stops there, like a ground unit.
@@ -2100,7 +2132,20 @@ func is_clear_landing(cell: Vector2i) -> bool:
     var level := _top_level(cell)
     if _landing_locomotor and not can_stand_on(_landing_locomotor, cell):
         return false
-    return not _is_cell_occupied(cell, level)
+    return not _is_cell_occupied(cell, level) and not _is_air_claimed(cell)
+
+
+## True when another aircraft flies to `cell` or waits above it. The spatial hash
+## knows aircraft in the air by where they are, not by where they come down. Of
+## several that wait for one cell, the first in its slots may land.
+func _is_air_claimed(cell: Vector2i) -> bool:
+    if not _is_fly:
+        return false
+    for slot in CellSubPositions.get_slot_count():
+        var claimant := CellReservation.instance.get_slot_owner(cell, slot, AIR_LEVEL)
+        if claimant:
+            return claimant != _parent
+    return false
 
 
 ## True when the topmost surface of `cell` is passable for `mover`.
@@ -2119,6 +2164,21 @@ func find_landing_cell(cell: Vector2i, bounded: bool = false) -> Vector2i:
                 return true
             return not can_land_on(c)
     )
+
+
+## Nearest cell to `stop_pos` from which an aircraft reaches `target_pos` and which
+## no other aircraft has taken. The own cell when there is none.
+func find_firing_cell(stop_pos: Vector3, target_pos: Vector3, reach: float) -> Vector2i:
+    var is_unfit := func(cell: Vector2i) -> bool:
+        var gap := target_pos - CellUtil.cell_to_world(cell)
+        if Vector2(gap.x, gap.z).length() > reach:
+            return true
+        return _is_cell_occupied(cell) or _is_air_claimed(cell)
+    var wanted := CellUtil.world_to_cell(stop_pos)
+    var found := CellUtil.spiral_first_free(wanted, LANDING_SCAN_RADIUS, is_unfit)
+    if is_unfit.call(found):
+        return CellUtil.world_to_cell(_parent.global_position)
+    return found
 
 
 ## Puts a unit that was carried onto the topmost surface of `cell`, standing still.
