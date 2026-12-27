@@ -54,6 +54,7 @@ var _buildup_requested: bool = false
 ## or {} while the structure shows itself.
 var _cover: Dictionary = {}
 var _transition: StructureTransitionComponent = null
+var _gate: GateComponent = null
 
 
 ## A unit that comes back into the tree, such as a passenger that leaves its
@@ -137,6 +138,9 @@ func _connect_siblings() -> void:
     _transition = StructureTransitionComponent.of(parent)
     if _transition and not _transition.phase_changed.is_connected(_sync_transition):
         _transition.phase_changed.connect(_sync_transition)
+    _gate = parent.get_node_or_null("GateComponent") as GateComponent
+    if _gate and not _gate.state_changed.is_connected(_sync_gate):
+        _gate.state_changed.connect(_sync_gate)
     _turret_aim = parent.get_node_or_null("TurretComponent") as TurretComponent
     if _turret_aim and not _turret_aim.yaw_changed.is_connected(_on_turret_yaw_changed):
         _turret_aim.yaw_changed.connect(_on_turret_yaw_changed)
@@ -633,7 +637,7 @@ func _build_clips() -> void:
         if record.is_empty():
             continue
         record["anim_name"] = _configure_player(record.get("player"), entry)
-        if entry.role == AnimClipData.Role.ACTIVE and not entry.damaged_model_path.is_empty():
+        if _has_damaged_variant(entry):
             var damaged := _instantiate_clip(entry, entry.damaged_model_path)
             if not damaged.is_empty():
                 record["damaged_node"] = damaged.get("node")
@@ -646,6 +650,14 @@ func _build_clips() -> void:
         _apply_clip_state(record)
         if entry.role == AnimClipData.Role.DOOR:
             _rest_at_first_frame(record.get("player"), record.get("anim_name", ""))
+    _sync_gate()
+
+
+func _has_damaged_variant(entry: AnimClipData) -> bool:
+    return (
+        entry.role in [AnimClipData.Role.ACTIVE, AnimClipData.Role.GATE]
+        and not entry.damaged_model_path.is_empty()
+    )
 
 
 ## Instantiates one clip scene as a child at its offset and finds its player.
@@ -765,10 +777,10 @@ static func _resolve_clip_name(player: AnimationPlayer, clip_name: String) -> St
     return String(list[0]) if not list.is_empty() else ""
 
 
-## ACTIVE and DOOR clips are visible from the start (idle shows the door's first
-## frame); other one-shots stay hidden until triggered.
+## ACTIVE, DOOR and GATE clips are visible from the start (idle shows the door's
+## first frame); other one-shots stay hidden until triggered.
 func _role_starts_visible(role: AnimClipData.Role) -> bool:
-    return role == AnimClipData.Role.ACTIVE or role == AnimClipData.Role.DOOR
+    return role in [AnimClipData.Role.ACTIVE, AnimClipData.Role.DOOR, AnimClipData.Role.GATE]
 
 
 ## Applies the current power and damaged state to one clip record. ACTIVE clips
@@ -784,6 +796,9 @@ func _apply_clip_state(record: Dictionary) -> void:
     for key: String in ["node", "damaged_node"]:
         if is_instance_valid(record.get(key)):
             ModelLights.set_powered(record[key], powered)
+    if entry.role == AnimClipData.Role.GATE:
+        _show_variant(record)
+        return
     if entry.role != AnimClipData.Role.ACTIVE:
         var one_shot: AnimationPlayer = record.get("player")
         var is_producing := (
@@ -801,13 +816,7 @@ func _apply_clip_state(record: Dictionary) -> void:
             if one_shot != null and one_shot.is_playing():
                 one_shot.pause()
         return
-    var damaged_node: Node3D = record.get("damaged_node")
-    var use_damaged := _is_damaged and is_instance_valid(damaged_node)
-    var node: Node3D = record.get("node")
-    if is_instance_valid(node):
-        node.visible = _cover.is_empty() and not use_damaged
-    if is_instance_valid(damaged_node):
-        damaged_node.visible = _cover.is_empty() and use_damaged
+    var use_damaged := _show_variant(record)
     _set_player_running(
         record.get("player"), record.get("anim_name", ""), powered and not use_damaged
     )
@@ -816,6 +825,19 @@ func _apply_clip_state(record: Dictionary) -> void:
         record.get("damaged_anim_name", ""),
         powered and use_damaged,
     )
+
+
+## Shows the intact or the damaged model of a clip and returns whether it is the
+## damaged one.
+func _show_variant(record: Dictionary) -> bool:
+    var damaged_node: Node3D = record.get("damaged_node")
+    var use_damaged := _is_damaged and is_instance_valid(damaged_node)
+    var node: Node3D = record.get("node")
+    if is_instance_valid(node):
+        node.visible = _cover.is_empty() and not use_damaged
+    if is_instance_valid(damaged_node):
+        damaged_node.visible = _cover.is_empty() and use_damaged
+    return use_damaged
 
 
 ## Rests a door clip on its first frame while idle. A never-played player shows
@@ -981,6 +1003,35 @@ func _cover_with(record: Dictionary) -> void:
     refresh_visual()
     for clip in _clips:
         _apply_clip_state(clip)
+
+
+# --- Gate --------------------------------------------------------------------
+
+
+## Moves the barrier with the gate, forward to open and backward to close. The
+## damaged barrier moves along unseen, so a swap keeps the pose.
+func _sync_gate() -> void:
+    if _gate == null:
+        return
+    for record in _clips:
+        if (record["entry"] as AnimClipData).role == AnimClipData.Role.GATE:
+            _pose_gate(record.get("player"), record.get("anim_name", ""))
+            _pose_gate(record.get("damaged_player"), record.get("damaged_anim_name", ""))
+
+
+## Starts at the travelled share, because the models may finish loading late.
+func _pose_gate(player: AnimationPlayer, anim_name: String) -> void:
+    if player == null or anim_name.is_empty():
+        return
+    var length := player.get_animation(anim_name).length
+    player.speed_scale = length / _gate.travel_seconds()
+    if _gate.state == GateComponent.State.CLOSING:
+        player.play_backwards(anim_name)
+    else:
+        player.play(anim_name)
+    player.seek(_gate.progress() * length, true)
+    if not _gate.is_travelling():
+        player.pause()
 
 
 # --- Structure transition ----------------------------------------------------

@@ -91,6 +91,13 @@ than the role, and `speed_scale` changes the speed.
 Animated units always use the team-colour shader, also without a mask, so their material must be opaque and
 follow the rules below. Each clip change blends over about 0.13 seconds.
 
+## Gates
+
+The barrier of a gate is a GLB of its own, with one clip that starts closed and ends open. The posts are the
+body. In the gate's `ArtData`, add one `AnimClipData` to `animations`: `role = GATE`, `model_path`, and
+`clip_name` (`"open"`). `damaged_model_path` is the barrier shown at half health; it needs the same clip.
+The engine fits the clip to the gate's travel time, so its length does not matter.
+
 ## Material
 
 One opaque Principled BSDF per model, with **Backface Culling** on (Blender exports the material as

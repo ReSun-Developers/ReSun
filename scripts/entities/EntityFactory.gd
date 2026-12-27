@@ -63,6 +63,7 @@ const DEPLOY_COMPONENT_SCRIPT: GDScript = preload("res://scripts/components/Depl
 const STRUCTURE_TRANSITION_COMPONENT_SCRIPT: GDScript = preload(
     "res://scripts/components/StructureTransitionComponent.gd"
 )
+const GATE_COMPONENT_SCRIPT: GDScript = preload("res://scripts/components/GateComponent.gd")
 const ICE_COMPONENT_SCRIPT: GDScript = preload("res://scripts/components/IceComponent.gd")
 const BRIDGE_COMPONENT_SCRIPT: GDScript = preload("res://scripts/components/BridgeComponent.gd")
 const VOICE_COMPONENT_SCRIPT: GDScript = preload("res://scripts/components/VoiceComponent.gd")
@@ -291,6 +292,7 @@ func _add_components(entity: Node3D, data: EntityData) -> void:
     _add_free_unit_component(entity, data)
     _add_deploy_component(entity, data)
     _add_structure_transition_component(entity, data)
+    _add_gate_component(entity, data)
     _add_exit_component(entity, data)
     _add_voice_component(entity, data)
     _add_vision_component(entity, data)
@@ -702,6 +704,16 @@ func _attach_structure_transition(entity: Node3D) -> void:
     var component := Node.new()
     component.name = StructureTransitionComponent.COMPONENT_NAME
     component.set_script(STRUCTURE_TRANSITION_COMPONENT_SCRIPT)
+    entity.add_child(component)
+    component.owner = entity
+
+
+func _add_gate_component(entity: Node3D, data: EntityData) -> void:
+    if not data.gate or data.entity_type != EntityData.EntityType.BUILDING:
+        return
+    var component := Node.new()
+    component.name = "GateComponent"
+    component.set_script(GATE_COMPONENT_SCRIPT)
     entity.add_child(component)
     component.owner = entity
 

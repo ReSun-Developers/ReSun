@@ -307,6 +307,16 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 # ponytail: schema-first, no consumer yet
 @export var toggle_power: bool = false
 
+## Gate
+@export_group("Gate")
+## Structures only: opens for units of its owner and allies, and is a wall for all others.
+@export var gate: bool = false
+## Logic ticks the barrier takes to open, and again to close.
+@export var gate_travel_ticks: int = 40
+## Logic ticks from the start of the opening, or from when the gate was last
+## occupied, until it closes.
+@export var gate_close_delay_ticks: int = 180
+
 ## Build menu
 @export_group("Build Menu")
 ## Whether this entity appears in the build sidebar.

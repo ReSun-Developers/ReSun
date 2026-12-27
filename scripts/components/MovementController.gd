@@ -9,7 +9,7 @@ signal pathfinding_failed
 ## move: when one ends, the cell claims are released only after this.
 signal motion_changed(in_motion: bool)
 
-enum State { IDLE, ROTATING, MOVING, WAIT }
+enum State { IDLE, ROTATING, MOVING, WAIT, AT_GATE }
 enum VerticalState { GROUND, ASCENDING, AIR, DESCENDING }
 
 @export_group("Movement")
@@ -525,7 +525,7 @@ func tick(delta: float) -> void:
 func stop() -> void:
     if _state == State.IDLE:
         return
-    if _state == State.ROTATING:
+    if _state == State.ROTATING or _state == State.AT_GATE:
         _finish_stop()
         return
     if _state == State.WAIT:
@@ -1109,7 +1109,7 @@ func _physics_process(delta: float) -> void:
     match _state:
         State.ROTATING:
             _handle_rotating(delta)
-        State.MOVING:
+        State.MOVING, State.AT_GATE:
             _handle_moving_movement(delta)
         State.WAIT:
             _handle_wait(delta)
@@ -1144,8 +1144,49 @@ func _handle_rotating(delta: float) -> void:
         _apply_facing(Vector3(-sin(_rotation_yaw), 0.0, -cos(_rotation_yaw)))
 
 
+## Stops the unit in front of a gate that is not open, and asks it to open. Returns
+## whether the unit is held up. A gate that does not open for this unit was open when
+## the path was planned, so the unit looks for another way.
+func _hold_at_gate() -> bool:
+    var gate := _shut_gate_ahead()
+    if gate == null:
+        return false
+    if gate.lets_through(_player_id):
+        gate.open()
+        # Without acceleration the unit would never get its speed back.
+        if _locomotor_data and _locomotor_data.accelerate:
+            _ramp_speed = 0.0
+        _state = State.AT_GATE
+        return true
+    var old_path := _path_generation
+    _retarget(_waypoints[_waypoints.size() - 1], not _land_on_arrival, _destination_level())
+    if _path_generation == old_path:
+        _finish_stop()
+    return true
+
+
+## The gate half a cell ahead on the path while it is not fully open, or null.
+func _shut_gate_ahead() -> GateComponent:
+    var sh := SpatialHash.instance
+    if not sh.has_gates() or _surface_level > 0 or _hybrid_active or is_flying_mover():
+        return null
+    var pos := _parent.global_position
+    var to_next := _waypoints[mini(_spline_segment() + 1, _waypoints.size() - 1)] - pos
+    to_next.y = 0.0
+    var ahead := pos + to_next.limit_length(CellUtil.CELL_SIZE * 0.5)
+    var gate := sh.get_gate(CellUtil.world_to_cell(ahead))
+    # A unit that is in the gate already has to get out of it.
+    if gate == null or gate.is_open() or gate == sh.get_gate(CellUtil.world_to_cell(pos)):
+        return null
+    return gate
+
+
 func _handle_moving_movement(delta: float) -> void:
     _update_surface_level()
+    if _hold_at_gate():
+        return
+    if _state == State.AT_GATE:
+        _state = State.MOVING
     var seg := _spline_segment()
     var seg_begin := _get_spline_pos(float(seg))
     var seg_end := _get_spline_pos(float(seg + 1))
@@ -1589,6 +1630,7 @@ func _build_blocked_cells(unblock_buildings: bool = false) -> Dictionary:
     var result: Dictionary = SpatialHash.instance.get_blocked_cells(_surface_level).duplicate()
     var cell := CellUtil.world_to_cell(_parent.global_position)
     result.erase(CellUtil.cell_level_key(cell, _surface_level))
+    SpatialHash.instance.unblock_gates_for(result, _player_id)
     if not _shares_cell and _crusher:
         result.merge(SpatialHash.instance.get_crusher_blocking_cells(_player_id))
     elif not _shares_cell:
@@ -1606,15 +1648,16 @@ func _build_blocked_cells(unblock_buildings: bool = false) -> Dictionary:
 
 ## True when the destination cell is occupied at `level` (default: see
 ## `_level_on_cell`). Buildings are permanent, ground-only facts (a deck above one
-## is walkable), and grid entries with no MovementController are not mobile
-## occupants. A sharing mover ignores other sharing units.
+## is walkable, and so is a gate that lets this unit through), and grid entries with
+## no MovementController are not mobile occupants. A sharing mover ignores other
+## sharing units.
 func _is_cell_occupied(cell: Vector2i, level: int = -1) -> bool:
     var query_level: int = level if level >= 0 else _level_on_cell(cell)
     # Registry probes settle most cells without allocating a snapshot: this runs
     # per spiral candidate and every tick for each waiting unit.
     var sh := SpatialHash.instance
     if not sh.has_entries(cell):
-        return query_level == 0 and sh.get_building_cells().has(CellUtil.cell_key(cell))
+        return query_level == 0 and sh.is_building_solid_for(cell, _player_id)
     var idle_blocker := (
         sh.is_cell_blocked(cell, query_level)
         or (not _shares_cell and sh.get_shared_cell_count(cell, query_level) > 0)
@@ -1623,7 +1666,9 @@ func _is_cell_occupied(cell: Vector2i, level: int = -1) -> bool:
     if idle_blocker and cell != CellUtil.world_to_cell(_parent.global_position):
         return true
     var occ := sh.get_cell_occupancy(cell, query_level, _parent)
-    if occ.building or occ.blocked or occ.moving:
+    if occ.blocked or occ.moving:
+        return true
+    if occ.building and sh.is_building_solid_for(cell, _player_id):
         return true
     if _shares_cell:
         return false
@@ -1645,11 +1690,15 @@ func find_nearest_free_cell(cell: Vector2i) -> Vector2i:
     return CellUtil.world_to_cell(_parent.global_position)
 
 
+## Skips gates: a unit that waits in one would keep it open.
 func _find_nearest_free_idle_cell(
     cell: Vector2i, bounded: bool = false, level: int = -1
 ) -> Vector2i:
     return _spiral_bounded(
-        cell, bounded, func(c: Vector2i) -> bool: return _is_cell_occupied(c, level)
+        cell,
+        bounded,
+        func(c: Vector2i) -> bool:
+            return SpatialHash.instance.get_gate(c) != null or _is_cell_occupied(c, level)
     )
 
 
