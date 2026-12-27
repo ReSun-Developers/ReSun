@@ -20,7 +20,9 @@ A unit that is inside a building keeps its old path. A produced vehicle leaves t
 
 ## Cost
 
-A search without a way takes 20 to 60 ms on a busy machine. `DeadEnds` keeps the last results for one second. A result counts for another unit when it can walk straight to the start of that search, and from its own goal straight to the other goal. The greedy step of the pathfinder checks this, so terrain, height and buildings are respected. A change to buildings, terrain or bridges drops all results.
+A search without a way takes 20 to 60 ms on a busy machine. `DeadEnds` keeps the last results for one second. A result counts for another unit when it can walk straight to the start of that search, and from its own goal straight to the other goal. The greedy step of the pathfinder checks this, so terrain, height and buildings are respected. A change to buildings, terrain or bridges drops all results. Every cell that was closed for that search must be closed for this unit too. Otherwise a gate, infantry in front of a crusher, or a unit that stands in the gap itself would pass the failure on to a unit that has a way. The price is that a group that stands still searches for each vehicle, as before: every parked vehicle is an obstacle for the others, but not for itself.
+
+A search also gives up at its limit. A unit that starts nearer to a way out can find it, so its start may be at most six cells away.
 
 300 units, ordered eight per frame, gap closed after one second, 20 seconds measured, four cells wide gap. Times are for all movement ticks of one frame, on a shared machine:
 

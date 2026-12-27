@@ -35,7 +35,7 @@ When other units and not a building close the only way, the unit SHALL wait on i
 - **THEN** the order ends after about six seconds and `pathfinding_failed` is emitted once
 
 ### Requirement: Shared dead ends
-A path search that found no way SHALL be remembered for a short time, and another unit with the same locomotor SHALL use its result instead of an own search when its start and its goal are connected to those of that search. A change to building cells, terrain heights or bridges SHALL drop the results.
+A path search that found no way SHALL be remembered for a short time, and another unit with the same locomotor SHALL use its result instead of an own search when its start and its goal are near those of that search and connected to them. It SHALL search itself when a cell that was closed for that search is open for it, and when its goal is a cell that is taken. A change to building cells, terrain heights or bridges SHALL drop the results, and so SHALL one second of game time.
 
 #### Scenario: Group before a closed gap
 - **WHEN** 24 units lose the same way in the same moment
@@ -44,3 +44,11 @@ A path search that found no way SHALL be remembered for a short time, and anothe
 #### Scenario: Unit with another way
 - **WHEN** one unit is shut in and another one near it is not
 - **THEN** the second one still finds its way
+
+#### Scenario: Obstacle that does not stop everybody
+- **WHEN** enemy infantry in the only gap stops a vehicle, and a crusher beside it gets the same order
+- **THEN** the crusher drives through the gap
+
+#### Scenario: Boarding round a wall
+- **WHEN** two soldiers behind a wall are ordered into the same transport
+- **THEN** both walk round the wall and board

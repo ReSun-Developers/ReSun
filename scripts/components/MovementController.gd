@@ -1088,7 +1088,12 @@ func _greedy_or_search_path(
         _parent.global_position if prefix.is_empty() else CellUtil.cell_to_world(current)
     )
     var dead_end: Dictionary = {}
-    if not unblock_buildings:
+    # On a taken cell, such as that of a transport, no way ever ends. The nearest place is
+    # the aim then, so every unit has to look for it.
+    var can_share := (
+        not unblock_buildings and not blocked.has(CellUtil.cell_level_key(target_cell, end_level))
+    )
+    if can_share:
         dead_end = DeadEnds.find(
             _locomotor_data, current, current_level, target_cell, end_level, blocked
         )
@@ -1119,12 +1124,22 @@ func _greedy_or_search_path(
     )
     var rest_path: PackedVector3Array = rest["path"]
     var rest_levels: PackedInt32Array = rest["levels"]
-    if dead_end.is_empty() and not unblock_buildings and current != target_cell:
+    if dead_end.is_empty() and can_share and current != target_cell:
         var end := current if rest_path.is_empty() else CellUtil.world_to_cell(rest_path[-1])
         if end != target_cell:
             var reached_level := current_level if rest_path.is_empty() else rest_levels[-1]
-            DeadEnds.add(
-                _locomotor_data, current, current_level, target_cell, end_level, end, reached_level
+            (
+                DeadEnds
+                . add(
+                    _locomotor_data,
+                    current,
+                    current_level,
+                    target_cell,
+                    end_level,
+                    end,
+                    reached_level,
+                    blocked,
+                )
             )
     if prefix.is_empty():
         return {"path": rest_path, "levels": rest_levels}

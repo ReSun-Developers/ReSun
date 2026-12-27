@@ -15,6 +15,7 @@ const TANK: String = "GDI_WOLVERINE"
 const HOVER: String = "GDI_HOVER_MLRS"
 const AMPHIBIAN: String = "GDI_AMPHIBIOUS_APC"
 const SOLDIER: String = "GDI_LIGHT_INFANTRY"
+const CRUSHER: String = "GDI_TITAN"
 const UNITS: Array[String] = [TANK, HOVER, AMPHIBIAN, SOLDIER]
 
 var _nodes: Array[Node3D] = []
@@ -62,9 +63,10 @@ func _spawn(id: String, cell: Vector2i) -> Node3D:
     return _spawn_at(id, CellUtil.cell_to_world(cell))
 
 
-func _spawn_at(id: String, at: Vector3) -> Node3D:
+func _spawn_at(id: String, at: Vector3, player_id: int = 0) -> Node3D:
     var parent: Node = (Engine.get_main_loop() as SceneTree).root
-    var entity := EntityFactory.spawn(id, {"world_pos": at, "player_id": 0, "parent": parent})
+    var info := {"world_pos": at, "player_id": player_id, "parent": parent}
+    var entity := EntityFactory.spawn(id, info)
     _nodes.append(entity)
     SpatialHash.instance.rebuild()
     return entity
@@ -392,4 +394,154 @@ func test_a_gap_that_opens_is_found_at_once() -> void:
     _mc(second).move_to(CellUtil.cell_to_world(GOAL + Vector2i(0, 2)))
     _drive_to_rest(second)
     TestHelper.assert_eq(_cell(second), GOAL + Vector2i(0, 2), "the next unit finds the gap")
+    _teardown()
+
+
+# --- A lost way of one unit is not always the lost way of the next one ---
+
+
+## Orders the unit alone and right after another unit has lost its way.
+func _check_after_a_failure(what: String, build: Callable) -> void:
+    for after_failure: bool in [false, true]:
+        _setup()
+        DeadEnds.clear()
+        # Returns the unit without a way, the one with a way, and the goal of the second.
+        var fixture: Array = build.call()
+        var lost: Node3D = fixture[0]
+        var unit: Node3D = fixture[1]
+        var goal: Vector2i = fixture[2]
+        if after_failure:
+            _mc(lost).move_to(CellUtil.cell_to_world(GOAL))
+            TestHelper.assert_true(
+                CellUtil.world_to_cell(_mc(lost).get_target_position()) != GOAL,
+                "%s: fixture: the first unit has no way" % what
+            )
+        _mc(unit).move_to(CellUtil.cell_to_world(goal))
+        _drive_to_rest(unit)
+        var order := "second" if after_failure else "alone"
+        TestHelper.assert_eq(_cell(unit), goal, "%s: arrives when ordered %s" % [what, order])
+        _teardown()
+
+
+func test_a_crusher_drives_over_infantry_that_stops_others() -> void:
+    var teams: Array[int] = []
+    for player in 2:
+        teams.append(PlayerManager.get_player_data(player).team_id)
+        PlayerManager.get_player_data(player).team_id = player
+    _check_after_a_failure(
+        "crusher",
+        func() -> Array:
+            _build_wall([GAP_Z])
+            _spawn_at(SOLDIER, CellUtil.cell_to_world(Vector2i(WALL_X, GAP_Z)), 1)
+            var small := _spawn(TANK, Vector2i(62, GAP_Z + 2))
+            return [small, _spawn(CRUSHER, Vector2i(62, GAP_Z + 3)), GOAL + Vector2i(0, 2)]
+    )
+    for player in 2:
+        PlayerManager.get_player_data(player).team_id = teams[player]
+
+
+func test_a_unit_that_closes_the_way_of_others_has_one_itself() -> void:
+    _check_after_a_failure(
+        "in the gap",
+        func() -> Array:
+            _build_wall([GAP_Z])
+            var in_gap := _spawn(TANK, Vector2i(WALL_X, GAP_Z))
+            # Something to walk round behind the gap, so that the unit has to search.
+            var cells: Array[Vector2i] = []
+            for z in range(GAP_Z - 3, GAP_Z + 4):
+                cells.append(Vector2i(WALL_X + 3, z))
+            _close(cells)
+            return [_spawn(TANK, Vector2i(WALL_X - 2, GAP_Z)), in_gap, GOAL + Vector2i(1, 0)]
+    )
+    _check_after_a_failure(
+        "edge of a block of vehicles",
+        func() -> Array:
+            var cells: Array[Vector2i] = []
+            for z in range(GAP_Z - 6, GAP_Z + 7):
+                cells.append(Vector2i(WALL_X, z))
+            _close(cells)
+            var block: Array[Node3D] = []
+            for i in 9:
+                block.append(_spawn(TANK, Vector2i(WALL_X - 1 - i / 3, GAP_Z - 1 + i % 3)))
+            return [block[4], block[0], GOAL + Vector2i(1, 0)]
+    )
+
+
+func test_a_unit_near_the_way_out_finds_it_when_a_far_one_did_not() -> void:
+    for id: String in [TANK, SOLDIER]:
+        for after_failure: bool in [false, true]:
+            _setup()
+            DeadEnds.clear()
+            _build_wall([GAP_Z + 24])
+            var far := _spawn(id, START)
+            var near := _spawn(id, START + Vector2i(0, 12))
+            var units: Array[Node3D] = [near]
+            if after_failure:
+                units.append(far)
+            # Under way already: a unit that stands is an obstacle for the search.
+            for unit in units:
+                _mc(unit).move_to(CellUtil.cell_to_world(_cell(unit) + Vector2i(5, 0)))
+            for i in 60:
+                _tick(units)
+            if after_failure:
+                _mc(far).move_to(CellUtil.cell_to_world(GOAL))
+            _mc(near).move_to(CellUtil.cell_to_world(GOAL + Vector2i(0, 12)))
+            for i in MAX_TICKS:
+                _tick(units)
+                if _mc(near).is_idle():
+                    break
+            var what := "%s, after a failure: %s" % [id, after_failure]
+            TestHelper.assert_eq(_cell(near), GOAL + Vector2i(0, 12), "%s: arrives" % what)
+            if after_failure:
+                _drive_to_rest(far)
+                TestHelper.assert_true(_cell(far).x < WALL_X, "%s: fixture: too far away" % what)
+            _teardown()
+
+
+func test_soldiers_find_the_way_round_to_a_transport() -> void:
+    for after_other: bool in [false, true]:
+        _setup()
+        DeadEnds.clear()
+        var transport := _spawn(AMPHIBIAN, START)
+        # A short wall two cells beside the transport, the soldiers right behind it.
+        var cells: Array[Vector2i] = []
+        for z in range(START.y - 2, START.y + 3):
+            cells.append(Vector2i(START.x + 2, z))
+        _close(cells)
+        var units: Array[Node3D] = [_spawn(SOLDIER, START + Vector2i(3, 0))]
+        if after_other:
+            units.push_front(_spawn(SOLDIER, START + Vector2i(3, 1)))
+        for unit in units:
+            (unit.get_node("PassengerComponent") as PassengerComponent)._approach(transport)
+        var hold := transport.get_node("TransportComponent") as TransportComponent
+        for i in MAX_TICKS:
+            var walking: Array[Node3D] = []
+            for unit in units:
+                if unit.is_inside_tree():
+                    walking.append(unit)
+            if walking.is_empty():
+                break
+            _tick(walking)
+        TestHelper.assert_eq(
+            hold.current_passengers, units.size(), "all of %d board" % units.size()
+        )
+        _teardown()
+
+
+func test_lost_ways_are_forgotten_in_game_time() -> void:
+    _setup()
+    _build_wall([])
+    var units: Array[Node3D] = []
+    for i in 3:
+        units.append(_spawn(SOLDIER, Vector2i(WALL_X - 1, GAP_Z + i)))
+    DeadEnds.clear()
+    var searches: Array[int] = []
+    for i in 3:
+        if i == 2:
+            for tick in MatchClock.TICKS_PER_SECOND:
+                MatchClock._advance_one_tick()
+        var before := Pathfinder.find_path_call_count
+        _mc(units[i]).move_to(CellUtil.cell_to_world(GOAL + Vector2i(0, i)))
+        searches.append(Pathfinder.find_path_call_count - before)
+    TestHelper.assert_eq(searches, [1, 0, 1] as Array[int], "searches before and after a second")
     _teardown()
