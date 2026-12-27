@@ -125,6 +125,7 @@ func test_map_and_zero_inset_play_masks_are_identical() -> void:
             if not masks_match:
                 break
         _assert_true(masks_match, "%s map and zero-inset play masks match" % grid_cells)
+    _restore_map()
 
 
 func test_visible_insets_control_play_mask_outline_and_clamp() -> void:
@@ -160,6 +161,7 @@ func test_visible_insets_control_play_mask_outline_and_clamp() -> void:
     var clamped: Vector3 = bounds.clamp_to_visible_diamond(point)
     var sum_axis: float = (clamped.x + clamped.z) / CellUtil.CELL_SIZE
     _assert_true(absf(sum_axis) <= 16.0 + 0.001, "visible clamp uses the blue outline H axis")
+    _restore_map()
 
 
 func test_asymmetric_insets_shift_play_mask() -> void:
@@ -198,6 +200,7 @@ func test_asymmetric_insets_shift_play_mask() -> void:
     # diff ∈ [-w + left, w - right) = [-24 + 8, 24 - 2)
     _assert_eq(diff_min, -16, "asymmetric left inset raises diff min")
     _assert_eq(diff_max, 21, "asymmetric right inset lowers diff max")
+    _restore_map()
 
 
 func test_editor_grid_generates_symmetric_centered_geometry() -> void:
@@ -741,7 +744,7 @@ func test_apply_new_map_cell_count() -> void:
                 ),
             )
         )
-    _ts.init_grid(50, 50)
+    _restore_map()
 
 
 func test_apply_new_map_no_ghost_cells() -> void:
@@ -788,7 +791,7 @@ func test_apply_new_map_no_ghost_cells() -> void:
                 ),
             )
         )
-    _ts.init_grid(50, 50)
+    _restore_map()
 
 
 func test_apply_new_map_spacing_minimum() -> void:
@@ -843,7 +846,7 @@ func test_apply_new_map_spacing_minimum() -> void:
                 ),
             )
         )
-    _ts.init_grid(50, 50)
+    _restore_map()
 
 
 func test_apply_new_map_no_half_cell_offsets() -> void:
@@ -898,7 +901,13 @@ func test_apply_new_map_no_half_cell_offsets() -> void:
                 ),
             )
         )
+    _restore_map()
+
+
+## Later suites search for free cells inside these bounds.
+func _restore_map() -> void:
     _ts.init_grid(50, 50)
+    BoundsSystem.apply_saved_bounds({})
 
 
 func _has_xz_vertex(vertices: PackedVector3Array, expected: Vector3) -> bool:
