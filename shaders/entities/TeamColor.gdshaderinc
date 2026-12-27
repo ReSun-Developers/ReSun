@@ -39,6 +39,9 @@ varying flat vec3 team_tint;
 #ifdef POSE_ANIMATION
 #include "UnitPose.gdshaderinc"
 #endif
+#ifdef EXIT_CLIP
+#include "ExitClip.gdshaderinc"
+#endif
 
 vec3 srgb_to_linear(vec3 c) {
     return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
@@ -61,6 +64,11 @@ void vertex() {
 }
 
 void fragment() {
+#ifdef EXIT_CLIP
+    if (exit_clip_hides((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz)) {
+        discard;
+    }
+#endif
     vec4 base = texture(base_texture, UV) * base_color;
     float mask = clamp((1.0 - base.a) * 2.0, 0.0, 1.0);
     // Multiply, so panel seams, grime and other painted shading stay visible.

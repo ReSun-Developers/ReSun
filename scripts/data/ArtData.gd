@@ -128,6 +128,14 @@ class_name ArtData extends Resource
 # ponytail: schema-first, no consumer yet
 @export var gate_stages: int = 0
 
+## Factories
+@export_group("Factory Exit")
+## The edge of the hall's ceiling above the door: x = distance from the origin in the
+## direction the units leave, y = height. What a new unit has above the ceiling or in
+## front of a closed door is not drawn (see ExitClip). (0, 0) = measured on the closed
+## model of the DOOR clip or, without one, on the solid cells and the entity's height.
+@export var exit_edge: Vector2 = Vector2.ZERO
+
 ## Building damage visuals
 @export_group("Building Damage Visuals")
 ## Whether silo shows damage stages (visual change at low health).
