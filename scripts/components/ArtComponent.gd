@@ -1,8 +1,9 @@
 @tool
 class_name ArtComponent extends Node3D
 
-## Emitted once the model mesh has been added as a child — for both the
-## cache-hit path and a completed background load.
+## Emitted once the model mesh, or the placeholder for one that cannot be loaded,
+## has been added as a child — for both the cache-hit path and a completed
+## background load.
 signal model_loaded
 ## Emitted when a BUILDUP clip finishes and the normal art is revealed.
 signal buildup_finished
@@ -58,9 +59,15 @@ var _transition: StructureTransitionComponent = null
 
 ## A unit that comes back into the tree, such as a passenger that leaves its
 ## transport, needs a new instance: _exit_tree() gave up the old one. A model that
-## stayed behind as a fog ghost is not a child anymore.
+## stayed behind as a fog ghost is not a child anymore. One that left while its
+## model was still loading starts over.
 func _enter_tree() -> void:
-    if not is_node_ready() or not is_instance_valid(_model_root):
+    if not is_node_ready():
+        return
+    if _configured and _model_root == null:
+        _try_load_model()
+        return
+    if not is_instance_valid(_model_root):
         return
     if _eligible_for_instancing() and _model_root.get_parent() == self:
         _instanced = not _resolved_model_path.is_empty()
@@ -80,10 +87,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
     _unregister_with_renderer()
-    if not _waiting_for_path.is_empty():
-        if BatchLoader.model_loaded.is_connected(_on_batch_model_loaded):
-            BatchLoader.model_loaded.disconnect(_on_batch_model_loaded)
-        _waiting_for_path = ""
+    _stop_waiting()
 
 
 func configure(data: EntityData) -> void:
@@ -175,68 +179,47 @@ func _try_load_model() -> void:
         return
     var path := _resolve_path(art_data.model_path)
     _resolved_model_path = path
-    # 1. Check BatchLoader cache — instant hit
-    var cached := BatchLoader.get_scene(path)
-    if cached != null:
-        _finalize_model(cached)
-        return
-    # 2. Check if BatchLoader is already loading this path — wait for signal
-    if BatchLoader.is_in_flight(path):
+    _stop_waiting()
+    BatchLoader.preload_batch([path], true)
+    if BatchLoader.is_pending(path):
         _wait_for_model(path)
-        return
-    # 3. Fallback: fire our own threaded request
-    _load_model_fallback(path)
+    else:
+        _finish_loading()
 
 
 func _wait_for_model(path: String) -> void:
     _waiting_for_path = path
-    if not BatchLoader.model_loaded.is_connected(_on_batch_model_loaded):
-        BatchLoader.model_loaded.connect(_on_batch_model_loaded)
+    BatchLoader.model_loaded.connect(_on_batch_model_loaded)
+    BatchLoader.model_failed.connect(_on_batch_model_loaded)
 
 
+func _stop_waiting() -> void:
+    if _waiting_for_path.is_empty():
+        return
+    _waiting_for_path = ""
+    BatchLoader.model_loaded.disconnect(_on_batch_model_loaded)
+    BatchLoader.model_failed.disconnect(_on_batch_model_loaded)
+
+
+## BatchLoader is done with `path`, successfully or not.
 func _on_batch_model_loaded(path: String) -> void:
     if path != _waiting_for_path:
         return
-    if BatchLoader.model_loaded.is_connected(_on_batch_model_loaded):
-        BatchLoader.model_loaded.disconnect(_on_batch_model_loaded)
-    _waiting_for_path = ""
-    var scene := BatchLoader.get_scene(path)
-    if scene != null and is_instance_valid(self):
+    _stop_waiting()
+    _finish_loading()
+
+
+## Shows the model, or the placeholder if a last, direct load does not get it either.
+func _finish_loading() -> void:
+    var scene := _load_clip_scene(_resolved_model_path)
+    if scene != null:
         _finalize_model(scene)
-
-
-func _load_model_fallback(path: String) -> void:
-    if not ResourceLoader.exists(path):
-        push_warning("ArtComponent: model not found: %s" % path)
         return
-    var err := ResourceLoader.load_threaded_request(path)
-    if err != OK:
-        push_warning("ArtComponent: failed to request model: %s" % path)
-        return
-    _waiting_for_path = path
-    # Poll via _process for the fallback path
-    set_process(true)
-
-
-func _process(_delta: float) -> void:
-    if Engine.is_editor_hint() or _waiting_for_path.is_empty():
-        return
-    var path := _waiting_for_path
-    var status := ResourceLoader.load_threaded_get_status(path)
-    if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-        return
-    _waiting_for_path = ""
-    set_process(false)
-    if status != ResourceLoader.THREAD_LOAD_LOADED:
-        push_warning("ArtComponent: failed to load model: %s" % path)
-        return
-    var scene := ResourceLoader.load_threaded_get(path) as PackedScene
-    if scene == null:
-        push_warning("ArtComponent: loaded resource is not a PackedScene: %s" % path)
-        return
-    if not is_instance_valid(self):
-        return
-    _finalize_model(scene)
+    BatchLoader.report_unavailable(_resolved_model_path)
+    # From here on like an entity without a model: UnitMeshRenderer bakes by path.
+    _resolved_model_path = ""
+    _add_placeholder()
+    model_loaded.emit.call_deferred()
 
 
 func _finalize_model(scene: PackedScene) -> void:
@@ -456,12 +439,11 @@ func _register(instance: Node3D) -> bool:
     if renderer == null:
         return false
     var model_offset := transform * instance.transform
-    var key := _resolved_model_path if not _resolved_model_path.is_empty() else art_data.model_path
     return (
         renderer
         . register(
             _entity_root,
-            key,
+            _resolved_model_path,
             instance,
             model_offset,
             _is_remappable,
