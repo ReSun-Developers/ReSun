@@ -57,7 +57,7 @@ static func begin(unit: Node3D, factory: Node3D, door_clip: Dictionary) -> void:
     clip._door_seconds = exit.exit_delay
     if door:
         clip._door_seconds = ArtComponent.clip_seconds(art, art.first_clip(AnimClipData.Role.DOOR))
-        clip._elapsed = _seconds_open(door_clip.get("player"))
+        clip._elapsed = _seconds_open(door_clip)
     unit.add_child(clip)
     # The unit gets its instance at the end of this frame.
     clip._apply.call_deferred()
@@ -141,15 +141,11 @@ func _measure(exit: ExitComponent, door: Node3D) -> void:
             _door_depth = box.size.x
 
 
-## How far a door that is still closing has come open, as seconds of its clip. One that
-## has not moved yet starts again from closed.
-static func _seconds_open(player: AnimationPlayer) -> float:
-    if player == null or not player.is_playing():
-        return 0.0
-    var position := player.current_animation_position
-    if is_equal_approx(position, player.current_animation_length):
-        return 0.0
-    return position / player.speed_scale
+## How far the door has come open, as seconds of its clip. It opens on from there.
+static func _seconds_open(door_clip: Dictionary) -> float:
+    var player: AnimationPlayer = door_clip.get("player")
+    var position := ArtComponent.clip_position(player, door_clip.get("anim_name", ""))
+    return position / player.speed_scale if position > 0.0 else 0.0
 
 
 ## Bounds of a model as it is now, in `_frame`.

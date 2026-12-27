@@ -16,11 +16,13 @@ signal factories_changed
 ## Player ID that owns this factory.
 var player_id: int = -1
 
-## Whether a unit is currently exiting (door animation + movement).
+## Whether a unit is still inside, or its door opens for it. The next one waits.
 var is_busy: bool = false
 
 ## Emitted when a unit is exiting (factory is busy).
 signal exit_in_progress
+## Emitted when the unit is out and the next one may leave.
+signal became_free
 
 ## Known production queue types the `factory` field may reference.
 const KNOWN_FACTORY_TYPES: PackedStringArray = [
@@ -110,9 +112,7 @@ func on_unit_produced(entity_data: EntityData, owner_player_id: int) -> void:
     # Let ExitComponent handle positioning, exit movement, and rally point
     var exit := building.get_node_or_null("ExitComponent")
     if exit:
-        # Only block factory during exit delay (war factory door animation)
-        if exit.exit_delay > 0.0:
-            is_busy = true
+        is_busy = true
         if not exit.exit_completed.is_connected(_on_exit_completed):
             exit.exit_completed.connect(_on_exit_completed)
         exit.on_unit_produced(unit)
@@ -134,6 +134,7 @@ func on_unit_produced(entity_data: EntityData, owner_player_id: int) -> void:
 
 func _on_exit_completed() -> void:
     is_busy = false
+    became_free.emit()
 
 
 func _find_free_near(cell: Vector2i) -> Vector2i:

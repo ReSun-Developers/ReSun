@@ -11,3 +11,5 @@ group = "Pavement"
 is_lat = true
 lat_priority = 6
 joins = PackedStringArray("road")
+allows_resources = false
+allows_burrowing = false

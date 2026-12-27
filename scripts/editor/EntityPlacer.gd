@@ -148,6 +148,12 @@ func _place_entity_on_cell(cell: Vector2i) -> void:
     var entity_data := EntityFactory.get_entity_data(_selected_entity_id)
     if not entity_data:
         return
+    if entity_data.is_terrain_modifier():
+        TerrainSystem.paint_land_type(
+            FoundationComponent.footprint_cells(entity_data.foundation, cell),
+            entity_data.to_land_type
+        )
+        return
     var overrides: Dictionary = {}
     var foundation: Vector2i = entity_data.foundation
     var world_pos: Vector3 = editor._cell_origin_world_pos(cell, foundation)

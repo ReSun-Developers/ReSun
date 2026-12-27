@@ -989,8 +989,28 @@ func _on_exit_completed() -> void:
 
 
 func _on_exit_unit_spawned(unit: Node3D) -> void:
-    _play_role_once(AnimClipData.Role.UNDER_DOOR)
-    ExitClip.begin(unit, _entity_root, _first_role(AnimClipData.Role.DOOR))
+    var door := _first_role(AnimClipData.Role.DOOR)
+    # Under a door that is not closed yet, the clip goes on as well.
+    var goes_on := clip_position(door.get("player"), door.get("anim_name", "")) > 0.0
+    _play_role_once(AnimClipData.Role.UNDER_DOOR, goes_on)
+    ExitClip.begin(unit, _entity_root, door)
+
+
+## Where a player stands in its clip `anim_name`, playing or not. 0 before its first use.
+static func clip_position(player: AnimationPlayer, anim_name: String) -> float:
+    if player == null or anim_name.is_empty() or player.assigned_animation != anim_name:
+        return 0.0
+    return player.current_animation_position
+
+
+## Plays a clip on from where it stands. At the end of a clip, play() starts it again, and
+## play_backwards() does the same at its beginning; the matching `from_end` prevents both.
+static func _play_on(player: AnimationPlayer, anim_name: String, forward: bool) -> void:
+    var from_end := not forward
+    if player.assigned_animation == anim_name:
+        var length := player.get_animation(anim_name).length
+        from_end = clip_position(player, anim_name) >= length
+    player.play(anim_name, -1.0, 1.0 if forward else -1.0, from_end)
 
 
 ## DOOR clips are one mesh: forward opens, backward closes to the holding frame.
@@ -1007,10 +1027,7 @@ func _set_door_open(open: bool) -> void:
         if player == null or anim_name.is_empty():
             continue
         player.speed_scale = entry.speed_scale
-        if open:
-            player.play(anim_name)
-        else:
-            player.play_backwards(anim_name)
+        _play_on(player, anim_name, open)
 
 
 func _set_production(on: bool) -> void:
@@ -1032,7 +1049,7 @@ func _set_production(on: bool) -> void:
             player.stop()
 
 
-func _play_role_once(role: AnimClipData.Role) -> void:
+func _play_role_once(role: AnimClipData.Role, goes_on: bool = false) -> void:
     for record in _clips:
         var entry: AnimClipData = record.get("entry")
         if entry == null or entry.role != role:
@@ -1042,7 +1059,11 @@ func _play_role_once(role: AnimClipData.Role) -> void:
             node.visible = _cover.is_empty()
         var player: AnimationPlayer = record.get("player")
         var anim_name: String = record.get("anim_name", "")
-        if player != null and not anim_name.is_empty():
+        if player == null or anim_name.is_empty():
+            continue
+        if goes_on:
+            _play_on(player, anim_name, true)
+        else:
             player.play(anim_name)
 
 

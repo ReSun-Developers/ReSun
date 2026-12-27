@@ -168,7 +168,7 @@ func test_preset_picker_reflects_choice_and_custom():
         aa_control.get_item_text(aa_control.selected), "SMAA", "aa widget reflects the High preset"
     )
     var gi_control: OptionButton = view.field_control("gi")
-    gi_control.item_selected.emit(0)
+    gi_control.item_selected.emit(1)
     var current: OptionButton = view.preset_control()
     TestHelper.assert_eq(
         current.get_item_text(current.selected), "Custom", "divergence shows Custom"

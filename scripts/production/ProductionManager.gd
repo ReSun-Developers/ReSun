@@ -37,6 +37,10 @@ var _ready_to_place: Dictionary = {}
 ## Each dict: { "entity_data": EntityData, "player_id": int, "queue_key": String }
 var _ready_to_spawn: Dictionary = {}
 
+## True when a factory may have become free for a waiting unit. Handled at the next frame:
+## a unit cannot be placed while the tree is changing, and the door closes first.
+var _is_spawn_due: bool = false
+
 ## queue_key → float (cached production speed, invalidated on factory changes)
 var _speed_cache: Dictionary = {}
 
@@ -191,6 +195,10 @@ func get_queue_key(player_id: int, factory_type: String) -> String:
 
 
 func _process(delta: float) -> void:
+    # First, so that a unit finished in this frame does not overtake the waiting ones.
+    if _is_spawn_due:
+        _is_spawn_due = false
+        _release_ready_spawns()
     var no_build_time: bool = Cheats.no_build_time
     for key in _queues.keys():
         # Signal listeners can remove a factory and tear down this queue while
@@ -303,8 +311,8 @@ func _complete_item(key: String, index: int) -> void:
     if entity_data.entity_type == EntityData.EntityType.BUILDING:
         _add_ready_to_place(player_id, entity_data, paid)
         _waiting_for_placement[key] = true
-    else:
-        _spawn_unit(entity_data, player_id)
+    elif not _spawn_unit(entity_data, player_id):
+        _add_ready_to_spawn(entity_data, player_id, "")
 
     production_completed.emit(key, entity_data)
 
@@ -321,38 +329,31 @@ func _complete_item(key: String, index: int) -> void:
             _active_index[key] = maxi(0, queue.size() - 1)
 
 
-func _spawn_unit(entity_data: EntityData, player_id: int) -> void:
+## Lets a finished unit out. Returns false when it has to wait for a free factory.
+func _spawn_unit(entity_data: EntityData, player_id: int) -> bool:
     var result := _find_factories(player_id, entity_data.buildable_queue)
     if not result.factory:
-        _add_ready_to_spawn(entity_data, player_id, "")
-        return
+        return false
 
     var factory_comp: Node = result.factory.get_node_or_null("FactoryComponent")
     if factory_comp and factory_comp is FactoryComponent:
-        if factory_comp.is_busy:
-            _add_ready_to_spawn(entity_data, player_id, "")
-            return
         (factory_comp as FactoryComponent).on_unit_produced(entity_data, player_id)
-    else:
-        # Fallback: spawn at a free exit cell. If none exists, retry later rather
-        # than spawning the unit inside the factory footprint.
-        var spawn_cell: Variant = _find_exit_cell(result.factory)
-        if spawn_cell == null:
-            push_warning(
-                "ProductionManager: no free exit cell near factory for %s" % entity_data.id
-            )
-            _add_ready_to_spawn(entity_data, player_id, "")
-            return
-        var world_pos := CellUtil.cell_to_world(spawn_cell as Vector2i)
-        var unit: Node3D = EntityPlacer.place_entity(
-            entity_data, world_pos, player_id, result.factory
-        )
-        if unit == null:
-            push_error("ProductionManager: no scene root to place produced %s" % entity_data.id)
-            _add_ready_to_spawn(entity_data, player_id, "")
+        return true
+    # Fallback: spawn at a free exit cell. If none exists, retry later rather
+    # than spawning the unit inside the factory footprint.
+    var spawn_cell: Variant = _find_exit_cell(result.factory)
+    if spawn_cell == null:
+        push_warning("ProductionManager: no free exit cell near factory for %s" % entity_data.id)
+        return false
+    var world_pos := CellUtil.cell_to_world(spawn_cell as Vector2i)
+    var unit: Node3D = EntityPlacer.place_entity(entity_data, world_pos, player_id, result.factory)
+    if unit == null:
+        push_error("ProductionManager: no scene root to place produced %s" % entity_data.id)
+        return false
+    return true
 
 
-## Single-pass factory search: returns the best spawn factory, the raw matching
+## Single-pass factory search: returns the best free spawn factory or null, the raw matching
 ## factory count and how many of them are switched off. Callers that need the
 ## historical one-factory speed baseline clamp the count at the speed lookup boundary.
 func _find_factories(player_id: int, factory_type: String) -> Dictionary:
@@ -376,6 +377,8 @@ func _find_factories(player_id: int, factory_type: String) -> Dictionary:
             continue
         # A factory that folds up still carries its queue but releases no unit.
         if StructureTransitionComponent.is_active_on(fc.get_parent()):
+            continue
+        if fc.is_busy:
             continue
         if fc.is_primary:
             primary = f.get_parent() as Node3D
@@ -436,16 +439,22 @@ func _get_production_speed(queue_key: String) -> float:
     return speed
 
 
-## Connect a factory's change signal once so any add/remove/primary change
-## invalidates the cached speeds.
+## Connect a factory's signals once: any add/remove/primary change invalidates the cached
+## speeds, and a waiting unit can leave through a factory that is free again.
 func _connect_factory(factory: FactoryComponent) -> void:
     if factory.factories_changed.is_connected(_on_factories_changed):
         return
     factory.factories_changed.connect(_on_factories_changed)
+    factory.became_free.connect(_on_factory_became_free)
+
+
+func _on_factory_became_free() -> void:
+    _is_spawn_due = true
 
 
 func _on_factories_changed() -> void:
     _speed_cache.clear()
+    _is_spawn_due = true
     var orphaned_keys: Array[String] = []
     var changed_keys: Dictionary = {}
     for queue_key_variant in _queues.keys():
@@ -761,14 +770,33 @@ func retry_ready_spawn(player_id: int, entity_id: String) -> bool:
         var entry: Dictionary = list[i] as Dictionary
         var data: EntityData = entry["entity_data"] as EntityData
         if data.id == entity_id:
-            var qk: String = entry["queue_key"] as String
-            list.remove_at(i)
-            if list.is_empty():
-                _ready_to_spawn.erase(player_id)
-            _spawn_unit(data, player_id)
-            production_cancelled.emit(qk)
+            # One that has to go on waiting keeps its place.
+            if _spawn_unit(data, player_id):
+                _remove_ready_spawn(player_id, entry)
             return true
     return false
+
+
+## Lets the waiting units out in the order they were finished, each through a free factory.
+func _release_ready_spawns() -> void:
+    for player_id: int in _ready_to_spawn.keys():
+        var blocked_queues: Array[String] = []
+        for entry: Dictionary in (_ready_to_spawn[player_id] as Array).duplicate():
+            var data := entry["entity_data"] as EntityData
+            if data.buildable_queue in blocked_queues:
+                continue
+            if _spawn_unit(data, player_id):
+                _remove_ready_spawn(player_id, entry)
+            else:
+                blocked_queues.append(data.buildable_queue)
+
+
+func _remove_ready_spawn(player_id: int, entry: Dictionary) -> void:
+    var list: Array = _ready_to_spawn[player_id]
+    list.erase(entry)
+    if list.is_empty():
+        _ready_to_spawn.erase(player_id)
+    production_cancelled.emit(entry["queue_key"] as String)
 
 
 func cancel_ready_spawn(player_id: int, entity_id: String) -> bool:
