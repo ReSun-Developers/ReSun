@@ -513,6 +513,21 @@ func test_infantry_does_not_wait_for_the_war_factory() -> void:
     _teardown()
 
 
+func test_waiting_tank_does_not_hold_up_a_waiting_soldier() -> void:
+    _setup()
+    var hall := _add_factory(WAR_FACTORY, HOME)
+    var barracks := _add_factory(BARRACKS, SECOND_HOME)
+    _order(TANK, 2)
+    _run(DT * 3)
+    _order(SOLDIER, 2)
+    _run(DT * 3)
+    TestHelper.assert_eq(_waiting(), [TANK, SOLDIER], "fixture: one of each waits, the tank first")
+    _run_until_count(3)
+    TestHelper.assert_eq(_origins, [hall, barracks, barracks] as Array[Node3D], "the soldier")
+    TestHelper.assert_eq(_waiting(), [TANK], "the tank goes on waiting")
+    _teardown()
+
+
 # --- The cameo ---------------------------------------------------------------
 
 
