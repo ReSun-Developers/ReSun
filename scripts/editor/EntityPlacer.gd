@@ -102,6 +102,7 @@ func _update_preview_position() -> void:
         return
     var foundation: Vector2i = entity_data.foundation
     _preview_entity.position = editor._cell_origin_world_pos(editor._hovered_cell, foundation)
+    WallConnections.refresh(_preview_entity)
 
 
 func _remove_preview() -> void:
@@ -172,6 +173,7 @@ func _place_entity_on_cell(cell: Vector2i) -> void:
     select_comp.name = "EditorSelectComponent"
     entity.add_child(select_comp)
     select_comp.configure(entity_data, key, entry)
+    WallConnections.place(entity, entity_data)
     _remove_preview()
     _update_preview()
 

@@ -272,6 +272,7 @@ are 45°-rotated rectangles, i.e. diamonds.
 | team colour | The owner's `PlayerData.color` shown on masked areas of a model with `ArtData.is_remappable`. One value per instance; the material is shared by all owners. | [team-colour](openspec/specs/team-colour/spec.md) · scripts/core/TeamColor.gd |
 | team mask | Where a model takes the team colour: alpha of the base colour texture, stored as `1 - 0.5 * mask`. | [model-authoring-contract](docs/model-authoring-contract.md) |
 | damaged body | `ArtData.damaged_model_path`: a second base model shown in place of a structure's body at health ≤ 50%, reverting above. | [art-component](openspec/specs/art-component/spec.md) · scripts/data/ArtData.gd |
+| join (walls) | A wall shows the pieces of its model that fit the structures on its four sides, as named by `ArtData.connects_to`. A **piece** is a node of a wall model whose name ends in `__` and four hex digits. | [wall-connections](openspec/specs/wall-connections/spec.md) · scripts/core/WallConnections.gd |
 | gated light | A light or emissive surface in a structure model that is off while the structure is powered-down. Nodes named `LIGHT_ALWAYS_*` are exempt. | [model-lights](docs/model-lights.md) · scripts/core/ModelLights.gd |
 
 ## Visual Effects (FX)
