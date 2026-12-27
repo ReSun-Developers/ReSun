@@ -29,6 +29,8 @@ var _grid: Dictionary = {}
 var _blocked_cells: Dictionary = {}
 var _building_cells: Dictionary = {}
 var _bib_cells: Dictionary = {}
+## Cells of gates: cell_key -> GateComponent. They are in `_building_cells` as well.
+var _gate_cells: Dictionary[int, GateComponent] = {}
 var _reserved: Dictionary = {}
 var _resource_cells: Dictionary = {}
 var _shared_cell_counts: Dictionary = {}
@@ -858,3 +860,38 @@ func unregister_building_cells(cells: Array[Vector2i]) -> void:
 
 func get_building_cells() -> Dictionary:
     return _building_cells
+
+
+func register_gate_cells(cells: Array[Vector2i], gate: GateComponent) -> void:
+    for cell in cells:
+        _gate_cells[CellUtil.cell_key(cell)] = gate
+
+
+func unregister_gate_cells(cells: Array[Vector2i]) -> void:
+    for cell in cells:
+        _gate_cells.erase(CellUtil.cell_key(cell))
+
+
+func has_gates() -> bool:
+    return not _gate_cells.is_empty()
+
+
+func get_gate(cell: Vector2i) -> GateComponent:
+    return _gate_cells.get(CellUtil.cell_key(cell))
+
+
+## True when a building stands on the cell that is no gate the player's units can pass.
+func is_building_solid_for(cell: Vector2i, player_id: int) -> bool:
+    if not _building_cells.has(CellUtil.cell_key(cell)):
+        return false
+    var gate := get_gate(cell)
+    return gate == null or not gate.lets_through(player_id)
+
+
+## Removes the gate cells the player's units can pass from a set made by
+## `get_blocked_cells`. A cell with an idle unit in it stays blocked. Walks the few
+## gate cells only, so it costs a path request next to nothing.
+func unblock_gates_for(blocked: Dictionary, player_id: int) -> void:
+    for key in _gate_cells:
+        if not _blocked_cells.has(key) and _gate_cells[key].lets_through(player_id):
+            blocked.erase(key)
