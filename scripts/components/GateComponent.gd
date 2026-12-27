@@ -19,6 +19,8 @@ var _close_delay_ticks: int = 0
 var _travelled: int = 0
 var _closes_in: int = 0
 var _cells: Array[Vector2i] = []
+## The same cells as a blocked set for the pathfinder.
+var _cell_set: Dictionary = {}
 
 
 func configure(data: EntityData) -> void:
@@ -38,6 +40,8 @@ func _ready() -> void:
     _cells = foundation.get_occupied_cells(
         CellUtil.world_to_cell_origin(entity.global_position, foundation.foundation)
     )
+    for cell in _cells:
+        _cell_set[CellUtil.cell_key(cell)] = true
     SpatialHash.instance.register_gate_cells(_cells, self)
 
 
@@ -64,6 +68,12 @@ func lets_through(player_id: int) -> bool:
     if owner_id == player_id:
         return true
     return owner_id >= 0 and player_id >= 0 and not PlayerManager.is_enemy(owner_id, player_id)
+
+
+## Whether a straight leg between two cells leads through the gate, by the rule the
+## path was planned with. A leg that only touches a corner does not.
+func is_on_line(from: Vector2i, to: Vector2i) -> bool:
+    return not Pathfinder.has_line_of_sight(from, to, _cell_set)
 
 
 ## Asks the gate to open. A closing one turns back from where it is.

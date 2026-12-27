@@ -324,6 +324,47 @@ func test_order_to_stop_while_waiting():
     _teardown()
 
 
+func test_order_to_stop_just_before_the_gate():
+    for id: String in [TANK, BUGGY]:
+        _setup()
+        var gate := _spawn_ring()
+        var mover := _order(_spawn(id, OUTSIDE + Vector2i(3, -2), 0), INSIDE)
+        # Past the middle of the cell before the gate, which is 2.83 m away diagonally.
+        var gate_position := CellUtil.cell_to_world(GATE_CENTRE)
+        var next_is_gate := func() -> bool:
+            return (mover.get_parent() as Node3D).position.distance_to(gate_position) < 2.7
+        TestHelper.assert_true(_step_until(next_is_gate), "the gate is next for %s" % id)
+        TestHelper.assert_eq(mover.get_state(), MovementController.State.MOVING, "on its way")
+        TestHelper.assert_eq(gate.state, GateComponent.State.CLOSED, "it has not asked yet")
+        mover.stop()
+        _step_until(func() -> bool: return mover.is_idle(), null, 5.0)
+        TestHelper.assert_true(mover.is_idle(), "%s stops" % id)
+        TestHelper.assert_true(not GATE_CELLS.has(_cell(mover)), "%s stays outside" % id)
+        TestHelper.assert_eq(gate.state, GateComponent.State.CLOSED, "the gate stays closed")
+        _teardown()
+
+
+func test_way_past_the_corner_of_a_closed_gate():
+    # The leg from (41, 44) to (42, 43) touches the corner of the gate cell (41, 43).
+    var from := Vector2i(39, 46)
+    var to := Vector2i(44, 41)
+    for player_id: int in [0, 1]:
+        for slot in CellSubPositions.get_slot_count():
+            _setup()
+            var gate := _spawn_gate()
+            var opened := [false]
+            gate.state_changed.connect(func() -> void: opened[0] = true)
+            var unit := _spawn(SOLDIER, from, player_id)
+            var mover := unit.get_node("MovementController") as MovementController
+            mover._assigned_slot = slot
+            _order(unit, to)
+            _step_until(func() -> bool: return mover.is_idle(), null, 15.0)
+            var who := "player %d, slot %d" % [player_id, slot]
+            TestHelper.assert_eq(_cell(mover), to, "%s gets by" % who)
+            TestHelper.assert_true(not opened[0], "%s does not open the gate" % who)
+            _teardown()
+
+
 func test_idle_unit_in_the_gate_blocks_its_cell():
     _setup()
     _spawn_gate()

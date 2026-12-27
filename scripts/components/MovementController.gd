@@ -561,6 +561,9 @@ func stop() -> void:
                 var current_cell := CellUtil.world_to_cell(_parent.global_position)
                 if candidate_cell != current_cell:
                     next_waypoint = CellUtil.cell_to_world(candidate_cell)
+            if _shut_gate_at(next_waypoint) != null:
+                _finish_stop()
+                return
         _waypoints = PackedVector3Array([_parent.global_position, next_waypoint])
         _waypoint_levels = PackedInt32Array([_surface_level, _surface_level])
         _spline_t = 0.0
@@ -1167,18 +1170,31 @@ func _hold_at_gate() -> bool:
 
 ## The gate half a cell ahead on the path while it is not fully open, or null.
 func _shut_gate_ahead() -> GateComponent:
-    var sh := SpatialHash.instance
-    if not sh.has_gates() or _surface_level > 0 or _hybrid_active or is_flying_mover():
+    if not SpatialHash.instance.has_gates():
         return null
     var pos := _parent.global_position
-    var to_next := _waypoints[mini(_spline_segment() + 1, _waypoints.size() - 1)] - pos
+    var seg := _spline_segment()
+    var next := _waypoints[mini(seg + 1, _waypoints.size() - 1)]
+    var to_next := next - pos
     to_next.y = 0.0
-    var ahead := pos + to_next.limit_length(CellUtil.CELL_SIZE * 0.5)
-    var gate := sh.get_gate(CellUtil.world_to_cell(ahead))
-    # A unit that is in the gate already has to get out of it.
-    if gate == null or gate.is_open() or gate == sh.get_gate(CellUtil.world_to_cell(pos)):
+    var gate := _shut_gate_at(pos + to_next.limit_length(CellUtil.CELL_SIZE * 0.5))
+    if gate == null:
         return null
-    return gate
+    # A new path would touch the same corner again, so the unit would never get by.
+    var from := CellUtil.world_to_cell(_waypoints[seg])
+    return gate if gate.is_on_line(from, CellUtil.world_to_cell(next)) else null
+
+
+## The gate at a point while this unit would have to wait for it, or null.
+func _shut_gate_at(point: Vector3) -> GateComponent:
+    if _surface_level > 0 or _hybrid_active or is_flying_mover():
+        return null
+    var sh := SpatialHash.instance
+    var gate := sh.get_gate(CellUtil.world_to_cell(point))
+    # A unit that is in the gate already has to get out of it.
+    if gate == null or gate.is_open():
+        return null
+    return null if gate == sh.get_gate(CellUtil.world_to_cell(_parent.global_position)) else gate
 
 
 func _handle_moving_movement(delta: float) -> void:
