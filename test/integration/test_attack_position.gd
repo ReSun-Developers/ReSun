@@ -327,3 +327,22 @@ func test_ground_unit_at_its_range_is_not_stopped_by_a_rounding_error() -> void:
     TestHelper.assert_true(_shots_from_the_end_of_the_lane(0.0) > 0, "control: exactly in range")
     TestHelper.assert_true(_shots_from_the_end_of_the_lane(0.001) > 0, "a thousandth further away")
     TestHelper.assert_eq(_shots_from_the_end_of_the_lane(0.1), 0, "out of range stays out of range")
+
+
+func test_the_tolerance_does_not_add_to_the_range() -> void:
+    for beyond: float in [0.0, 0.005, 0.02]:
+        for hold_ground: bool in [true, false]:
+            _setup()
+            var attacker := _spawn(TANK, CENTER, 0)
+            var target := _spawn(BUGGY, CENTER + Vector2i(5, 0), 1)
+            target.global_position.x += beyond
+            var combat := _combat(attacker)
+            combat.set_target(target, hold_ground)
+            combat._physics_process(DT)
+            var engaged := combat.is_engaged()
+            var drives := _mover(attacker).is_moving()
+            _teardown()
+            var label := "%s beyond, hold ground %s" % [beyond, hold_ground]
+            var in_range := beyond < 0.01
+            TestHelper.assert_eq(engaged, in_range or not hold_ground, "keeps target: " + label)
+            TestHelper.assert_eq(drives, not in_range and not hold_ground, "drives: " + label)
