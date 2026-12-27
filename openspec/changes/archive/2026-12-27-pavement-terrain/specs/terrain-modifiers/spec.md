@@ -23,7 +23,7 @@ Placing a terrain modifier SHALL create no entity: nothing to select, sell, repa
 - **THEN** no structure and no further pavement can be placed farther out than before
 
 ### Requirement: Cells that a terrain modifier changes
-A terrain modifier SHALL change each foundation cell that has a LAT other than its own, on flat ground and on slopes, unless a structure, a bib, a resource or a bridge is on it or it lies outside the play area. Units SHALL NOT block a cell. The other foundation cells SHALL keep their ground. The placement SHALL be allowed when at least one cell changes and the foundation as a whole satisfies `adjacent`; it costs the full price however many cells change. Place-anywhere mode SHALL skip only the play area and `adjacent`.
+A terrain modifier SHALL change each foundation cell that has a LAT other than its own, on flat ground and on slopes, unless a structure (also a section of a laser fence, on or off), a bib, a resource or a bridge is on it or it lies outside the play area. Units SHALL NOT block a cell. The other foundation cells SHALL keep their ground. The placement SHALL be allowed when at least one cell changes and the foundation as a whole satisfies `adjacent`; it costs the full price however many cells change. Place-anywhere mode SHALL skip only the play area and `adjacent`.
 
 #### Scenario: Beside water
 - **WHEN** a 2x2 modifier is placed with one cell on water

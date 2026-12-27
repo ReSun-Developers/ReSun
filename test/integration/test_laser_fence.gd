@@ -8,6 +8,7 @@ const POST := "NOD_LASER_FENCE_POST"
 const SECTION := "NOD_LASER_FENCE"
 const PLANT := "NOD_ADVANCED_POWER_PLANT"
 const WALL := "NOD_WALL"
+const PAVEMENT := "GDI_PAVEMENT"
 const TANK := "GDI_MAMMOTH_TANK"
 const BUGGY := "NOD_ATTACK_BUGGY"
 const SOLDIER := "GDI_LIGHT_INFANTRY"
@@ -1004,6 +1005,92 @@ func test_a_section_cannot_be_a_target() -> void:
     TestHelper.assert_eq(impact.damage, 0, "a shot at the ground below it does no damage")
     TestHelper.assert_eq(_sections().size(), 3, "the fence stands")
     _teardown()
+
+
+# --- On pavement -------------------------------------------------------------
+
+
+## Pavement (#585) without the need for a base beside it.
+func _pavement() -> EntityData:
+    if _shipped.has(PAVEMENT):
+        return _ef.get_entity_data(PAVEMENT)
+    var pavement := _replace(PAVEMENT)
+    pavement.adjacent = 0
+    pavement.foundation = Vector2i(4, 4)
+    return pavement
+
+
+func _paved(cells: Array[Vector2i]) -> Array[Vector2i]:
+    return cells.filter(
+        func(cell: Vector2i) -> bool: return _ts.get_painted_land_type(cell) == "pavement"
+    )
+
+
+func test_fence_and_wall_on_pavement() -> void:
+    _setup()
+    for x in [WEST.x, WEST.x + 4, WEST.x + 8]:
+        var origin := Vector2i(x, WEST.y - 1)
+        TestHelper.assert_true(_bm.place_building(_pavement(), origin), "paved from %s" % origin)
+    var run := _between(WEST, EAST)
+    var line: Array[Vector2i] = [WEST, EAST]
+    line.append_array(run)
+    TestHelper.assert_eq(_paved(line).size(), 11, "fixture: the whole line")
+    _post(WEST)
+    _bm.enter_build_mode(_ef.get_entity_data(POST))
+    _bm._update_preview_mesh(_bm.can_place(_ef.get_entity_data(POST), EAST), EAST)
+    TestHelper.assert_eq(_highlighted(EAST), run, "the cells of the run are green")
+    TestHelper.assert_eq(
+        _bm._grid_overlay.compute_cell_colors()[EAST],
+        PlacementGridOverlay.GREEN_COLOR,
+        "and so is the one of the post"
+    )
+    TestHelper.assert_eq(_previewed(), run, "with a ghost on each")
+    _bm.exit_build_mode()
+    var east := _post(EAST)
+    TestHelper.assert_eq(_sections(), run, "the fence stands on pavement")
+    TestHelper.assert_true(_is_on(CENTRE), "and is on")
+    TestHelper.assert_true(_place(WALL, CENTRE + Vector2i(0, 1)) != null, "a wall beside it")
+    _kill(east)
+    TestHelper.assert_eq(_sections(), [], "fixture: the fence is gone")
+    TestHelper.assert_eq(_paved(line).size(), 11, "the pavement stays")
+    _teardown()
+
+
+func test_pavement_leaves_out_the_cells_of_a_fence() -> void:
+    for state: String in ["on", "off"]:
+        _setup()
+        ShroudSystem.explore_all(0)
+        var west := _post(WEST)
+        _post(EAST)
+        _set_online(west, state == "on")
+        TestHelper.assert_eq(_is_on(CENTRE), state == "on", "fixture: %s" % state)
+        var pavement := _pavement()
+        var origin := CENTRE - Vector2i(2, 1)
+        var cells := FoundationComponent.footprint_cells(pavement.foundation, origin)
+        var fenced: Array[Vector2i] = cells.filter(
+            func(cell: Vector2i) -> bool: return cell.y == CENTRE.y
+        )
+        # Coming from a post, whose ghosts and green cells must not stay behind.
+        _bm.enter_build_mode(_ef.get_entity_data(POST))
+        _bm._update_preview_mesh(true, WEST + Vector2i(0, 5))
+        TestHelper.assert_eq(_previewed().size(), 4, "fixture: ghosts of a run")
+        _bm.enter_build_mode(pavement)
+        _bm._update_preview_mesh(_bm.can_place(pavement, origin), origin)
+        TestHelper.assert_eq(_previewed(), [], "no ghost, %s" % state)
+        var free := cells.filter(func(cell: Vector2i) -> bool: return cell not in fenced)
+        free.sort()
+        TestHelper.assert_eq(_highlighted(origin - Vector2i.ONE), free, "green, %s" % state)
+        var colors: Dictionary = _bm._grid_overlay.compute_cell_colors()
+        for cell in fenced:
+            TestHelper.assert_eq(colors[cell], PlacementGridOverlay.RED_COLOR, "red: %s" % cell)
+        TestHelper.assert_true(_bm.place_building(pavement, origin), "placed, %s" % state)
+        TestHelper.assert_eq(_paved(cells).size(), 12, "three rows of four, %s" % state)
+        TestHelper.assert_eq(_paved(fenced), [], "the row of the fence stays, %s" % state)
+        TestHelper.assert_eq(_sections().size(), 9, "and so does the fence")
+        _kill(west)
+        TestHelper.assert_true(_bm.place_building(pavement, origin), "without the fence")
+        TestHelper.assert_eq(_paved(cells).size(), 16, "the last row is paved too")
+        _teardown()
 
 
 # --- Preview, looks, maps, data ----------------------------------------------
