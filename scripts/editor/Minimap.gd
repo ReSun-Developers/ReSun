@@ -26,6 +26,7 @@ func _ready() -> void:
     _setup_entity_dots()
     TerrainSystem.cell_changed.connect(_on_cell_changed)
     TerrainSystem.grid_initialized.connect(_on_grid_initialized)
+    TerrainSystem.land_type_changed.connect(_on_land_type_changed)
 
 
 func _process(_delta: float) -> void:
@@ -206,6 +207,9 @@ func _update_visualization() -> void:
     var mesh := ImmediateMesh.new()
     var terrain_material := ORMMaterial3D.new()
     terrain_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    terrain_material.vertex_color_use_as_albedo = true
+    terrain_material.vertex_color_is_srgb = true
+    var rules := GlobalRules.get_current()
     var added := false
     for key in cells:
         var parts: PackedStringArray = key.split(",")
@@ -226,7 +230,10 @@ func _update_visualization() -> void:
             color = slope_color
         elif terrain_type == "water":
             color = water_color
-        terrain_material.albedo_color = color
+        var land_type := rules.get_land_type(TerrainSystem.get_painted_land_type(cell))
+        if land_type != null:
+            color = land_type.color
+        mesh.surface_set_color(color)
         var half_size := CellUtil.CELL_SIZE * 0.5
         var y: float = float(height) * TerrainSystem.HEIGHT_STEP + 0.1
         mesh.surface_add_vertex(Vector3(world_pos.x - half_size, y, world_pos.z - half_size))
@@ -267,6 +274,10 @@ func _update_viewport_rect() -> void:
 
 
 func _on_cell_changed(_cell_key: String, _cell_data: Dictionary) -> void:
+    _needs_rebuild = true
+
+
+func _on_land_type_changed(_cell: Vector2i) -> void:
     _needs_rebuild = true
 
 

@@ -51,7 +51,7 @@ The minimap SHALL be oriented to match the gameplay view: the playable area SHAL
 
 ### Requirement: Terrain color bake
 
-The minimap SHALL bake terrain colors once when the terrain grid initializes, producing one color per in-diamond cell. A cell's color SHALL be resolved from the terrain color pipeline: the cell's terrain art via `TerrainCatalog.get_cell_art`, combined with the cell's painted land type via `TerrainArtData.minimap_color`, then shaded by the cell's normalized height ratio across the active theater's low/high radar brightness via `TerrainArtData.shade_map_color`. The land type used for terrain color SHALL be the painted land type only; the resource-derived land type SHALL NOT color terrain, because resources are rendered as overlay objects instead. Cells whose resolved color is null SHALL be transparent. The terrain bake SHALL be rebuilt when a new terrain grid initializes.
+The minimap SHALL bake terrain colors when the terrain grid initializes, producing one color per in-diamond cell. A cell's color SHALL be resolved from the terrain color pipeline: the cell's terrain art via `TerrainCatalog.get_cell_art`, combined with the cell's painted land type via `TerrainArtData.minimap_color`, then shaded by the cell's normalized height ratio across the active theater's low/high radar brightness via `TerrainArtData.shade_map_color`. The land type used for terrain color SHALL be the painted land type only; the resource-derived land type SHALL NOT color terrain, because resources are rendered as overlay objects instead. Cells whose resolved color is null SHALL be transparent. The terrain bake SHALL be rebuilt when a new terrain grid initializes. When the land type of a cell changes, only the color of that cell SHALL be resolved again.
 
 #### Scenario: Painted land type colors terrain
 
@@ -77,6 +77,11 @@ The minimap SHALL bake terrain colors once when the terrain grid initializes, pr
 
 - **WHEN** a new map's terrain grid initializes
 - **THEN** the minimap terrain bake is regenerated for the new grid dimensions and cell colors
+
+#### Scenario: Land type changes during the game
+
+- **WHEN** a LAT is placed on a cell after the bake
+- **THEN** the texel of that cell shows the color of the new land type with the next refresh, and other texels keep theirs
 
 ### Requirement: Overlay and fog bake at low frequency
 

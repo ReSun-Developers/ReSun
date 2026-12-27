@@ -8,3 +8,6 @@ id = "pavement"
 display_name = "Pavement"
 color = Color(0.45, 0.45, 0.5, 1)
 group = "Pavement"
+is_lat = true
+lat_priority = 6
+joins = PackedStringArray("road")
