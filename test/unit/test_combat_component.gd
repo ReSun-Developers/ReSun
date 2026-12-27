@@ -1464,7 +1464,6 @@ func test_configure_adopts_rotation_speed():
     mc.configure(data)
     TestHelper.assert_eq(mc.rotation_speed, 90.0, "configure adopts data.rotation_speed")
     mc.free()
-    data.free()
 
 
 func test_proportional_slew_same_arc():

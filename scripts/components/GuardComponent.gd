@@ -97,7 +97,7 @@ func _physics_process(delta: float) -> void:
         return
     _scan_timer = SCAN_INTERVAL
     scan_count += 1
-    var target := _find_nearest_enemy()
+    var target := _find_nearest_target()
     if target:
         _combat.set_target(target, true)
 
@@ -215,8 +215,9 @@ func _acquisition_range_world() -> float:
     return best * CellUtil.CELL_SIZE
 
 
-## Nearest hostile within weapon range (horizontal), or null.
-func _find_nearest_enemy() -> Node3D:
+## Nearest hostile within weapon range (horizontal), or null. A repairer looks for
+## a damaged friend instead.
+func _find_nearest_target() -> Node3D:
     if SpatialHash.instance == null or _stats == null:
         return null
     var range_world := _acquisition_range_world()
@@ -229,6 +230,7 @@ func _find_nearest_enemy() -> Node3D:
     var r_cells := maxi(1, ceili(range_world / CellUtil.CELL_SIZE)) + BUILDING_HOOD_MARGIN_CELLS
     var center := CellUtil.world_to_cell(origin)
     var range_sq := range_world * range_world
+    var repairs := _combat.is_repairer()
     var nearest: Node3D = null
     var nearest_dist := range_sq
     # Square cell hood (matches Exit/Factory/Transport): a cell-index circle
@@ -243,7 +245,10 @@ func _find_nearest_enemy() -> Node3D:
                 var other_stats := entry.stats as StatsComponent
                 if other_stats == null or other_stats.player_id < 0:
                     continue
-                if not PlayerManager.is_enemy(own_id, other_stats.player_id):
+                if repairs:
+                    if not _combat.can_repair(other):
+                        continue
+                elif not PlayerManager.is_enemy(own_id, other_stats.player_id):
                     continue
                 if other.get_node_or_null("HealthComponent") == null:
                     continue

@@ -306,6 +306,7 @@ func test_damaged_body_uses_the_theater_variant():
     var art := ArtComponent.new()
     entity.add_child(art)
     art.configure(data)
+    TestHelper.finish_model_loads()
     hp.current_health = 20
     TestHelper.assert_true(_shown(entity, "DamagedTheater"), "the theater's damaged body is used")
     TestHelper.assert_true(_find(entity, "Damaged") == null, "the generic one is not loaded")

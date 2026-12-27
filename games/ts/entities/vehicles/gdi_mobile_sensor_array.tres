@@ -24,6 +24,8 @@ owner = PackedStringArray("GDI")
 threat_posed = 0
 buildable = true
 prerequisite_necessary = PackedStringArray("GDI_WAR_FACTORY", "GDI_RADAR")
+deploys_into = "GDI_DEPLOYED_SENSOR_ARRAY"
+deploy_rotation = -90.0
 weight = 2.0
 
 buildable_queue = "VehicleType"

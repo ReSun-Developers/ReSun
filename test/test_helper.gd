@@ -6,6 +6,7 @@ class_name TestHelper
 static var _passed := 0
 static var _failed := 0
 static var _errors: Array[String] = []
+static var _expected_script_errors: Array[String] = []
 
 
 static func assert_eq(got, expected, msg: String = "") -> void:
@@ -33,6 +34,29 @@ static func fail(msg: String) -> void:
     _errors.append(msg)
 
 
+## Announces one script error whose text contains `text`. Without it, a script
+## error during a test fails the test; with it, a missing error does.
+static func expect_script_error(text: String) -> void:
+    _expected_script_errors.append(text)
+
+
+## Called by the runner after each test with the script errors it raised.
+static func finish_test(script_errors: Array[String]) -> void:
+    for error in script_errors:
+        var expected := _expected_script_errors.find_custom(
+            func(text: String) -> bool: return error.contains(text)
+        )
+        if expected == -1:
+            fail("script error: " + error)
+        else:
+            _expected_script_errors.remove_at(expected)
+            _passed += 1
+    for text in _expected_script_errors:
+        fail("expected a script error with '%s', none was raised" % text)
+    if _passed + _failed == 0:
+        fail("the test ran no assertion")
+
+
 ## The cursor an order targeter would show for `target`: the targeter's order
 ## cursor, or DEFAULT when it produces no order. Replaces the removed
 ## component-level `get_cursor_for_target()`.
@@ -45,9 +69,23 @@ static func reset() -> void:
     _passed = 0
     _failed = 0
     _errors.clear()
+    _expected_script_errors.clear()
     # Process-global cheat statics must not leak between tests (the runner runs
     # all suites in one process and calls this before every test method).
     Cheats.reset()
+
+
+## Lets BatchLoader finish everything it has queued. Tests run between two frames,
+## so nothing else drives it. Looked up by path: the runner compiles this file
+## before the autoloads have names.
+static func finish_model_loads() -> void:
+    var loader: Node = (Engine.get_main_loop() as SceneTree).root.get_node("BatchLoader")
+    for i in 5000:
+        if loader._queue.is_empty() and loader._in_flight.is_empty():
+            return
+        loader._process(0.0)
+        OS.delay_msec(1)
+    fail("BatchLoader did not finish")
 
 
 ## Snapshots GameContext selection state for tests that switch games.

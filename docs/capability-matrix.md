@@ -97,7 +97,7 @@ documentation/spec first · `—` no action (already supported) · `FUT` future 
 | Capturable neutral/tech buildings (hospitals, derricks) | ✓ | ✓ | ✓ | ✓ | miss | SYS |
 | Buildable garrison (bunkers, battle bunker) | – | – | – | ✓ | miss | SYS (garrison subsystem) |
 | Civilian building garrison ("urban combat") | – | – | ✓ | ✓ | miss | SYS (garrison subsystem) |
-| Building upgrades / `PowersUpBuilding` | ✓ | ✓ | ~ | ✓ | miss | SYS: upgrade/prefab target |
+| Building upgrades / `PowersUpBuilding` | ✓ | ✓ | ~ | ✓ | part | DATA: upgrade center plug-ins (need superweapons) |
 | Cloning Vats / infantry duplication | – | – | – | ✓ | miss | SYS |
 | Build-up animation | ✓ | ✓ | ✓ | ✓ | part | SYS: construction VFX/anims |
 | Undo/redo, land-type paint, water/cliff authoring (editor) | ✓ | ✓ | ✓ | ✓ | part | SPEC + SYS (editor) |

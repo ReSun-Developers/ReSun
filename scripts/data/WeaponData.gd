@@ -8,6 +8,7 @@ class_name WeaponData extends Resource
 
 ## Damage
 @export_group("Damage")
+## Negative damage makes this a repair weapon: a hit adds that much health.
 @export var damage: int = 0
 ## Rate of fire — TS ROF= rearm-delay frames (logic 30 fps); seconds_between_shots = ROF / 30.
 @export var rate_of_fire: float = 1.0
@@ -81,12 +82,19 @@ class_name WeaponData extends Resource
 @export var bright: bool = false
 
 
+func is_repair() -> bool:
+    return damage < 0
+
+
 func validate() -> PackedStringArray:
     var errors: PackedStringArray = []
     if id.is_empty():
         errors.append("WeaponData: id is empty")
-    if damage < 0 and ambient_damage <= 0:
-        errors.append("%s: damage must be >= 0" % id)
     if attack_range <= 0.0:
         errors.append("%s: range must be > 0" % id)
+    for field: String in [
+        "minimum_range", "rate_of_fire", "speed", "burst", "splash_radius", "ambient_damage"
+    ]:
+        if get(field) < 0:
+            errors.append("%s: %s must be >= 0" % [id, field])
     return errors
