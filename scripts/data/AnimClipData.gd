@@ -27,6 +27,9 @@ class_name AnimClipData extends Resource
 ## A CHARGE clip shows a weapon with `requires_charge` charging up. It is visible only
 ## then, and its length is fitted to `WeaponData.charge_ticks`.
 ##
+## A FILL clip shows how full the storage of the owner is, from empty (first frame) to
+## full (last frame). StorageLevelComponent sets the pose.
+##
 ## Only one animation of the GLB is played at a time. In Blender, export the scene with
 ## "Split Animation by Object" off, or only one part will move.
 ##
@@ -50,11 +53,12 @@ enum Role {
     MOVE,
     FIRE,
     DIE,
+    FILL,
 }
 
 const BODY_ROLES: Array[Role] = [Role.IDLE, Role.MOVE, Role.FIRE, Role.DIE]
 ## Roles that gameplay state alone sets: neither played by name nor stopped by a blackout.
-const STATE_ROLES: Array[Role] = [Role.GATE, Role.PRE_PRODUCTION, Role.CHARGE]
+const STATE_ROLES: Array[Role] = [Role.GATE, Role.PRE_PRODUCTION, Role.CHARGE, Role.FILL]
 
 @export_group("Identity")
 ## How this clip is driven by the animation engine.
@@ -67,7 +71,7 @@ const STATE_ROLES: Array[Role] = [Role.GATE, Role.PRE_PRODUCTION, Role.CHARGE]
 ## for a body clip the one named after its role ("idle", "move", "fire", "die").
 @export var clip_name: String = ""
 ## Damaged-variant GLB shown in place of this clip at low health (ACTIVE, GATE,
-## PRE_PRODUCTION and CHARGE only).
+## PRE_PRODUCTION, CHARGE and FILL only).
 @export var damaged_model_path: String = ""
 
 @export_group("Playback")

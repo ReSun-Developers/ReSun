@@ -381,15 +381,7 @@ func _build_storage_bar(hit_box_size: Vector3, owner_id: int) -> void:
 func update_storage_bar() -> void:
     if not is_instance_valid(_storage_bar) or _storage_owner_id < 0:
         return
-    var capacity: int = EconomyManager.get_storage_capacity(_storage_owner_id)
-    var ratio := 0.0
-    if capacity > 0:
-        var category: String = EconomyManager.get_default_category()
-        ratio = clampf(
-            float(EconomyManager.get_balance(_storage_owner_id, category)) / float(capacity),
-            0.0,
-            1.0,
-        )
+    var ratio: float = EconomyManager.get_storage_ratio(_storage_owner_id)
     var length: float = _storage_bar_span * ratio
     _storage_bar.scale.x = maxf(length, 0.001)
     _storage_bar.position.x = _storage_bar_span_min + length / 2.0
