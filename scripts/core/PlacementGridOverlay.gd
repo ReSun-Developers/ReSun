@@ -32,6 +32,7 @@ var _white_cells: Dictionary = {}
 var _cursor_origin := Vector2i.ZERO
 var _cursor_footprint := Vector2i.ZERO
 var _outside_white_blocked := false
+var _refused := false
 var _has_cursor := false
 var _multimesh: MultiMesh = null
 var _material: StandardMaterial3D = null
@@ -46,10 +47,17 @@ func set_white_cells(cells: Array[Vector2i]) -> void:
     _rebuild()
 
 
-func set_cursor(origin: Vector2i, footprint: Vector2i, outside_white_blocked: bool = false) -> void:
+## `refused` shows every cursor cell as blocked, for a position that is refused as a whole.
+func set_cursor(
+    origin: Vector2i,
+    footprint: Vector2i,
+    outside_white_blocked: bool = false,
+    refused: bool = false,
+) -> void:
     _cursor_origin = origin
     _cursor_footprint = footprint
     _outside_white_blocked = outside_white_blocked
+    _refused = refused
     _has_cursor = true
     _rebuild()
 
@@ -58,6 +66,7 @@ func clear() -> void:
     _extra_cells = []
     _white_cells.clear()
     _outside_white_blocked = false
+    _refused = false
     _has_cursor = false
     _rebuild()
     _rebuild_patches({})
@@ -94,7 +103,7 @@ func compute_cell_colors() -> Dictionary:
                 var state: int = cell_state_resolver.call(cell)
                 if state == CellState.HIDDEN:
                     continue
-                if _outside_white_blocked and not _white_cells.has(cell):
+                if _refused or (_outside_white_blocked and not _white_cells.has(cell)):
                     cell_colors[cell] = RED_COLOR
                 else:
                     cell_colors[cell] = RED_COLOR if state == CellState.BLOCKED else GREEN_COLOR

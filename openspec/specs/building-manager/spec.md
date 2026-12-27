@@ -55,6 +55,8 @@ While `is_build_mode` is active, `BuildingManager` SHALL attempt placement on a 
 
 For an upgrade, `can_place` SHALL instead be true only when `origin_cell` is in the footprint of a structure that takes it (see `building-upgrades`), with or without the place-anywhere mode. While an upgrade is being placed, the pointer SHALL pick the structure it is on before the ground behind it, only the footprints of fitting hosts SHALL be marked, and the preview SHALL stand in the slot the upgrade would get.
 
+For a terrain modifier, `can_place` SHALL instead follow `terrain-modifiers`: one foundation cell that can change is enough.
+
 #### Scenario: Valid placement
 - **WHEN** all foundation cells are free, in bounds, height variation is within limit, and any adjacency requirement is satisfied
 - **THEN** `can_place()` returns true
@@ -97,6 +99,10 @@ For an upgrade, `can_place` SHALL instead be true only when `origin_cell` is in 
 - **WHEN** `Cheats.place_anywhere == true` and an upgrade is placed on free ground
 - **THEN** `can_place()` returns false
 
+#### Scenario: Terrain modifier on partly blocked ground
+- **WHEN** a terrain modifier covers a free cell and a water cell within its reach
+- **THEN** `can_place()` returns true
+
 ### Requirement: Uniform building registration
 
 Every building that enters the world — runtime-placed, map-loaded, or deployed — SHALL be registered once into the building registry, into `PrerequisiteSystem` counts for its owner, and to its `HealthComponent.health_zero` death cleanup. The registry entry SHALL store the bib-excluded occupied cells (`FoundationComponent.occupied_cells`). Registration SHALL be scoped to the building's own owning player (read from its `StatsComponent`), never the local player, and SHALL be triggered by the spawn seam rather than by each placement caller, so map-loaded and deployed buildings register identically to runtime placements. A structure that unfolds after a deploy SHALL be added to the `PrerequisiteSystem` counts only when it is unfolded, and SHALL NOT be subtracted when it is destroyed before that.
@@ -130,7 +136,7 @@ Every building that enters the world — runtime-placed, map-loaded, or deployed
 - **THEN** the building is in the registry and wired to death cleanup at once, and counts for prerequisites when it is unfolded
 
 ### Requirement: Building placement
-`place_building(building_type, origin_cell)` SHALL validate placement, deduct cost (unless the entity is production-paid), enter the entity through the spawn seam, flatten terrain under the footprint via `TerrainSystem.flatten_footprint`, and emit `building_placed`. Footprint occupancy, building-registry entry, prerequisite counts, and death wiring SHALL be established by the spawn seam and the building's own registration lifecycle, not by `place_building`, so map-loaded and deployed buildings receive the same registration.
+`place_building(building_type, origin_cell)` SHALL validate placement, deduct cost (unless the entity is production-paid), enter the entity through the spawn seam, flatten terrain under the footprint via `TerrainSystem.flatten_footprint`, and emit `building_placed`. Footprint occupancy, building-registry entry, prerequisite counts, and death wiring SHALL be established by the spawn seam and the building's own registration lifecycle, not by `place_building`, so map-loaded and deployed buildings receive the same registration. A terrain modifier SHALL change the ground instead: no entity, no flattening and no `building_placed`.
 
 #### Scenario: Place building with deduction
 - **WHEN** `place_building()` is called for a building not already paid through the production queue
@@ -159,6 +165,10 @@ Every building that enters the world — runtime-placed, map-loaded, or deployed
 #### Scenario: Placement does not register twice
 - **WHEN** a building is placed through build mode
 - **THEN** its footprint is registered exactly once, by its entry into the world, and it appears in the building registry exactly once
+
+#### Scenario: Place a terrain modifier
+- **WHEN** `place_building()` is called for a terrain modifier
+- **THEN** its cells change their land type, it is paid like a building, and no entity enters the world
 
 ### Requirement: Cell availability check
 `_is_cell_free(cell)` SHALL delegate to `FoundationComponent.is_cell_buildable(cell)`, returning false if the cell is a building cell, blocked, has an entity with MovementController, a bib cell, has a resource, or terrain type is not "" or "clear".

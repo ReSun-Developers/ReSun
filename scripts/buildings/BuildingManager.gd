@@ -160,6 +160,9 @@ func can_place(building_type: EntityData, origin_cell: Vector2i) -> bool:
     if building_type.is_upgrade():
         return not _upgrade_host_entry(building_type, origin_cell).is_empty()
 
+    if building_type.is_terrain_modifier():
+        return not _changeable_cells(building_type, origin_cell).is_empty()
+
     # Cheat mode: place anywhere (skip cell checks, keep bounds check)
     if _place_anywhere_active():
         return _is_in_bounds(origin_cell)
@@ -175,10 +178,7 @@ func can_place(building_type: EntityData, origin_cell: Vector2i) -> bool:
         return false
 
     # Adjacency requirement (EntityData.adjacent) — needs the building registry
-    if not _is_adjacency_satisfied(building_type, origin_cell):
-        return false
-
-    return true
+    return _is_adjacency_satisfied(building_type, origin_cell)
 
 
 ## Buildings with `adjacent > 0` must be placed within `adjacent` empty cells
@@ -301,6 +301,55 @@ func _place_upgrade(upgrade: EntityData, cell: Vector2i) -> bool:
     return true
 
 
+## Whether a terrain modifier can change the ground of this cell: any other LAT, also on
+## a slope, without a structure, resource or bridge on it. Units do not matter. The rules
+## of the original, apart from slopes.
+func _can_change_land(modifier: EntityData, cell: Vector2i) -> bool:
+    if not _is_in_bounds(cell) or not (_place_anywhere_active() or _is_in_play_area(cell)):
+        return false
+    if not TerrainSystem.can_paint_land_type(cell):
+        return false
+    var present := TerrainSystem.get_painted_land_type(cell)
+    if present.is_empty():
+        present = TerrainSystem.DEFAULT_LAND_TYPE
+    if present == modifier.to_land_type:
+        return false
+    var sh := SpatialHash.instance
+    if sh == null:
+        return true
+    var occ := sh.get_cell_occupancy(cell)
+    return not (occ.building or occ.bib or occ.resource or sh.has_bridge_on_cell(cell))
+
+
+## Foundation cells that a terrain modifier would change here. Empty = refused.
+func _changeable_cells(modifier: EntityData, origin_cell: Vector2i) -> Array[Vector2i]:
+    if not _place_anywhere_active() and not _is_adjacency_satisfied(modifier, origin_cell):
+        return []
+    var rules := GlobalRules.get_current()
+    var land_type := rules.get_land_type(modifier.to_land_type) if rules else null
+    if land_type == null or not land_type.is_lat:
+        return []
+    return FoundationComponent.footprint_cells(modifier.foundation, origin_cell).filter(
+        func(cell: Vector2i) -> bool: return _can_change_land(modifier, cell)
+    )
+
+
+## Changes the land type of the foundation: charged like a building, but nothing is
+## spawned, so there is nothing to select, sell, destroy or build next to.
+func _place_terrain_modifier(modifier: EntityData, origin_cell: Vector2i) -> bool:
+    var cells := _changeable_cells(modifier, origin_cell)
+    if cells.is_empty():
+        return false
+    var pid := PlayerManager.get_local_player_id()
+    var was_ready: bool = ProductionManager.is_ready_to_place(pid, modifier.id)
+    if not was_ready and not _charge(pid, modifier):
+        return false
+    TerrainSystem.paint_land_type(cells, modifier.to_land_type)
+    TriggerEngine.notify_built(TriggerEngine.house_for_player(pid), modifier.id)
+    _finish_placement(pid, modifier, was_ready)
+    return true
+
+
 func _charge(pid: int, building_type: EntityData) -> bool:
     if EconomyManager.deduct(pid, building_type.cost, "build:%s" % building_type.id):
         return true
@@ -318,7 +367,12 @@ func _finish_placement(pid: int, building_type: EntityData, was_ready: bool) -> 
 func place_building(building_type: EntityData, origin_cell: Vector2i) -> bool:
     if building_type.is_upgrade():
         return _place_upgrade(building_type, origin_cell)
+    if building_type.is_terrain_modifier():
+        return _place_terrain_modifier(building_type, origin_cell)
+    return _place_structure(building_type, origin_cell)
 
+
+func _place_structure(building_type: EntityData, origin_cell: Vector2i) -> bool:
     var pid := PlayerManager.get_local_player_id()
     # A production-paid building committing through any placement path (build
     # mode or the cheat ghost) must not charge twice; its ready entry is
@@ -440,18 +494,22 @@ func _ensure_grid_overlay() -> void:
         _grid_overlay.set_white_cells(_white_cells_in_bounds(current_building_type))
 
 
-## HIDDEN = outside map (never drawn); FREE = in play area and unoccupied;
-## BLOCKED = everything else (#352).
+## HIDDEN = outside map (never drawn); FREE = the thing being placed can go on the
+## cell; BLOCKED = everything else (#352).
 func _resolve_highlight_cell_state(cell: Vector2i) -> int:
     if not _is_in_bounds(cell):
         return PlacementGridOverlay.CellState.HIDDEN
-    if current_building_type and current_building_type.is_upgrade():
-        if _upgrade_host_entry(current_building_type, cell).is_empty():
-            return PlacementGridOverlay.CellState.BLOCKED
-        return PlacementGridOverlay.CellState.FREE
-    if _is_in_play_area(cell) and _is_cell_free(cell, current_building_type):
+    if _can_take_current(cell):
         return PlacementGridOverlay.CellState.FREE
     return PlacementGridOverlay.CellState.BLOCKED
+
+
+func _can_take_current(cell: Vector2i) -> bool:
+    if current_building_type and current_building_type.is_upgrade():
+        return not _upgrade_host_entry(current_building_type, cell).is_empty()
+    if current_building_type and current_building_type.is_terrain_modifier():
+        return _can_change_land(current_building_type, cell)
+    return _is_in_play_area(cell) and _is_cell_free(cell, current_building_type)
 
 
 func _show_preview(show: bool) -> void:
@@ -550,6 +608,9 @@ func _update_preview_mesh(valid: bool, origin_cell: Vector2i) -> void:
             origin_cell,
             current_building_type.foundation,
             current_building_type.adjacent > 0,
+            # Its free cells are placed even if others are blocked, so green must
+            # mean that a click changes the cell.
+            current_building_type.is_terrain_modifier() and not valid,
         )
     )
 
@@ -621,6 +682,9 @@ func _create_building_preview() -> void:
     if _building_preview:
         _building_preview.queue_free()
         _building_preview = null
+    # The marked cells are the whole preview of a terrain modifier.
+    if current_building_type.is_terrain_modifier():
+        return
     _building_preview = _spawn_preview(current_building_type.id)
 
 

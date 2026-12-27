@@ -144,19 +144,20 @@ func test_shipped_land_types_carry_group():
             TestHelper.assert_true(lt.group != "", "shipped land type has a group: " + lt_id)
 
 
-func test_locomotors_pass_new_lats_at_clear_speed():
+## Pavement tiles of the original are `Road` ground, the other LATs `Clear`.
+func test_locomotors_pass_new_lats_at_clear_speed_and_pavement_at_road_speed():
     for lm_id in _GROUND_LOCOMOTORS:
         var lm := load("res://games/ts/locomotors/%s.tres" % lm_id) as Locomotor
         TestHelper.assert_true(lm != null, "locomotor loads: " + lm_id)
         if lm == null:
             continue
-        var clear_speed: float = lm.get_speed_multiplier("clear")
         for lat_id in _NEW_LAT_IDS:
+            var surface := "road" if lat_id == "pavement" else "clear"
             TestHelper.assert_true(lm.is_passable(lat_id), "%s passes %s" % [lm_id, lat_id])
             TestHelper.assert_eq(
                 lm.get_speed_multiplier(lat_id),
-                clear_speed,
-                "%s speed on %s equals clear" % [lm_id, lat_id]
+                lm.get_speed_multiplier(surface),
+                "%s speed on %s equals %s" % [lm_id, lat_id, surface]
             )
 
 

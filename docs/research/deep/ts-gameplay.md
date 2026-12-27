@@ -564,7 +564,7 @@ Weapon damage/ROF/range are in §4.7.
 | Sandbags | GASAND | 25 | 250 | light | 0 | BARRACKS | `Owner=GDI,NOD`, `TechLevel=-1`, `Crushable=yes`, `Selectable=no` |
 | Concrete Wall | GAWALL | 50 | 150 (FS 225) | concrete | 0 | GAPILE | `Selectable=no`, `Repairable=false` |
 | Gate | GAGATE_A/B | 250 | 350 | heavy | 0 | GAPILE | opens for own units |
-| Pavement | GAPAVE | 75 | 150 | concrete | 0 | BARRACKS | speeds vehicles, `Selectable=no` |
+| Pavement | GAPAVE | 75 | 150 | concrete | 0 | BARRACKS | `ToTile`: becomes ground, no object remains; 4x4, `TechLevel=6`; drives like a road, no tiberium, burrowing or craters |
 | Deployed Sensor Array | GADPSA | 950 | 600 | wood | 0 | (LPST) | `SensorArray=yes`, `CloakRadiusInCells=25`, undeploys to LPST |
 | Deployed Tick Tank | GATICK | 800 | 350 | concrete | 0 | (TTNK) | `Primary=90mm`, `EliteAbilities=SENSORS` |
 | Deployed Artillery | GAARTY | 975 | 300 | light | 0 | (ART2) | `Primary=155mm`, `EliteAbilities=SELF_HEAL` |

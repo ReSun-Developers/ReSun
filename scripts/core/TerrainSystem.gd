@@ -422,6 +422,18 @@ func can_paint_land_type(cell: Vector2i) -> bool:
     return land_type != null and land_type.is_lat
 
 
+## Whether resources can start to grow on this ground.
+func allows_resources(cell: Vector2i) -> bool:
+    var land_type := _painted_land_type(cell)
+    return land_type == null or land_type.allows_resources
+
+
+## Whether subterranean units can dig in and come up on this ground.
+func allows_burrowing(cell: Vector2i) -> bool:
+    var land_type := _painted_land_type(cell)
+    return land_type == null or land_type.allows_burrowing
+
+
 ## Places a LAT on one or more cells, on top of what lies around them: the new cells
 ## hold the edge towards other LATs, and cells next to the same LAT join it. Used for
 ## one stroke of a brush or one placement. Cells that cannot take a LAT are skipped.

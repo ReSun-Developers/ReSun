@@ -523,6 +523,14 @@ func is_underground() -> bool:
     return _is_subterranean and _hybrid_active and _state != State.IDLE
 
 
+## Whether the ground lets the unit come up on `cell` and dig in where it is now.
+func _can_burrow_to(cell: Vector2i) -> bool:
+    if not TerrainSystem.allows_burrowing(cell):
+        return false
+    var from := CellUtil.world_to_cell(_parent.global_position)
+    return is_underground() or TerrainSystem.allows_burrowing(from)
+
+
 func is_airborne_jumpjet() -> bool:
     return _is_jumpjet and _vertical_state != VerticalState.GROUND
 
@@ -954,7 +962,8 @@ func _set_target_position(
         elif _is_subterranean and _locomotor_data:
             var dig_dist := _ground_distance(_parent.global_position, target)
             var dig_threshold: float = _locomotor_data.subterranean_dig_distance
-            if path.is_empty() or (dig_threshold > 0.0 and dig_dist > dig_threshold):
+            var wants_to_dig := dig_threshold > 0.0 and dig_dist > dig_threshold
+            if (path.is_empty() or wants_to_dig) and _can_burrow_to(target_cell):
                 hybrid_fallback = true
                 path = PackedVector3Array([target])
                 path_levels = PackedInt32Array([end_level])
