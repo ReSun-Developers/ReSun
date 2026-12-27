@@ -304,9 +304,14 @@ func clear_target() -> void:
     _reset_channel_runtime()
 
 
-## Clears per-channel burst/wind-up state when the engagement changes.
+## Clears per-channel burst/wind-up state when the engagement changes. The rearm time
+## belongs to the weapon and stays.
 func _reset_channel_runtime() -> void:
     for channel in _channels:
+        if channel.burst_index >= 0:
+            # The group fired, so it rearms. The open gap counts as well: with a gap
+            # longer than the rearm time, cancelling would otherwise fire faster.
+            channel.cooldown = maxf(channel.burst_timer, 0.0) + _rof_seconds(channel.weapon)
         channel.burst_index = -1
         channel.burst_timer = 0.0
         channel.windup = 0.0
@@ -523,13 +528,15 @@ func _tick_channel(channel: FireChannel, delta: float, body_aligned: bool, close
     if channel.burst_index >= 0:
         channel.burst_timer -= delta
         if channel.burst_timer <= 0.0:
-            _fire_socket(channel, channel.burst_index)
+            # The shot may kill and so reset this channel: it fires last.
+            var index := channel.burst_index
             channel.burst_index += 1
             if channel.burst_index >= channel.socket_ids.size():
                 channel.burst_index = -1
                 channel.cooldown = _rof_seconds(channel.weapon)
             else:
                 channel.burst_timer = maxf(channel.fire_delay, 0.0)
+            _fire_socket(channel, index)
         return
 
     if channel.yaw_free and _turret:
@@ -576,9 +583,9 @@ func _fire_channel(channel: FireChannel) -> void:
         channel.cooldown = _rof_seconds(channel.weapon)
         return
     if channel.fire_mode == WeaponMountGroupData.FireMode.STAGGER and channel.socket_ids.size() > 1:
-        _fire_socket(channel, 0)
         channel.burst_index = 1
         channel.burst_timer = maxf(channel.fire_delay, 0.0)
+        _fire_socket(channel, 0)
         return
     for i in channel.socket_ids.size():
         _fire_socket(channel, i)
