@@ -2183,6 +2183,7 @@ func _scatter_blockers() -> void:
                         and mc != self
                         and mc.is_idle()
                         and not DeployComponent.is_entity_transitioning(mc._parent)
+                        and not DockClientComponent.is_unloading_entity(mc._parent)
                         and not _is_enemy_unit(mc)
                     ):
                         scatter_targets.append(mc)

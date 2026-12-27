@@ -388,6 +388,31 @@ func test_next_in_the_queue_keeps_its_container_until_its_turn() -> void:
 # --- What must not end it ----------------------------------------------------
 
 
+## A tank two cells from the dock that is boxed in makes its idle neighbours step aside.
+func test_boxed_in_unit_does_not_push_the_harvester_off_the_dock() -> void:
+    for unloads: bool in [true, false]:
+        _setup()
+        MovementController._scattered_this_frame.clear()
+        var refinery := _spawn(REFINERY, Vector2i.ZERO)
+        var harvester := _unloading(refinery, 1.0)
+        if not unloads:
+            _harvest(harvester).cancel_harvest(true)
+        var dock := CellUtil.world_to_cell(harvester.global_position)
+        var tank: Node3D = null
+        for dx in range(-1, 2):
+            for dz in range(-3, 0):
+                var cell := dock + Vector2i(dx, dz)
+                if not _sh.is_cell_blocked(cell):
+                    var spawned := _spawn("GDI_TITAN", cell - CENTER)
+                    tank = spawned if cell == dock + Vector2i(0, -2) else tank
+        (tank.get_node("MovementController") as MovementController)._scatter_blockers()
+        _tick(120)
+        var stays := CellUtil.world_to_cell(harvester.global_position) == dock
+        TestHelper.assert_eq(stays, unloads, "unloading %s: it stays" % unloads)
+        TestHelper.assert_eq(_look(harvester) == DOCKED_LOOK, unloads, "its look fits")
+        _teardown()
+
+
 func test_blackout_and_new_owner_change_nothing() -> void:
     _setup()
     var refinery := _spawn(REFINERY, Vector2i.ZERO)

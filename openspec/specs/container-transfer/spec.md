@@ -25,7 +25,7 @@ While a harvester unloads at a structure whose art has a `PRE_PRODUCTION` clip, 
 - **THEN** the unloading and the clip go on
 
 ### Requirement: One container at any time
-The clip SHALL NOT start, and the harvester SHALL keep its own model, unless both can be shown: the clip exists, is loaded and is not hidden by a `BUILDUP` clip, and the harvester has a loaded model without container. When both become possible while a harvester unloads, the clip SHALL start then.
+The clip SHALL NOT start, and the harvester SHALL keep its own model, unless both can be shown: the clip exists, is loaded and is not hidden by a `BUILDUP` clip, and the harvester has a loaded model without container. When both become possible while a harvester unloads, the clip SHALL start then. Other units SHALL NOT push a harvester off the dock while it turns or unloads there.
 
 #### Scenario: Missing model
 - **WHEN** the refinery has no such clip, or the harvester has no `unloading_class`
@@ -34,3 +34,7 @@ The clip SHALL NOT start, and the harvester SHALL keep its own model, unless bot
 #### Scenario: Buildup
 - **WHEN** a harvester unloads while the refinery's buildup still plays
 - **THEN** it keeps its container until the buildup ends, and the clip starts then
+
+#### Scenario: Boxed-in neighbour
+- **WHEN** a unit beside the dock is boxed in and makes its idle neighbours step aside
+- **THEN** the unloading harvester stays where it is
