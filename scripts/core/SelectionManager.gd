@@ -376,9 +376,12 @@ func _process(_delta: float) -> void:
     var batch: int = 8
     while _pending_index < _pending_moves.size() and batch > 0:
         var data: Array = _pending_moves[_pending_index]
+        _pending_index += 1
+        # The unit may have died, or boarded a transport, since the order was queued.
+        if not is_instance_valid(data[0]) or not (data[0] as SelectComponent).is_inside_tree():
+            continue
         var pending_level: int = int(data[2]) if data.size() > 2 else 0
         _execute_move(data[0] as SelectComponent, data[1] as Vector3, pending_level)
-        _pending_index += 1
         batch -= 1
     if _pending_index >= _pending_moves.size():
         _guard_area_pending = false
