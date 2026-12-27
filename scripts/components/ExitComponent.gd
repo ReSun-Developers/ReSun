@@ -16,7 +16,8 @@ class_name ExitComponent extends Node
 
 ## Emitted after unit is positioned at spawn point.
 signal unit_spawned(unit: Node3D)
-## Emitted when unit has fully exited (reached exit cell or rally point).
+## Emitted when unit has fully exited (reached exit cell or rally point, or lost its way
+## outside).
 signal exit_completed
 
 var _pending_unit: Node3D = null
@@ -78,6 +79,7 @@ func _start_exit(unit: Node3D = null, exit_pos: Vector3 = Vector3.ZERO) -> void:
             mc.release_sub_slot()
             if not mc.arrived.is_connected(_on_exit_arrived):
                 mc.arrived.connect(_on_exit_arrived.bind(unit))
+                mc.pathfinding_failed.connect(_on_exit_failed.bind(unit))
         _move_to_exit(unit, exit_pos)
     else:
         _rally_component = null
@@ -92,6 +94,23 @@ func _on_exit_arrived(_position: Vector3, unit: Node3D) -> void:
             mc.exit_move(_rally_component.get_target_position())
         _rally_component = null
         return
+    _finish_exit(unit)
+
+
+## The factory must not wait for a unit whose order has ended on the way. One that is still
+## inside keeps the exit busy.
+func _on_exit_failed(unit: Node3D) -> void:
+    var cell := CellUtil.world_to_cell(unit.global_position)
+    if not SpatialHash.instance.get_building_cells().has(CellUtil.cell_key(cell)):
+        _finish_exit(unit)
+
+
+func _finish_exit(unit: Node3D) -> void:
+    # Later moves of the unit are no business of the factory.
+    var mc := unit.get_node_or_null("MovementController") as MovementController
+    if mc and mc.arrived.is_connected(_on_exit_arrived):
+        mc.arrived.disconnect(_on_exit_arrived)
+        mc.pathfinding_failed.disconnect(_on_exit_failed)
     _rally_component = null
     exit_completed.emit()
 

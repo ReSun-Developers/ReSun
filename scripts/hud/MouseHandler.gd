@@ -75,6 +75,13 @@ func apply_selection_hotkey(is_stop: bool) -> void:
         if not PlayerManager.is_entity_local(entity, local_id):
             continue
         var transport := entity.get_node_or_null("TransportComponent") as TransportComponent
+        var carryall := entity.get_node_or_null("CarryallComponent") as CarryallComponent
+        if carryall:
+            if is_stop:
+                carryall.cancel_order()
+            else:
+                carryall.set_down_here()
+            acted = true
         if not is_stop:
             var deploy := entity.get_node_or_null("DeployComponent") as DeployComponent
             if deploy and deploy.can_deploy():

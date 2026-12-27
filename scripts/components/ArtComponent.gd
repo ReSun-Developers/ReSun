@@ -103,6 +103,7 @@ func configure(data: EntityData) -> void:
     _entity_root = get_parent() as Node3D
     _is_remappable = data.art_data.is_remappable if data.art_data else false
     _configured = true
+    WallConnections.track(self, data)
     # Connect first: _build_clips runs on the synchronous (cache-hit/placeholder)
     # path and must see the real power/damaged state, not the defaults.
     _connect_siblings()
@@ -263,7 +264,21 @@ func _add_body(scene: PackedScene) -> Node3D:
     if not _eligible_for_instancing():
         _apply_team_color(instance)
     ModelLights.cap_ranges(instance)
+    _show_connections(instance)
     return instance
+
+
+## Fits a wall to its neighbours, see WallConnections. A fog ghost keeps the shape it
+## was last seen with, except for its very first one.
+func refresh_connections(ghost_too: bool = false) -> void:
+    var body := get_model_root()
+    if is_instance_valid(body) and (ghost_too or body.get_parent() == self):
+        _show_connections(body)
+
+
+func _show_connections(body: Node3D) -> void:
+    if art_data and not art_data.connects_to.is_empty() and is_inside_tree():
+        WallConnections.show_pieces(body, art_data, CellUtil.world_to_cell(global_position))
 
 
 ## The body on display (intact or damaged), used by fog-ghost freeze to reparent
@@ -290,6 +305,7 @@ func refresh_visual() -> void:
     _model_root.visible = _cover.is_empty() and not _shows_damaged
     if is_instance_valid(_damaged_root):
         _damaged_root.visible = _cover.is_empty() and _shows_damaged
+    refresh_connections()
     ModelLights.set_powered(get_model_root(), _power_online)
 
 

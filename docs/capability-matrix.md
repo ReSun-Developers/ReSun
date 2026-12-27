@@ -151,7 +151,7 @@ documentation/spec first · `—` no action (already supported) · `FUT` future 
 | Jetpack / jumpjet units | ✓ | ✓ | ✓ | ✓ | impl | — |
 | Cloak / submarine submerge | ✓ | ✓ | ✓ | ✓ | miss | SYS |
 | Aircraft flight + landing/rearm | ✓ | ✓ | ✓ | ✓ | part | SYS + DATA |
-| Carryall / transport aircraft | ✓ | ✓ | ✓ | ✓ | miss | SYS: air transport |
+| Carryall / transport aircraft | ✓ | ✓ | ✓ | ✓ | part | Carryall done (#582); SYS: infantry transport by air |
 | Naval units + torpedoes | ✓(minimal) | ✓ | ✓ | ✓ | miss | SYS + DATA |
 | Amphibious / hovercraft ferrying | ✓ | ✓ | ✓ | ✓ | part | DATA + SYS |
 

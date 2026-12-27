@@ -32,6 +32,24 @@ const _FORMAT_FLAGS_MASK: int = (
 static var _bake_cache: Dictionary = {}
 
 
+## A bake in progress. start_job() and finish_job() use the RenderingServer and the
+## shared materials, so they must run on the main thread. merge_job() between them is
+## most of the work and touches nothing but the job, so it can run on any thread.
+class Job:
+    extends RefCounted
+    ## Entry in the bake cache, empty for a model that is not cached.
+    var key: String = ""
+    var is_remappable: bool = false
+    ## The model that finish_model() frees, null when the caller owns it.
+    var instance: Node3D = null
+    var poses: PoseBaker = null
+    ## One per source surface: {primitive, arrays, material, rig, flags, node, xform}.
+    var sources: Array[Dictionary] = []
+    ## One per baked surface: {primitive, arrays, lods, material, format}.
+    var surfaces: Array[Dictionary] = []
+    var clip_set: UnitClipSet = null
+
+
 ## Loads, bakes, and caches a model by path. Returns `{}` on failure and the
 ## same Dictionary on cache hits regardless of the `is_remappable` flag of a
 ## later call (the mesh itself is identical; the flag only fills
@@ -43,21 +61,44 @@ static func bake_model(
     var key := bake_key(model_path, clips)
     if _bake_cache.has(key):
         return _bake_cache[key]
+    var job := start_model(model_path, is_remappable, clips)
+    if job == null:
+        return {}
+    merge_job(job)
+    return finish_model(job)
+
+
+static func is_baked(key: String) -> bool:
+    return _bake_cache.has(key)
+
+
+## First step of bake_model(), for whoever runs merge_job() on another thread. Null
+## when the model cannot be used.
+static func start_model(model_path: String, is_remappable: bool, clips: Array[AnimClipData]) -> Job:
     if not ResourceLoader.exists(model_path):
         push_warning("ModelBaker: model not found: %s" % model_path)
-        return {}
+        return null
     var scene := load(model_path) as PackedScene
     if scene == null:
         push_warning("ModelBaker: cannot load scene: %s" % model_path)
-        return {}
+        return null
     var instance := scene.instantiate() as Node3D
     if instance == null:
         push_warning("ModelBaker: scene root is not Node3D: %s" % model_path)
-        return {}
-    var result := bake_merged_mesh(instance, is_remappable, clips)
-    instance.free()
-    _bake_cache[key] = result
-    return result
+        return null
+    var job := start_job(instance, is_remappable, clips)
+    job.key = bake_key(model_path, clips)
+    job.instance = instance
+    return job
+
+
+## Last step of bake_model(). A bake that finished earlier wins, because units may
+## use its mesh already.
+static func finish_model(job: Job) -> Dictionary:
+    if not _bake_cache.has(job.key):
+        _bake_cache[job.key] = finish_job(job)
+    job.instance.free()
+    return _bake_cache[job.key]
 
 
 ## Identifies a baked mesh: the model path, plus the body clips when there are any.
@@ -77,46 +118,78 @@ static func bake_key(model_path: String, clips: Array[AnimClipData] = []) -> Str
 static func bake_merged_mesh(
     model_root: Node3D, is_remappable: bool, clips: Array[AnimClipData] = []
 ) -> Dictionary:
-    var sources := ImporterMesh.new()
-    var poses := PoseBaker.create(model_root, clips)
+    var job := start_job(model_root, is_remappable, clips)
+    merge_job(job)
+    return finish_job(job)
+
+
+## Reads the source surfaces back from the RenderingServer.
+static func start_job(model_root: Node3D, is_remappable: bool, clips: Array[AnimClipData]) -> Job:
+    var job := Job.new()
+    job.is_remappable = is_remappable
+    job.poses = PoseBaker.create(model_root, clips)
     if model_root is MeshInstance3D:
-        _collect_mesh_instance(model_root as MeshInstance3D, Transform3D.IDENTITY, sources, poses)
+        _collect_mesh_instance(model_root as MeshInstance3D, Transform3D.IDENTITY, job)
     for child in model_root.get_children():
-        _collect_meshes(child, Transform3D.IDENTITY, sources, poses)
+        _collect_meshes(child, Transform3D.IDENTITY, job)
+    return job
+
+
+## Transforms the sources, samples the clips, generates the LODs and merges.
+static func merge_job(job: Job) -> void:
+    var poses := job.poses
+    var sources := ImporterMesh.new()
+    for source in job.sources:
+        var arrays: Array = source["arrays"]
+        _transform_arrays(arrays, source["xform"], source["primitive"])
+        if poses:
+            poses.bind_surface(arrays, source["node"], source["xform"])
+        # The surface name only serves as a merge key.
+        sources.add_surface(
+            source["primitive"], arrays, [], {}, source["material"], source["rig"], source["flags"]
+        )
     # LODs are generated per source surface: every part then drops detail at its
     # own error, which gives a merged surface finer steps than decimating it whole.
     # The split angle is unused by the engine.
-    var clip_set: UnitClipSet = poses.bake() if poses else null
+    job.clip_set = poses.bake() if poses else null
     sources.generate_lods(
-        LOD_NORMAL_MERGE_ANGLE, 0.0, Array(poses.stress_pose()) if clip_set else []
+        LOD_NORMAL_MERGE_ANGLE, 0.0, Array(poses.stress_pose()) if job.clip_set else []
     )
-    var mesh := ArrayMesh.new()
     for group: PackedInt32Array in _group_sources(sources):
-        _append_merged_surface(mesh, sources, group)
-    if clip_set:
-        for s in mesh.get_surface_count():
-            mesh.surface_set_material(s, clip_set.animate_material(mesh.surface_get_material(s)))
+        job.surfaces.append(_merge_surface(sources, group))
+
+
+## Creates the mesh, the pose texture and the materials.
+static func finish_job(job: Job) -> Dictionary:
+    var mesh := ArrayMesh.new()
+    if job.clip_set:
+        job.clip_set.upload()
+    for s in job.surfaces.size():
+        var surface := job.surfaces[s]
+        mesh.add_surface_from_arrays(
+            surface["primitive"], surface["arrays"], [], surface["lods"], surface["format"]
+        )
+        var material: Material = surface["material"]
+        mesh.surface_set_material(
+            s, job.clip_set.animate_material(material) if job.clip_set else material
+        )
     var remappable := PackedInt32Array()
-    if is_remappable:
+    if job.is_remappable:
         remappable = PackedInt32Array(range(mesh.get_surface_count()))
-    return {"mesh": mesh, "remappable_surfaces": remappable, "clip_set": clip_set}
+    return {"mesh": mesh, "remappable_surfaces": remappable, "clip_set": job.clip_set}
 
 
-static func _collect_meshes(
-    node: Node, parent_xform: Transform3D, sources: ImporterMesh, poses: PoseBaker
-) -> void:
+static func _collect_meshes(node: Node, parent_xform: Transform3D, job: Job) -> void:
     var xform := parent_xform
     if node is Node3D:
         xform = parent_xform * (node as Node3D).transform
     if node is MeshInstance3D:
-        _collect_mesh_instance(node as MeshInstance3D, xform, sources, poses)
+        _collect_mesh_instance(node as MeshInstance3D, xform, job)
     for child in node.get_children():
-        _collect_meshes(child, xform, sources, poses)
+        _collect_meshes(child, xform, job)
 
 
-static func _collect_mesh_instance(
-    mi: MeshInstance3D, xform: Transform3D, sources: ImporterMesh, poses: PoseBaker
-) -> void:
+static func _collect_mesh_instance(mi: MeshInstance3D, xform: Transform3D, job: Job) -> void:
     var src := mi.mesh
     if src == null:
         return
@@ -132,18 +205,24 @@ static func _collect_mesh_instance(
         if src is ArrayMesh:
             primitive = (src as ArrayMesh).surface_get_primitive_type(s)
             flags = (src as ArrayMesh).surface_get_format(s) & _FORMAT_FLAGS_MASK
-        _transform_arrays(arrays, xform, primitive)
-        # The surface name only serves as a merge key: bone indices of different
-        # skins or skeletons mean different bones. Posed surfaces share one palette.
+        # Bone indices of different skins or skeletons mean different bones, so such
+        # surfaces must not merge. Posed surfaces share one palette.
         var rig := ""
-        if poses:
-            poses.bind_surface(arrays, mi, xform)
+        if job.poses:
             flags &= ~Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
         elif arrays[Mesh.ARRAY_BONES] != null:
             rig = str([mi.skin, mi.get_node_or_null(mi.skeleton) as Skeleton3D])
-        # Converted before grouping: surfaces merge by the material they end up with.
-        var material := TeamColor.shared_material(mi.get_active_material(s))
-        sources.add_surface(primitive, arrays, [], {}, material, rig, flags)
+        var source: Dictionary = {
+            "primitive": primitive,
+            "arrays": arrays,
+            # Converted before grouping: surfaces merge by the material they end up with.
+            "material": TeamColor.shared_material(mi.get_active_material(s)),
+            "rig": rig,
+            "flags": flags,
+            "node": mi,
+            "xform": xform,
+        }
+        job.sources.append(source)
 
 
 ## Bakes `xform` into one surface's arrays, in place.
@@ -217,9 +296,7 @@ static func _group_sources(sources: ImporterMesh) -> Array:
     return groups.values()
 
 
-static func _append_merged_surface(
-    mesh: ArrayMesh, sources: ImporterMesh, group: PackedInt32Array
-) -> void:
+static func _merge_surface(sources: ImporterMesh, group: PackedInt32Array) -> Dictionary:
     var first := group[0]
     var merged := sources.get_surface_arrays(first)
     # One Array per source: [index buffer, LOD 1 buffer, ...], with matching errors.
@@ -248,15 +325,13 @@ static func _append_merged_surface(
                     if arrays[channel] != null:
                         merged[channel].append_array(arrays[channel])
         merged[Mesh.ARRAY_INDEX] = indices
-    var surface := mesh.get_surface_count()
-    mesh.add_surface_from_arrays(
-        sources.get_surface_primitive_type(first),
-        merged,
-        [],
-        _merge_lods(levels, errors),
-        sources.get_surface_format(first)
-    )
-    mesh.surface_set_material(surface, sources.get_surface_material(first))
+    return {
+        "primitive": sources.get_surface_primitive_type(first),
+        "arrays": merged,
+        "lods": _merge_lods(levels, errors),
+        "material": sources.get_surface_material(first),
+        "format": sources.get_surface_format(first),
+    }
 
 
 static func _offset_indices(indices: PackedInt32Array, offset: int) -> PackedInt32Array:

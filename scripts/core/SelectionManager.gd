@@ -428,6 +428,8 @@ func _execute_move(select_comp: SelectComponent, position: Vector3, target_level
     if not parent.has_node("MovementController"):
         return
     var mc := parent.get_node("MovementController") as MovementController
+    if is_instance_valid(mc) and not mc.accepts_destination(CellUtil.world_to_cell(position)):
+        return
     if is_instance_valid(mc):
         mc.player_move(position, _cost_cache, _terrain, target_level)
     var guard := parent.get_node_or_null("GuardComponent") as GuardComponent
@@ -468,6 +470,8 @@ func _fallback_target(target: Vector3, level: int = 0) -> Vector3:
 func _is_entity_transitioning(entity: Node3D) -> bool:
     if not is_instance_valid(entity):
         return false
+    if CarryallComponent.is_carried(entity):
+        return true
     var deploy := entity.get_node_or_null("DeployComponent") as DeployComponent
     return deploy != null and deploy.is_transitioning()
 

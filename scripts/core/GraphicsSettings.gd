@@ -18,6 +18,8 @@ const UserConfig := preload("res://scripts/core/UserConfig.gd")
 const CONFIG_PATH: String = "user://settings.cfg"
 const SECTION: String = "graphics"
 const PRESET_KEY: String = "preset"
+## Set once the stored values were carried over to the current Medium (#580).
+const CARRIED_OVER_KEY: String = "medium_shadows_carried_over"
 
 const DOMAIN_GRAPHICS: String = "graphics"
 const DOMAIN_DISPLAY: String = "display"
@@ -148,7 +150,7 @@ const PRESETS: Dictionary = {
     "medium":
     {
         "aa": "msaa2x",
-        "shadow_quality": "low",
+        "shadow_quality": "medium",
         "cloud_shadows": true,
         "gi": "off",
         "tonemap": "filmic",
@@ -178,8 +180,9 @@ const PRESETS: Dictionary = {
 }
 
 const SHADOW_ATLAS: Dictionary = {"off": 1024, "low": 1024, "medium": 2048, "high": 4096}
-## DirectionalLight3D shadow mode per quality (0 = orthogonal, 1/2 = PSSM).
-const SHADOW_MODE: Dictionary = {"low": 1, "medium": 2, "high": 0}
+## The engine counts this bias in shadow map texels. A coarser map needs less of it,
+## or the shadows of units slide out of sight (#580).
+const SHADOW_NORMAL_BIAS: Dictionary = {"low": 0.5, "medium": 1.0, "high": 2.0}
 
 var _values: Dictionary = {}
 var _preset: String = "low"
@@ -272,6 +275,7 @@ func apply_preset(name: String) -> void:
         to_write[field] = values[field]
     _preset = name
     to_write[PRESET_KEY] = name
+    to_write[CARRIED_OVER_KEY] = true
     UserConfig.set_section(_config_path, SECTION, to_write)
     _apply_fields(changed)
     settings_changed.emit(changed)
@@ -343,7 +347,10 @@ func _apply_shadow() -> void:
     if light != null:
         light.shadow_enabled = quality != "off"
         if quality != "off":
-            light.directional_shadow_mode = SHADOW_MODE.get(quality, 0)
+            # Splits only divide the map: the orthographic camera is 300 units away, so
+            # everything it sees lies in the last one.
+            light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+            light.shadow_normal_bias = SHADOW_NORMAL_BIAS.get(quality, 2.0)
     RenderingServer.directional_shadow_atlas_set_size(SHADOW_ATLAS.get(quality, 4096), false)
 
 
@@ -436,6 +443,25 @@ func _load() -> void:
     if not cfg.has_section_key(SECTION, "resolution"):
         _values["resolution"] = _default_resolution()
     _preset = String(cfg.get_value(SECTION, PRESET_KEY, "low"))
+    if (
+        cfg.has_section_key(SECTION, PRESET_KEY)
+        and not cfg.has_section_key(SECTION, CARRIED_OVER_KEY)
+    ):
+        _carry_over_medium()
+
+
+## Medium used the shadow quality Low before #580, and settings are stored field by
+## field. Whoever has that Medium unchanged gets the new one. Runs once, so that
+## choosing Low afterwards stays possible.
+func _carry_over_medium() -> void:
+    var to_write := {CARRIED_OVER_KEY: true}
+    if _preset == "medium" and get_value("shadow_quality") == "low":
+        _values["shadow_quality"] = PRESETS["medium"]["shadow_quality"]
+        if _matches_preset("medium"):
+            to_write["shadow_quality"] = _values["shadow_quality"]
+        else:
+            _values["shadow_quality"] = "low"
+    UserConfig.set_section(_config_path, SECTION, to_write)
 
 
 func _on_node_added(node: Node) -> void:

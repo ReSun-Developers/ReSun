@@ -149,3 +149,4 @@ func _on_load_file_selected(path: String) -> void:
         select_comp.name = "EditorSelectComponent"
         node.add_child(select_comp)
         select_comp.configure(entity_data, key, editor._painted_entities[key])
+        WallConnections.place(node, entity_data)
