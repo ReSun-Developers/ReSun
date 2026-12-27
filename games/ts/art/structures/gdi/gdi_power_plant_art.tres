@@ -6,4 +6,6 @@
 script = ExtResource("1_script")
 id = "GDI_POWER_PLANT"
 is_remappable = true
+power_up1_loc = Vector3(1, 2, 1)
+power_up2_loc = Vector3(-1, 2, 1)
 placeholder_size = Vector3(4.0, 2.0, 4.0)

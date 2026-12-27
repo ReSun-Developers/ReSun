@@ -1,10 +1,60 @@
 extends SceneTree
 
 # Test runner — no framework, no class_name dependencies
-# Usage: redot --headless -s test/run_tests.gd [-- --tap]
+# Usage: redot --headless -s test/run_tests.gd [-- --tap] [--dir=res://some/folder/]
 # Tests report through TestHelper only; the runner owns all output.
+# --dir runs the test files of that folder only (the runner's own test uses it).
+
+
+## Collects GDScript errors, which end the running function without a failed
+## assertion, and calls the engine could not make, such as a signal handler with
+## the wrong number of arguments. push_error() and other engine errors do not
+## count: the code runs on after them, so the assertions still judge the result.
+class ScriptErrorLog:
+    extends Logger
+
+    var _errors: Array[String] = []
+    var _overflowed := false
+    var _mutex := Mutex.new()  # the engine may log from any thread
+
+    func _log_error(
+        _function: String,
+        file: String,
+        line: int,
+        code: String,
+        rationale: String,
+        _editor_notify: bool,
+        error_type: int,
+        _script_backtraces: Array[ScriptBacktrace]
+    ) -> void:
+        var text := rationale if rationale != "" else code
+        # After an endless recursion the engine cannot call this logger. What
+        # arrives is its complaint about each frame of the unwound stack.
+        if text.begins_with("Stack underflow"):
+            _mutex.lock()
+            _overflowed = true
+            _mutex.unlock()
+            return
+        if error_type != ERROR_TYPE_SCRIPT and not text.begins_with("Error calling"):
+            return
+        _mutex.lock()
+        _errors.append("%s (%s:%d)" % [text, file, line])
+        _mutex.unlock()
+
+    func take() -> Array[String]:
+        _mutex.lock()
+        var out := _errors.duplicate()
+        _errors.clear()
+        if _overflowed:
+            out.append("stack overflow, see the log")
+        _overflowed = false
+        _mutex.unlock()
+        return out
+
 
 var _is_tap := false
+var _dirs: Array[String] = ["res://test/unit/", "res://test/integration/"]
+var _script_errors := ScriptErrorLog.new()
 var _suites: Array[Dictionary] = []
 var _records: Array[Dictionary] = []
 var _total_passed := 0
@@ -30,7 +80,20 @@ func _init() -> void:
         await create_timer(0.1).timeout
         waited += 1
 
+    OS.add_logger(_script_errors)
     _discover_and_run_tests()
+    # The whole run is one frame, the last one. Calls the tests deferred, a quit()
+    # among them, and nodes they queued for deletion follow at its end, before
+    # _finish() sets the real exit code.
+    quit(1)
+    _finish.call_deferred()
+
+
+func _finish() -> void:
+    OS.remove_logger(_script_errors)
+    _fail_outside_tests("res://test/run_tests.gd", _script_errors.take())
+    if _records.is_empty():
+        _fail_outside_tests("res://test/run_tests.gd", ["no test ran"])
     _render_results()
     quit(1 if _total_failed > 0 else 0)
 
@@ -39,11 +102,12 @@ func _parse_args() -> void:
     for arg in OS.get_cmdline_user_args():
         if arg == "--tap":
             _is_tap = true
+        elif arg.begins_with("--dir="):
+            _dirs = [arg.trim_prefix("--dir=")]
 
 
 func _discover_and_run_tests() -> void:
-    var dirs := ["res://test/unit/", "res://test/integration/"]
-    for dir_path in dirs:
+    for dir_path in _dirs:
         var files: Array[String] = []
         var dir := DirAccess.open(dir_path)
         if not dir:
@@ -60,13 +124,16 @@ func _discover_and_run_tests() -> void:
         files.sort()
         for sorted_name in files:
             _run_test_file(dir_path + sorted_name)
+            _fail_outside_tests(dir_path + sorted_name, _script_errors.take())
 
 
 func _run_test_file(path: String) -> void:
     var script: GDScript = load(path)
-    if not script:
-        print("ERROR: Cannot load " + path)
-        _total_failed += 1
+    # A script with a parse error loads as an object that cannot be instantiated.
+    if not script or not script.can_instantiate():
+        var errors: Array[String] = ["Cannot load " + path]
+        errors.append_array(_script_errors.take())
+        _fail_outside_tests(path, errors)
         return
 
     var obj: Object = script.new()
@@ -85,7 +152,10 @@ func _run_test_file(path: String) -> void:
             continue
         var test_start := Time.get_ticks_usec()
         TestHelper.reset()
-        obj.call(method_name)
+        var result: Variant = obj.call(method_name)
+        if result is Object and result.get_class() == "GDScriptFunctionState":
+            TestHelper.fail("the test stopped at an await; no frame passes between tests")
+        TestHelper.finish_test(_script_errors.take())
         var passed := TestHelper._passed
         var failed := TestHelper._failed
         var asserts := passed + failed
@@ -114,7 +184,8 @@ func _run_test_file(path: String) -> void:
         suite_asserts += asserts
         started_any = true
 
-    obj.free()
+    if not obj is RefCounted:
+        obj.free()
 
     if started_any:
         (
@@ -130,6 +201,26 @@ func _run_test_file(path: String) -> void:
                 }
             )
         )
+
+
+## Reports errors that belong to a file but to none of its tests: it does not
+## load, its object cannot be made or fails when freed.
+func _fail_outside_tests(path: String, errors: Array[String]) -> void:
+    if errors.is_empty():
+        return
+    var suite_name: String = path.get_file().get_basename()
+    var index := _suites.find_custom(func(s: Dictionary) -> bool: return s["path"] == path)
+    if index == -1:
+        index = _suites.size()
+        var suite := {"name": suite_name, "path": path, "passed": 0, "failed": 0}
+        suite.merge({"asserts": 0, "duration_usec": 0})
+        _suites.append(suite)
+    _suites[index]["failed"] += errors.size()
+    _total_failed += errors.size()
+    var record := {"suite": suite_name, "path": path, "name": "(outside the tests)"}
+    record.merge({"passed": 0, "failed": errors.size(), "asserts": 0, "duration_usec": 0})
+    record["errors"] = errors
+    _records.append(record)
 
 
 func _inject_autoloads(obj: Object) -> void:

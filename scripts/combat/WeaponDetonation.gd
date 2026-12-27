@@ -51,6 +51,9 @@ static func detonate(
         impact_pos = _entity_impact_pos(target, shooter, arrival_pos)
     impact.position = impact_pos
     impact.victim = victim
+    if weapon.is_repair():
+        _repair(weapon, shooter, impact)
+        return impact
     var resolved_damageable := false
     if is_instance_valid(victim) and not SpatialHash.is_overlay_entity(victim):
         var health := victim.get_node_or_null("HealthComponent") as HealthComponent
@@ -85,6 +88,16 @@ static func detonate(
     if impact.damage > 0 or not resolved_damageable:
         _play_impact(weapon.warhead, impact_pos)
     return impact
+
+
+## A repair always has full strength: armour and rank do not change it. The damage
+## limits of the rules would turn it into a hit for `min_damage`.
+static func _repair(weapon: WeaponData, shooter: Node3D, impact: Impact) -> void:
+    if not RepairTargeting.can_repair(shooter, impact.victim):
+        return
+    impact.entity_hit = true
+    (impact.victim.get_node("HealthComponent") as HealthComponent).heal(-weapon.damage)
+    _play_impact(weapon.warhead, impact.position)
 
 
 ## Impact point for an entity target: nearest footprint point for a structure,

@@ -445,5 +445,6 @@ func _on_place_anywhere_toggled(v: bool) -> void:
 
 
 func _on_node_added(node: Node) -> void:
-    if node.name.begins_with("Map"):
+    # A closed menu is detached until the frame ends; the next map loads before that.
+    if is_inside_tree() and node.name.begins_with("Map"):
         reset_state()

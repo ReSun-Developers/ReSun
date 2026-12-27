@@ -475,6 +475,9 @@ func _hide_move_line() -> void:
 
 
 func _is_engaged() -> bool:
+    # A building upgrade replaces the weapons of its host.
+    if not is_instance_valid(_combat_component):
+        _combat_component = get_parent().get_node_or_null("CombatComponent") as CombatComponent
     return _combat_component != null and _combat_component.is_engaged()
 
 

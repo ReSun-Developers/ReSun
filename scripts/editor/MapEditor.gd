@@ -50,15 +50,8 @@ func _ready() -> void:
     TerrainSystem.cell_changed.connect(_on_terrain_cell_changed)
     _prefill_terrain()
     _setup_ui()
-    # Pre-warm BatchLoader with all entity models for the editor.
-    var all_model_paths: PackedStringArray = []
-    for data in EntityFactory._entity_cache.values():
-        if data.art_data and not data.art_data.model_path.is_empty():
-            var mp: String = data.art_data.model_path
-            if mp not in all_model_paths:
-                all_model_paths.append(mp)
-    if not all_model_paths.is_empty():
-        BatchLoader.preload_batch(all_model_paths)
+    # Any entity can be placed here, so load the models of all of them.
+    BatchLoader.preload_batch(EntityModels.of_entities(EntityFactory._entity_cache.values()))
 
 
 func _exit_tree() -> void:

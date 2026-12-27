@@ -201,6 +201,11 @@ func _unhandled_input(event: InputEvent) -> void:
 ## BuildingManager's grid machinery, everything else finalizes the ghost.
 func _commit_placement() -> void:
     var data := _preview_data
+    if data and data.is_upgrade():
+        var origin: Variant = _pointed_origin(data)
+        if origin != null:
+            _commit_at(data, origin)
+        return
     if data and data.entity_type == EntityData.EntityType.BUILDING:
         var hit: Variant = _ground_hit()
         if hit != null:
@@ -217,7 +222,10 @@ func _commit_placement() -> void:
 ## so the session acts as free placement; a refused placement (no cheat,
 ## invalid spot) keeps the session armed for a retry.
 func _commit_building(data: EntityData, ground_pos: Vector3) -> void:
-    var origin := building_origin_for(data, ground_pos)
+    _commit_at(data, building_origin_for(data, ground_pos))
+
+
+func _commit_at(data: EntityData, origin: Vector2i) -> void:
     if not BuildingManager.place_building(data, origin):
         return
     exit_placing_mode()
@@ -229,6 +237,14 @@ func _commit_building(data: EntityData, ground_pos: Vector3) -> void:
 func building_origin_for(data: EntityData, ground_pos: Vector3) -> Vector2i:
     var mouse_cell := CellUtil.world_to_cell(ground_pos)
     return mouse_cell - Vector2i(data.foundation.x >> 1, data.foundation.y >> 1)
+
+
+## Origin cell under the pointer, picked like in build mode; null off the terrain.
+func _pointed_origin(data: EntityData) -> Variant:
+    var cam := _get_camera_3d()
+    if not cam:
+        return null
+    return BuildingManager.pointed_origin(data, cam, get_viewport().get_mouse_position())
 
 
 ## Camera ray → terrain hit, shared by preview repositioning and commit.
@@ -248,6 +264,14 @@ func _process(_delta: float) -> void:
 ## Camera ray → terrain hit → ghost position (buildings snap to the foundation
 ## grid, everything else tracks the terrain surface).
 func _reposition_preview() -> void:
+    if _preview_data and _preview_data.is_upgrade():
+        var cell: Variant = _pointed_origin(_preview_data)
+        var on_host: Variant = null
+        if cell != null:
+            on_host = BuildingManager.upgrade_position_at(_preview_data, cell)
+        if on_host != null:
+            update_preview_position(on_host)
+            return
     var hit: Variant = _ground_hit()
     if hit == null:
         return
