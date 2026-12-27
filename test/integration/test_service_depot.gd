@@ -40,6 +40,9 @@ var _saved: Dictionary = {}
 
 
 func _setup(credits: int = CREDITS) -> void:
+    # Moves that an earlier suite ordered but never ran.
+    _sm._pending_moves.clear()
+    _sm._pending_index = 0
     _ts.init_grid(60, 60)
     _ts.clear()
     CellReservation.instance.clear()
