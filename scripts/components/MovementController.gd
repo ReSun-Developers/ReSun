@@ -1802,8 +1802,12 @@ func _handle_wait(delta: float) -> void:
         _scatter_blockers()
         var target := _waypoints[_waypoints.size() - 1]
         var level := _destination_level()
-        # Nothing to plan while another unit only passes through: this cell stays the goal.
-        if _is_destination_lost(CellUtil.world_to_cell(target), level, false):
+        var cell := CellUtil.world_to_cell(target)
+        # Nothing to plan where it stands while another unit only passes through.
+        if (
+            cell != CellUtil.world_to_cell(_parent.global_position)
+            or _is_destination_lost(cell, level, false)
+        ):
             # Leads to another cell. Keep the move's zone intent: an attack hold stays
             # airborne, a landing move still lands.
             _retarget(target, _is_jumpjet and not _land_on_arrival, level)
