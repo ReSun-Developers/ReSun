@@ -6,6 +6,8 @@ extends Node
 # frames required. Nodes live under the real tree root so global transforms
 # resolve; each test frees what it creates.
 
+const PROJECTILE_SCENE: PackedScene = preload("res://scenes/components/Projectile.tscn")
+
 var _real_rules: GlobalRules = null
 
 
@@ -81,7 +83,7 @@ func _make_projectile(
     target: Node3D,
     effective_damage: int = -1
 ) -> ProjectileController:
-    var p := ProjectileController.new()
+    var p := PROJECTILE_SCENE.instantiate() as ProjectileController
     p.setup(data, weapon, shooter, target, Vector3.INF, effective_damage)
     _tree().root.add_child(p)
     return p

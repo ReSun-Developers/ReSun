@@ -294,13 +294,15 @@ func test_resource_target_ignores_units():
 func test_resource_target_refuses_building_and_bib():
     _ts.init_grid(GRID.x, GRID.y)
     _ts.set_cell_type(TREE_CELL, "clear")
-    _sh.register_building_cells([TREE_CELL])
+    var building_cells: Array[Vector2i] = [TREE_CELL]
+    _sh.register_building_cells(building_cells)
     var blocked_building: bool = _growth()._is_cell_blocked_for_resource(TREE_CELL)
-    _sh.unregister_building_cells([TREE_CELL])
+    _sh.unregister_building_cells(building_cells)
     var bib := TREE_CELL + Vector2i(1, 0)
-    _sh.register_bib_cells([bib])
+    var bib_cells: Array[Vector2i] = [bib]
+    _sh.register_bib_cells(bib_cells)
     var blocked_bib: bool = _growth()._is_cell_blocked_for_resource(bib)
-    _sh.unregister_bib_cells([bib])
+    _sh.unregister_bib_cells(bib_cells)
     TestHelper.assert_true(blocked_building, "tiberium target refuses a building cell")
     TestHelper.assert_true(blocked_bib, "tiberium target refuses a bib cell")
 

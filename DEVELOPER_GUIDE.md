@@ -183,6 +183,11 @@ injects autoload shorthand vars: `_ts` (TerrainSystem), `_sm` (SelectionManager)
 `_bm` (BuildingManager), `_em` (EconomyManager), and others listed in
 `AGENTS.md`.
 
+A script error during a test fails it, and so does a test without an assertion.
+Announce an error that you provoke on purpose with
+`TestHelper.expect_script_error("part of its text")`. `push_error()` does not
+count. The whole run is one frame, so a test must not `await`.
+
 Behavior, not implementation. A test that copies the production formula into
 the assertion proves nothing. For rejections, first show the same setup
 succeeds without the rejected condition, then break the condition.

@@ -53,6 +53,8 @@ While `is_build_mode` is active, `BuildingManager` SHALL attempt placement on a 
 
 `can_place(building_type, origin_cell)` SHALL check every foundation cell for map bounds and play-area bounds, SHALL delegate cell availability and terrain height variation to `FoundationComponent.footprint_buildable(building_type.foundation, origin_cell)`, and SHALL enforce the adjacency requirement `building_type.adjacent`. The adjacency requirement SHALL measure the number of empty cells between the new footprint and existing friendly footprints (Chebyshev, nearest cells): a building with `adjacent = N > 0` SHALL be placeable when and only when some friendly occupied cell lies within Chebyshev distance `N + 1` of some footprint cell (gap `<= N`). This diverges from Tiberian Sun, where `Adjacent = 0` means must-touch and negative values disable placement — in this remake `adjacent <= 0` SHALL mean no requirement (relied on by construction yard placement). Under debug place-anywhere mode only the map-bounds check applies.
 
+For an upgrade, `can_place` SHALL instead be true only when `origin_cell` is in the footprint of a structure that takes it (see `building-upgrades`), with or without the place-anywhere mode. While an upgrade is being placed, the pointer SHALL pick the structure it is on before the ground behind it, only the footprints of fitting hosts SHALL be marked, and the preview SHALL stand in the slot the upgrade would get.
+
 #### Scenario: Valid placement
 - **WHEN** all foundation cells are free, in bounds, height variation is within limit, and any adjacency requirement is satisfied
 - **THEN** `can_place()` returns true
@@ -90,6 +92,10 @@ While `is_build_mode` is active, `BuildingManager` SHALL attempt placement on a 
 #### Scenario: Debug place-anywhere mode
 - **WHEN** `Cheats.place_anywhere == true`
 - **THEN** only bounds check is enforced, cell/height/adjacency checks are skipped
+
+#### Scenario: Upgrade in place-anywhere mode
+- **WHEN** `Cheats.place_anywhere == true` and an upgrade is placed on free ground
+- **THEN** `can_place()` returns false
 
 ### Requirement: Uniform building registration
 
@@ -166,7 +172,7 @@ Every building that enters the world — runtime-placed, map-loaded, or deployed
 - **THEN** `_is_cell_free()` returns false
 
 ### Requirement: Building sell
-`sell_building(building_node)` SHALL refund, to the building's owning player, the building's cost multiplied by `refund_percent` from the active `GlobalRules` (default 0.5), credited as free credits with the active resource category; SHALL unregister the building from `PrerequisiteSystem` for that owner and remove its registry entry; SHALL deselect the building; SHALL emit `building_sold`; and SHALL free the node. Occupancy cells SHALL be unregistered by the building's world-exit lifecycle. Selling SHALL be refused unless the acting player owns the building. A building with a usable `BUILDUP` clip SHALL fold up first; without one the sale SHALL commit at once. `sell_building` SHALL return true when the sale is accepted, and all of the above except the ownership check SHALL happen when the building is folded up. `sell_building` SHALL return false while the building unfolds or folds up, and the sell cursor SHALL show it as blocked. A pre-placed building owned by a real player SHALL be sellable by that owner.
+`sell_building(building_node)` SHALL refund, to the building's owning player, the building's cost multiplied by `refund_percent` from the active `GlobalRules` (default 0.5), credited as free credits with the active resource category; SHALL unregister the building from `PrerequisiteSystem` for that owner and remove its registry entry; SHALL deselect the building; SHALL emit `building_sold`; and SHALL free the node. Occupancy cells SHALL be unregistered by the building's world-exit lifecycle. Selling SHALL be refused unless the acting player owns the building. A building with a usable `BUILDUP` clip SHALL fold up first; without one the sale SHALL commit at once. `sell_building` SHALL return true when the sale is accepted, and all of the above except the ownership check SHALL happen when the building is folded up. `sell_building` SHALL return false while the building unfolds or folds up, and the sell cursor SHALL show it as blocked. While the building has upgrades, a sale SHALL instead take out the newest one, refund its cost multiplied by `refund_percent`, and leave the building in place. A pre-placed building owned by a real player SHALL be sellable by that owner.
 
 #### Scenario: Sell building
 - **WHEN** `sell_building(building)` is called by its owner on a placed building whose cost is 100, with active rules `refund_percent = 0.5`
@@ -200,6 +206,10 @@ Every building that enters the world — runtime-placed, map-loaded, or deployed
 #### Scenario: Sale during the placement buildup
 - **WHEN** a building is sold while its placement buildup plays
 - **THEN** the sale is accepted, and commits after the full length of the clip
+
+#### Scenario: Building with upgrades
+- **WHEN** a power plant with two turbines is sold three times
+- **THEN** the first two sales each refund one turbine, and the third sells the plant
 
 ### Requirement: Building repair
 `repair_building(building_node)` SHALL heal the building by 8 HP (capped at max health). Returns false if already at full health.

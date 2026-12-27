@@ -82,6 +82,8 @@ func test_throttled_sync_not_every_frame():
         TestHelper.fail("SelectionManager not injected")
         return
     _sm.deselect_all()
+    _sm._pending_moves.clear()  # orders left by earlier suites
+    _sm._pending_index = 0
     _sm._selection_sync_counter = 0
     var entity := Node3D.new()
     entity.add_to_group("selectable")

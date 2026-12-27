@@ -24,3 +24,4 @@ capturable = false
 crewed = false
 explodes = false
 toggle_power = false
+undeploys_into = "NOD_ICBM"

@@ -179,9 +179,13 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 ## Whether units can reload ammunition at this building.
 # ponytail: schema-first, no consumer yet
 @export var unit_reload: bool = false
-## Upgrade IDs available at this building (e.g., ["WEAP_UPGRADE"]).
-# ponytail: schema-first, no consumer yet
-@export var upgrades: PackedStringArray = []
+## Number of upgrades this building takes (TS `Upgrades`). 0 = none.
+@export var upgrade_slots: int = 0
+## Entity id of the building this upgrade is placed on (TS `PowersUpBuilding`).
+## Empty = not an upgrade. An upgrade adds its power and its weapons to the host.
+## TS gives upgrades that exclude each other a positive `PowersUpToLevel`; here such
+## a host has a single slot.
+@export var powers_up_building: String = ""
 
 ## Factory — which production queue this entity belongs to (used for queue routing).
 @export_group("Factory")
@@ -307,6 +311,16 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 # ponytail: schema-first, no consumer yet
 @export var toggle_power: bool = false
 
+## Gate
+@export_group("Gate")
+## Structures only: opens for units of its owner and allies, and is a wall for all others.
+@export var gate: bool = false
+## Logic ticks the barrier takes to open, and again to close.
+@export var gate_travel_ticks: int = 40
+## Logic ticks from the start of the opening, or from when the gate was last
+## occupied, until it closes.
+@export var gate_close_delay_ticks: int = 180
+
 ## Build menu
 @export_group("Build Menu")
 ## Whether this entity appears in the build sidebar.
@@ -372,6 +386,7 @@ func validate() -> PackedStringArray:
         errors.append("EntityData: id is empty")
     if (
         strength <= 0
+        and not is_upgrade()
         and entity_type != EntityType.TERRAIN
         and entity_type != EntityType.OVERLAY
         and entity_type != EntityType.SMUDGE
@@ -384,7 +399,7 @@ func validate() -> PackedStringArray:
     for weapon in weapons:
         if weapon and weapon.id.is_empty():
             errors.append("%s: weapon has empty id" % id)
-    if buildable and strength <= 0:
+    if buildable and strength <= 0 and not is_upgrade():
         errors.append("%s: buildable building must have strength > 0" % id)
     var rules := GlobalRules.get_current()
     if rules:
@@ -418,6 +433,17 @@ func validate() -> PackedStringArray:
     return errors
 
 
+## True for a structure that is a deployed vehicle and not a base building: one
+## cell that packs up again, which is how the original tells them apart. It gives
+## no build radius and cannot be sold.
+func is_deployed_vehicle() -> bool:
+    return (
+        entity_type == EntityType.BUILDING
+        and not undeploys_into.is_empty()
+        and foundation == Vector2i.ONE
+    )
+
+
 ## Resolves the effective weapon mount groups for this entity. When no groups
 ## are declared and art_data declares exactly one socket, every weapon binds to
 ## that socket (one group per weapon so each keeps its own cooldown). Returns an
@@ -437,6 +463,11 @@ func resolved_mount_groups() -> Array[WeaponMountGroupData]:
         group.socket_ids = PackedStringArray([sole.id])
         groups.append(group)
     return groups
+
+
+## True for an add-on that is plugged into a host building.
+func is_upgrade() -> bool:
+    return not powers_up_building.is_empty()
 
 
 func has_special_abilities() -> bool:
