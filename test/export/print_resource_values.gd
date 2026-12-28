@@ -17,13 +17,16 @@ func _initialize() -> void:
         push_error("needs one output file and a project with resources")
         quit(1)
         return
+    var exit_code := 0
     for path in paths:
         if path.ends_with(".toml"):
             _lines.append("%s = %s" % [path, FileAccess.get_file_as_string(path).c_escape()])
             continue
         var resource := load(path)
         if resource == null:
-            _lines.append(path + " cannot be loaded")
+            # The comparison would not notice it: the pack cannot load it either.
+            push_error(path + " cannot be loaded")
+            exit_code = 1
         else:
             _add_resource(path, resource)
     var file := FileAccess.open(args[0], FileAccess.WRITE)
@@ -34,7 +37,7 @@ func _initialize() -> void:
     file.store_string("\n".join(_lines) + "\n")
     file.close()
     print("%d resources, %d values" % [paths.size(), _lines.size()])
-    quit()
+    quit(exit_code)
 
 
 func _collect(dir: String, paths: Array[String]) -> void:
