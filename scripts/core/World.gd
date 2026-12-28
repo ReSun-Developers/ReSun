@@ -30,8 +30,9 @@ func _enter_tree() -> void:
 func _exit_tree() -> void:
     if _active == self:
         _active = null
-        # The match is over, and with it the values it changed.
+        # The match is over, and with it the values it changed and its triggers.
         RulesPatch.end_match()
+        TriggerEngine.reset()
 
 
 ## The live match World root, or null when none is present, detached, or queued

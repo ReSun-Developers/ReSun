@@ -185,3 +185,35 @@ func test_cells_reserved_in_the_last_match_are_free() -> void:
         )
         SpatialHash.instance.release_cell(cell)
     _leave_match()
+
+
+## The triggers of a map run on a clock that goes on without it.
+func test_triggers_end_with_their_match() -> void:
+    var triggers: Array[Dictionary] = []
+    for seconds in [1, 2]:
+        var look := {"id": 48, "params": ["corner"]}
+        var show := {"id": 11, "params": ["after %d s" % seconds]}
+        var time := {"id": 13, "params": [seconds]}
+        triggers.append(
+            {"id": str(seconds), "tags": [{}], "events": [time], "actions": [look, show]}
+        )
+    _write_map(Vector2i(24, 20), {"triggers": triggers, "waypoints": {"corner": "22,10"}})
+    var texts: Array[String] = []
+    var sink := func(text: String) -> void: texts.append(text)
+    TriggerEngine.text_requested.connect(sink)
+    _start_match()
+    for i in 40:
+        MatchClock._advance_one_tick()
+    TestHelper.assert_eq(texts, ["after 1 s"] as Array[String], "it runs in its match")
+    _leave_match()
+
+    var editor := MAP_EDITOR_SCENE.instantiate()
+    _root().add_child(editor)
+    var view := BoundsSystem.camera_pivot.global_position
+    for i in 40:
+        MatchClock._advance_one_tick()
+    TriggerEngine.text_requested.disconnect(sink)
+    TestHelper.assert_eq(BoundsSystem.camera_pivot.global_position, view, "the camera stays")
+    TestHelper.assert_eq(texts, ["after 1 s"] as Array[String], "it does not run in the editor")
+    _root().remove_child(editor)
+    editor.free()
