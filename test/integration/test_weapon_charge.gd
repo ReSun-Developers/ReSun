@@ -42,6 +42,7 @@ func _setup(with_clip := false) -> void:
     var data: EntityData = _shipped.duplicate()
     data.art_data = data.art_data.duplicate()
     data.art_data.model_path = ""
+    data.art_data.damaged_model_path = ""
     data.art_data.animations = [] as Array[AnimClipData]
     if with_clip:
         for path: String in [BODY, GLOW, GLOW_DAMAGED]:
