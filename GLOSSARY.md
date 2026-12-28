@@ -117,6 +117,7 @@ are 45°-rotated rectangles, i.e. diamonds.
 | `LandType` | Per-cell surface class ("clear", "water", …); drives locomotor passability/speed. | [land-types](openspec/specs/land-types/spec.md) |
 | terrain speeds | `Locomotor.terrain_speeds`: land-type id → multiplier (0/absent = impassable for that locomotor). | [locomotor](openspec/specs/locomotor/spec.md) |
 | `TerrainObject` | Authored directional terrain tile: per-cell land types, baked corner heights, crease, edge connection roles. | [terrain-object-catalog](openspec/specs/terrain-object-catalog/spec.md) |
+| terrain chunk | Square block of 16 x 16 cells that `TerrainRenderer` draws and rebuilds together, with one MultiMesh per kind of tile. Render-only: the cells themselves know nothing of it. | [terrain-rendering](openspec/specs/terrain-rendering/spec.md) · scripts/core/TerrainRenderer.gd |
 | connection roles | Per-edge vocabulary describing how cliffs/ramps mate with neighbors. | [terrain-object-catalog](openspec/specs/terrain-object-catalog/spec.md) |
 | resource land type | Cells under resource crystals resolve to the resource land type (drives movement and routing both). | [terrain-movement-costs](openspec/specs/terrain-movement-costs/spec.md) |
 | surface stack | Ordered per-cell surfaces: the ground at level 0 plus zero or more deck levels above, bounded by `MAX_HEIGHT` (10). A deck is added at its level without overwriting the ground surface. | [cell-surfaces](openspec/changes/bridges-walkable-surface/specs/cell-surfaces/spec.md) · scripts/core/TerrainSystem.gd |

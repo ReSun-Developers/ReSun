@@ -25,7 +25,7 @@ func _materials(renderer: Node, mesh_name: String) -> Dictionary:
     TestHelper.assert_true(not entry.is_empty(), "fixture: tile %s exists" % mesh_name)
     if entry.is_empty():
         return result
-    var mesh: Mesh = renderer._multimesh_meshes[mesh_name].mesh
+    var mesh: Mesh = entry["mesh"]
     for i in mesh.get_surface_count():
         result[entry["materials"][i].resource_name] = mesh.surface_get_material(i)
     return result
@@ -93,12 +93,12 @@ func test_placing_a_lat_reaches_the_renderer():
     var renderer := _renderer()
     var cell := Vector2i(7, 7)
     var before: Color = renderer._lat_ground.cell_image().get_pixelv(cell)
-    var instances: int = renderer._on_cell_changed_count
+    renderer.draw_changes()
     _ts.paint_land_type([cell] as Array[Vector2i], "pavement")
     var after: Color = renderer._lat_ground.cell_image().get_pixelv(cell)
     TestHelper.assert_eq(after.r8, renderer._lat_ground.land_index("pavement"), "new land type")
     TestHelper.assert_true(after != before, "the cell changed")
-    TestHelper.assert_eq(renderer._on_cell_changed_count, instances, "no tile is rebuilt")
+    TestHelper.assert_true(renderer._changed_chunks.is_empty(), "no tile is rebuilt")
     _ts.init_grid(10, 6)
     var image: Image = renderer._lat_ground.cell_image()
     TestHelper.assert_eq(image.get_size(), Vector2i(16, 16), "follows the size of the map")
