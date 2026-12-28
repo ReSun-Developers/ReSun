@@ -504,6 +504,34 @@ func test_placing_session_does_not_survive_match_swap() -> void:
     _teardown(scene)
 
 
+func test_effects_do_not_survive_match_swap() -> void:
+    var scene := _start_first_match()
+    if scene == null:
+        return
+    var fx := FxData.new()
+    fx.id = "swap_test_fx"
+    fx.kind = FxData.Kind.SPRITE
+    fx.animation = &"default"
+    fx.sprite_frames = SpriteFrames.new()
+    fx.duration = 10.0
+    var old := FxSystem.play(fx, Transform3D.IDENTITY, true)
+    TestHelper.assert_eq(FxSystem.active_count(), 1, "fixture: an effect is visible")
+
+    _gc.start_mission(MISSION_ID)
+
+    TestHelper.assert_eq(FxSystem.active_count(), 0, "it has ended")
+    TestHelper.assert_true(
+        not is_instance_valid(old) or old.is_queued_for_deletion(), "and its node goes away"
+    )
+    var next := FxSystem.play(fx, Transform3D.IDENTITY, true)
+    TestHelper.assert_true(
+        next != null and next.is_inside_tree(), "an effect of the new match is visible"
+    )
+    TestHelper.assert_eq(FxSystem.active_count(), 1, "and the only one")
+    _teardown(scene)
+    FxSystem.reset_for_match()
+
+
 func test_selection_does_not_survive_match_swap() -> void:
     var scene := _start_first_match()
     if scene == null:

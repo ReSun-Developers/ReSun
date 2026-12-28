@@ -39,6 +39,7 @@ const FIRE_COLOR := Color(1.0, 0.45, 0.07)
 
 ## Live effects: each entry is
 ## {node: Node3D, time_left: float, age: float, frozen: bool, ignore_fog: bool}.
+## Somebody else can free the node, and a freed one must not get into a typed variable.
 var _active: Array[Dictionary] = []
 ## Draw the beams and the sonic waves of the running match and go away with it.
 var _beams: BeamRenderer = null
@@ -47,6 +48,12 @@ var _waves: BeamRenderer = null
 
 func _ready() -> void:
     ShroudSystem.state_changed.connect(_on_shroud_changed)
+
+
+## The effects of a match end with it.
+func reset_for_match() -> void:
+    while not _active.is_empty():
+        _free_entry(_active.size() - 1)
 
 
 ## Plays `fx` once at `global_transform`. Returns the spawned node, or `null`
@@ -215,7 +222,7 @@ func _process(delta: float) -> void:
     var i := _active.size() - 1
     while i >= 0:
         var entry := _active[i]
-        var node: Node3D = entry["node"]
+        var node: Variant = entry["node"]
         if not is_instance_valid(node) or node.is_queued_for_deletion():
             _active.remove_at(i)
             i -= 1
@@ -237,7 +244,7 @@ func _process(delta: float) -> void:
 
 ## Frees the effect node at `_active[index]` and drops the entry.
 func _free_entry(index: int) -> void:
-    var node: Node3D = _active[index]["node"]
+    var node: Variant = _active[index]["node"]
     if is_instance_valid(node):
         node.queue_free()
     _active.remove_at(index)
@@ -260,7 +267,7 @@ func _on_shroud_changed(_dirty: PackedInt32Array) -> void:
 
 
 func _apply_visibility(entry: Dictionary) -> void:
-    var node: Node3D = entry["node"]
+    var node: Variant = entry["node"]
     if not is_instance_valid(node):
         return
     if entry.get("ignore_fog", false) or not ShroudSystem.is_grid_ready():

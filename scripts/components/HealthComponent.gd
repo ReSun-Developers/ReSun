@@ -98,6 +98,9 @@ func kill(source: Node3D = null) -> void:
         return
     if source:
         last_attacker = source
+    # Whoever hit it last can be gone by now.
+    if not is_instance_valid(last_attacker):
+        last_attacker = null
     current_health = 0
     health_zero.emit()
     killed.emit(last_attacker)

@@ -92,6 +92,10 @@ func _on_node_added(node: Node) -> void:
 func _on_node_removed(node: Node) -> void:
     if _is_membership_node(node):
         _rebuild_pending = true
+    # The node can be freed before the rebuild, and nobody may find it here then.
+    if _entry_map.has(node):
+        _remove_entry_from_grid(_entry_map[node], _entry_map[node]["cell_key"])
+        _entry_map.erase(node)
 
 
 func _is_membership_node(node: Node) -> bool:

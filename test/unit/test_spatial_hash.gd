@@ -729,6 +729,39 @@ func test_rebuild_skips_queued_for_deletion_entities():
     TestHelper.assert_true(not blocked, "queued-for-deletion entity does not block its cell")
 
 
+## A unit that dies in a physics step is gone before the next one rebuilds the grid. Until
+## then production, orders and docks look units up.
+func test_freed_unit_cannot_be_found_before_the_rebuild():
+    if _sh == null:
+        TestHelper.fail("SpatialHash not injected")
+        return
+    _sh.set_process(false)
+    _sh.set_physics_process(false)
+    var dead := _make_grid_entity("Dead")
+    var alive := _make_grid_entity("Alive")
+    var recruit := Node3D.new()
+    _sh.add_child(dead)
+    _sh.add_child(alive)
+    _sh.add_child(recruit)
+    _sh.rebuild()
+    var cell := CellUtil.world_to_cell(dead.global_position)
+    TestHelper.assert_eq(_sh.get_entries(cell).size(), 2, "fixture: both units are registered")
+
+    dead.free()
+
+    var entries: Array = _sh.get_entries(cell)
+    TestHelper.assert_eq(entries.size(), 1, "the freed unit is not registered any more")
+    TestHelper.assert_true(entries[0]["node"] == alive, "the other one still is")
+    CellReservation.instance.clear()
+    TestHelper.assert_true(
+        CellReservation.instance.reserve_sub_slot(cell, recruit) >= 0, "a new unit gets a place"
+    )
+    CellReservation.instance.clear()
+    alive.free()
+    recruit.free()
+    _sh.rebuild()
+
+
 ## Spec: deck and ground are independent occupancy levels. An idle non-sharing
 ## unit standing at level 1 must report blocked only at level 1.
 func test_deck_occupant_does_not_block_ground():
