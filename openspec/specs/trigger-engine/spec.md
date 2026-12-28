@@ -10,7 +10,9 @@ persistence semantics so missions can be driven by data rather than bespoke code
 ### Requirement: Definitions are data-driven and validated at load
 
 `TriggerEngine` SHALL load trigger definitions from the map JSON `triggers` array and MAY apply an
-optional `.tres` overlay that patches them by trigger id. Every trigger SHALL be addressed by a
+optional `.tres` overlay that patches them by trigger id. The overlay SHALL be loaded only for a map
+of the game itself (`res://`, see "Maps are data" in `map-loader`); for any other map it SHALL be
+skipped, with one warning when the file exists. Every trigger SHALL be addressed by a
 stable string id, and its events and actions SHALL be addressed by stable numeric ids with fixed
 parameter arity. At load the engine SHALL validate every definition and reject the mission's triggers
 with a diagnostic when any of the following hold: a duplicate trigger id; an unknown event or action
@@ -37,6 +39,10 @@ invalid, no trigger is armed.
 #### Scenario: `.tres` overlay patches by id
 - **WHEN** a `.tres` overlay changes the actions of a trigger that exists in the map JSON
 - **THEN** the overlay's actions replace that trigger's actions and all other triggers are unchanged
+
+#### Scenario: Overlay beside a foreign map is skipped
+- **WHEN** a mission's map is outside `res://` and a `.tres` overlay lies beside it
+- **THEN** the mission starts with the triggers of the map JSON, the overlay is not loaded, and one warning names it
 
 ### Requirement: Tags attach triggers to locations
 

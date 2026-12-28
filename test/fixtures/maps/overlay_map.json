@@ -1,0 +1,19 @@
+{
+    "version": 4,
+    "grid_cells": 4,
+    "map_size": [4, 4],
+    "theater_id": "temperate",
+    "vertices": {},
+    "cells": {},
+    "entities": [],
+    "triggers": [
+        {
+            "id": "t1",
+            "owner": "GDI",
+            "enabled": true,
+            "tags": [{"id": "tag_t1", "persistence": 2, "attach": "general"}],
+            "events": [{"id": 7, "params": []}],
+            "actions": [{"id": 11, "params": ["from the map"]}]
+        }
+    ]
+}
