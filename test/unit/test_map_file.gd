@@ -236,6 +236,32 @@ func test_a_refused_map_places_nothing() -> void:
     parent.free()
 
 
+## Pins without corners make the loader look for the place of their object. Here every
+## place lacks one cell, so none is ever found.
+func test_pins_that_fit_nowhere_cost_little_time() -> void:
+    var object := TerrainCatalog.get_object("dcliff01_n")
+    TestHelper.assert_true(object != null and object.cells.size() == 20, "a large object")
+    var durations: Array[int] = []
+    for id: String in ["UNKNOWN", "dcliff01_n"]:
+        var pins := {}
+        for x in 100:
+            for y in 100:
+                if (x + 6 * y) % 17 != 0:
+                    pins["%d,%d" % [x, y]] = id
+        for cell: String in pins.keys():
+            var at := cell.split(",")
+            if not CellUtil.is_in_diamond(Vector2i(int(at[0]), int(at[1])), Vector2i(50, 50)):
+                pins.erase(cell)
+        var start := Time.get_ticks_usec()
+        TestHelper.assert_eq(
+            _import({"grid_cells": [50, 50], "cell_pins": pins}, true), [] as Array[String], id
+        )
+        durations.append(Time.get_ticks_usec() - start)
+        TestHelper.assert_eq(_ts._cell_pins.size(), pins.size(), "the pins are on the map")
+        TestHelper.assert_eq(_ts._stamped_corners.size(), 0, "no object fits")
+    TestHelper.assert_true(durations[1] < durations[0] + 1000000, "%s us" % [durations])
+
+
 func test_values_of_the_wrong_type_are_skipped() -> void:
     var good := {
         "vertices": {"20,20": 3},

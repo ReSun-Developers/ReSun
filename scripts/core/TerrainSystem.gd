@@ -1146,6 +1146,8 @@ func _restore_pinned_objects() -> void:
     if _cell_pins.is_empty():
         return
     var resolved: Dictionary = {}
+    # Origins that do not fit, by object id. Every cell of a stamp asks for the same ones.
+    var rejected: Dictionary[String, Dictionary] = {}
     for pin_key in _cell_pins:
         var parts: PackedStringArray = String(pin_key).split(",")
         if parts.size() != 2:
@@ -1158,10 +1160,11 @@ func _restore_pinned_objects() -> void:
             continue
         if not resolved.has(object_id):
             resolved[object_id] = TerrainCatalog.get_object(object_id)
+            rejected[object_id] = {}
         var obj: TerrainObject = resolved[object_id]
         if obj == null:
             continue
-        var origin := _resolve_stamp_origin(obj, pinned_cell, object_id)
+        var origin := _resolve_stamp_origin(obj, pinned_cell, object_id, rejected[object_id])
         if origin != _NO_STAMP_CELL:
             _apply_object_land_and_corners(obj, origin)
 
@@ -1169,15 +1172,18 @@ func _restore_pinned_objects() -> void:
 ## The stamp origin for `obj` that places `pinned_cell` on one of its cells and
 ## pins the whole footprint to `object_id`, or `_NO_STAMP_CELL`.
 func _resolve_stamp_origin(
-    obj: TerrainObject, pinned_cell: Vector2i, object_id: String
+    obj: TerrainObject, pinned_cell: Vector2i, object_id: String, rejected: Dictionary
 ) -> Vector2i:
     for local_key in obj.cells:
         var parts: PackedStringArray = String(local_key).split(",")
         if parts.size() != 2:
             continue
         var origin := pinned_cell - Vector2i(int(parts[0]), int(parts[1]))
+        if rejected.has(origin):
+            continue
         if _is_stamp_at(obj, origin, object_id):
             return origin
+        rejected[origin] = true
     return _NO_STAMP_CELL
 
 
