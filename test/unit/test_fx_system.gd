@@ -348,3 +348,38 @@ func test_freeze_and_resume_on_shroud_change():
     TestHelper.assert_true(absf(node.speed_scale - 1.0) < 0.0001, "effect resumes when revealed")
     _reset_fx()
     _restore_rules()
+
+
+# The parent of an effect can go away with it, like the map of a match that ends.
+func test_effect_freed_by_somebody_else_is_dropped():
+    _reset_fx()
+    var doomed := Node3D.new()
+    var host := Node3D.new()
+    _fx().add_child(doomed)
+    _fx().add_child(host)
+    var fx := _sprite_fx("Doomed", 1, 1.0)
+    _fx().play(fx, Transform3D.IDENTITY, true, doomed)
+    var kept: Node3D = _fx().play(fx, Transform3D.IDENTITY, true, host)
+    TestHelper.assert_eq(_fx().active_count(), 2, "fixture: both effects are live")
+
+    doomed.free()
+    ShroudSystem.state_changed.emit(PackedInt32Array())
+    _fx()._process(0.4)
+
+    TestHelper.assert_eq(_fx().active_count(), 1, "only the live effect is left")
+    TestHelper.assert_true(
+        kept.visible and not kept.is_queued_for_deletion(), "and it goes on playing"
+    )
+    _fx()._process(0.7)
+    TestHelper.assert_true(kept.is_queued_for_deletion(), "until its own time is over")
+
+    _fx().play(fx, Transform3D.IDENTITY, true, host)
+    host.free()
+    var last_host := Node3D.new()
+    _fx().add_child(last_host)
+    var last: Node3D = _fx().play(fx, Transform3D.IDENTITY, true, last_host)
+    TestHelper.assert_true(last != null, "a new effect starts next to a freed one")
+    _fx().reset_for_match()
+    TestHelper.assert_eq(_fx().active_count(), 0, "the end of the match takes both")
+    TestHelper.assert_true(last.is_queued_for_deletion(), "and the node of the live one")
+    last_host.free()

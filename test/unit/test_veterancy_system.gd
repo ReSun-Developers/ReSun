@@ -185,6 +185,31 @@ func test_freed_killer_credits_nobody():
     _teardown(c)
 
 
+## A laser fence, broken ice or a trigger kills without a killer of its own.
+func test_kill_after_the_attacker_is_gone_credits_nobody():
+    for is_gone: bool in [false, true]:
+        var c := _setup()
+        var attacker := _entity("attacker", EntityData.EntityType.INFANTRY, 100, 1)
+        var comrade := _entity("comrade", EntityData.EntityType.INFANTRY, 100, 1)
+        var victim := _entity("victim", EntityData.EntityType.INFANTRY, 100, 0)
+        c.add_child(attacker)
+        c.add_child(comrade)
+        c.add_child(victim)
+        var health := victim.get_node("HealthComponent") as HealthComponent
+        var killers: Array[Node3D] = []
+        health.killed.connect(func(by: Node3D) -> void: killers.append(by))
+        health.take_damage(10, "", attacker)
+        if is_gone:
+            attacker.free()
+
+        health.kill()
+
+        var expected: Array[Node3D] = [null if is_gone else attacker]
+        TestHelper.assert_eq(killers, expected, "the killer, with a gone attacker: %s" % is_gone)
+        TestHelper.assert_eq(_stats(comrade).experience, 0.0, "nobody else earns the kill")
+        _teardown(c)
+
+
 func test_corpse_does_not_recredit():
     var rules := GlobalRules.get_current()
     if rules == null:

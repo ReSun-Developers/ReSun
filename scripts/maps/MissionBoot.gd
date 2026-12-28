@@ -36,6 +36,7 @@ func _on_mission_started(mission: Mission) -> void:
         GameContext.current_mission = null
         return
     var map: Node = MISSION_MAP_SCENE.instantiate()
+    FxSystem.reset_for_match()
     # What the player was about to do in the old match ends with it.
     OrderSystem.cancel()
     EntityPlacer.exit_placing_mode()
