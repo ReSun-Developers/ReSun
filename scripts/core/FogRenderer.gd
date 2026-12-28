@@ -38,8 +38,9 @@ const SHROUD_FALLOFF: float = 1.5
 const FOG_GROW: float = 0.25
 const FOG_FALLOFF: float = 1.0
 
-## Max ring distance baked into the edge mask; must exceed the largest falloff
-## width so the smoothstep saturates before the sentinel is reached.
+## Ring distance the edge masks hold for every cell that is this far from the
+## region or farther; must exceed the largest falloff width so the smoothstep
+## saturates before it is reached.
 const MASK_MAX_RING: int = 4
 
 var _plane: MeshInstance3D
@@ -63,12 +64,13 @@ var _overlay_resync_ticks: int = 0
 
 ## Persistent textures/images: created once per grid init, updated in place on
 ## state changes (ImageTexture.update) instead of re-allocating per resolve.
+## The edge masks hold the ring distance of every cell to the nearest shroud / fog cell.
 var _grid_image: Image = null
-var _mask_image: Image = null
+var _shroud_edge_image: Image = null
+var _fog_edge_image: Image = null
 var _grid_tex: ImageTexture = null
-var _mask_tex: ImageTexture = null
-var _shroud_dist := PackedByteArray()
-var _fog_dist := PackedByteArray()
+var _shroud_edge_tex: ImageTexture = null
+var _fog_edge_tex: ImageTexture = null
 
 
 func _ready() -> void:
@@ -334,14 +336,16 @@ func _on_shroud_changed(dirty: PackedInt32Array) -> void:
         return
     if dirty.is_empty():
         return
-    var local := PlayerManager.get_local_player_id()
+    var states: PackedByteArray = ShroudSystem.get_cell_effective_states(
+        PlayerManager.get_local_player_id(), dirty
+    )
     var changed: Array[int] = []
-    for idx in dirty:
+    for i in dirty.size():
+        var idx := dirty[i]
         if idx < 0 or idx >= _last_states.size():
             continue
-        var s: int = ShroudSystem.get_cell_effective_state(local, idx)
-        if s != _last_states[idx]:
-            _last_states[idx] = s
+        if states[i] != _last_states[idx]:
+            _last_states[idx] = states[i]
             changed.append(idx)
     if changed.is_empty():
         return
@@ -366,11 +370,10 @@ func _on_grid_initialized() -> void:
 
 
 ## Re-applies the shroud/fog toggles (uniforms + plane visibility + texture)
-## after the debug menu changes GlobalRules. Nulls the texture refs so the next
+## after the debug menu changes GlobalRules. Nulls the grid texture so the next
 ## signal does a full rebuild even when no cell state changed.
 func refresh() -> void:
     _grid_tex = null
-    _mask_tex = null
     _last_states = PackedByteArray()
     _on_shroud_changed(PackedInt32Array())
 
@@ -475,7 +478,7 @@ func _grid_origin(grid: Vector2i) -> Vector2:
     return Vector2(min_x, min_z)
 
 
-## Full (re)build of the persistent grid + edge-mask images/textures from a
+## Full (re)build of the persistent grid and edge-mask images/textures from a
 ## freshly computed effective-state buffer. Runs on grid init and on the first
 ## signal after a refresh — never per state change.
 func _init_textures(states: PackedByteArray) -> void:
@@ -484,174 +487,98 @@ func _init_textures(states: PackedByteArray) -> void:
         return
     _last_states = states
     _grid_image = Image.create_from_data(extent.x, extent.y, false, Image.FORMAT_L8, states)
-    _shroud_dist = _ring_distance(states, 0, extent.x, extent.y)
-    _fog_dist = _ring_distance(states, 1, extent.x, extent.y)
-    _mask_image = _mask_from_dists(extent.x, extent.y)
+    _shroud_edge_image = Image.create_empty(extent.x, extent.y, false, Image.FORMAT_L8)
+    _fog_edge_image = Image.create_empty(extent.x, extent.y, false, Image.FORMAT_L8)
+    _bake_edge_rows(0, extent.y - 1)
     _grid_tex = ImageTexture.create_from_image(_grid_image)
-    _mask_tex = ImageTexture.create_from_image(_mask_image)
+    _shroud_edge_tex = ImageTexture.create_from_image(_shroud_edge_image)
+    _fog_edge_tex = ImageTexture.create_from_image(_fog_edge_image)
     _material.set_shader_parameter("fog_grid", _grid_tex)
     _material_opaque.set_shader_parameter("fog_grid", _grid_tex)
-    _material.set_shader_parameter("edge_mask", _mask_tex)
+    _material.set_shader_parameter("shroud_edge", _shroud_edge_tex)
+    _material.set_shader_parameter("fog_edge", _fog_edge_tex)
 
 
-## Packs the two persistent distance buffers into the RG8 edge-mask image
-## (R = shroud ring distance, G = fog ring distance).
-func _mask_from_dists(width: int, height: int) -> Image:
-    var data := PackedByteArray()
-    data.resize(width * height * 2)
-    for i in width * height:
-        data[i * 2] = _shroud_dist[i]
-        data[i * 2 + 1] = _fog_dist[i]
-    return Image.create_from_data(width, height, false, Image.FORMAT_RG8, data)
-
-
-## Applies an incremental effective-state change: writes the changed cells into
-## the persistent L8 grid image and re-bakes only the affected edge-mask band,
-## then re-uploads both textures in place.
+## Applies an incremental effective-state change to the persistent images and
+## re-uploads the textures in place.
 func _update_textures(changed: Array[int]) -> void:
-    var extent := CellUtil.get_diamond_extent(TerrainSystem.grid_cells)
+    var extent := _grid_image.get_size()
+    _grid_image.set_data(extent.x, extent.y, false, Image.FORMAT_L8, _last_states)
+    _update_edge_masks(changed)
+    _grid_tex.update(_grid_image)
+    _shroud_edge_tex.update(_shroud_edge_image)
+    _fog_edge_tex.update(_fog_edge_image)
+
+
+## Re-bakes the rows that a changed cell can reach. Rows close together are baked
+## in one go, because every band also reads the rows around it.
+func _update_edge_masks(changed: Array[int]) -> void:
+    var extent := _grid_image.get_size()
+    var reach := MASK_MAX_RING - 1
+    var is_changed := PackedByteArray()
+    is_changed.resize(extent.y)
+    for idx in changed:
+        is_changed[idx / extent.x] = 1
+    var first := is_changed.find(1)
+    while first >= 0:
+        var last := first
+        var next := is_changed.find(1, last + 1)
+        while next >= 0 and next - last <= reach * 4:
+            last = next
+            next = is_changed.find(1, last + 1)
+        _bake_edge_rows(maxi(first - reach, 0), mini(last + reach, extent.y - 1))
+        first = next
+
+
+## Bakes the rows `min_y`..`max_y` of both edge masks from the states. All cells
+## within k rings of a run of equal cells form the run's rectangle grown by k, so
+## painting the grown runs from the widest ring to the narrowest leaves the
+## distance to the nearest run in every cell. Costs a few native calls per run of
+## equal cells, where a distance transform costs script time for every cell.
+func _bake_edge_rows(min_y: int, max_y: int) -> void:
+    var extent := _grid_image.get_size()
     var width := extent.x
-    var height := extent.y
-    for idx in changed:
-        var v := float(_last_states[idx]) / 255.0
-        (
-            _grid_image
-            . set_pixel(
-                idx % width,
-                idx / width,
-                Color(v, v, v, 1.0),
-            )
-        )
-    _update_edge_mask(changed, width, height)
-    if _grid_tex:
-        _grid_tex.update(_grid_image)
-    if _mask_tex:
-        _mask_tex.update(_mask_image)
+    var reach := MASK_MAX_RING - 1
+    var shroud_runs: Array[Rect2i] = []
+    var fog_runs: Array[Rect2i] = []
+    for y in range(maxi(min_y - reach, 0), mini(max_y + reach, extent.y - 1) + 1):
+        var row := _last_states.slice(y * width, (y + 1) * width)
+        var x := 0
+        while x < width:
+            var state := row[x]
+            var end := width
+            for other in [
+                ShroudSystem.STATE_SHROUD, ShroudSystem.STATE_FOG, ShroudSystem.STATE_VISIBLE
+            ]:
+                var at := row.find(other, x) if other != state else -1
+                if at >= 0:
+                    end = mini(end, at)
+            if state == ShroudSystem.STATE_SHROUD:
+                shroud_runs.append(Rect2i(x, y - min_y, end - x, 1))
+            elif state == ShroudSystem.STATE_FOG:
+                fog_runs.append(Rect2i(x, y - min_y, end - x, 1))
+            x = end
+    var band := Rect2i(0, 0, width, max_y - min_y + 1)
+    _shroud_edge_image.blit_rect(_paint_rings(shroud_runs, band.size), band, Vector2i(0, min_y))
+    _fog_edge_image.blit_rect(_paint_rings(fog_runs, band.size), band, Vector2i(0, min_y))
 
 
-## Incremental re-bake of the edge-mask band around the changed cells. The band
-## (changed cells dilated by MASK_MAX_RING) is the only region whose ring
-## distances can change; a 2-sweep Chebyshev distance transform restricted to a
-## region dilated one ring further recomputes it exactly — all sources that can
-## affect a band cell lie inside that region, and cells outside it keep their
-## correct previous values. Cost scales with the changed area, not grid size.
-func _update_edge_mask(changed: Array[int], width: int, height: int) -> void:
-    if changed.is_empty() or _mask_image == null:
-        return
-    var min_x := 0x7FFFFFFF
-    var min_y := 0x7FFFFFFF
-    var max_x := -1
-    var max_y := -1
-    for idx in changed:
-        var x := idx % width
-        var y := idx / width
-        min_x = mini(min_x, x)
-        min_y = mini(min_y, y)
-        max_x = maxi(max_x, x)
-        max_y = maxi(max_y, y)
-    min_x = maxi(min_x - MASK_MAX_RING * 2, 0)
-    min_y = maxi(min_y - MASK_MAX_RING * 2, 0)
-    max_x = mini(max_x + MASK_MAX_RING * 2, width - 1)
-    max_y = mini(max_y + MASK_MAX_RING * 2, height - 1)
-    # Reset the band (changed dilated by ring) to valid upper bounds; targets
-    # keep distance 0, everything else restarts at the ring sentinel.
-    for idx in changed:
-        var cx := idx % width
-        var cy := idx / width
-        for y in range(maxi(cy - MASK_MAX_RING, min_y), mini(cy + MASK_MAX_RING, max_y) + 1):
-            for x in range(maxi(cx - MASK_MAX_RING, min_x), mini(cx + MASK_MAX_RING, max_x) + 1):
-                var i := y * width + x
-                var is_shroud: bool = _last_states[i] == ShroudSystem.STATE_SHROUD
-                var is_fog: bool = _last_states[i] == ShroudSystem.STATE_FOG
-                _shroud_dist[i] = 0 if is_shroud else MASK_MAX_RING
-                _fog_dist[i] = 0 if is_fog else MASK_MAX_RING
-    _sweep_dist(_shroud_dist, width, height, min_x, min_y, max_x, max_y)
-    _sweep_dist(_fog_dist, width, height, min_x, min_y, max_x, max_y)
-    for y in range(min_y, max_y + 1):
-        for x in range(min_x, max_x + 1):
-            var i := y * width + x
-            (
-                _mask_image
-                . set_pixel(
-                    x,
-                    y,
-                    Color(
-                        float(_shroud_dist[i]) / 255.0,
-                        float(_fog_dist[i]) / 255.0,
-                        0.0,
-                        1.0,
-                    ),
-                )
-            )
-
-
-## Two-pass Chebyshev distance transform to the nearest texel whose effective
-## state equals `target`, clamped to MASK_MAX_RING. Counts diagonal neighbors at
-## the same cost as cardinal ones (8-neighbor, L-infinity), so the falloff band
-## aligns equally to axes and diagonals — the 45-degree rotation of a Manhattan
-## diamond. Exact (no edge artifact): every cell is relaxed from all 8
-## directions; neighbors outside the grid are guarded.
-func _ring_distance(
-    states: PackedByteArray,
-    target: int,
-    width: int,
-    height: int,
-) -> PackedByteArray:
-    var dist := PackedByteArray()
-    dist.resize(states.size())
-    for i in states.size():
-        dist[i] = 0 if states[i] == target else MASK_MAX_RING
-    _sweep_dist(dist, width, height, 0, 0, width - 1, height - 1)
-    return dist
-
-
-## Two-pass Chebyshev distance relaxation over a sub-rectangle of a distance
-## buffer. Cells outside the rectangle hold valid upper bounds (their exact
-## value), so restricting the sweep to the band region recomputes it exactly.
-## Forward pass relaxes N/W/NW/NE, backward the other four — with out-of-grid
-## neighbors guarded so the east column and south row are relaxed too.
-func _sweep_dist(
-    dist: PackedByteArray,
-    width: int,
-    height: int,
-    min_x: int,
-    min_y: int,
-    max_x: int,
-    max_y: int,
-) -> void:
-    for y in range(min_y, max_y + 1):
-        for x in range(min_x, max_x + 1):
-            var idx := y * width + x
-            var best := dist[idx]
-            if y > 0 and dist[idx - width] + 1 < best:
-                best = dist[idx - width] + 1
-            if x > 0 and dist[idx - 1] + 1 < best:
-                best = dist[idx - 1] + 1
-            if x > 0 and y > 0 and dist[idx - width - 1] + 1 < best:
-                best = dist[idx - width - 1] + 1
-            if x < width - 1 and y > 0 and dist[idx - width + 1] + 1 < best:
-                best = dist[idx - width + 1] + 1
-            dist[idx] = best
-    for y in range(max_y, min_y - 1, -1):
-        for x in range(max_x, min_x - 1, -1):
-            var idx := y * width + x
-            var best := dist[idx]
-            if x < width - 1 and dist[idx + 1] + 1 < best:
-                best = dist[idx + 1] + 1
-            if y < height - 1 and dist[idx + width] + 1 < best:
-                best = dist[idx + width] + 1
-            if x < width - 1 and y < height - 1 and dist[idx + width + 1] + 1 < best:
-                best = dist[idx + width + 1] + 1
-            if x > 0 and y < height - 1 and dist[idx + width - 1] + 1 < best:
-                best = dist[idx + width - 1] + 1
-            dist[idx] = best
+## `runs` may reach over the edge of the image; painting is clipped there.
+func _paint_rings(runs: Array[Rect2i], size: Vector2i) -> Image:
+    var image := Image.create_empty(size.x, size.y, false, Image.FORMAT_L8)
+    image.fill(Color8(MASK_MAX_RING, MASK_MAX_RING, MASK_MAX_RING))
+    for ring in range(MASK_MAX_RING - 1, -1, -1):
+        var color := Color8(ring, ring, ring)
+        for run in runs:
+            image.fill_rect(run.grow(ring), color)
+    return image
 
 
 func _clear_textures() -> void:
     _grid_tex = null
-    _mask_tex = null
     _material.set_shader_parameter("fog_grid", null)
-    _material.set_shader_parameter("edge_mask", null)
+    _material.set_shader_parameter("shroud_edge", null)
+    _material.set_shader_parameter("fog_edge", null)
     _material_opaque.set_shader_parameter("fog_grid", null)
 
 
