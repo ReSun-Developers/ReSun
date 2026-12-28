@@ -4,7 +4,7 @@
 
 | Question | Answer | Source |
 |---|---|---|
-| Who takes the damage? | Everybody within `RailgunDamageRadius` (128 leptons, half a cell) of the line, in the cells it enters after the cell of the muzzle; a structure in any cell it crosses. The target always. Each once, own and allied ones too. Never the shooter. | OpenTS `techno.cpp`, `Railgun_Beam_Damage`; manual `railgundamageradius` |
+| Who takes the damage? | Everybody within `RailgunDamageRadius` (128 leptons, half a cell) of the line, in the cells it enters after the cell of the muzzle; a structure in any cell it crosses. The target always. Each once, own and allied ones too. Never the shooter. The distance to the line also counts upwards: the rails of the Mammoth Mk. II are 158 leptons above the ground, so units in the first third of the way are below the line and take nothing. | OpenTS `techno.cpp`, `Railgun_Beam_Damage`; manual `railgundamageradius` |
 | How much? | `AmbientDamage` by armor, the same at every distance. `Damage` belongs to the projectile and is 0 for both railguns. | the same; `RULES.INI` `[MechRailgun]`, `[LtRail]` |
 | Does the line go on behind the target? | No, it ends in the middle of the target. | the same |
 | Terrain | Ground above the line ends it there. Nobody is damaged then, not even those before the hill. | the same |
@@ -21,6 +21,8 @@ OpenTS (GPL-3) was read for behaviour only; no code was taken from it. Its railg
 - **The rank bonus applies**, as in OpenTS. Both units that carry a railgun cannot earn a rank in the original's data, so nothing in the shipped game depends on it.
 - **80 ticks.** The original's 70 to 79 plus the tick it takes to notice. The weapon and its trail share the number, `rail_ticks`.
 - **Height.** A unit counts when its feet are at most 0.5 units above and 2.5 below the line. A high bridge is more than 3 units above the ground, so the deck and the ground below it stay apart, and so do aircraft.
+- **Not above the units next to the shooter.** The original spares units in the first third of the way of the Mammoth Mk. II, see above. Here the height of the muzzle depends on the model, and only half a cell to the sides counts, so these units are hit.
+- **Targets aboard a transport** are let go. They have no place in the world, and the line went to the middle of the map.
 - **Walls** are structures here, not overlays. `is_wall` lets the shot pass over them. A wall that is the target is hit.
 - **`ALTERNATE`.** The model has two rails and `Burst=1`. Firing them in turn keeps both in use and the damage right.
 - **One strand and its opposite.** A single thin curve is hard to see at the default zoom; the second one makes the spiral readable.

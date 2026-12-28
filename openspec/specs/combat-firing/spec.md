@@ -15,6 +15,10 @@ CombatComponent SHALL maintain a `_target: Node3D` reference set via `set_target
 - **WHEN** `_target` is no longer a valid instance (freed node)
 - **THEN** CombatComponent SHALL clear `_target` and stop attacking
 
+#### Scenario: Target boards a transport
+- **WHEN** the target goes aboard a transport, where it has no place of its own
+- **THEN** CombatComponent SHALL clear `_target` and stop attacking
+
 #### Scenario: Target dies (health reaches zero)
 - **WHEN** the target's HealthComponent emits `health_zero`
 - **THEN** CombatComponent SHALL clear `_target` and stop attacking

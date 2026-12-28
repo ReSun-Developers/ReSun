@@ -242,6 +242,12 @@ func is_engaged() -> bool:
     return _attack_active
 
 
+## Aboard a transport, where it is not in the tree and has no place of its own, or below a
+## carryall. Such an entity neither fires nor is fired at.
+static func is_out_of_play(entity: Node3D) -> bool:
+    return not entity.is_inside_tree() or CarryallComponent.is_carried(entity)
+
+
 ## True for a stand-and-shoot engagement (guard acquisition), false for one the
 ## player ordered.
 func is_holding_ground() -> bool:
@@ -417,7 +423,8 @@ func _physics_process(delta: float) -> void:
     if Engine.is_editor_hint():
         return
     _resolve_siblings()
-    if is_instance_valid(_target) and CarryallComponent.is_carried(_target):
+    # Only a shooter in the world can miss a target there.
+    if is_inside_tree() and is_instance_valid(_target) and is_out_of_play(_target):
         clear_target()
     if _is_on_hold():
         # Hold fire and freeze the engagement — no acquisition, no shots, no

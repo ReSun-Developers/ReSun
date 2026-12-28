@@ -272,6 +272,31 @@ func test_victims_that_die_do_not_spare_the_others_and_are_credited() -> void:
     _teardown()
 
 
+## A passenger is not in the tree and has no place. The shots went to the middle of the map.
+func test_target_that_boards_a_transport_is_let_go() -> void:
+    _setup()
+    var middle := CellUtil.world_to_cell(Vector3.ZERO)
+    var combat := _shooter(_weapon("ltrail"))
+    (combat.get_parent() as Node3D).global_position = CellUtil.cell_to_world(
+        middle + Vector2i(4, 0)
+    )
+    var own := _unit(middle, 0)
+    var target := _unit(middle + Vector2i(8, 0), 1)
+    _sh.rebuild()
+    combat.set_target(target, true)
+    combat._physics_process(1.0 / 30.0)
+    TestHelper.assert_eq(_taken(target), 165, "it is shot at first")
+    _root.remove_child(target)
+    _sh.rebuild()
+    for i in 200:
+        combat._physics_process(1.0 / 30.0)
+    TestHelper.assert_eq(_taken(own), 0, "nobody else is shot at instead")
+    TestHelper.assert_eq(_taken(target), 165, "and it is safe aboard")
+    TestHelper.assert_true(not combat.is_engaged(), "the engagement is over")
+    target.free()
+    _teardown()
+
+
 func test_rank_of_the_shooter_raises_the_damage() -> void:
     _setup()
     var combat := _shooter(_weapon("mechrailgun"))
