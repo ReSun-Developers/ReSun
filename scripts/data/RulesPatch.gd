@@ -1,16 +1,21 @@
 class_name RulesPatch
 extends RefCounted
 
-## RulesPatch — values of the game that a map or a mission changes for one match. A patch is
-## plain data: category, id, and only the fields that change.
+## RulesPatch — changes values of the game: for as long as the game is selected (mods and
+## tweaks), and on top of that for one match (map and mission). A patch is plain data:
+## category, id, and only the fields that change.
 ##
 ##     {"entities": {"GDI_SANDBAGS": {"buildable": true}}, "global": {"build_speed": 0.2}}
 ##
 ## The changed entries are copies, and whatever names one of them is copied with it, so the
 ## resources of the game are never touched. The copies are handed to the owners of the data,
-## `EntityFactory` and `GameContext`, where everybody asks for it, and dropped with the match.
+## `EntityFactory` and `GameContext`, where everybody asks for it.
+##
+## Patches come as a list of parts, the later one wins per field. A part is
+## `{"source": where it comes from, "rules": the patch}`. Parts of a mod have its id as `mod`,
+## and those with `can_add` may add entries with `_inherits`.
 
-## In the order they are applied: an entity can name a weapon that the same patch changes.
+## In the order they are applied: an entity can name a weapon that another part changes.
 const CATEGORIES: Array[String] = ["global", "projectiles", "warheads", "weapons", "entities"]
 
 ## Where the resources that a field names by id are, below each data set of the game.
@@ -21,57 +26,92 @@ const FOLDERS: Dictionary[StringName, String] = {
     &"VoiceData": "audio",
 }
 
+## All weapons by id once a patch was applied, else empty. Nobody else has a list of them.
+static var _game_weapons: Dictionary = {}
+static var _match_weapons: Dictionary = {}
+
 ## One message per problem.
 var errors: Array[String] = []
 
 ## Id -> entry of each category except "global". An entry is a copy once it is changed.
 var _entries: Dictionary[String, Dictionary] = {}
 var _rules: GlobalRules = null
-## The copies made so far, by the resource they stand for.
+## The copies made so far, by the resource they stand for. A new entry stands for itself.
 var _copies: Dictionary[Resource, Resource] = {}
 ## Class -> id -> resource, filled when a patch first names one of the class.
 var _named: Dictionary[StringName, Dictionary] = {}
+## Field -> the last mod that changed it.
+var _changed_by: Dictionary[String, String] = {}
 
 
-## Puts the values for a match in effect: those of the game with `patches` on top, each
-## {"source": where it comes from, "rules": the patch}. The later one wins, per field.
-static func start_match(patches: Array[Dictionary]) -> void:
-    end_match()
-    if GameContext.rules == null or patches.all(_is_empty):
+## Changes the values of the game that was just loaded, until another one is.
+static func start_game(parts: Array[Dictionary]) -> void:
+    _game_weapons = {}
+    _match_weapons = {}
+    if GameContext.rules == null or parts.is_empty():
         return
-    var patch := RulesPatch.new(EntityFactory.get_entities(), GameContext.rules)
-    for part in patches:
-        patch.add(part["source"], part["rules"])
-    for error in patch.errors:
-        push_warning("RulesPatch: " + error)
-    patch._rules.projectiles = patch._entries["projectiles"]
-    patch._rules.warheads = patch._entries["warheads"]
+    var patch := RulesPatch.new(parts)
+    GameContext.rules = patch._rules
+    EntityFactory.set_game_entities(patch._entries["entities"])
+    _game_weapons = patch._entries["weapons"]
+
+
+## Puts the values for a match in effect: those of the game with `parts` on top.
+static func start_match(parts: Array[Dictionary]) -> void:
+    end_match()
+    var is_empty := func(part: Dictionary) -> bool:
+        return part["rules"] is Dictionary and part["rules"].is_empty()
+    if GameContext.rules == null or parts.all(is_empty):
+        return
+    var patch := RulesPatch.new(parts)
     GameContext.set_match_rules(patch._rules)
     EntityFactory.set_match_entities(patch._entries["entities"])
+    _match_weapons = patch._entries["weapons"]
 
 
 ## Puts the values of the game back. Does nothing when none are changed.
 static func end_match() -> void:
     GameContext.set_match_rules(null)
     EntityFactory.set_match_entities({})
+    _match_weapons = {}
 
 
-static func _is_empty(patch: Dictionary) -> bool:
-    return patch["rules"] is Dictionary and patch["rules"].is_empty()
+## Every weapon in effect by its id.
+static func get_weapons() -> Dictionary:
+    if not _match_weapons.is_empty():
+        return _match_weapons
+    if not _game_weapons.is_empty():
+        return _game_weapons
+    return _resources_of(&"WeaponData")
 
 
-func _init(entities: Dictionary, rules: GlobalRules) -> void:
+## Applies `parts` to copies of the values in effect.
+func _init(parts: Array[Dictionary]) -> void:
+    var rules := GameContext.rules
     _rules = rules.duplicate()
     _entries = {
         "projectiles": rules.projectiles.duplicate(),
         "warheads": rules.warheads.duplicate(),
-        "weapons": {},
-        "entities": entities.duplicate(),
+        "weapons": get_weapons().duplicate(),
+        "entities": EntityFactory.get_entities().duplicate(),
     }
+    _named[&"WeaponData"] = _entries["weapons"]
+    for part in parts:
+        _check_categories(part["source"], part["rules"])
+    for category in CATEGORIES:
+        for part in parts:
+            var patch: Variant = part["rules"]
+            if patch is Dictionary and patch.get(category) is Dictionary:
+                _add_category(part, category, patch[category])
+        if category == "weapons":
+            _relink_weapons()
+    _rules.projectiles = _entries["projectiles"]
+    _rules.warheads = _entries["warheads"]
+    for error in errors:
+        push_warning("RulesPatch: " + error)
 
 
-## Applies the changes of one patch on top of those before it.
-func add(source: String, rules: Variant) -> void:
+func _check_categories(source: String, rules: Variant) -> void:
     if not rules is Dictionary:
         errors.append("%s: rules: expected a table" % source)
         return
@@ -79,34 +119,67 @@ func add(source: String, rules: Variant) -> void:
         if str(category) not in CATEGORIES:
             var hint := DataFields.suggestion(str(category), CATEGORIES)
             errors.append("%s: %s: unknown category%s" % [source, category, hint])
-    for category in CATEGORIES:
-        if not rules.has(category):
-            continue
-        var changes: Variant = rules[category]
-        if not changes is Dictionary:
+        elif not rules[category] is Dictionary:
             errors.append("%s: %s: expected a table" % [source, category])
-        elif category == "global":
-            _change(_rules, changes, "%s: global" % source)
-        else:
-            _add_category(source, category, changes)
 
 
-func _add_category(source: String, category: String, changes: Dictionary) -> void:
-    if category == "weapons":
-        _entries["weapons"] = _resources_of(&"WeaponData")
+func _add_category(part: Dictionary, category: String, changes: Dictionary) -> void:
+    if category == "global":
+        _note_mod(part, category, changes)
+        _change(_rules, changes, "%s: global" % part["source"])
+        return
     var entries := _entries[category]
     for id: Variant in changes:
-        var place := "%s: %s.%s" % [source, category, id]
-        if not entries.has(id):
+        var place := "%s: %s.%s" % [part["source"], category, id]
+        if not changes[id] is Dictionary:
+            errors.append("%s: expected a table with the changed fields" % place)
+            continue
+        var fields: Dictionary = changes[id].duplicate()
+        if part.get("can_add", false) and fields.has("_inherits"):
+            if not _add_entry(entries, id, fields["_inherits"], place):
+                continue
+            fields.erase("_inherits")
+        elif not entries.has(id):
             var hint := DataFields.suggestion(str(id), entries.keys())
             errors.append("%s: unknown id%s" % [place, hint])
-        elif not changes[id] is Dictionary:
-            errors.append("%s: expected a table with the changed fields" % place)
-        else:
-            entries[id] = _own(entries[id])
-            _change(entries[id], changes[id], place)
-    if category == "weapons":
-        _relink_weapons()
+            continue
+        entries[id] = _own(entries[id])
+        _note_mod(part, "%s.%s" % [category, id], fields)
+        _change(entries[id], fields, place)
+
+
+## Adds a copy of the entry `parent`, with the values it has at this point.
+func _add_entry(entries: Dictionary, id: String, parent: Variant, place: String) -> bool:
+    if entries.has(id):
+        errors.append("%s: the id exists already, _inherits is for new ones" % place)
+        return false
+    if not entries.has(parent):
+        var hint := DataFields.suggestion(str(parent), entries.keys())
+        errors.append('%s._inherits: unknown id "%s"%s' % [place, parent, hint])
+        return false
+    var entry: Resource = entries[parent].duplicate()
+    entry.set("id", id)
+    entries[id] = entry
+    _copies[entry] = entry
+    return true
+
+
+## Tells in the log when a mod changes what another mod has changed.
+func _note_mod(part: Dictionary, place: String, fields: Dictionary) -> void:
+    if not part.has("mod"):
+        return
+    for field: String in fields:
+        var value: Variant = fields[field]
+        if value is Dictionary:
+            # Both changes of a list count, and a table is merged by key.
+            if not (value.has("_add") or value.has("_remove")):
+                _note_mod(part, "%s.%s" % [place, field], value)
+            continue
+        var key := "%s.%s" % [place, field]
+        var other: String = _changed_by.get(key, part["mod"])
+        if other != part["mod"]:
+            print("RulesPatch: %s: mod %s replaces the value of mod %s" % [key, part["mod"], other])
+        _changed_by[key] = part["mod"]
 
 
 ## Sets fields of `entry`, which is a copy already. What its own check then complains about, and
@@ -167,23 +240,23 @@ func _find_resource(type: StringName, id: String, problem: Array[String]) -> Res
     if not FOLDERS.has(type):
         problem.append("cannot be changed here")
         return null
-    var known := _resources_of(type)
+    if not _named.has(type):
+        _named[type] = _resources_of(type)
+    var known := _named[type]
     if not known.has(id):
         problem.append('unknown id "%s"%s' % [id, DataFields.suggestion(id, known.keys())])
     return known.get(id)
 
 
 ## Every resource of `type` in the data sets of the game by its id, the later data set wins.
-## Weapons may be copies already.
-func _resources_of(type: StringName) -> Dictionary:
-    if not _named.has(type):
-        _named[type] = {}
-        for root in GameContext.current.data_sets if GameContext.current else []:
-            _collect(root.path_join(FOLDERS[type]), type, _named[type])
-    return _named[type]
+static func _resources_of(type: StringName) -> Dictionary:
+    var out := {}
+    for root in GameContext.current.data_sets if GameContext.current else []:
+        _collect(root.path_join(FOLDERS[type]), type, out)
+    return out
 
 
-func _collect(folder: String, type: StringName, into: Dictionary) -> void:
+static func _collect(folder: String, type: StringName, into: Dictionary) -> void:
     for file in ResourceLoader.list_directory(folder):
         if file.ends_with("/"):
             _collect(folder.path_join(file), type, into)

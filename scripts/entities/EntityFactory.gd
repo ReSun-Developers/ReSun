@@ -112,6 +112,7 @@ func _load_from_context() -> void:
         return
     for root in def.data_sets:
         register_data_set(root.trim_suffix("/") + "/entities/")
+    RulesPatch.start_game(ModLoader.read_patches(def.id))
 
 
 func _on_game_changed(_def: GameDefinition) -> void:
@@ -632,6 +633,11 @@ func get_entity_data(entity_id: String) -> EntityData:
 ## Every entity type in effect by its id. Read only.
 func get_entities() -> Dictionary:
     return _entity_cache
+
+
+## Replaces all entity types until the next game is loaded. Used by RulesPatch.
+func set_game_entities(entities: Dictionary) -> void:
+    _entity_cache = entities
 
 
 ## Replaces all entity types until this is called with an empty dictionary, which puts those of

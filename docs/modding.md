@@ -5,6 +5,7 @@
 | Default values of the game (entities, weapons, art, rules) | `.tres`, edited with Redot |
 | Maps | JSON, written by the map editor |
 | Missions and campaigns | [TOML](https://toml.io) |
+| Tweaks and mods | TOML |
 
 Mistakes in a file are written to the log as warnings, with the file and the field. The rest of the file is used.
 
@@ -70,7 +71,7 @@ light = 0.6 # the other armors stay
 
 - A choice is written by its name (`entity_type = "Building"`), a vector as a list (`foundation = [2, 3]`), a color as `"#ff8000"`.
 - `_add` and `_remove` change a list, a table is merged by key.
-- `weapon_mount_groups` and the tables of `global` cannot be changed. New ids cannot be added.
+- `weapon_mount_groups` and the tables of `global` cannot be changed. New ids cannot be added; a mod can do that.
 
 ## Campaign
 
@@ -81,4 +82,62 @@ id = "gdi"
 display_name = "GDI Campaign"
 faction_id = "GDI"
 missions = ["gdi01"] # in the order they are played
+```
+
+## Tweak
+
+`user://tweaks/<game>.toml`: values that you change for yourself, for every match. The categories and fields are those of a rules patch. `user://` is `~/.local/share/redot/app_userdata/ReSun` on Linux and `%APPDATA%\Redot\app_userdata\ReSun` on Windows. The game reads the file when it starts.
+
+```toml
+[global]
+build_speed = 0.8
+
+[entities.GDI_LIGHT_INFANTRY]
+cost = 100
+```
+
+## Mod
+
+A folder `user://mods/<id>/`, or `mods/<id>/` beside the executable. `mod.toml` says what it is, each file in `rules/` is a list of changes like a tweak.
+
+`mods/heavy_titan/mod.toml`; only `id` is required, and it is the name of the folder:
+
+```toml
+id = "heavy_titan"
+name = "Heavy Titan"
+version = "1.0"
+games = ["ts"] # without it: every game
+game_version = "0.1" # only for the reader
+authors = ["Somebody"]
+license = "CC0"
+dependencies = []          # mods that have to be there, they come first
+load_after = ["more_tanks"] # comes first when it is there
+conflicts = []             # mods that this one does not work with
+```
+
+`mods/heavy_titan/rules/units.toml`:
+
+```toml
+# A new entry starts as a copy of another one.
+[entities.HEAVY_TITAN]
+_inherits = "GDI_TITAN"
+display_name = "Heavy Titan"
+strength = 900
+weapons = ["HeavyCannon"]
+
+[weapons.HeavyCannon]
+_inherits = "120mm"
+damage = 90
+```
+
+- **Order**, the later one wins for each value: the game, mods, tweaks, map, mission. The log names both mods when two change the same value.
+- **Order of the mods:** what a mod depends on comes first, then `order = ["one", "another"]` in `user://mods/order.toml`, then the ids by the alphabet.
+- A mod is only text. Scripts, scenes and resources in its folder are ignored.
+
+## All values of the game
+
+`--write-rules` writes all values in effect to `user://rules/`, one file per category, and ends the game. With `--mission <id>` it writes those of the mission. Copy only what you want to change: a copy of everything also freezes what later versions of the game improve, and takes seconds to read.
+
+```
+./resun.x86_64 --headless -- --write-rules
 ```
