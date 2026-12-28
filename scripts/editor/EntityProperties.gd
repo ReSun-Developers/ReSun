@@ -216,6 +216,8 @@ func _build_health_fields(node: Node3D, entity_data: EntityData) -> void:
         spin.min_value = 1
         spin.max_value = hp.max_health
         spin.value = hp.current_health
+        # Opening the save dialog does not end the typing, so a number would get lost.
+        spin.update_on_text_changed = true
         spin.value_changed.connect(_on_health_changed.bind(spin))
         row.add_child(spin)
 

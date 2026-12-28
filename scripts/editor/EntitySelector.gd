@@ -72,7 +72,8 @@ func handle_input(event: InputEvent) -> void:
             _selection_rect.size = _drag_rect.size
 
     # A key belongs to the text field that somebody types into, e.g. the search bar.
-    if get_viewport().gui_get_focus_owner() is LineEdit:
+    var field := get_viewport().gui_get_focus_owner() as LineEdit
+    if field and field.is_editing():
         return
     if event is InputEventKey and event.pressed and not event.echo:
         if event.keycode == KEY_BACKSPACE:
@@ -134,7 +135,6 @@ func delete_selected() -> void:
     selection_changed.emit(0)
 
 
-func rotate_selected(degrees: float) -> void:
 ## Structures and overlay (resources, walls, bridges, tracks) are aligned to the grid.
 static func can_turn(entity_data: EntityData) -> bool:
     return (
@@ -143,6 +143,7 @@ static func can_turn(entity_data: EntityData) -> bool:
     )
 
 
+func rotate_selected(degrees: float) -> void:
     if _selected_components.is_empty():
         return
     for comp in _selected_components:
@@ -282,8 +283,8 @@ func refresh_slope_tilt() -> void:
         var node: Node3D = comp.get_parent() as Node3D
         if not is_instance_valid(node):
             continue
-        var rot_y: float = data.get("rotation_y", 0.0)
         var entity_data := EntityFactory.get_entity_data(data.get("id", ""))
         if entity_data and not can_turn(entity_data):
             continue
+        var rot_y: float = data.get("rotation_y", 0.0)
         _apply_rotation_with_slope(node, rot_y)

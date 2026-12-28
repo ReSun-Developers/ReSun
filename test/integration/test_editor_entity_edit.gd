@@ -189,8 +189,8 @@ func test_typing_does_not_change_the_selection() -> void:
     _setup([SOLDIER])
     _select("20,20")
     var search: LineEdit = _editor._entity_placer._entity_browser._search_bar
-    search.grab_focus()
-    TestHelper.assert_true(search.has_focus(), "fixture: somebody types into the search bar")
+    search.edit()
+    TestHelper.assert_true(search.is_editing(), "fixture: somebody types into the search bar")
     _press(KEY_R)
     _press(KEY_BACKSPACE)
     TestHelper.assert_true(_editor._painted_entities.has("20,20"), "the entity is still there")
@@ -202,6 +202,13 @@ func test_typing_does_not_change_the_selection() -> void:
     _editor._input(click)
     _press(KEY_R)
     _assert_yaw("20,20", 45.0, "after a click on the map the keys work again")
+
+    # Enter ends the typing, but the field keeps the focus.
+    search.edit()
+    search.unedit()
+    TestHelper.assert_true(search.has_focus(), "fixture: it still has the focus")
+    _press(KEY_R)
+    _assert_yaw("20,20", 90.0, "and they work after Enter")
     _teardown()
 
 
@@ -271,6 +278,17 @@ func test_health_from_the_panel_survives_save_and_load() -> void:
     _teardown()
 
 
+## The save dialog opens without taking the focus from the field, so a typed number has to
+## count at once. The engine passes it on at the end of the frame, after this test: only the
+## switch for it can be checked here.
+func test_typed_health_counts_without_enter() -> void:
+    _setup([SOLDIER])
+    _select("20,20")
+    var spin := _controls("SpinBox")[0] as SpinBox
+    TestHelper.assert_true(spin.update_on_text_changed, "the health follows the typing")
+    _teardown()
+
+
 ## The map has no place for the values of a type, so the panel must not let anybody edit them.
 func test_only_what_is_saved_can_be_edited() -> void:
     _setup([{"id": "GDI_BARRACKS", "cell": "20,20", "player_id": 0}])
@@ -299,6 +317,7 @@ func test_minimap_shows_entities_in_the_color_of_their_owner() -> void:
         SOLDIER.merged({"cell": "22,20", "player_id": 1}, true),
         SOLDIER.merged({"cell": "18,20", "house_id": "Nod"}, true),
     ]
+    TestHelper.assert_eq(Houses.index_for("Nod"), 1, "fixture: Nod is the house of player 1")
     _setup(entities)
     var minimap: Node = _editor.get_node("EditorUI/Minimap")
 
@@ -317,7 +336,6 @@ func test_minimap_shows_entities_in_the_color_of_their_owner() -> void:
     TestHelper.assert_eq(_dots(minimap), {}, "an empty map has no dots")
     for player in 2:
         PlayerManager.get_player_data(player).color = colors[player]
-    TestHelper.assert_eq(Houses.index_for("Nod"), 1, "fixture: Nod is the house of player 1")
     _teardown()
 
 

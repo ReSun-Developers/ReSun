@@ -170,6 +170,10 @@ The properties panel of the map editor SHALL show the facing, player and current
 - **WHEN** the health of an entity is set to 10 in the panel, and the map is saved and loaded again
 - **THEN** the entity has 10 of its full health
 
+#### Scenario: Typed health without Enter
+- **WHEN** a number is typed into the health field and the map is saved without pressing Enter
+- **THEN** the saved map has this number
+
 #### Scenario: Values of the type
 - **WHEN** a structure with power, cost and tech level is selected
 - **THEN** the panel shows these values and its maximum health, and none of them can be edited
