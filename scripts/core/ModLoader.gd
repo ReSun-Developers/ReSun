@@ -110,6 +110,8 @@ static func _sorted(
     for id in _names(PackedStringArray(mods.keys())):
         if id not in waiting:
             waiting.append(id)
+    # First, so that a mod that cannot be used keeps out no other.
+    _leave_out_incomplete(waiting, mods, errors)
     _leave_out_conflicts(waiting, mods, errors)
     _leave_out_incomplete(waiting, mods, errors)
 
@@ -119,9 +121,6 @@ static func _sorted(
         if next.is_empty():
             # `load_after` is a wish and gives way.
             next = _next(waiting, mods, false)
-        if next.is_empty():
-            errors.append("mods %s: left out, they need each other" % ", ".join(waiting))
-            break
         waiting.erase(next)
         sorted.append(mods[next])
     return sorted
@@ -141,6 +140,7 @@ static func _leave_out_conflicts(
             used.append(id)
 
 
+## Leaves out the mods that need one that is missing, or each other.
 static func _leave_out_incomplete(
     ids: Array[String], mods: Dictionary[String, Mod], errors: Array[String]
 ) -> void:
@@ -154,6 +154,15 @@ static func _leave_out_incomplete(
                     errors.append("mod %s: left out, it needs the mod %s" % [id, needed])
                     ids.erase(id)
                     break
+    var circle := ids.duplicate()
+    var free := _next(circle, mods, false)
+    while not free.is_empty():
+        circle.erase(free)
+        free = _next(circle, mods, false)
+    if not circle.is_empty():
+        errors.append("mods %s: left out, they need each other" % ", ".join(circle))
+        for id in circle:
+            ids.erase(id)
 
 
 ## The first of `waiting` that waits for nobody, or "".

@@ -39,7 +39,7 @@ Mods SHALL be sorted so that dependencies come first, then by the player's order
 
 ### Requirement: Broken mods do not stop the game
 
-A mod with a missing or circular dependency, a conflict with an earlier mod, or an unreadable `mod.toml` SHALL be left out with one message, and so SHALL mods that need it. A rules file that cannot be read SHALL give one message. Everything else SHALL be applied and the game SHALL start.
+A mod with a missing or circular dependency, a conflict with an earlier mod, or an unreadable `mod.toml` SHALL be left out with one message, and so SHALL mods that need it. A mod SHALL NOT be left out because of a conflict with one that cannot be used itself. A rules file that cannot be read SHALL give one message. Everything else SHALL be applied and the game SHALL start.
 
 #### Scenario: Circular dependency
 - **WHEN** two mods depend on each other and a third one is fine
@@ -47,7 +47,7 @@ A mod with a missing or circular dependency, a conflict with an earlier mod, or 
 
 ### Requirement: New entries
 
-Mods and tweaks SHALL be able to add an entity, weapon, warhead or projectile with `_inherits`, the id of the entry it is copied from. An id that exists already SHALL be an error. Maps and missions SHALL NOT add entries.
+Mods and tweaks SHALL be able to add an entity, weapon, warhead or projectile with `_inherits`, the id of the entry it is copied from. The order of the entries in a file and between the files of one mod SHALL NOT matter: a new entry has the values that its parent has after this mod. An id that exists already or is empty SHALL be an error, and entries that inherit from each other in a circle SHALL give one message. Maps and missions SHALL NOT add entries.
 
 #### Scenario: New unit
 - **WHEN** a mod adds a unit that inherits from the Titan with another strength and a new weapon

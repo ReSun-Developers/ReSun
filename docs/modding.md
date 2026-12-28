@@ -133,6 +133,7 @@ _inherits = "120mm"
 damage = 90
 ```
 
+- A new entry has the values that its parent has after this mod. The order in the files does not matter, and the parent can be a new entry as well.
 - **Order**, the later one wins for each value: the game, mods, tweaks, map, mission. The log names both mods when two change the same value.
 - **Order of the mods:** what a mod depends on comes first, then `order = ["one", "another"]` in `user://mods/order.toml`, then the ids by the alphabet.
 - A mod is only text. Scripts, scenes and resources in its folder are ignored.

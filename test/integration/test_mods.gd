@@ -228,6 +228,102 @@ _inherits = "GDI_TITEN"
     _teardown()
 
 
+## The order of the entries in a file, and of the files of one mod, does not matter.
+func test_a_new_entry_can_come_before_its_parent() -> void:
+    _setup()
+    _mod(
+        "tanks",
+        (
+            """
+[entities.HEAVIEST]
+_inherits = "HEAVIER"
+cost = 3
+
+[entities.HEAVIER]
+_inherits = "HEAVY"
+strength = 2
+
+[entities.HEAVY]
+_inherits = "GDI_TITAN"
+strength = 1
+sight = 9
+
+[weapons.Big]
+_inherits = "Middle"
+
+[weapons.Middle]
+_inherits = "%s"
+damage = 77
+"""
+            % _game[TITAN].weapons[0].id
+        )
+    )
+    _write(MODS + "tanks/rules/a_first.toml", '[entities.HEAVY]\ncost = 2\nweapons = ["Big"]')
+    _write(MODS + "tanks/rules/z_last.toml", "[entities.GDI_TITAN]\nheight = 5\nstrength = 5")
+    TestHelper.assert_eq(_start_game("RulesPatch: "), [] as Array[String], "no complaint")
+    var values: Array = []
+    for id: String in ["HEAVY", "HEAVIER", "HEAVIEST"]:
+        var data := _data(id)
+        values.append([data.cost, data.strength, data.sight, data.height] if data else null)
+    TestHelper.assert_eq(
+        values, [[2, 1, 9, 5.0], [2, 2, 9, 5.0], [3, 2, 9, 5.0]], "each has those of its parent"
+    )
+    TestHelper.assert_eq(_data("HEAVIEST").weapons[0].damage, 77, "also a weapon")
+    _teardown()
+
+
+func test_entries_that_cannot_be_added() -> void:
+    _setup()
+    _mod(
+        "round",
+        """
+[entities.""]
+_inherits = "GDI_TITAN"
+[entities.ROUND_A]
+_inherits = "ROUND_B"
+[entities.ROUND_B]
+_inherits = "ROUND_C"
+[entities.ROUND_C]
+_inherits = "ROUND_A"
+[entities.ITSELF]
+_inherits = "ITSELF"
+[entities.NUMBER]
+_inherits = 5
+[entities.GOOD]
+_inherits = "GDI_TITAN"
+"""
+    )
+    var place := "round/rules/units.toml: entities."
+    (
+        TestHelper
+        . assert_eq(
+            _start_game("RulesPatch: "),
+            (
+                [
+                    place + ": the id is empty",
+                    place + "ROUND_A: _inherits goes round in a circle: ROUND_A, ROUND_B, ROUND_C",
+                    place + "ITSELF: _inherits goes round in a circle: ITSELF",
+                    place + 'NUMBER._inherits: unknown id "5"',
+                ]
+                as Array[String]
+            ),
+            "one message each"
+        )
+    )
+    TestHelper.assert_true(not EntityFactory.get_entities().has(""), "none without an id")
+    TestHelper.assert_true(_data("ROUND_A") == null and _data("ITSELF") == null, "none of a circle")
+    TestHelper.assert_true(_data("GOOD") != null, "the others are added")
+
+    # As many as fit in a file, each one the child of the next.
+    var chain := ""
+    for i in 3000:
+        chain += '[entities.C%d]\n_inherits = "C%d"\n' % [i, i + 1]
+    _mod("round", chain + '[entities.C3000]\n_inherits = "GDI_TITAN"\n')
+    TestHelper.assert_eq(_start_game("RulesPatch: "), [] as Array[String], "a long chain is fine")
+    TestHelper.assert_eq(_data("C0").cost, _game[TITAN].cost, "to its end")
+    _teardown()
+
+
 func test_load_order() -> void:
     _setup()
     for id: String in ["d", "b", "a", "c"]:
@@ -282,6 +378,37 @@ func test_mods_that_cannot_be_used() -> void:
     for i in mini(said.size(), expected.size()):
         TestHelper.assert_true(said[i].begins_with(expected[i]), "%s: %s" % [expected[i], said[i]])
     TestHelper.assert_eq(_data(SOLDIER).cost, 5, "the good ones are in effect")
+    _teardown()
+
+
+## A mod that is not used itself does not keep out another one.
+func test_conflict_with_a_mod_that_is_left_out() -> void:
+    _setup()
+    _cost_mod("a_needs", 6, 'dependencies = ["missing"]\nconflicts = ["good"]')
+    _cost_mod("b_round", 6, 'dependencies = ["c_round"]\nconflicts = ["good"]')
+    _cost_mod("c_round", 6, 'dependencies = ["b_round"]')
+    _cost_mod("good", 5)
+    _cost_mod("rival", 6, 'conflicts = ["good"]')
+    _cost_mod("with_rival", 6, 'dependencies = ["rival"]')
+    var said := _start_game()
+    said.sort()
+    (
+        TestHelper
+        . assert_eq(
+            said,
+            (
+                [
+                    "mod a_needs: left out, it needs the mod missing",
+                    "mod rival: left out, it does not work with mod good",
+                    "mod with_rival: left out, it needs the mod rival",
+                    "mods b_round, c_round: left out, they need each other",
+                ]
+                as Array[String]
+            ),
+            "one message each"
+        )
+    )
+    TestHelper.assert_eq(_data(SOLDIER).cost, 5, "the good one is in effect")
     _teardown()
 
 

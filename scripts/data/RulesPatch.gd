@@ -13,7 +13,8 @@ extends RefCounted
 ##
 ## Patches come as a list of parts, the later one wins per field. A part is
 ## `{"source": where it comes from, "rules": the patch}`. Parts of a mod have its id as `mod`,
-## and those with `can_add` may add entries with `_inherits`.
+## and those with `can_add` may add entries with `_inherits`. A new entry has the values that its
+## parent has after this mod, wherever in the files of the mod the two are.
 
 ## In the order they are applied: an entity can name a weapon that another part changes.
 const CATEGORIES: Array[String] = ["global", "projectiles", "warheads", "weapons", "entities"]
@@ -98,11 +99,10 @@ func _init(parts: Array[Dictionary]) -> void:
     _named[&"WeaponData"] = _entries["weapons"]
     for part in parts:
         _check_categories(part["source"], part["rules"])
+    var groups := _by_mod(parts)
     for category in CATEGORIES:
-        for part in parts:
-            var patch: Variant = part["rules"]
-            if patch is Dictionary and patch.get(category) is Dictionary:
-                _add_category(part, category, patch[category])
+        for group in groups:
+            _add_category(group, category)
         if category == "weapons":
             _relink_weapons()
     _rules.projectiles = _entries["projectiles"]
@@ -123,29 +123,93 @@ func _check_categories(source: String, rules: Variant) -> void:
             errors.append("%s: %s: expected a table" % [source, category])
 
 
-func _add_category(part: Dictionary, category: String, changes: Dictionary) -> void:
-    if category == "global":
-        _note_mod(part, category, changes)
-        _change(_rules, changes, "%s: global" % part["source"])
-        return
+## Neighbours in `parts` that belong to the same mod together, every other part alone.
+func _by_mod(parts: Array[Dictionary]) -> Array[Array]:
+    var groups: Array[Array] = []
+    var last: String = ""
+    for part in parts:
+        var mod: String = part.get("mod", "")
+        if mod.is_empty() or mod != last:
+            groups.append([])
+        groups[-1].append(part)
+        last = mod
+    return groups
+
+
+func _add_category(group: Array, category: String) -> void:
+    # Id -> its changes in the files of this mod, the one that adds it first.
+    var changes: Dictionary[String, Array] = {}
+    for part: Dictionary in group:
+        var patch: Variant = part["rules"]
+        if not (patch is Dictionary and patch.get(category) is Dictionary):
+            continue
+        if category == "global":
+            _note_mod(part, category, patch[category])
+            _change(_rules, patch[category], "%s: global" % part["source"])
+            continue
+        for id: String in patch[category]:
+            var place := "%s: %s.%s" % [part["source"], category, id]
+            if id.is_empty():
+                errors.append("%s: the id is empty" % place)
+            elif not patch[category][id] is Dictionary:
+                errors.append("%s: expected a table with the changed fields" % place)
+            else:
+                var fields: Dictionary = patch[category][id].duplicate()
+                var change := {"part": part, "place": place, "fields": fields}
+                var known: Array = changes.get_or_add(id, [])
+                if part.get("can_add", false) and fields.has("_inherits"):
+                    change["parent"] = fields["_inherits"]
+                    fields.erase("_inherits")
+                    if known.is_empty() or not known[0].has("parent"):
+                        known.push_front(change)
+                        continue
+                known.append(change)
+    for id in _parents_first(changes, _entries.get(category, {})):
+        for change: Dictionary in changes[id]:
+            _apply_change(category, id, change)
+
+
+## The ids of `changes`, each after the one that it inherits from. Those that go round in a
+## circle are left out with a message.
+func _parents_first(changes: Dictionary[String, Array], entries: Dictionary) -> Array[String]:
+    var sorted: Dictionary[String, bool] = {}
+    for id in changes:
+        var line: Array[String] = []
+        var seen: Dictionary[String, bool] = {}
+        var next: Variant = id
+        while next is String and changes.has(next) and not sorted.has(next) and not seen.has(next):
+            line.append(next)
+            seen[next] = true
+            next = null if entries.has(next) else changes[next][0].get("parent")
+        if next is String and seen.has(next):
+            var circle := line.slice(line.find(next))
+            line = line.slice(0, line.find(next))
+            for one in circle:
+                sorted[one] = false
+            var place: String = changes[next][0]["place"]
+            errors.append("%s: _inherits goes round in a circle: %s" % [place, ", ".join(circle)])
+        line.reverse()
+        for one in line:
+            sorted[one] = true
+    var out: Array[String] = []
+    for id in sorted:
+        if sorted[id]:
+            out.append(id)
+    return out
+
+
+func _apply_change(category: String, id: String, change: Dictionary) -> void:
     var entries := _entries[category]
-    for id: Variant in changes:
-        var place := "%s: %s.%s" % [part["source"], category, id]
-        if not changes[id] is Dictionary:
-            errors.append("%s: expected a table with the changed fields" % place)
-            continue
-        var fields: Dictionary = changes[id].duplicate()
-        if part.get("can_add", false) and fields.has("_inherits"):
-            if not _add_entry(entries, id, fields["_inherits"], place):
-                continue
-            fields.erase("_inherits")
-        elif not entries.has(id):
-            var hint := DataFields.suggestion(str(id), entries.keys())
-            errors.append("%s: unknown id%s" % [place, hint])
-            continue
-        entries[id] = _own(entries[id])
-        _note_mod(part, "%s.%s" % [category, id], fields)
-        _change(entries[id], fields, place)
+    if change.has("parent"):
+        if not _add_entry(entries, id, change["parent"], change["place"]):
+            return
+    elif not entries.has(id):
+        var hint := DataFields.suggestion(id, entries.keys())
+        errors.append("%s: unknown id%s" % [change["place"], hint])
+        return
+    entries[id] = _own(entries[id])
+    _note_mod(change["part"], "%s.%s" % [category, id], change["fields"])
+    _change(entries[id], change["fields"], change["place"])
 
 
 ## Adds a copy of the entry `parent`, with the values it has at this point.
