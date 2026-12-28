@@ -66,6 +66,10 @@ func _init(shader: Shader = SHADER) -> void:
     multimesh.visible_instance_count = 0
     var material := ShaderMaterial.new()
     material.shader = shader
+    if shader == WAVE_SHADER:
+        # Below everything else that is transparent. Otherwise a wave tints the beams and
+        # flashes above it or not, by which of them was the first in the match.
+        material.render_priority = -1
     material_override = material
     cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     gi_mode = GeometryInstance3D.GI_MODE_DISABLED

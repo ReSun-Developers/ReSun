@@ -386,7 +386,6 @@ func _corners() -> Array[Vector3]:
 
 func test_wave_is_drawn_as_a_rectangle() -> void:
     _setup()
-    var ways: Array[Vector3] = [Vector3(12, 0, 0), Vector3(-6, 3, 8), Vector3(5, -1, -5)]
     for way: Vector3 in [
         Vector3(12, 0, 0), Vector3(-6, 3, 8), Vector3(5, -1, -5), Vector3(0, 6, 0)
     ]:
@@ -408,6 +407,22 @@ func test_wave_is_drawn_as_a_rectangle() -> void:
         _drop_beams()
         _ticks(25)
     _teardown()
+
+
+## All of them are transparent and at the same place for the engine, so without a priority
+## the one that was made first is drawn first, and a wave turned a red laser above it grey.
+func test_wave_is_drawn_below_beams_whoever_fires_first() -> void:
+    for first: String in ["wave", "laser"]:
+        _setup()
+        for shot: String in ["wave", "laser"] if first == "wave" else ["laser", "wave"]:
+            if shot == "wave":
+                _fire(_disruptor(), _unit(FAR, 1))
+            else:
+                FxSystem.play_laser(_weapon("laserfire"), Vector3.UP, Vector3(5, 1, 0))
+        var wave := FxSystem._waves.material_override
+        var beam := FxSystem._beams.material_override
+        TestHelper.assert_true(wave.render_priority < beam.render_priority, "%s first" % first)
+        _teardown()
 
 
 ## What is drawn is what is hurt: everybody who stands in the middle of a cell inside the
