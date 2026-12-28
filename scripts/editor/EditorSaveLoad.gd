@@ -1,14 +1,14 @@
 extends Node
 
+## Above this a float no longer holds every whole number.
+const MAX_EXACT_INT: float = 9007199254740992.0
+
 var editor: Node3D = null
 
-## Map-level `players` array preserved from the last loaded map so an editor
-## re-save does not drop it (the editor does not author players yet).
-var _loaded_players: Array = []
-
-## Optional scripting block (`triggers` / `waypoints` / `variables`) preserved
-## from the last loaded map so an editor re-save does not drop it.
-var _loaded_scripting: Dictionary = {}
+## The loaded map file. Whatever the editor does not write itself is saved again
+## from here, so a map keeps its players, its scripting and any key the editor
+## has never heard of.
+var _loaded_map: Dictionary = {}
 
 var _save_dialog: FileDialog
 var _load_dialog: FileDialog
@@ -51,87 +51,66 @@ func _on_save_file_selected(path: String) -> void:
         "entities": entities_array,
         "start_locations": editor._player_start_tool.save_data(),
     }
-    if not _loaded_players.is_empty():
-        extra["players"] = _loaded_players
-    _merge_loaded_scripting(extra)
-    TerrainSystem.export_to_json(path, extra)
+    TerrainSystem.export_to_json(path, extra, _whole_numbers_as_int(_loaded_map))
 
 
-## Copies non-empty preserved scripting keys into the export payload so a
-## round-trip keeps `triggers`, `waypoints`, and `variables`.
-func _merge_loaded_scripting(extra: Dictionary) -> void:
-    for key in MapLoader.SCRIPTING_KEYS:
-        var value: Variant = _loaded_scripting.get(key)
-        if value is Array and not (value as Array).is_empty():
-            extra[key] = value
-        elif value is Dictionary and not (value as Dictionary).is_empty():
-            extra[key] = value
-
-
-## Serializes one tracked-entity data dict into its JSON map entry. A `house_id`
-## is written as-is; the legacy `player_id` alias is filled from the house index
-## only when the entity carries no explicit slot.
+## Serializes one tracked-entity data dict into its JSON map entry, with every
+## field it has. The legacy `player_id` alias is filled from the house index only
+## when the entity carries no explicit slot.
 static func build_entity_entry(data: Dictionary) -> Dictionary:
-    var entity_entry: Dictionary = {
-        "id": data.get("id", ""),
-    }
-    if data.has("player_id"):
-        entity_entry["player_id"] = int(data["player_id"])
-    if data.has("house_id"):
-        entity_entry["house_id"] = data["house_id"]
-        if not entity_entry.has("player_id"):
-            var house_index := Houses.index_for(String(data["house_id"]))
-            if house_index >= 0:
-                entity_entry["player_id"] = house_index
-    if data.has("rotation_y"):
-        entity_entry["rotation_y"] = data["rotation_y"]
-    if data.has("upgrades"):
-        entity_entry["upgrades"] = data["upgrades"]
-    if data.has("current_health"):
-        entity_entry["current_health"] = data["current_health"]
-    for key in MapLoader.OVERRIDE_KEYS:
-        if data.has(key):
-            entity_entry[key] = data[key]
+    var entity_entry: Dictionary = _whole_numbers_as_int(data)
+    if entity_entry.has("house_id") and not entity_entry.has("player_id"):
+        var house_index := Houses.index_for(String(entity_entry["house_id"]))
+        if house_index >= 0:
+            entity_entry["player_id"] = house_index
     return entity_entry
 
 
-func _read_start_locations(path: String) -> Array:
+## A copy in which 5.0 is 5. JSON has one type of number and the engine reads all
+## of them as floats, so a 5 from a loaded map would be saved as 5.0.
+static func _whole_numbers_as_int(value: Variant) -> Variant:
+    if value is float and value == floorf(value) and absf(value) <= MAX_EXACT_INT:
+        return int(value)
+    if value is Array:
+        return (value as Array).map(_whole_numbers_as_int)
+    if value is Dictionary:
+        var out: Dictionary = {}
+        for key: Variant in value:
+            out[key] = _whole_numbers_as_int(value[key])
+        return out
+    return value
+
+
+static func _read_map(path: String) -> Dictionary:
     var file := FileAccess.open(path, FileAccess.READ)
     if not file:
-        return []
+        return {}
     var parsed: Variant = JSON.parse_string(file.get_as_text())
-    file.close()
-    if (
-        parsed is Dictionary
-        and parsed.has("start_locations")
-        and parsed["start_locations"] is Array
-    ):
-        return parsed["start_locations"] as Array
-    return []
+    if not parsed is Dictionary:
+        return {}
+    # The editor writes these in any case. They are nearly the whole file, and more
+    # than a kilobyte of memory per cell.
+    for key: String in ["cells", "vertices", "entities"]:
+        parsed.erase(key)
+    return parsed
 
 
-## Top-level `players` array from a map JSON, or [] when absent.
-func _read_players(path: String) -> Array:
-    var file := FileAccess.open(path, FileAccess.READ)
-    if not file:
-        return []
-    var parsed: Variant = JSON.parse_string(file.get_as_text())
-    file.close()
-    if parsed is Dictionary and parsed.has("players") and parsed["players"] is Array:
-        return parsed["players"] as Array
-    return []
-
-
-func _on_load_file_selected(path: String) -> void:
+## Forgets the open map: its entities and what was kept from its file.
+func clear_map() -> void:
     for key in editor._painted_entities:
         var node := editor._painted_entities[key].get("node") as Node3D
         if is_instance_valid(node):
             node.queue_free()
     editor._painted_entities.clear()
+    _loaded_map = {}
+
+
+func _on_load_file_selected(path: String) -> void:
+    clear_map()
     var loaded := MapLoader.load_map_into(path, editor)
-    editor._player_start_tool.load_data(_read_start_locations(path))
-    _loaded_players = _read_players(path)
-    _loaded_scripting = MapLoader.read_scripting(path)
+    _loaded_map = _read_map(path)
+    var start_locations: Variant = _loaded_map.get("start_locations")
+    editor._player_start_tool.load_data(start_locations if start_locations is Array else [])
     for entry in loaded:
         var key: String = entry.get("key", "")
         if key.is_empty():

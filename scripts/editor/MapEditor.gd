@@ -527,6 +527,8 @@ func _apply_new_map(
     top: int = 4,
     bottom: int = 4
 ) -> void:
+    _entity_selector.deselect_all()
+    _save_load.clear_map()
     _clear_terrain_renderer()
     TerrainSystem.clear()
     TerrainSystem.init_grid(width, height)
