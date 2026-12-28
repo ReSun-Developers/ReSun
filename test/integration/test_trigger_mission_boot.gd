@@ -163,3 +163,65 @@ func test_mission_changes_a_trigger_of_its_map() -> void:
     TriggerEngine.reset()
     TestHelper.assert_eq(shown[0], ["added", "from the mission"], "one changed, one added")
     TestHelper.assert_eq(shown[1], ["from the map"], "the next mission has its own triggers")
+
+
+## Frames in which the mission in PATH shows a text, up to `frame`. `at_start` is called before
+## its first tick.
+func _frames_with_a_text(frame: int, at_start: Callable) -> Array[int]:
+    var frames: Array[int] = []
+    var sink := func(_text: String) -> void: frames.append(MatchClock.frame)
+    var mission := Mission.new()
+    mission.map_path = PATH
+    var boot: Node = MISSION_BOOT.new()
+    boot._arm_scripting(mission)
+    boot.free()
+    TriggerEngine.text_requested.connect(sink)
+    at_start.call()
+    while MatchClock.frame < frame:
+        MatchClock._advance_one_tick()
+    TriggerEngine.text_requested.disconnect(sink)
+    return frames
+
+
+## A change of a variable starts the elapsed time again (#721), but how a mission begins is
+## no change.
+func test_variables_at_the_start_of_a_mission() -> void:
+    var tags := [{"id": "", "persistence": 0, "attach": "general"}]
+    var trigger := func(id: String, events: Array, actions: Array) -> Dictionary:
+        return {"id": id, "owner": "GDI", "tags": tags, "events": events, "actions": actions}
+    var second := {"id": 13, "params": [1]}
+    var text := [{"id": 11, "params": ["t"]}]
+    var set_flag := {"id": 28, "params": ["FlagA"]}
+    var write := func(triggers: Array) -> void:
+        var file := FileAccess.open(PATH, FileAccess.WRITE)
+        var variables := {"globals": ["FlagA"], "locals": []}
+        file.store_string(JSON.stringify({"variables": variables, "triggers": triggers}))
+        file.close()
+    var nothing := func() -> void: pass
+
+    write.call([trigger.call("t", [second, {"id": 28, "params": ["FlagA"]}], text)])
+    TestHelper.assert_eq(
+        _frames_with_a_text(100, nothing), [31] as Array[int], "a second after the start"
+    )
+    TestHelper.assert_true(ScenarioState.set_global("FlagA"), "the first mission leaves it set")
+    TestHelper.assert_eq(
+        _frames_with_a_text(100, nothing), [31] as Array[int], "it is clear in the next mission"
+    )
+
+    var wait := trigger.call("t", [second, {"id": 27, "params": ["FlagA"]}], text) as Dictionary
+    write.call([wait])
+    TestHelper.assert_eq(_frames_with_a_text(100, nothing), [] as Array[int], "it is never set")
+    var set_it := func() -> void: ScenarioState.set_global("FlagA")
+    TestHelper.assert_eq(
+        _frames_with_a_text(100, set_it), [30] as Array[int], "set before the first tick"
+    )
+    for id: String in ["a_first", "z_last"]:
+        write.call([wait, trigger.call(id, [{"id": 13, "params": [0]}], [set_flag])])
+        # A countdown of 0 seconds ends in tick 2.
+        TestHelper.assert_eq(
+            _frames_with_a_text(100, nothing), [32] as Array[int], "%s sets it in tick 2" % id
+        )
+    TriggerEngine.reset()
+    ScenarioState.reset()
+    MatchClock.reset()
+    _cleanup()

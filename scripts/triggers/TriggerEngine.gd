@@ -27,6 +27,9 @@ var _order: Array[String] = []
 var _rt: Dictionary = {}
 var _dirty: Dictionary = {}
 var _by_event: Dictionary = {}
+## Triggers with an elapsed time, by each variable that their events name. A key is the house,
+## null for a global variable, and the name.
+var _timed_by_variable: Dictionary[Array, Array] = {}
 var _general: Array[String] = []
 var _house_lists: Dictionary = {}
 var _cell_lists: Dictionary = {}
@@ -81,11 +84,13 @@ func _on_credits_changed(
     notify_credits(player_id, new_balance)
 
 
-func _on_global_changed(_name: String, value: bool) -> void:
+func _on_global_changed(name: String, value: bool) -> void:
+    _restart_countdowns([null, name])
     offer(27 if value else 28, {})
 
 
-func _on_local_changed(house_id: String, _name: String, value: bool) -> void:
+func _on_local_changed(house_id: String, name: String, value: bool) -> void:
+    _restart_countdowns([house_id, name])
     offer(36 if value else 37, {"house": house_id})
 
 
@@ -145,6 +150,7 @@ func reset() -> void:
     _rt.clear()
     _dirty.clear()
     _by_event.clear()
+    _timed_by_variable.clear()
     _general.clear()
     _house_lists.clear()
     _cell_lists.clear()
@@ -684,12 +690,23 @@ func _schedule_time_events() -> void:
         _schedule_time_trigger(id)
 
 
+## Starts the elapsed time again of the triggers with an event that names `variable`, a pair of
+## house (null for a global one) and name.
+func _restart_countdowns(variable: Array) -> void:
+    for id: String in _timed_by_variable.get(variable, []):
+        # A second change in the same tick has the same result, and a map can have thousands.
+        if _rt[id]["restarted_in"] != MatchClock.frame:
+            # The change belongs to the tick that was just looked at, as in `_fire`.
+            _schedule_time_trigger(id, 1)
+
+
 ## Schedules one trigger's elapsed-time countdowns, one deadline per TIME event
-## keyed by event index. Called on arm, enable and after a persistent fire. The deadlines come
-## `ticks_earlier`.
+## keyed by event index. Called on arm, enable, a change of a variable that
+## the trigger names, and after a persistent fire. The deadlines come `ticks_earlier`.
 func _schedule_time_trigger(id: String, ticks_earlier: int = 0) -> void:
     if not _rt.has(id) or bool(_rt[id]["destroyed"]) or not bool(_rt[id]["enabled"]):
         return
+    _rt[id]["restarted_in"] = MatchClock.frame if ticks_earlier == 1 else -1
     var events: Array = _defs[id]["events"]
     var ready: Dictionary = _time_ready.get(id, {})
     for i in events.size():
@@ -742,6 +759,8 @@ func _build_indices() -> void:
             "destroyed": false,
             "last_payload": {},
             "was_ready": false,
+            # The tick in which the countdown last started again, without the one of an enable.
+            "restarted_in": -1,
             "persistence": int(first_tag["persistence"]),
             "general": is_general,
             "house": is_house,
@@ -753,6 +772,12 @@ func _build_indices() -> void:
             var list: Array = _by_event.get(int(ev["id"]), [])
             _append_once(list, id)
             _by_event[int(ev["id"])] = list
+        if not _event_indices(id, 13).is_empty():
+            for ev in def["events"]:
+                if int(ev["id"]) in [27, 28, 36, 37]:
+                    var house: Variant = null if int(ev["id"]) in [27, 28] else def["owner"]
+                    var variable := [house, String(ev["params"][0])]
+                    _append_once(_timed_by_variable.get_or_add(variable, []), id)
         for tag in def["tags"]:
             _register_tag(id, tag)
 
