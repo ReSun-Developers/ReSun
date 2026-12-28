@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Load a JSON map file into the running scene: restore terrain vertices and cells, restore entities through `EntityFactory`, apply saved map dimensions and visible bounds, and restore the optional terrain overlays (cliff cell pins, painted land types) and entity house ownership. `MapEditor` is the writer side, serializing terrain and tracked entities back into the same JSON. Files are versioned, and loaders remain backward compatible with older versions.
+Load a JSON map file into the running scene: restore the terrain from its vertices, restore entities through `EntityFactory`, apply saved map dimensions and visible bounds, and restore the optional terrain overlays (cliff cell pins, painted land types) and entity house ownership. `MapEditor` is the writer side, serializing terrain and tracked entities back into the same JSON. Files are versioned, and loaders remain backward compatible with older versions.
 
 ## Requirements
 
@@ -10,8 +10,8 @@ Load a JSON map file into the running scene: restore terrain vertices and cells,
 `MapLoader.gd` SHALL read a JSON map file and restore both terrain data and entities. Each entity SHALL enter the world through the `EntityFactory` spawn seam, with the player id assigned before insertion, so loaded buildings register identically to runtime placements. When loading into the map editor, entities SHALL be spawned detached so they register no live occupancy. An entry of a terrain modifier SHALL change the ground of its foundation and create no entity.
 
 #### Scenario: Load terrain
-- **WHEN** MapLoader reads a JSON file with `"vertices"` and `"cells"`
-- **THEN** it calls `TerrainSystem.import_from_json()` with those values
+- **WHEN** MapLoader reads a JSON file with `"vertices"`
+- **THEN** `TerrainSystem.import_from_json()` sets those heights and computes every cell of the map from them
 
 #### Scenario: Load entities
 - **WHEN** MapLoader reads a JSON file with an `"entities"` array
@@ -115,6 +115,35 @@ The map JSON SHALL support format version 4, which extends v3 with map dimension
 #### Scenario: Clamp negative insets
 - **WHEN** a hand-authored `visible_bounds` contains negative values
 - **THEN** the recovered insets are clamped to a minimum of `0`
+
+### Requirement: Map files hold no computed cells
+`TerrainSystem.export_to_json` SHALL NOT write a `"cells"` key, because every cell follows from the vertices, pins and land types. An older map with the key SHALL load as if it were not there, and the map editor SHALL NOT save it again.
+
+#### Scenario: Save and load
+- **WHEN** a map with slopes, cliffs, ramps, water, LAT, ice and tags is saved and loaded
+- **THEN** every cell is the same as before and the file has no `"cells"` key
+
+#### Scenario: Old map with wrong cells
+- **WHEN** a map whose `"cells"` contradict its vertices is loaded and saved
+- **THEN** its terrain is the one of the vertices, and the saved file has no `"cells"` key
+
+### Requirement: Map size limit
+A map SHALL have from 1 to 512 cells on each side. A map file with any other `"grid_cells"` (larger, zero, negative, empty, not whole, not a number) SHALL be refused with one message. A refused map SHALL change nothing of the current terrain, SHALL place no entities, and SHALL leave nothing in the map editor that is saved with the next map.
+
+#### Scenario: Largest map
+- **WHEN** a map file asks for 512 x 512 cells
+- **THEN** its size is accepted
+
+#### Scenario: Map that is too large
+- **WHEN** a map file asks for 513 x 512 cells
+- **THEN** it is refused with one message and the game goes on
+
+### Requirement: Terrain values of the wrong type
+Loading a map SHALL skip an entry of a terrain key whose cell is not on the map or whose value has the wrong type, and SHALL load all other entries. All skipped entries of a map SHALL cause one message with their number. `"visible_bounds"` with a value that is not a number SHALL count as missing.
+
+#### Scenario: Text as a height
+- **WHEN** a map has the vertices `"20,20": 3` and `"21,20": "high"`
+- **THEN** the first height is loaded, the second is skipped, and there is one message
 
 ### Requirement: Entity override keys
 MapLoader SHALL pass entity overrides using the current field names from EntityData. The override key for resource type SHALL be `resource_type_id` (not the legacy `tiberium_type`).

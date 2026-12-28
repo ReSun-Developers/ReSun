@@ -139,13 +139,14 @@ func center_camera_on_cell(cell: Vector2i) -> void:
 ## Restore visible-bounds insets from loaded map data (JSON v4), with a v3 fallback.
 func apply_saved_bounds(data: Dictionary) -> void:
     var vb: Variant = data.get("visible_bounds")
-    if vb is Array and vb.size() == 4:
+    var is_number := func(inset: Variant) -> bool: return inset is float or inset is int
+    if vb is Array and vb.size() == 4 and vb.all(is_number):
         left_inset = clampi(int(vb[0]), 0, grid_cells.x - 1)
         right_inset = clampi(int(vb[1]), 0, grid_cells.x - 1)
         top_inset = clampi(int(vb[2]), 0, grid_cells.y - 1)
         bottom_inset = clampi(int(vb[3]), 0, grid_cells.y - 1)
         return
-    # v3 fallback: no persisted bounds — use the standard default insets.
+    # v3 fallback: no persisted bounds, or no usable ones — use the standard default insets.
     left_inset = DEFAULT_VISIBLE_INSETS.x
     right_inset = DEFAULT_VISIBLE_INSETS.y
     top_inset = DEFAULT_VISIBLE_INSETS.z

@@ -57,7 +57,8 @@ static func load_map_into(path: String, parent: Node) -> Array[Dictionary]:
         push_error("MapLoader: Invalid JSON: %s" % path)
         return []
 
-    TerrainSystem.import_from_json(path)
+    if not TerrainSystem.import_from_json(path):
+        return []
 
     var theater_id: String = json.get("theater_id", "")
     if not theater_id.is_empty():

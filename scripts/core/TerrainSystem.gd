@@ -13,6 +13,8 @@ signal cliffs_changed(cell: Vector2i)
 const HEIGHT_STEP: float = 0.815
 const MAX_HEIGHT: int = 10
 const DEFAULT_GRID_CELLS: Vector2i = Vector2i(50, 50)
+## Longest side of a map in cells.
+const MAX_GRID_CELLS: int = 512
 ## Default land type for cells with no explicit surface assignment.
 const DEFAULT_LAND_TYPE: String = "clear"
 ## Land type reported for cells occupied by a resource crystal.
@@ -1372,10 +1374,16 @@ func _edge_to_dir(a: int, b: int) -> String:
 # JSON Import / Export
 # ========================================
 
+## Keys of a map file with one entry per cell. The corners come after the pins they belong to.
+const MAP_LAYERS: Array[String] = [
+    "vertices", "cell_pins", "pin_corners", "land_types", "land_layers", "cell_tags"
+]
+
 
 ## Writes the map file: the terrain, and the top-level keys of `extra_data` on top.
 ## `loaded_data` holds the keys of the file the map came from; only those that are
 ## not written here are kept, because the others are out of date.
+## The cells are not written: all of them follow from the vertices.
 func export_to_json(
     path: String, extra_data: Dictionary = {}, loaded_data: Dictionary = {}
 ) -> void:
@@ -1396,7 +1404,6 @@ func export_to_json(
         # restored from the authoritative grid_cells, so this key is never read back.
         "map_size": [grid_cells.x, grid_cells.y],
         "vertices": vertices,
-        "cells": _cells.duplicate(),
     }
     var corners_out: Dictionary = {}
     for cell in _stamped_corners:
@@ -1406,6 +1413,9 @@ func export_to_json(
     for cx in extent.x:
         for cz in extent.y:
             var land_cell := Vector2i(cx, cz)
+            # A map that was made smaller still knows the land types around it.
+            if not CellUtil.is_in_diamond(land_cell, grid_cells):
+                continue
             var land_id := get_painted_land_type(land_cell)
             if not land_id.is_empty():
                 land_out[CellUtil.cell_key_str(land_cell)] = land_id
@@ -1439,109 +1449,35 @@ func export_to_json(
         file.close()
 
 
-func import_from_json(path: String) -> void:
-    var old_keys: Array = _cells.keys().duplicate() as Array
-    for key in old_keys:
+## Reads the terrain of a map file. False when the file cannot be used; the terrain is
+## then left as it was.
+func import_from_json(path: String) -> bool:
+    var json: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+    if not json is Dictionary:
+        return false
+    var data: Dictionary = json
+    var size := read_grid_cells(data)
+    if size == Vector2i.ZERO:
+        push_error(
+            (
+                "TerrainSystem: %s is not loaded, its grid_cells are %s and not [1, 1] to [%d, %d]"
+                % [path, str(data["grid_cells"]).left(40), MAX_GRID_CELLS, MAX_GRID_CELLS]
+            )
+        )
+        return false
+
+    for key: String in _cells.keys():
         cell_changed.emit(key, {})
     _cells.clear()
-    _cell_pins.clear()
-    _stamped_corners.clear()
-    _cell_tags.clear()
     _land_types.clear()
     _land_layers.clear()
-    var file: FileAccess = FileAccess.open(path, FileAccess.READ)
-    if not file:
-        return
-    var json: JSON = JSON.new()
-    var error: Error = json.parse(file.get_as_text())
-    file.close()
-    if error != OK:
-        return
-    var data: Variant = json.data
-    if data == null or not data is Dictionary:
-        return
-
-    var json_grid_cells: Variant = data.get("grid_cells", [grid_cells.x, grid_cells.y])
-    if json_grid_cells is Array:
-        var arr: Array = json_grid_cells
-        init_grid(int(arr[0]), int(arr[1]))
-    else:
-        var single: int = int(json_grid_cells)
-        init_grid(single, single)
-
-    var vertices: Dictionary = data.get("vertices", {})
-    var extent: Vector2i = CellUtil.get_diamond_extent(grid_cells)
-    for vkey in vertices:
-        var parts: PackedStringArray = vkey.split(",")
-        if parts.size() == 2:
-            var vx := int(parts[0])
-            var vz := int(parts[1])
-            if vx >= 0 and vx <= extent.x and vz >= 0 and vz <= extent.y:
-                _vertex_grid[vx][vz] = clampi(vertices[vkey], 0, MAX_HEIGHT)
-
-    var json_pins: Variant = data.get("cell_pins", {})
-    if json_pins is Dictionary:
-        for pin_key in json_pins:
-            var pin_parts: PackedStringArray = String(pin_key).split(",")
-            if pin_parts.size() != 2:
-                continue
-            var pin_cell := Vector2i(int(pin_parts[0]), int(pin_parts[1]))
-            var pin_id := _json_string(json_pins[pin_key])
-            if not pin_id.is_empty() and CellUtil.is_in_diamond(pin_cell, grid_cells):
-                _cell_pins[CellUtil.cell_key_str(pin_cell)] = pin_id
-
-    var json_corners: Variant = data.get("pin_corners", {})
-    if json_corners is Dictionary:
-        for corner_key in json_corners:
-            var corner_parts: PackedStringArray = String(corner_key).split(",")
-            if corner_parts.size() != 2:
-                continue
-            var corner_cell := Vector2i(int(corner_parts[0]), int(corner_parts[1]))
-            var corners := _json_corners(json_corners[corner_key])
-            if is_cell_pinned(corner_cell) and not corners.is_empty():
-                _stamped_corners[corner_cell] = corners
-
-    var json_land: Variant = data.get("land_types", {})
-    if json_land is Dictionary:
-        for land_key in json_land:
-            var land_parts: PackedStringArray = String(land_key).split(",")
-            if land_parts.size() != 2:
-                continue
-            var land_cell := Vector2i(int(land_parts[0]), int(land_parts[1]))
-            if not CellUtil.is_in_diamond(land_cell, grid_cells):
-                continue
-            var land_id := _json_string(json_land[land_key])
-            if not land_id.is_empty() and land_id != DEFAULT_LAND_TYPE:
-                _land_types[CellUtil.cell_key(land_cell)] = land_id
-
-    var json_layers: Variant = data.get("land_layers", {})
-    if json_layers is Dictionary:
-        for layer_key in json_layers:
-            var layer_parts: PackedStringArray = String(layer_key).split(",")
-            var layer: Variant = json_layers[layer_key]
-            if layer_parts.size() != 2 or typeof(layer) != TYPE_FLOAT:
-                continue
-            var layer_cell := Vector2i(int(layer_parts[0]), int(layer_parts[1]))
-            if CellUtil.is_in_diamond(layer_cell, grid_cells):
-                _land_layers[CellUtil.cell_key(layer_cell)] = clampi(int(layer), 0, MAX_LAND_LAYER)
-
-    var json_tags: Variant = data.get("cell_tags", {})
-    if json_tags is Dictionary:
-        for tag_key in json_tags:
-            var tag_parts: PackedStringArray = String(tag_key).split(",")
-            if tag_parts.size() != 2:
-                continue
-            if not tag_parts[0].is_valid_int() or not tag_parts[1].is_valid_int():
-                continue
-            var tag_cell := Vector2i(int(tag_parts[0]), int(tag_parts[1]))
-            var tag_id := _json_string(json_tags[tag_key])
-            if tag_id.is_empty() or not CellUtil.is_in_diamond(tag_cell, grid_cells):
-                continue
-            _cell_tags[CellUtil.cell_key_str(tag_cell)] = tag_id
+    init_grid(size.x, size.y)
+    _import_layers(path, data)
 
     # A pin without corners carries no geometry, so rebuild its object from the id.
     _restore_pinned_objects()
 
+    var extent: Vector2i = CellUtil.get_diamond_extent(grid_cells)
     for cx in extent.x:
         for cz in extent.y:
             var cell := Vector2i(cx, cz)
@@ -1554,6 +1490,72 @@ func import_from_json(path: String) -> void:
         cell_changed.emit(key, _cells[key])
 
     grid_initialized.emit()
+    return true
+
+
+## The grid size a map file asks for, or `Vector2i.ZERO` when no map may have it. A file
+## that names none gets the current one.
+func read_grid_cells(data: Dictionary) -> Vector2i:
+    if not data.has("grid_cells"):
+        return grid_cells
+    var size: Variant = data["grid_cells"]
+    var sides: Array = size if size is Array else [size, size]
+    if sides.size() != 2:
+        return Vector2i.ZERO
+    for side: Variant in sides:
+        if not side is float or side != floorf(side) or side < 1.0 or side > MAX_GRID_CELLS:
+            return Vector2i.ZERO
+    return Vector2i(int(sides[0]), int(sides[1]))
+
+
+## Reads what a map file says about single cells. Entries that make no sense are skipped,
+## with one message for all of them.
+func _import_layers(path: String, data: Dictionary) -> void:
+    var skipped := 0
+    var first := ""
+    for layer in MAP_LAYERS:
+        var entries: Variant = data.get(layer, {})
+        if not entries is Dictionary:
+            skipped += 1
+            first = layer if first.is_empty() else first
+            continue
+        for key: String in entries:
+            if not _import_value(layer, _json_cell(key), entries[key]):
+                skipped += 1
+                first = "%s %s" % [layer, key.left(40)] if first.is_empty() else first
+    if skipped > 0:
+        push_warning("TerrainSystem: skipped %d entries of %s, first: %s" % [skipped, path, first])
+
+
+## Sets one cell of a map layer. False when the value or the cell does not fit the layer.
+func _import_value(layer: String, cell: Vector2i, value: Variant) -> bool:
+    if not _is_in_layer(layer, cell):
+        return false
+    match layer:
+        "vertices" when value is float:
+            _vertex_grid[cell.x][cell.y] = int(clampf(value, 0.0, MAX_HEIGHT))
+        "land_layers" when value is float:
+            _land_layers[CellUtil.cell_key(cell)] = int(clampf(value, 0.0, MAX_LAND_LAYER))
+        "pin_corners" when is_cell_pinned(cell) and not _json_corners(value).is_empty():
+            _stamped_corners[cell] = _json_corners(value)
+        "cell_pins" when not _json_string(value).is_empty():
+            _cell_pins[CellUtil.cell_key_str(cell)] = value
+        "cell_tags" when not _json_string(value).is_empty():
+            _cell_tags[CellUtil.cell_key_str(cell)] = value
+        "land_types" when not _json_string(value).is_empty():
+            if value != DEFAULT_LAND_TYPE:
+                _land_types[CellUtil.cell_key(cell)] = value
+        _:
+            return false
+    return true
+
+
+## The vertices are the corners of the cells, so there is one more of them on each side.
+func _is_in_layer(layer: String, cell: Vector2i) -> bool:
+    if layer != "vertices":
+        return CellUtil.is_in_diamond(cell, grid_cells)
+    var corners := CellUtil.get_diamond_extent(grid_cells) + Vector2i.ONE
+    return Rect2i(Vector2i.ZERO, corners).has_point(cell)
 
 
 # ========================================
@@ -1563,6 +1565,18 @@ func import_from_json(path: String) -> void:
 
 func _make_clear(height: int) -> Dictionary:
     return {"height": height, "type": "clear", "variant": 1, "direction": "", "rotation": 0.0}
+
+
+## The cell of a "x,y" key, or one that is on no map.
+static func _json_cell(key: String) -> Vector2i:
+    var parts: PackedStringArray = key.split(",")
+    if parts.size() != 2:
+        return _NO_STAMP_CELL
+    for part in parts:
+        # More digits than any cell has would wrap around to one that exists.
+        if not part.is_valid_int() or part.length() > 4:
+            return _NO_STAMP_CELL
+    return Vector2i(int(parts[0]), int(parts[1]))
 
 
 ## String value of a JSON field, or "" for any non-string variant. Guards the
@@ -1581,7 +1595,7 @@ static func _json_corners(value: Variant) -> Array[int]:
         for height: Variant in value:
             if typeof(height) != TYPE_FLOAT:
                 return []
-            corners.append(clampi(int(height), 0, MAX_HEIGHT))
+            corners.append(int(clampf(height, 0.0, MAX_HEIGHT)))
     return corners
 
 

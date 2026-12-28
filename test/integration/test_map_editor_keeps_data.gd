@@ -41,7 +41,7 @@ func _map(extra: Dictionary = {}) -> Dictionary:
         "grid_cells": [20, 20],
         "map_size": [20, 20],
         "vertices": {},
-        "cells": {},
+        "cells": {"20,20": {"height": 9, "type": "clear"}},
         "entities": [],
         "start_locations": [],
         "visible_bounds": [5, 5, 4, 4],
@@ -174,6 +174,29 @@ func test_nothing_is_left_after_a_failed_load() -> void:
     _teardown()
 
 
+func test_nothing_is_left_after_a_refused_map() -> void:
+    _setup()
+    var entity := {"id": "TANK_OF_A_MOD", "cell": "20,20"}
+    _load(_map({"rules": RULES, "entities": [entity]}))
+    TestHelper.assert_eq((_save()["entities"] as Array).size(), 1, "the entity is on the map")
+    _load(_map({"rules": RULES, "entities": [entity], "grid_cells": [513, 20]}), OTHER)
+    var saved := _save()
+    TestHelper.assert_eq(saved["grid_cells"], [20.0, 20.0], "the size is not taken")
+    TestHelper.assert_true(not saved.has("rules"), "no key of either map")
+    TestHelper.assert_eq(saved["entities"], [], "no entity of either map")
+    _teardown()
+
+
+func test_the_cells_of_an_old_map_are_not_saved() -> void:
+    _setup()
+    _load(_map({"rules": RULES}))
+    var saved := _save()
+    TestHelper.assert_true(not saved.has("cells"), "the block is gone")
+    TestHelper.assert_eq(_ts.get_cell(CELL)["height"], 0, "and it changed nothing")
+    TestHelper.assert_true(saved.has("rules"), "the rest of the map is there")
+    _teardown()
+
+
 func test_map_settings_keep_the_unknown_keys() -> void:
     _setup()
     _load(_map({"rules": RULES}))
@@ -208,7 +231,6 @@ func test_keys_of_the_editor_come_from_the_editor() -> void:
     TestHelper.assert_eq(saved["visible_bounds"], [7.0, 5.0, 4.0, 4.0], "visible bounds")
     TestHelper.assert_eq(saved["start_locations"], [], "start locations")
     TestHelper.assert_eq(saved["entities"], [], "entities")
-    TestHelper.assert_eq((saved["cells"] as Dictionary).size(), 800, "cells of a 20x20 map")
     _teardown()
 
 
