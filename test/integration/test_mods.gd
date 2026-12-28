@@ -548,6 +548,27 @@ func test_version_warning_names_only_mods_that_are_used() -> void:
     _teardown()
 
 
+## In a terminal they could delete lines, or look like messages of the game.
+func test_messages_have_no_control_characters() -> void:
+    _setup()
+    var hostile := "\\u001b[2K\\u0007\\u202e\\u2028\\u007f"
+    for lines: String in [
+        'name = "Tänk%s"\ngame_version = "999.0"' % hostile,
+        'name = "Tänk"\ngame_version = "%s"' % hostile,
+        'name = "Tänk"\n"field\\n%s" = 1' % hostile,
+    ]:
+        _cost_mod("a_mod", 5, lines)
+        var said := _start_game()
+        TestHelper.assert_eq(said.size(), 1, "one message: %s" % [said])
+        var text := "".join(said)
+        TestHelper.assert_true(text.contains("Tänk") or text.contains("field"), "readable")
+        for i in text.length():
+            var code := text.unicode_at(i)
+            var is_control := code < 32 or code in [0x7F, 0x202E, 0x2028]
+            TestHelper.assert_true(not is_control, "%d in %s" % [code, text.c_escape()])
+    _teardown()
+
+
 ## Every mod would be compared with nonsense otherwise.
 func test_version_of_the_game_can_be_read() -> void:
     var version: String = ProjectSettings.get_setting("application/config/version")
