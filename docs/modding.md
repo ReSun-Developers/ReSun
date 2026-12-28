@@ -53,8 +53,8 @@ build_speed = 0.9
 
 [rules.entities.GDI_LIGHT_INFANTRY]
 cost = 100
-weapons = ["Vulcan"]                    # the id of a weapon
-prerequisite = { _add = ["GDI_RADAR"] } # a plain list replaces the old one
+weapons = ["Vulcan"]                              # the id of a weapon
+prerequisite_necessary = { _add = ["GDI_RADAR"] } # a plain list replaces the old one
 
 [rules.weapons.Vulcan]
 damage = 12
