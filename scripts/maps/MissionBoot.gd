@@ -58,9 +58,18 @@ func _arm_scripting(mission: Mission) -> void:
 
 
 ## Loads an optional `<map_basename>_triggers.tres` TriggerSet overlay next to
-## the mission map. Absent returns an empty overlay.
+## the mission map. Absent returns an empty overlay. Only a map of the game itself
+## has one: a script in a resource runs as soon as it is loaded, and any other map
+## can come from anybody.
 func _load_overlay(mission: Mission) -> Array:
-    var overlay_path: String = mission.map_path.get_basename() + "_triggers.tres"
+    var map_path: String = mission.map_path.simplify_path()
+    var overlay_path: String = map_path.get_basename() + "_triggers.tres"
+    # A simplified path keeps only the ".." that lead out of the game.
+    if not map_path.begins_with("res://") or map_path.contains(".."):
+        # Not ResourceLoader.exists(): it reads a .remap file, which can hold a script too.
+        if FileAccess.file_exists(overlay_path):
+            push_warning("MissionBoot: skipped %s, its map is not part of the game" % overlay_path)
+        return []
     if not ResourceLoader.exists(overlay_path):
         return []
     var trigger_set := load(overlay_path) as TriggerSet

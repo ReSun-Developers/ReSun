@@ -298,8 +298,9 @@ func _show_inspection(entity: Node3D) -> void:
                     continue
                 var usage: int = prop.get("usage", 0)
                 if usage & PROPERTY_USAGE_STORAGE:
-                    var value = child.get(prop_name)
-                    text += "  %s = %s\n" % [prop_name, str(value)]
+                    # A value can come from a map, and an image tag would load its path.
+                    var value := str(child.get(prop_name)).replace("[", "[lb]")
+                    text += "  %s = %s\n" % [prop_name, value]
             text += "\n"
 
     if text.is_empty():
