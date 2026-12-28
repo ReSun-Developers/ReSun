@@ -658,11 +658,12 @@ func _players_for_house(house: String) -> Array[int]:
 func _on_deadline(key: String) -> void:
     if not key.begins_with("time:"):
         return
-    var parts := key.split(":")
-    if parts.size() != 3:
+    # The id of a trigger can contain a ":" as well.
+    var parts := key.trim_prefix("time:").rsplit(":", true, 1)
+    if parts.size() != 2:
         return
-    var id := parts[1]
-    var index := parts[2].to_int()
+    var id := parts[0]
+    var index := parts[1].to_int()
     if not _rt.has(id) or bool(_rt[id]["destroyed"]):
         return
     var ready: Dictionary = _time_ready.get(id, {})

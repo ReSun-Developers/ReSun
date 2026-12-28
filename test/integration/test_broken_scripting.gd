@@ -393,3 +393,19 @@ func test_actions_on_an_object_that_is_gone_do_nothing() -> void:
             tank.free()
     )
     TestHelper.assert_eq(shown, ["good"] as Array[String], "the rest of its actions runs")
+
+
+## The original game has no such ids, but anybody can write one.
+func test_a_time_event_reaches_a_trigger_with_a_colon_in_its_id() -> void:
+    var triggers: Array = []
+    for id in ["wave", "wave:1", "time:2:0", ":", "a::"]:
+        var trigger := _trigger(id, id)
+        trigger["events"] = [{"id": 7, "params": []}, {"id": 13, "params": [1]}]
+        triggers.append(trigger)
+    var second := MatchClock.TICKS_PER_SECOND
+    TestHelper.assert_eq(
+        _shown_with(JSON.stringify(_map(triggers))), [] as Array[String], "not at once"
+    )
+    var shown := _shown_after(func() -> void: pass, second + 1)
+    var ids: Array[String] = [":", "a::", "time:2:0", "wave", "wave:1"]
+    TestHelper.assert_eq(shown, ids, "each of them after a second")
