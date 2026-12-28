@@ -73,6 +73,9 @@ func test_everybody_below_the_wave_is_hurt_but_not_the_shooter() -> void:
     var infantry := _put(EntityData.EntityType.INFANTRY, Vector2i(52, 50), 1, "none")
     var own_kind := _same_kind(_unit(Vector2i(53, 50), 0))
     var enemy_kind := _same_kind(_unit(Vector2i(54, 50), 1))
+    # It is safe from its own kind only.
+    var other_kind := _same_kind(_unit(Vector2i(54, 50), 0))
+    (other_kind.get_node("StatsComponent") as StatsComponent).id = "TEST_THING"
     var wall := _put(
         EntityData.EntityType.BUILDING, Vector2i(55, 50), 0, "concrete", Vector3.ZERO, true
     )
@@ -85,6 +88,7 @@ func test_everybody_below_the_wave_is_hurt_but_not_the_shooter() -> void:
     TestHelper.assert_eq(_taken(infantry), _taken(own), "everybody in a cell")
     TestHelper.assert_eq(_taken(own_kind), 0, "a Disruptor does not hurt those of its player")
     TestHelper.assert_true(_taken(enemy_kind) > 0, "but those of the enemy")
+    TestHelper.assert_true(_taken(other_kind) > 0, "and another immune kind of its player")
     TestHelper.assert_true(_taken(wall) > 0, "walls")
     TestHelper.assert_true(_taken(target) > 0, "target")
     TestHelper.assert_eq([_taken(beside), _taken(behind)], [0, 0], "beside and behind it")
