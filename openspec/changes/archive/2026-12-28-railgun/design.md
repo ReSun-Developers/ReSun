@@ -23,6 +23,7 @@ OpenTS (GPL-3) was read for behaviour only; no code was taken from it. Its railg
 - **Height.** A unit counts when its feet are at most 0.5 units above and 2.5 below the line. A high bridge is more than 3 units above the ground, so the deck and the ground below it stay apart, and so do aircraft.
 - **Not above the units next to the shooter.** The original spares units in the first third of the way of the Mammoth Mk. II, see above. Here the height of the muzzle depends on the model, and only half a cell to the sides counts, so these units are hit.
 - **Targets aboard a transport** are let go. They have no place in the world, and the line went to the middle of the map.
+- **Invisible lights** have the strength of the original, 6000 and 1000 instead of 1. The first shot across one would put it out.
 - **Walls** are structures here, not overlays. `is_wall` lets the shot pass over them. A wall that is the target is hit.
 - **`ALTERNATE`.** The model has two rails and `Burst=1`. Firing them in turn keeps both in use and the damage right.
 - **One strand and its opposite.** A single thin curve is hard to see at the default zoom; the second one makes the spiral readable.

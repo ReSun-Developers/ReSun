@@ -297,6 +297,32 @@ func test_target_that_boards_a_transport_is_let_go() -> void:
     _teardown()
 
 
+## Maps are lit by structures that nobody sees. With their strength of 1 the first shot
+## across one turned its light off.
+func test_shot_across_an_invisible_light_does_not_put_it_out() -> void:
+    _setup()
+    for id: String in _ef._entity_cache:
+        if not id.begins_with("CIV_INVISIBLE_") and not id.begins_with("CIV_NEGATIVE_"):
+            continue
+        var lamp: Node3D = _ef.spawn(
+            id,
+            {
+                "world_pos": CellUtil.cell_to_world(Vector2i(52, 50)),
+                "player_id": -1,
+                "parent": _root
+            }
+        )
+        var combat := _shooter(_weapon("mechrailgun"))
+        var target := _unit(TO, 1)
+        _fire(combat, target)
+        TestHelper.assert_eq(_taken(target), 200, "the shot hits")
+        var health := lamp.get_node("HealthComponent") as HealthComponent
+        TestHelper.assert_true(health.current_health > 0, "%s is still there" % id)
+        for node: Node in [lamp, target, combat.get_parent()]:
+            node.free()
+    _teardown()
+
+
 func test_rank_of_the_shooter_raises_the_damage() -> void:
     _setup()
     var combat := _shooter(_weapon("mechrailgun"))
