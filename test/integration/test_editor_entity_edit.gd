@@ -154,6 +154,27 @@ func test_r_turns_the_selected_units_and_that_is_saved() -> void:
     _teardown()
 
 
+## Overlay is aligned to the grid. A box around units in a resource field has it in the selection.
+func test_r_does_not_turn_overlay_or_structures() -> void:
+    var bridge := {"id": "RAIL_BRIDGE_END", "cell": "22,20"}
+    var crystal := {"id": "TIBERIUM_GREEN_08", "cell": "18,20"}
+    var plant := {"id": "GDI_POWER_PLANT", "cell": "20,23", "rotation_y": 90}
+    _setup([SOLDIER, bridge, crystal, plant])
+    _select("20,20")
+    for cell: String in ["22,20", "18,20", "20,23"]:
+        var comp := _node(cell).get_node("EditorSelectComponent") as EditorSelectComponent
+        _editor._entity_selector._selected_components.append(comp)
+    _press(KEY_R)
+    _editor._entity_selector.refresh_slope_tilt()
+    _assert_yaw("20,20", 45.0, "the unit turns")
+    for cell: String in ["22,20", "18,20", "20,23"]:
+        _assert_yaw(cell, 0.0, "%s stays" % cell)
+    TestHelper.assert_true(not _reload("18,20").has("rotation_y"), "no angle is saved for it")
+    TestHelper.assert_eq(_controls("OptionButton").size(), 1, "the panel offers only the player")
+    TestHelper.assert_eq(_reload("20,23").get("rotation_y"), 90.0, "what the map had stays")
+    _teardown()
+
+
 func test_a_turned_unit_keeps_its_facing_when_the_ground_changes() -> void:
     _setup([SOLDIER])
     _select("20,20")

@@ -10,6 +10,7 @@ The properties panel wrote facing and player next to the entity's map data and n
 - A new player also sets the house of an entity that has one, because the house wins when the map is loaded.
 - Maximum health, power, cost and tech level are shown, but not editable. Changing a type per map is #642.
 - R and Backspace no longer act on the selection while somebody types into a text field.
+- Structures and overlay do not turn, neither with R nor in the panel.
 - The minimap shows a dot per entity in the color of its owner.
 
 ## Impact

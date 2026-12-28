@@ -4,6 +4,7 @@ extends PanelContainer
 ## Dynamically shows fields based on which components the selected entity has.
 
 const EditorSaveLoad := preload("res://scripts/editor/EditorSaveLoad.gd")
+const EntitySelector := preload("res://scripts/editor/EntitySelector.gd")
 
 const ROTATION_NAMES: Array[String] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 const ROTATION_VALUES: Array[float] = [0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0]
@@ -122,7 +123,7 @@ func _build_rotation_field() -> void:
     var entity_data := EntityFactory.get_entity_data(entity_id)
     if not entity_data:
         return
-    if entity_data.entity_type == EntityData.EntityType.BUILDING:
+    if not EntitySelector.can_turn(entity_data):
         return
 
     var section := Label.new()

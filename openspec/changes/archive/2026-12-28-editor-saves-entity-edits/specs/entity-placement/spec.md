@@ -1,11 +1,15 @@
 ## ADDED Requirements
 
 ### Requirement: Editing a placed entity
-The properties panel of the map editor SHALL show the facing, player and current health that the map holds for the selected entity, and SHALL write a change of them into the entity's map data, so that it survives saving and loading. An angle or owner without an entry in the list SHALL show as empty. The R key SHALL turn every selected entity except structures by 45 degrees, and that SHALL be saved too. Keys SHALL NOT act on the selection while a text field has the focus. The panel SHALL NOT offer values as editable that a map cannot hold.
+The properties panel of the map editor SHALL show the facing, player and current health that the map holds for the selected entity, and SHALL write a change of them into the entity's map data, so that it survives saving and loading. An angle or owner without an entry in the list SHALL show as empty. The R key SHALL turn every selected entity by 45 degrees, and that SHALL be saved too. Structures and overlay (resources, walls, bridges, tracks) are aligned to the grid: they SHALL NOT turn, and the panel SHALL NOT offer a facing for them. Keys SHALL NOT act on the selection while somebody types into a text field. The panel SHALL NOT offer values as editable that a map cannot hold.
 
 #### Scenario: Facing
 - **WHEN** a unit is turned in the panel or with R, and the map is saved and loaded again
 - **THEN** the unit has the new facing and the panel shows it
+
+#### Scenario: A field of units and crystals
+- **WHEN** units, a resource and a bridge are selected together and R is pressed
+- **THEN** only the units turn
 
 #### Scenario: Player of an entity with a house
 - **WHEN** an entity with `house_id = "GDI"` gets Player 1 in the panel, and house 1 is Nod
