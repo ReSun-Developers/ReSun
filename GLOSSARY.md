@@ -150,6 +150,7 @@ are 45°-rotated rectangles, i.e. diamonds.
 | `smudge` | Editor-placed cosmetic ground stain (burns/scorch) sourced from `entities/smudge/`. | games/ts/entities/smudge/ |
 | cell pin | Cliff-stamp overlay: cell → `TerrainObject` id. A pinned cell renders its pinned object, locks its vertices against height edits, and persists as `cell_pins`, with the corner heights of its stamp as `pin_corners`. Stamp + lock + delete via one mechanism. | [terrain-cell-pins](openspec/changes/editor-foundations/specs/terrain-cell-pins/spec.md) · scripts/core/TerrainSystem.gd |
 | cell tag | Sparse overlay binding a map cell to an opaque mission tag id; a tag id may cover many cells (a region). Queried by the trigger engine and persisted as `cell_tags`. Storage only — trigger evaluation is separate. | [terrain-cell-tags](openspec/changes/add-celltags-subsystem/specs/terrain-cell-tags/spec.md) · scripts/core/TerrainSystem.gd |
+| cell run | One entry of a map file for a run of cells with y going up: `"18,17": "1 2*2 1"`. Used by all keys with a value per cell since map version 5. | [map-loader](openspec/specs/map-loader/spec.md) · scripts/core/CellRuns.gd |
 | asset browser | Standalone dev tool (`scenes/AssetBrowser.tscn`, Run Scene / F6) browsing a game's visual + audio assets by category, with a preview-owned camera (zoom + free/auto/90° rotation). Non-visual data categories are out of scope (#410). | [asset-browser](openspec/specs/asset-browser/spec.md) · #409 |
 
 ## Resources & Economy
