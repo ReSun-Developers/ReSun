@@ -7,7 +7,7 @@ Canonical terms live in `GLOSSARY.md`; `openspec/specs/` is authoritative. All c
 ## Source map
 - `scripts/core/` — engine-level systems and **all 29 autoloads**. `GameContext` MUST stay first (resolves active game; consumers pull it in their own `_ready()`).
 - `scripts/components/` — ~29 reusable entity behaviors (Health, Combat, Movement, Harvest, Transport, Power, Vision, ...).
-- `scripts/data/` — Resource class hierarchy: `EntityData` base -> `WeaponData`, `ArtData`, `WarheadData`, `ProjectileData`, `PlayerData`, `GlobalRules`, `MapConfig`/`MapOverride`.
+- `scripts/data/` — Resource class hierarchy: `EntityData` base -> `WeaponData`, `ArtData`, `WarheadData`, `ProjectileData`, `PlayerData`, `GlobalRules`, `MapConfig`.
 - `scripts/entities/` — `EntityFactory`, `EntityPlacer` autoloads.
 - `scripts/buildings/`, `scripts/production/`, `scripts/economy/`, `scripts/ui/`, `scripts/hud/`, `scripts/editor/`, `scripts/maps/`.
 - `games/<id>/` — per-game content tree: `game.tres`, `global_rules.tres`, `entities/`, `art/`, `audio/`, owned `assets/`.
