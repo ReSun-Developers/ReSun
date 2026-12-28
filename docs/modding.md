@@ -110,7 +110,7 @@ id = "heavy_titan"
 name = "Heavy Titan"
 version = "1.0"
 games = ["ts"] # without it: every game
-game_version = "0.1" # only for the reader
+game_version = "0.1" # version of the game that it was made for
 authors = ["Somebody"]
 license = "CC0"
 dependencies = []          # mods that have to be there, they come first
@@ -136,6 +136,7 @@ damage = 90
 - A new entry has the values that its parent has after this mod. The order in the files does not matter, and the parent can be a new entry as well.
 - **Order**, the later one wins for each value: the game, mods, tweaks, map, mission. The log names both mods when two change the same value.
 - **Order of the mods:** what a mod depends on comes first, then `order = ["one", "another"]` in `user://mods/order.toml`, then the ids by the alphabet.
+- **Version of the game:** a mod whose `game_version` is newer than the game is loaded all the same, with one warning in the log. The parts of a version are numbers: 0.10 is newer than 0.9, and 0.1 is the same as 0.1.0. Texts such as `"0.2-beta"` are no versions.
 - A mod is only text. Scripts, scenes and resources in its folder are ignored.
 
 ## All values of the game

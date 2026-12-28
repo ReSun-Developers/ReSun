@@ -412,6 +412,150 @@ func test_conflict_with_a_mod_that_is_left_out() -> void:
     _teardown()
 
 
+## What the log says about a mod with this line in its mod.toml, in a game of `version`.
+func _said_about_version(line: String, version: String) -> Array[String]:
+    var setting := "application/config/version"
+    var real: Variant = ProjectSettings.get_setting(setting)
+    ProjectSettings.set_setting(setting, version)
+    _cost_mod("a_mod", 5, 'name = "Big Tanks"\n' + line)
+    var said := _start_game()
+    ProjectSettings.set_setting(setting, real)
+    TestHelper.assert_eq(_data(SOLDIER).cost, 5, "loaded with %s" % line.left(60))
+    return said
+
+
+func test_mod_for_a_newer_version_of_the_game() -> void:
+    _setup()
+    for versions: Array in [
+        ["0.2.0", "0.1.0"],
+        ["0.10.0", "0.9.0"],
+        ["1", "0.99.99"],
+        ["0.1.0.1", "0.1.0"],
+        ["0.1.1", "0.1"],
+        ["2.0", "1.9.9"],
+    ]:
+        var newer: String = versions[0]
+        var older: String = versions[1]
+        TestHelper.assert_eq(
+            _said_about_version('game_version = "%s"' % newer, older),
+            (
+                [
+                    (
+                        'mod a_mod: "Big Tanks" is made for version %s of the game, ' % newer
+                        + "and this is only %s" % older
+                    )
+                ]
+                as Array[String]
+            ),
+            "%s in %s" % [newer, older]
+        )
+        for version: String in [older, newer]:
+            var said := _said_about_version('game_version = "%s"' % older, version)
+            TestHelper.assert_eq(said, [] as Array[String], "%s in %s" % [older, version])
+    for same: Array in [["0.1", "0.1.0"], ["0.1.0.0", "0.1"], ["0.01.0", "0.1.0"]]:
+        var said := _said_about_version('game_version = "%s"' % same[0], same[1])
+        TestHelper.assert_eq(said, [] as Array[String], "%s is %s" % same)
+    for line: String in ["", 'game_version = ""']:
+        TestHelper.assert_eq(_said_about_version(line, "0.1.0"), [] as Array[String], "none")
+    _teardown()
+
+
+## Everything that is reported as a warning or an error, also by the engine.
+class ReportLog:
+    extends Logger
+    var count: int = 0
+
+    func _log_error(
+        _function: String,
+        _file: String,
+        _line: int,
+        _code: String,
+        _rationale: String,
+        _editor_notify: bool,
+        _error_type: int,
+        _script_backtraces: Array[ScriptBacktrace]
+    ) -> void:
+        count += 1
+
+
+func test_mod_with_a_version_that_cannot_be_read() -> void:
+    _setup()
+    var errors := ReportLog.new()
+    OS.add_logger(errors)
+    for version: String in [
+        "new",
+        "v0.2",
+        "0.2-beta",
+        "0..2",
+        ".2",
+        "0.2.",
+        "-1.0",
+        "+1",
+        "0.2\\n",
+        " ",
+        "٣",
+        "9".repeat(30),
+        # TomlFile takes texts of up to 20000 characters.
+        "9".repeat(19000),
+        "1.".repeat(9000) + "1",
+    ]:
+        errors.count = 0
+        var said := _said_about_version('game_version = "%s"' % version, "0.1.0")
+        var what := version.left(20)
+        TestHelper.assert_eq(said.size(), 1, "%s: one message, %s" % [what, said])
+        TestHelper.assert_eq(errors.count, 1, "%s: and none of the engine" % what)
+        var start := 'mod a_mod: "Big Tanks": game_version: expected a version like 0.1.0, got "'
+        var text := "".join(said)
+        TestHelper.assert_true(text.begins_with(start), "%s: %s" % [what, text.left(200)])
+        TestHelper.assert_true(text.length() < 200 and not text.contains("\n"), "%s: short" % what)
+    OS.remove_logger(errors)
+    for value: String in ["0.2", "2", "true", '["0.2"]', "{major = 1}"]:
+        var said := _said_about_version("game_version = " + value, "0.1.0")
+        TestHelper.assert_eq(said.size(), 1, "%s: one message" % value)
+        TestHelper.assert_true(
+            "".join(said).begins_with("a_mod/mod.toml: game_version: expected a text"), str(said)
+        )
+    _teardown()
+
+
+func test_version_warning_names_only_mods_that_are_used() -> void:
+    _setup()
+    var newer := 'game_version = "999.0"\n'
+    _cost_mod("no_name", 5, newer)
+    _cost_mod("line_name", 5, newer + 'name = "A\\nB%s"' % "x".repeat(1000))
+    _cost_mod("other_game", 6, newer + 'games = ["ra2"]')
+    _cost_mod("z_needs", 6, newer + 'dependencies = ["missing"]')
+    var said := _start_game()
+    var tail := (
+        " is made for version 999.0 of the game, and this is only %s"
+        % ProjectSettings.get_setting("application/config/version")
+    )
+    (
+        TestHelper
+        . assert_eq(
+            said,
+            (
+                [
+                    "mod z_needs: left out, it needs the mod missing",
+                    'mod line_name: "A\\nB%s' % "x".repeat(55) + tail,
+                    'mod no_name: "no_name"' + tail,
+                ]
+                as Array[String]
+            ),
+            "one message each, in one line"
+        )
+    )
+    _teardown()
+
+
+## Every mod would be compared with nonsense otherwise.
+func test_version_of_the_game_can_be_read() -> void:
+    var version: String = ProjectSettings.get_setting("application/config/version")
+    TestHelper.assert_true(version.split(".").size() >= 2, "it has parts: %s" % version)
+    for part in version.split("."):
+        TestHelper.assert_true(part.is_valid_int(), "%s is a number" % part)
+
+
 func test_mistakes_in_a_mod() -> void:
     _setup()
     _mod(
