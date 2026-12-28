@@ -69,7 +69,9 @@ func _make_scene() -> PackedScene:
     return ps
 
 
-func _make_animated_scene(anim_name: String, length: float = 1.0) -> PackedScene:
+func _make_animated_scene(
+    anim_name: String, length: float = 1.0, material: Material = null
+) -> PackedScene:
     var root := Node3D.new()
     root.name = "ClipModel"
     var ap := AnimationPlayer.new()
@@ -81,6 +83,14 @@ func _make_animated_scene(anim_name: String, length: float = 1.0) -> PackedScene
     ap.add_animation_library("", lib)
     root.add_child(ap)
     ap.owner = root
+    if material:
+        var surface: MeshInstance3D = MeshInstance3D.new()
+        surface.name = "Surface"
+        var box: BoxMesh = BoxMesh.new()
+        box.material = material
+        surface.mesh = box
+        root.add_child(surface)
+        surface.owner = root
     var ps := PackedScene.new()
     ps.pack(root)
     root.free()
@@ -631,6 +641,129 @@ func test_buildup_hides_and_reveals():
     BatchLoader._cache.erase(base)
     BatchLoader._cache.erase(buildup_path)
     ctx[0].free()
+
+
+func _running_clip(entry: AnimClipData, remappable: bool = false) -> ArtComponent:
+    var base: String = "res://__art_shading_base__.tscn"
+    BatchLoader._cache[base] = _make_scene()
+    var entity: Node3D = Node3D.new()
+    if remappable:
+        var stats: StatsComponent = StatsComponent.new()
+        stats.name = "StatsComponent"
+        stats.player_id = -1
+        entity.add_child(stats)
+    var comp: ArtComponent = _make_component(entity)
+    var data: EntityData = _make_data(base)
+    data.art_data.animations = [entry]
+    data.art_data.is_remappable = remappable
+    comp.configure(data)
+    BatchLoader._cache.erase(base)
+    (Engine.get_main_loop() as SceneTree).root.add_child(entity)
+    if entry.role == AnimClipData.Role.BUILDUP:
+        comp.play_buildup()
+    return comp
+
+
+func test_buildup_shading_is_opt_in_per_clip() -> void:
+    var path: String = "res://__art_shading__.tscn"
+    var source: StandardMaterial3D = StandardMaterial3D.new()
+    BatchLoader._cache[path] = _make_animated_scene("assemble", 2.0, source)
+    var shaded: AnimClipData = _make_clip(AnimClipData.Role.BUILDUP, path)
+    shaded.buildup_shading = BuildupShading.new()
+    shaded.buildup_shading.grain_size = 3.0
+    shaded.buildup_shading.noise_strength = 0.125
+    shaded.buildup_shading.color_start = 0.25
+    shaded.buildup_shading.color_end = 0.75
+    var comp: ArtComponent = _running_clip(shaded)
+    var mesh: MeshInstance3D = comp.get_node("ClipModel/Surface")
+    var material: ShaderMaterial = mesh.get_active_material(0) as ShaderMaterial
+    TestHelper.assert_true(material != null, "an opted-in buildup renders with the shader")
+    if material:
+        TestHelper.assert_eq(material.get_shader_parameter("grain_size"), 3.0)
+        TestHelper.assert_eq(material.get_shader_parameter("noise_strength"), 0.125)
+        TestHelper.assert_eq(material.get_shader_parameter("color_start"), 0.25)
+        TestHelper.assert_eq(material.get_shader_parameter("color_end"), 0.75)
+
+    var plain: AnimClipData = _make_clip(AnimClipData.Role.BUILDUP, path)
+    var active: AnimClipData = _make_clip(AnimClipData.Role.ACTIVE, path)
+    active.buildup_shading = shaded.buildup_shading
+    var messages: MessageCounter = MessageCounter.new("AnimationPlayer has no current animation")
+    OS.add_logger(messages)
+    for entry: AnimClipData in [plain, active]:
+        var other: ArtComponent = _running_clip(entry)
+        var surface: MeshInstance3D = other.get_node("ClipModel/Surface")
+        TestHelper.assert_true(surface.is_visible_in_tree(), "the other clip is on display")
+        TestHelper.assert_eq(surface.get_active_material(0), source, "original material retained")
+        other.get_parent().free()
+    OS.remove_logger(messages)
+    TestHelper.assert_eq(messages.errors, 0, "starting the active clip needs no previous pose")
+    comp.get_parent().free()
+    BatchLoader._cache.erase(path)
+
+
+func test_buildup_shading_keeps_the_team_mask_on_owner_change() -> void:
+    var path: String = "res://__art_shading_mask__.tscn"
+    var mask: Image = Image.create(4, 4, false, Image.FORMAT_RGBA8)
+    mask.fill(Color(1.0, 1.0, 1.0, 0.5))
+    var source: StandardMaterial3D = StandardMaterial3D.new()
+    source.albedo_texture = ImageTexture.create_from_image(mask)
+    BatchLoader._cache[path] = _make_animated_scene("assemble", 2.0, source)
+    var entry: AnimClipData = _make_clip(AnimClipData.Role.BUILDUP, path)
+    entry.buildup_shading = BuildupShading.new()
+    var comp: ArtComponent = _running_clip(entry, true)
+    var mesh: MeshInstance3D = comp.get_node("ClipModel/Surface")
+    var player: AnimationPlayer = comp.get_node("ClipModel/AnimationPlayer")
+    var stats: StatsComponent = comp.get_parent().get_node("StatsComponent")
+    player.seek(1.5, true)
+    var neutral: float = TeamColor.for_player(-1)
+    TestHelper.assert_true(
+        neutral != TeamColor.for_player(0), "the new owner has a distinct colour"
+    )
+    TestHelper.assert_eq(mesh.get_instance_shader_parameter("team_color"), neutral)
+    stats.player_id = 0
+    TestHelper.assert_eq(mesh.get_instance_shader_parameter("team_color"), TeamColor.for_player(0))
+    var material: ShaderMaterial = mesh.get_active_material(0) as ShaderMaterial
+    TestHelper.assert_eq(material.get_shader_parameter("base_texture"), source.albedo_texture)
+    TestHelper.assert_eq(material.get_shader_parameter("buildup_progress"), 0.75)
+    comp.get_parent().free()
+    BatchLoader._cache.erase(path)
+
+
+func test_buildup_shading_follows_each_player_in_both_directions() -> void:
+    var path: String = "res://__art_shading_progress__.tscn"
+    BatchLoader._cache[path] = _make_animated_scene("assemble", 2.0, StandardMaterial3D.new())
+    var entry: AnimClipData = _make_clip(AnimClipData.Role.BUILDUP, path)
+    entry.buildup_shading = BuildupShading.new()
+    entry.speed_scale = 2.0
+    var a: ArtComponent = _running_clip(entry)
+    var b: ArtComponent = _running_clip(entry)
+    var first: AnimationPlayer = a.get_node("ClipModel/AnimationPlayer")
+    var second: AnimationPlayer = b.get_node("ClipModel/AnimationPlayer")
+    var left: ShaderMaterial = (
+        a.get_node("ClipModel/Surface").get_active_material(0) as ShaderMaterial
+    )
+    var right: ShaderMaterial = (
+        b.get_node("ClipModel/Surface").get_active_material(0) as ShaderMaterial
+    )
+    TestHelper.assert_true(left != null and right != null, "both buildings use buildup shading")
+    if left and right:
+        first.seek(0.5, true)
+        second.seek(1.5, true)
+        TestHelper.assert_eq(left.get_shader_parameter("buildup_progress"), 0.25)
+        TestHelper.assert_eq(right.get_shader_parameter("buildup_progress"), 0.75)
+        first.advance(0.25)
+        TestHelper.assert_eq(left.get_shader_parameter("buildup_progress"), 0.5)
+        first.play_backwards("assemble")
+        first.seek(2.0, true)
+        TestHelper.assert_eq(left.get_shader_parameter("buildup_progress"), 1.0)
+        first.advance(0.125)
+        TestHelper.assert_eq(left.get_shader_parameter("buildup_progress"), 0.875)
+        first.seek(0.0, true)
+        TestHelper.assert_eq(left.get_shader_parameter("buildup_progress"), 0.0)
+        TestHelper.assert_eq(right.get_shader_parameter("buildup_progress"), 0.75)
+    a.get_parent().free()
+    b.get_parent().free()
+    BatchLoader._cache.erase(path)
 
 
 # --- Review-fix regressions --------------------------------------------------

@@ -117,6 +117,26 @@ than the role, and `speed_scale` changes the speed.
 Animated units always use the team-colour shader, also without a mask, so their material must be opaque and
 follow the rules below. Each clip change blends over about 0.13 seconds.
 
+## Buildup shading
+
+In the structure's `ArtData`, select the `BUILDUP` entry in **Animations**. Assign **New BuildupShading**
+to **Buildup Shading**. Clear the field to turn the effect off for this clip. Other roles ignore it.
+
+The default grain stays fixed on the moving parts. Surface detail appears while the structure is grey.
+Colour then fades in linearly from halfway through the clip to 90% complete. Selling or undeploying
+runs the same effect backwards.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `noise_strength` | 0.28 | Set to 0 for smooth grey. |
+| `grain_size` | 2.0 | Double the value to double the grain width in texture space. |
+| `color_start` | 0.5 | Fraction of the clip where colour starts to appear. |
+| `color_end` | 0.9 | Fraction where full colour returns. Set both fractions equal for an instant change. |
+
+Use opaque materials following the [material contract](#material). The effect leaves transparent
+surfaces, custom shaders and whole-mesh material overrides alone. Each enabled clip instance gets
+a separate material per source material and shares the original textures.
+
 ## Factory doors
 
 The door of a factory is a GLB of its own with the role `DOOR`. Its rest pose is the closed door, from the

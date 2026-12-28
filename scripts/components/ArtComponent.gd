@@ -716,6 +716,12 @@ func _build_clips() -> void:
         if record.is_empty():
             continue
         record["anim_name"] = _configure_player(record.get("player"), entry)
+        if (
+            entry.role == AnimClipData.Role.BUILDUP
+            and entry.buildup_shading != null
+            and not record["anim_name"].is_empty()
+        ):
+            entry.buildup_shading.apply(record["node"], record["player"])
         if entry.has_damaged_model():
             var damaged := _instantiate_clip(entry, entry.damaged_model_path)
             if not damaged.is_empty():
@@ -950,7 +956,9 @@ func _set_player_running(player: AnimationPlayer, anim_name: String, running: bo
     if running:
         if player.is_playing():
             return
-        var position := player.current_animation_position
+        var position: float = 0.0
+        if not player.assigned_animation.is_empty():
+            position = player.current_animation_position
         player.play(anim_name)
         if position > 0.0:
             player.seek(position, true)
