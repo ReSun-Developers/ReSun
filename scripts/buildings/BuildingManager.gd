@@ -12,8 +12,6 @@ var current_building_type: EntityData = null
 var _buildings: Array[Dictionary] = []
 var exiting_build_mode: bool = false
 
-var building_types: Array[EntityData] = []
-
 var _preview: Node3D = null
 var _building_preview: Node3D = null
 var _grid_overlay: PlacementGridOverlay = null
@@ -22,7 +20,6 @@ var _section_previews: Dictionary[Vector2i, Node3D] = {}
 
 
 func _ready() -> void:
-    _load_building_types()
     _create_preview()
     EntityFactory.spawned.connect(_on_entity_spawned)
 
@@ -81,13 +78,6 @@ func _on_structure_opened(building_node: Node3D) -> void:
 ## so a previous match's buildings do not accumulate on top of the new set.
 func clear_registry() -> void:
     _buildings.clear()
-
-
-func _load_building_types() -> void:
-    var all_buildings := EntityFactory.get_all_by_type(EntityData.EntityType.BUILDING)
-    for data in all_buildings:
-        if data.buildable:
-            building_types.append(data)
 
 
 func _process(_delta: float) -> void:

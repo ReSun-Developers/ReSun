@@ -45,6 +45,12 @@ static func read_scripting(path: String) -> Dictionary:
     return out
 
 
+## The rules patch of a map JSON file, empty when it has none.
+static func read_rules(path: String) -> Dictionary:
+    var json: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+    return {"source": path, "rules": json.get("rules", {}) if json is Dictionary else {}}
+
+
 static func load_map_into(path: String, parent: Node) -> Array[Dictionary]:
     var file := FileAccess.open(path, FileAccess.READ)
     if not file:

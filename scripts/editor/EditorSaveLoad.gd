@@ -3,6 +3,9 @@ extends Node
 ## The open map is about to go away, its entities are still valid.
 signal map_closing
 
+## Another map is open, or none: `is_buildable()` may answer differently.
+signal map_changed
+
 ## Above this a float no longer holds every whole number.
 const MAX_EXACT_INT: float = 9007199254740992.0
 
@@ -119,12 +122,50 @@ func clear_map() -> void:
     editor._painted_entities.clear()
     _other_entities.clear()
     _loaded_map = {}
+    map_changed.emit()
+
+
+## Whether an entity type can be built on the open map: what the map says, or the game.
+func is_buildable(entity_id: String) -> bool:
+    var of_game: bool = EntityFactory.get_entity_data(entity_id).buildable
+    var of_map: Variant = _table(_table(_table(_loaded_map, "rules"), "entities"), entity_id).get(
+        "buildable"
+    )
+    return of_map if of_map is bool else of_game
+
+
+## Lets the open map change whether a type can be built. The map names only what differs from
+## the game, see RulesPatch.
+func set_buildable(entity_id: String, buildable: bool) -> void:
+    var rules := _table(_loaded_map, "rules")
+    var entities := _table(rules, "entities")
+    var fields := _table(entities, entity_id)
+    fields.erase("buildable")
+    if buildable != EntityFactory.get_entity_data(entity_id).buildable:
+        fields["buildable"] = buildable
+    _put(entities, entity_id, fields)
+    _put(rules, "entities", entities)
+    _put(_loaded_map, "rules", rules)
+
+
+## The table under `key`, empty when there is none.
+static func _table(parent: Dictionary, key: String) -> Dictionary:
+    var value: Variant = parent.get(key)
+    return value if value is Dictionary else {}
+
+
+static func _put(parent: Dictionary, key: String, table: Dictionary) -> void:
+    if table.is_empty():
+        parent.erase(key)
+    else:
+        parent[key] = table
 
 
 func _on_load_file_selected(path: String) -> void:
     clear_map()
     var loaded := MapLoader.load_map_into(path, editor)
     _loaded_map = _read_map(path)
+    map_changed.emit()
     var start_locations: Variant = _loaded_map.get("start_locations")
     editor._player_start_tool.load_data(start_locations if start_locations is Array else [])
     for entry in loaded:

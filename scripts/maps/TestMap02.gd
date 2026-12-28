@@ -3,6 +3,14 @@ extends Node3D
 @export var terrain_json_path: String = "res://games/ts/assets/test_map01.json"
 
 
+func _enter_tree() -> void:
+    RulesPatch.start_match([MapLoader.read_rules(terrain_json_path)])
+
+
+func _exit_tree() -> void:
+    RulesPatch.end_match()
+
+
 func _ready() -> void:
     _load_terrain()
 

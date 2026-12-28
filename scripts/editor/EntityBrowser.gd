@@ -6,10 +6,14 @@ extends PanelContainer
 signal entity_selected(entity_id: String)
 signal player_changed(player_id: int)
 
+## Knows what the open map changes. Null without a map editor.
+var save_load: Node = null
+
 var _category_tabs: TabBar
 var _owner_dropdown: OptionButton
 var _search_bar: LineEdit
 var _entity_list: ItemList
+var _buildable_check: CheckBox
 var _entities: Array[EntityData] = []
 var _filtered_entities: Array[EntityData] = []
 var _current_category: int = 0
@@ -80,6 +84,13 @@ func _setup_ui() -> void:
     _entity_list.item_selected.connect(_on_entity_selected)
     vbox.add_child(_entity_list)
 
+    _buildable_check = CheckBox.new()
+    _buildable_check.name = "BuildableCheck"
+    _buildable_check.text = "Can be built on this map"
+    _buildable_check.disabled = true
+    _buildable_check.toggled.connect(_on_buildable_toggled)
+    vbox.add_child(_buildable_check)
+
 
 func _populate_entities() -> void:
     var cat_name: String = CATEGORIES.keys()[_current_category]
@@ -104,6 +115,20 @@ func _refresh_list(filter: String = "") -> void:
         ):
             _entity_list.add_item("%s (%s)" % [entity.display_name, entity.id])
             _filtered_entities.append(entity)
+    refresh_buildable()
+
+
+## Shows whether the type selected in the list can be built on the open map.
+func refresh_buildable() -> void:
+    var selected := _entity_list.get_selected_items()
+    _buildable_check.disabled = selected.is_empty() or save_load == null
+    _buildable_check.set_pressed_no_signal(
+        not _buildable_check.disabled and save_load.is_buildable(_filtered_entities[selected[0]].id)
+    )
+
+
+func _on_buildable_toggled(is_on: bool) -> void:
+    save_load.set_buildable(_filtered_entities[_entity_list.get_selected_items()[0]].id, is_on)
 
 
 func _on_category_changed(tab: int) -> void:
@@ -121,6 +146,7 @@ func _on_search_changed(text: String) -> void:
 
 func _on_entity_selected(index: int) -> void:
     if index >= 0 and index < _filtered_entities.size():
+        refresh_buildable()
         var entity_id: String = _filtered_entities[index].id
         if not entity_id.is_empty():
             entity_selected.emit(entity_id)
