@@ -299,7 +299,7 @@ func test_mistakes_in_a_mod() -> void:
             (
                 [
                     place + 'costt: unknown field, did you mean "cost"?',
-                    place + 'cost: expected a whole number, got "free"',
+                    place + 'cost: expected a whole number from 0 to 1000000000, got "free"',
                     "oops/rules/units.toml: entities.NOBODY: unknown id",
                 ]
                 as Array[String]

@@ -4,6 +4,9 @@ extends RefCounted
 ## TomlFile — the one place that reads `.toml` files. They hold plain data and can come
 ## from anybody, so they are read as text and never go through `load()`.
 
+## Bytes. Reading 1 MB takes seconds, and all values of the game are about that much.
+const MAX_SIZE: int = 4 * 1024 * 1024
+
 
 ## The tables of the file at `path`, with String keys. A file that cannot be read gives an
 ## empty dictionary and one message in `errors`, which names the file and the place.
@@ -11,6 +14,9 @@ static func read(path: String, errors: Array[String]) -> Dictionary:
     var file := FileAccess.open(path, FileAccess.READ)
     if file == null:
         errors.append("%s: %s" % [path, error_string(FileAccess.get_open_error())])
+        return {}
+    if file.get_length() > MAX_SIZE:
+        errors.append("%s: larger than %s" % [path, String.humanize_size(MAX_SIZE)])
         return {}
     var bytes := file.get_buffer(file.get_length())
     file.close()

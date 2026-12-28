@@ -348,7 +348,7 @@ func _parse_key_components() -> Array[StringName]:
 		return []
 	
 	# Validation: Nesting
-	if keys.size() > MAX_DEPTH:
+	if _depth + keys.size() > MAX_DEPTH:
 		_error(_peek().line, _peek().column, "Nested deeper than %d levels." % MAX_DEPTH)
 		return []
 	
@@ -393,7 +393,9 @@ func _parse_key_value(root_table: TOMLTable) -> void:
 		return
 	
 	# Validation: Valid value
+	_depth += keys.size() - 1
 	var value: Variant = _parse_value()
+	_depth -= keys.size() - 1
 	if value == null:
 		_error(_peek().line, _peek().column, "Invalid value.")
 		_synchronize()
@@ -534,7 +536,7 @@ func _parse_toml() -> void:
 	# This way EOF is reached and the loop is not executed
 	_skip_newlines()
 	
-	while not _is_at_end():
+	while not _is_at_end() and not had_error():
 		var n: TOMLToken = _peek()
 		var newline_expected: bool = true
 		

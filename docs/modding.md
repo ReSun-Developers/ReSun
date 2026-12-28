@@ -9,6 +9,8 @@
 
 Mistakes in a file are written to the log as warnings, with the file and the field. The rest of the file is used.
 
+A TOML file has at most 4 MB, 64 levels and 20,000 characters in one text. One with a syntax error is not used at all.
+
 ## Mission
 
 `games/<game>/missions/<id>.toml`. The keys are the fields of `scripts/data/Mission.gd`; only `id` is required.
@@ -71,6 +73,7 @@ light = 0.6 # the other armors stay
 
 - A choice is written by its name (`entity_type = "Building"`), a vector as a list (`foundation = [2, 3]`), a color as `"#ff8000"`.
 - `_add` and `_remove` change a list, a table is merged by key.
+- A number has to be in the range of its field, `@export_range` in the script, or else between -1,000,000,000 and 1,000,000,000. The message names the range.
 - `weapon_mount_groups` and the tables of `global` cannot be changed. New ids cannot be added; a mod can do that.
 
 ## Campaign

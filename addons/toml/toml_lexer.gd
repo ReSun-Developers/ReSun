@@ -48,6 +48,11 @@ const CONTROL_CHARACTERS_CODES := [
 ]
 
 const REPLACEMENT_CHARACTER_CODE := 0xFFFD
+
+## Characters in a single text, key or number. They take quadratic time.
+const MAX_TOKEN_LENGTH := 20000
+## Tokens in a file. Each one takes about 1 kB of memory.
+const MAX_TOKENS := 500000
 #endregion
 
 
@@ -97,12 +102,15 @@ func tokenize(source_text: String) -> Array[TOMLToken]:
 	_tokenization_mode = TokenizationMode.KEY
 	_tokenization_context_stack = []
 	
-	while not _is_at_end():
+	while not _is_at_end() and not had_error():
 		_start = _current
 		_start_line = _line
 		_start_column = _column
 		_lexeme_buffer = ""
 		_tokenize_next()
+		# Validation: Size
+		if _tokens.size() > MAX_TOKENS:
+			_error(_line, _column, "More than %d keys, values and signs." % MAX_TOKENS)
 	
 	_add_token(TOMLToken.Type.EOF)
 	return _tokens
@@ -140,6 +148,11 @@ func _synchronize() -> void:
 ## Returns the next character and moves the current position forward by one.
 func _advance(to_buffer: bool = true) -> String:
 	if _is_at_end():
+		return char(REPLACEMENT_CHARACTER_CODE)
+	# Validation: Length. The rest of the file is skipped
+	if _lexeme_buffer.length() > MAX_TOKEN_LENGTH:
+		_error(_start_line, _start_column, "Longer than %d characters." % MAX_TOKEN_LENGTH)
+		_current = _source.length()
 		return char(REPLACEMENT_CHARACTER_CODE)
 	var c := char(_source.unicode_at(_current))
 	_current += 1
@@ -811,6 +824,11 @@ func _integer() -> void:
 		_synchronize()
 		return
 	
+	# Validation: 64 bits
+	if clean_integer.trim_prefix("-").trim_prefix("+").length() > 18:
+		_error(_start_line, _start_column, "Integer with more than 18 digits.")
+		return
+	
 	_add_token_literal(TOMLToken.Type.INTEGER, clean_integer.to_int())
 
 
@@ -883,7 +901,11 @@ func _number() -> void:
 	var offset: int = num_offset
 	var number_s: String = ""
 	var is_float: bool = false
-	while not _is_at_end(offset) and _peek(offset) not in TOKEN_END_CHARACTERS:
+	while (
+		offset <= MAX_TOKEN_LENGTH + 1
+		and not _is_at_end(offset)
+		and _peek(offset) not in TOKEN_END_CHARACTERS
+	):
 		var n: String = _peek(offset)
 		if n in [".", "E", "e"]:
 			is_float = true
@@ -993,7 +1015,9 @@ func _tokenize_next() -> void:
 		",":
 			_advance()
 			_add_token(TOMLToken.Type.COMMA)
-			if _tokenization_context_stack.back() == TokenizationContext.ARRAY:
+			if _tokenization_context_stack.is_empty():
+				_error(_start_line, _start_column, "Unexpected character: ','")
+			elif _tokenization_context_stack.back() == TokenizationContext.ARRAY:
 				_tokenization_mode = TokenizationMode.VALUE
 			else:
 				_tokenization_mode = TokenizationMode.KEY

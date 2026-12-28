@@ -506,18 +506,18 @@ func test_messages() -> void:
     var expected: Array[String] = [
         'map.json: enities: unknown category, did you mean "entities"?',
         'map.json: global.build_sped: unknown field, did you mean "build_speed"?',
-        "map.json: global.starting_credits: expected a whole number, got 5.5",
+        "map.json: global.starting_credits: expected a whole number from 0 to 1000000000, got 5.5",
         "map.json: global.land_types: cannot be changed here",
         "map.json: weapons: expected a table",
         "map.json: warheads.SA: SA: armor_damage_multipliers references unknown armor type 'nome'",
         'map.json: entities.GDI_SANDBAG: unknown id, did you mean "GDI_SANDBAGS"?',
         bags + 'buildabel: unknown field, did you mean "buildable"?',
         bags + 'buildable: expected true or false, got "yes"',
-        bags + 'strength: expected a whole number, got "strong"',
-        bags + "cost: expected a whole number, got null",
-        bags + "speed: expected a number, got [1.0]",
+        bags + 'strength: expected a whole number from 0 to 1000000000, got "strong"',
+        bags + "cost: expected a whole number from 0 to 1000000000, got null",
+        bags + "speed: expected a number from 0 to 1000, got [1.0]",
         bags + 'owner: expected a list of texts, got "GDI"',
-        bags + "foundation: expected two whole numbers like [1, 2], got [1.5,1.0]",
+        bags + "foundation: expected two whole numbers like [1, 2] from 1 to 16, got [1.5,1.0]",
         bags + 'pip_color: expected a color like "#ff8000", got "greenish"',
         (
             bags
@@ -549,6 +549,131 @@ func test_messages() -> void:
     said = _warnings_of(_play)
     TestHelper.assert_eq(said.size(), 0, "a map without rules says nothing")
     _teardown()
+
+
+## Numbers with which the game would hang, use up the memory, divide by zero or pay for a unit.
+func test_numbers_out_of_range_are_refused() -> void:
+    _setup()
+    var weapon := _data(SOLDIER).weapons[0].id
+    var refused: Array[Array] = [
+        ["global", "", "logic_fps", 0],
+        ["global", "", "default_projectile_speed", 1e300],
+        ["global", "", "shared_slots_per_cell", 1000000000],
+        ["global", "", "tree_spawn_radius", 1000000000],
+        ["global", "", "ramp_accel_time", 0],
+        ["entities", SOLDIER, "cost", -100],
+        ["entities", SOLDIER, "cost", 1e30],
+        ["entities", SOLDIER, "points", 1e30],
+        ["entities", SOLDIER, "sight", 1000000000],
+        ["entities", SOLDIER, "speed", -1],
+        ["entities", SOLDIER, "speed", NAN],
+        ["entities", SOLDIER, "speed", INF],
+        ["entities", SOLDIER, "fence_range", 1000000000],
+        ["entities", SOLDIER, "radius_cells", 1000000000],
+        ["entities", SOLDIER, "foundation", [1000000000, 1]],
+        ["entities", SOLDIER, "foundation", [1, 0]],
+        ["entities", SOLDIER, "hitbox_size", [1, 1, -1]],
+        ["entities", SOLDIER, "spawn_offset", [0, 1e300, 0]],
+        ["entities", SOLDIER, "storage_capacity", {"tiberium": 1e30}],
+        ["entities", SOLDIER, "storage_capacity", {"tiberium": {"a": 1}}],
+        ["entities", SOLDIER, "bib_cells", [[0, 1e30]]],
+        ["weapons", weapon, "attack_range", 1000000000],
+        ["weapons", weapon, "laser_duration", 1000000000],
+        ["warheads", "SA", "armor_damage_multipliers", {"light": 1e300}],
+    ]
+    for case in refused:
+        var fields := {case[2]: case[3]}
+        var patch: Dictionary = {case[0]: fields if case[0] == "global" else {case[1]: fields}}
+        var said := _warnings_of(_start_match.bind(patch))
+        TestHelper.assert_eq(said.size(), 1, "one message: %s" % [case])
+        TestHelper.assert_true(
+            " ".join(said).contains("." + case[2] + ": "), "names the field: %s" % [said]
+        )
+        TestHelper.assert_eq(_value_of(case), _value_of(case, true), "no change: %s" % [case])
+    _teardown()
+
+
+## A mod can be much stronger and larger than the original.
+func test_large_numbers_are_accepted() -> void:
+    _setup()
+    var weapon := _data(SOLDIER).weapons[0].id
+    var accepted: Array[Array] = [
+        ["global", "", "max_damage", 1000000],
+        ["global", "", "starting_credits", 1000000000],
+        ["entities", SOLDIER, "strength", 1000000],
+        ["entities", SOLDIER, "cost", 0],
+        ["entities", SOLDIER, "sight", 30],
+        ["entities", SOLDIER, "speed", 200.0],
+        ["entities", SOLDIER, "foundation", Vector2i(12, 12)],
+        ["weapons", weapon, "damage", -1000000],
+        ["weapons", weapon, "attack_range", 60.0],
+    ]
+    for case in accepted:
+        var value: Variant = case[3]
+        var fields := {case[2]: [value.x, value.y] if value is Vector2i else value}
+        var patch: Dictionary = {case[0]: fields if case[0] == "global" else {case[1]: fields}}
+        var said := _warnings_of(_start_match.bind(patch))
+        TestHelper.assert_eq(said, [] as Array[String], "no message: %s" % [case])
+        TestHelper.assert_eq(_value_of(case), var_to_str(value), "in effect: %s" % [case])
+    RulesPatch.end_match()
+    _teardown()
+
+
+func test_a_harvester_that_cannot_move() -> void:
+    _setup()
+    _play({"entities": {"GDI_HARVESTER": {"speed": 0}}})
+    var harvester := _spawn("GDI_HARVESTER", Vector2i(34, 27))
+    TestHelper.assert_true(not harvester.has_node("MovementController"), "fixture: it cannot move")
+    var harvest := harvester.get_node("HarvestComponent") as HarvestComponent
+    harvest.set_target_node(_spawn("TIBERIUM_GREEN_01", Vector2i(38, 27)))
+    TestHelper.assert_eq(
+        harvest._state, HarvestComponent.State.SEEK_NODE, "waits, without an error"
+    )
+    _teardown()
+
+
+## The values of a match without the match, which takes a second to load.
+func _start_match(patch: Dictionary) -> void:
+    RulesPatch.start_match([{"source": "patch", "rules": patch}])
+
+
+## The value that a case of the tests above is about, in the match or in the game.
+func _value_of(case: Array, of_game: bool = false) -> String:
+    if of_game:
+        RulesPatch.end_match()
+    var entry: Resource = GameContext.rules
+    match case[0]:
+        "entities":
+            entry = _data(SOLDIER)
+        "weapons":
+            entry = _data(SOLDIER).weapons[0]
+        "warheads":
+            entry = GameContext.rules.get_warhead("SA")
+    return var_to_str(entry.get(case[2]))
+
+
+func test_the_values_of_the_game_are_in_range() -> void:
+    var rules := GameContext.rules
+    var entries: Array = [rules] + rules.projectiles.values() + rules.warheads.values()
+    for data: EntityData in EntityFactory.get_entities().values():
+        entries.append_array([data] + data.weapons + data.elite_weapons)
+    var checked := 0
+    for entry: Resource in entries:
+        var fields := DataFields.fields_of(entry)
+        for field in fields:
+            var value: Variant = entry.get(field)
+            if value is Vector2i or value is Vector3:
+                value = [value.x, value.y] + ([value.z] if value is Vector3 else [])
+            elif (
+                not (value is int or value is float) or fields[field]["hint"] == PROPERTY_HINT_ENUM
+            ):
+                continue
+            var errors: Array[String] = []
+            DataFields.apply(entry.duplicate(), {field: value}, errors)
+            if errors:
+                TestHelper.fail("%s: %s" % [entry.resource_path, errors[0]])
+            checked += 1
+    TestHelper.assert_true(checked > 1000, "fixture: %d numbers were checked" % checked)
 
 
 ## Every text of a patch names a resource whose script leaves a mark as soon as it is loaded.

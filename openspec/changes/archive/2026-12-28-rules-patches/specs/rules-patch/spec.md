@@ -46,7 +46,11 @@ A plain list SHALL replace the old one; `_add` and `_remove` SHALL change it. A 
 
 ### Requirement: Mistakes in a patch are reported
 
-An unknown category, id or field and a value of the wrong type SHALL each give one warning with the file or mission, category, id, field and expected type, and be skipped. A name close to a known one SHALL be suggested. The rest SHALL be applied. A change after which the check of the entry itself fails SHALL be reported.
+An unknown category, id or field and a value of the wrong type SHALL each give one warning with the file or mission, category, id, field and expected type, and be skipped. So SHALL a number outside of the range that the field declares, or beyond 1,000,000,000 when it declares none, and one that is not finite. A name close to a known one SHALL be suggested. The rest SHALL be applied. A change after which the check of the entry itself fails SHALL be reported.
+
+#### Scenario: Number out of range
+- **WHEN** a patch sets `cost` to -100 or `sight` to 1,000,000,000
+- **THEN** one warning names the field and its range, and the old value stays
 
 #### Scenario: Misspelled field
 - **WHEN** a patch sets `buildabel` and `height` of a type
