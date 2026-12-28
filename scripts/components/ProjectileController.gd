@@ -30,8 +30,8 @@ var _target: Node3D
 ## Ordered impact point. Always valid: for an entity target it tracks the
 ## entity, for a ground (force-fire) shot it is the point the player picked.
 var _last_known_target_pos: Vector3 = Vector3.ZERO
-## True when the shot was ordered at a position rather than an entity, so it
-## detonates on arrival instead of vanishing when the entity is gone.
+## True when the shot was ordered at a position rather than an entity, or goes on to one
+## without its target, so it detonates on arrival instead of vanishing.
 var _ground_shot: bool = false
 var _heading: Vector3 = Vector3.FORWARD
 var _speed: float = 0.0
@@ -174,8 +174,9 @@ func _physics_process(delta: float) -> void:
     var advance := _speed * delta
     _traveled += advance
     var target_pos := _last_known_target_pos
-    # A vehicle that a Carryall has lifted is gone from where it was aimed at.
-    var target_valid := is_instance_valid(_target) and not CarryallComponent.is_carried(_target)
+    if is_instance_valid(_target) and CombatComponent.is_out_of_play(_target):
+        _lose_target()
+    var target_valid := is_instance_valid(_target)
     if target_valid:
         target_pos = _target.global_position
         _last_known_target_pos = target_pos
@@ -243,6 +244,15 @@ func _teleport_detonate() -> void:
         _detonate_on(null)
     else:
         queue_free()
+
+
+## Whoever boards a transport or is lifted is out of reach of this shot for good, also when
+## it is back before the impact. The shot goes on to where the target was last, and
+## explodes there like one at the ground. Not below a Carryall: that still hovers over the
+## place and would take the blast, whatever the weapon can hit.
+func _lose_target() -> void:
+    _ground_shot = not CarryallComponent.is_carried(_target)
+    _target = null
 
 
 ## Turns the heading toward the target, capped by the data's turn rate.

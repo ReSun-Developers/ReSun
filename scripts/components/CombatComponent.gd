@@ -519,9 +519,10 @@ func _aim_turrets(delta: float) -> void:
 
 ## Raw engagement point: the entity's origin while one is held, otherwise the
 ## ordered ground position (or this entity when idle, so no caller ever reads a
-## stale coordinate).
+## stale coordinate). A target that has just boarded a transport is still held
+## until the next tick and has no origin; its place is where it was attacked first.
 func _engagement_pos() -> Vector3:
-    if is_instance_valid(_target):
+    if is_instance_valid(_target) and _target.is_inside_tree():
         return _target.global_position
     if _attack_active:
         return _target_pos
