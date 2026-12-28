@@ -177,6 +177,23 @@ func test_a_smaller_map_leaves_nothing_of_the_larger_one():
     _cleanup(renderer)
 
 
+# The other tests call draw_changes() themselves. All tests share one frame, so what
+# happens at its end is checked there; an error in it fails the run.
+func test_changes_are_drawn_at_the_end_of_the_frame():
+    var renderer := _renderer()
+    # Lets go of the map, which the tests until then change all the time.
+    renderer._exit_tree()
+    renderer._on_cell_changed("50,50", {})
+    TestHelper.assert_eq(renderer._changed_chunks.size(), 1, "waits for the end of the frame")
+    _check_drawn.call_deferred(renderer)
+
+
+static func _check_drawn(renderer: Node) -> void:
+    var waiting: int = renderer._changed_chunks.size()
+    renderer.free()
+    assert(waiting == 0, "changed terrain chunks were not drawn at the end of the frame")
+
+
 func test_a_cell_without_art_shows_the_placeholder():
     _fill(10, 10)
     var renderer := _renderer()
