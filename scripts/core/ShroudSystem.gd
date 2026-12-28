@@ -458,6 +458,28 @@ func get_effective_state(local_player: int) -> PackedByteArray:
     return out
 
 
+## `get_cell_effective_state` of many cells. Asks for the team once and not for every
+## cell, which matters when the whole map changes.
+func get_cell_effective_states(local_player: int, cells: PackedInt32Array) -> PackedByteArray:
+    var out := PackedByteArray()
+    out.resize(cells.size())
+    out.fill(STATE_SHROUD)
+    for pid in _allied_player_ids(local_player):
+        if not _states.has(pid):
+            continue
+        var explored: PackedByteArray = _states[pid]["explored"]
+        var visible_count: PackedInt32Array = _states[pid]["visible_count"]
+        for i in cells.size():
+            var idx := cells[i]
+            if idx < 0 or idx >= _cell_count or explored[idx] == 0:
+                continue
+            if visible_count[idx] > 0:
+                out[i] = STATE_VISIBLE
+            elif out[i] == STATE_SHROUD:
+                out[i] = STATE_FOG
+    return out
+
+
 ## Merged effective state for a single cell index, used by the renderer's
 ## incremental bake on the dirty cells emitted with `state_changed`. Matches
 ## `get_effective_state` per-cell semantics: STATE_SHROUD when no allied player

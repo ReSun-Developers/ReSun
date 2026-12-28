@@ -430,96 +430,183 @@ func test_friendly_building_always_visible():
     _teardown()
 
 
-## Reference test: the incremental band re-bake must reproduce the full-grid
-## `_ring_distance` exactly, across consecutive updates and at map borders.
-func test_incremental_edge_mask_matches_full_recompute():
+# ========================================
+# Soft edge masks
+# ========================================
+
+
+## Ring distance of every cell to the nearest `target` cell, straight from the
+## definition: the smallest square around the cell that holds one, 4 when it is
+## farther away than 3.
+func _reference_mask(
+    states: PackedByteArray, target: int, width: int, height: int
+) -> PackedByteArray:
+    var mask := PackedByteArray()
+    mask.resize(states.size())
+    for y in height:
+        for x in width:
+            var best := 0 if states[y * width + x] == target else 4
+            if best > 0:
+                for ny in range(maxi(y - 3, 0), mini(y + 3, height - 1) + 1):
+                    for nx in range(maxi(x - 3, 0), mini(x + 3, width - 1) + 1):
+                        if states[ny * width + nx] == target:
+                            best = mini(best, maxi(absi(nx - x), absi(ny - y)))
+            mask[y * width + x] = best
+    return mask
+
+
+func _shroud_mask() -> PackedByteArray:
+    return _fr._shroud_edge_image.get_data()
+
+
+func _fog_mask() -> PackedByteArray:
+    return _fr._fog_edge_image.get_data()
+
+
+func _assert_masks(states: PackedByteArray, width: int, height: int, label: String) -> void:
+    var shroud_ok := _shroud_mask() == _reference_mask(states, 0, width, height)
+    TestHelper.assert_true(shroud_ok, "shroud edge %s" % label)
+    var fog_ok := _fog_mask() == _reference_mask(states, 1, width, height)
+    TestHelper.assert_true(fog_ok, "fog edge %s" % label)
+
+
+## Buffers of any shape, so that changes reach the borders and corners of the
+## texture, which are always shroud on a real map.
+func test_edge_masks_match_a_complete_calculation() -> void:
     _setup()
-    if _fr == null:
-        TestHelper.fail("FogRenderer not injected")
-        return
-    var width := 60
-    var height := 40
-    var size := width * height
-    var states := PackedByteArray()
-    states.resize(size)
     var rng := RandomNumberGenerator.new()
-    rng.seed = 20240810
-    for i in size:
-        states[i] = rng.randi_range(0, 2)
-    _fr._last_states = states.duplicate()
-    _fr._shroud_dist = _fr._ring_distance(states, 0, width, height)
-    _fr._fog_dist = _fr._ring_distance(states, 1, width, height)
-    var mask_data := PackedByteArray()
-    mask_data.resize(size * 2)
-    for i in size:
-        mask_data[i * 2] = _fr._shroud_dist[i]
-        mask_data[i * 2 + 1] = _fr._fog_dist[i]
-    _fr._mask_image = Image.create_from_data(width, height, false, Image.FORMAT_RG8, mask_data)
-    # First incremental batch: flip a scattered set of cells.
-    var changed: Array[int] = _apply_random_flips(states, rng, 10)
-    _fr._last_states = states
-    _fr._update_edge_mask(changed, width, height)
-    _assert_mask_matches(_fr, states, width, height, "after first flips")
-    # Second batch at the corners: exercises region clamping at map borders.
-    changed = [0, width - 1, (height - 1) * width, size - 1]
-    for idx in changed:
-        states[idx] = rng.randi_range(0, 2)
-    _fr._last_states = states
-    _fr._update_edge_mask(changed, width, height)
-    _assert_mask_matches(_fr, states, width, height, "after border flips")
+    rng.seed = 712
+    for size: Vector2i in [Vector2i(40, 40), Vector2i(61, 23), Vector2i(17, 50), Vector2i(5, 3)]:
+        var width := size.x
+        var height := size.y
+        var states := PackedByteArray()
+        states.resize(width * height)
+        states.fill(ShroudSystem.STATE_FOG)
+        _fr._last_states = states
+        _fr._grid_image = Image.create_from_data(width, height, false, Image.FORMAT_L8, states)
+        _fr._shroud_edge_image = Image.create_empty(width, height, false, Image.FORMAT_L8)
+        _fr._fog_edge_image = Image.create_empty(width, height, false, Image.FORMAT_L8)
+        _fr._bake_edge_rows(0, height - 1)
+        _assert_masks(states, width, height, "%s: complete" % size)
+        var corners: Array[Vector2i] = [
+            Vector2i.ZERO,
+            Vector2i(width - 1, 0),
+            Vector2i(0, height - 1),
+            Vector2i(width - 1, height - 1),
+        ]
+        for step in 12:
+            var changed: Array[int] = []
+            var centers: Array[Vector2i] = [corners[step % 4]]
+            # Close together in even steps, anywhere in odd ones.
+            for n in 3:
+                centers.append(
+                    (
+                        centers[0] + Vector2i(n, n)
+                        if step % 2 == 0
+                        else Vector2i(rng.randi() % width, rng.randi() % height)
+                    )
+                )
+            for center in centers:
+                var state := rng.randi_range(0, 2)
+                var radius := rng.randi_range(0, 3)
+                for y in range(maxi(center.y - radius, 0), mini(center.y + radius + 1, height)):
+                    for x in range(maxi(center.x - radius, 0), mini(center.x + radius + 1, width)):
+                        states[y * width + x] = state
+                        changed.append(y * width + x)
+            _fr._last_states = states
+            _fr._update_edge_masks(changed)
+            _assert_masks(states, width, height, "%s: step %d" % [size, step])
+    _ts.init_grid(50, 50)
     _teardown()
 
 
-func _apply_random_flips(
-    states: PackedByteArray,
-    rng: RandomNumberGenerator,
-    count: int,
-) -> Array[int]:
-    var changed: Array[int] = []
-    for n in count:
-        var idx := rng.randi_range(0, states.size() - 1)
-        states[idx] = rng.randi_range(0, 2)
-        changed.append(idx)
-    return changed
+## The same through ShroudSystem: units that walk, die and see for the first time,
+## and cover and reveal of the whole map.
+func test_edge_masks_follow_the_shroud_of_a_map() -> void:
+    _setup()
+    BoundsSystem.left_inset = 1
+    BoundsSystem.right_inset = 1
+    BoundsSystem.top_inset = 1
+    BoundsSystem.bottom_inset = 1
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 355
+    for grid: Vector2i in [Vector2i(20, 20), Vector2i(33, 12), Vector2i(11, 24)]:
+        _ts.init_grid(grid.x, grid.y)
+        var extent := CellUtil.get_diamond_extent(grid)
+        var inside: Array[Vector2i] = []
+        for y in extent.y:
+            for x in extent.x:
+                if BoundsSystem.is_in_play_area(Vector2i(x, y)):
+                    inside.append(Vector2i(x, y))
+        TestHelper.assert_true(inside.size() > 100, "%s has cells to see" % grid)
+        # The first and the last cell lie at opposite ends of the map.
+        var keys: Array[int] = []
+        for cell: Vector2i in [inside[0], inside[-1], inside[inside.size() / 2]]:
+            keys.append(ShroudSystem.register_revealer(0, cell, 3, 0.0, false))
+        for step in 14:
+            var before: PackedByteArray = _shroud_mask() + _fog_mask()
+            if step == 6:
+                ShroudSystem.explore_all(0)
+            elif step == 9:
+                ShroudSystem.unregister_revealer(0, keys.pop_back())
+            elif step == 11:
+                ShroudSystem.cover_shroud(0)
+            else:
+                for key in keys:
+                    ShroudSystem.move_revealer(0, key, inside[rng.randi() % inside.size()])
+            ShroudSystem.resolve_dirty()
+            var label := "%s: step %d" % [grid, step]
+            TestHelper.assert_true(before != _shroud_mask() + _fog_mask(), "%s changes" % label)
+            var states: PackedByteArray = ShroudSystem.get_effective_state(0)
+            TestHelper.assert_eq(_fr._grid_image.get_data(), states, "state grid %s" % label)
+            _assert_masks(states, extent.x, extent.y, label)
+    _teardown()
+    _ts.init_grid(50, 50)
 
 
-func _assert_mask_matches(
-    fr: Node,
-    states: PackedByteArray,
-    width: int,
-    height: int,
-    label: String,
-) -> void:
-    var ref_shroud: PackedByteArray = fr._ring_distance(states, 0, width, height)
-    var ref_fog: PackedByteArray = fr._ring_distance(states, 1, width, height)
-    var i := _first_mismatch(fr._shroud_dist, ref_shroud)
-    TestHelper.assert_eq(i, -1, "shroud ring dist %s matches full recompute" % label)
-    i = _first_mismatch(fr._fog_dist, ref_fog)
-    TestHelper.assert_eq(i, -1, "fog ring dist %s matches full recompute" % label)
-    var mask_bytes: PackedByteArray = fr._mask_image.get_data()
-    i = -1
-    for k in states.size():
-        if mask_bytes[k * 2] != ref_shroud[k] or mask_bytes[k * 2 + 1] != ref_fog[k]:
-            i = k
-            break
-    TestHelper.assert_eq(i, -1, "mask image bytes %s match full recompute" % label)
+## Shortest time in microseconds that the renderer needs for one shroud tick in which
+## a unit walks at each of the cells.
+func _tick_time(cells: Array[Vector2i]) -> int:
+    var keys: Array[int] = []
+    for cell in cells:
+        TestHelper.assert_true(BoundsSystem.is_in_play_area(cell), "%s is on the map" % cell)
+        keys.append(ShroudSystem.register_revealer(0, cell, 5, 0.0, false))
+    ShroudSystem.resolve_dirty()
+    var best := 1 << 30
+    for step in 6:
+        for i in keys.size():
+            ShroudSystem.move_revealer(0, keys[i], cells[i] + Vector2i(1 - step % 2, 0))
+        var dirty := PackedInt32Array(ShroudSystem._states[0]["dirty"])
+        TestHelper.assert_true(not dirty.is_empty(), "the units change what is seen")
+        ShroudSystem.state_changed.disconnect(_fr._on_shroud_changed)
+        ShroudSystem.resolve_dirty()
+        ShroudSystem.state_changed.connect(_fr._on_shroud_changed)
+        var start := Time.get_ticks_usec()
+        _fr._on_shroud_changed(dirty)
+        best = mini(best, Time.get_ticks_usec() - start)
+    for key in keys:
+        ShroudSystem.unregister_revealer(0, key)
+    return best
 
 
-func _first_mismatch(a: PackedByteArray, b: PackedByteArray) -> int:
-    if a.size() != b.size():
-        return -2
-    for i in a.size():
-        if a[i] != b[i]:
-            return i
-    return -1
-
-
-## Guards the L8 `Image.set_pixel` byte conversion used by the incremental grid
-## texture update — the stored byte must equal the effective state value.
-func test_grid_image_pixel_roundtrip():
-    var img := Image.create_empty(4, 4, false, Image.FORMAT_L8)
-    img.set_pixel(1, 2, Color(1.0 / 255.0, 1.0 / 255.0, 1.0 / 255.0, 1.0))
-    img.set_pixel(2, 2, Color(2.0 / 255.0, 2.0 / 255.0, 2.0 / 255.0, 1.0))
-    var data := img.get_data()
-    TestHelper.assert_eq(data[2 * 4 + 1], 1, "L8 set_pixel stores state byte 1")
-    TestHelper.assert_eq(data[2 * 4 + 2], 2, "L8 set_pixel stores state byte 2")
+## Compares times of the same machine, with a wide margin.
+func test_edge_mask_cost_follows_the_changed_cells() -> void:
+    _setup()
+    _ts.init_grid(100, 100)
+    var center := Vector2i(100, 100)
+    var near := _tick_time([center, center + Vector2i(4, 4)])
+    var apart := _tick_time([center - Vector2i(80, 0), center + Vector2i(80, 0)])
+    var far := _tick_time([center - Vector2i(45, 45), center + Vector2i(45, 45)])
+    TestHelper.assert_true(apart < near * 6, "apart in x: %d us, near: %d us" % [apart, near])
+    TestHelper.assert_true(far < near * 6, "far apart: %d us, near: %d us" % [far, near])
+    # All cells at once cost no more than the first build of the textures.
+    ShroudSystem.explore_all(0)
+    var start := Time.get_ticks_usec()
+    ShroudSystem.resolve_dirty()
+    var reveal := Time.get_ticks_usec() - start
+    start = Time.get_ticks_usec()
+    _fr.refresh()
+    var build := Time.get_ticks_usec() - start
+    TestHelper.assert_true(reveal < build * 2, "reveal: %d us, build: %d us" % [reveal, build])
+    _teardown()
+    _ts.init_grid(50, 50)

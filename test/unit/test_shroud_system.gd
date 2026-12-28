@@ -700,6 +700,42 @@ func test_per_player_isolation():
     _teardown()
 
 
+## The renderer asks for many cells at once; an own and an ally's revealer, cells that
+## only one of them has explored, and indices off the map.
+func test_effective_states_of_many_cells():
+    if not _guard():
+        return
+    _setup()
+    _set_team(0, 1)
+    _set_team(1, 1)
+    _set_team(2, 2)
+    # Teams are looked up once per map.
+    _ts.init_grid(GRID.x, GRID.y)
+    var key: int = _ss.register_revealer(0, CENTER, 1, 0.0, true)
+    var fogged := CENTER + Vector2i(0, 5)
+    var hostile := CENTER + Vector2i(0, 10)
+    _ss.explore_area(1, fogged, 1)
+    _ss.explore_area(1, CENTER, 1)
+    _ss.explore_area(2, hostile, 1)
+    var cells := PackedInt32Array(
+        [_ss._cell_index(fogged), -1, _ss._cell_index(CENTER), _ss._cell_index(hostile), 1 << 30]
+    )
+    for player_id in [0, 1]:
+        TestHelper.assert_eq(
+            Array(_ss.get_cell_effective_states(player_id, cells)),
+            [
+                _ss.STATE_FOG,
+                _ss.STATE_SHROUD,
+                _ss.STATE_VISIBLE,
+                _ss.STATE_SHROUD,
+                _ss.STATE_SHROUD
+            ],
+            "fog, off the map, visible, only an enemy was there, off the map"
+        )
+    _ss.unregister_revealer(0, key)
+    _teardown()
+
+
 func test_effective_state_union():
     if not _guard():
         return

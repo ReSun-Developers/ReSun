@@ -5,12 +5,12 @@ render_mode blend_mix, depth_draw_never, cull_disabled, unshaded, depth_test_dis
 // draws the solid (opaque) shroud cells with depth write (the entity occlusion
 // mechanism); this pass carries the fog dim AND the soft transition bands.
 //
-// Soft edges: a second tiny RG8 `edge_mask` texture (built by FogRenderer on
-// the same state-change event as `fog_grid`, no per-frame CPU) stores, per
-// cell, the 8-neighbor Chebyshev ring distance to the nearest shroud cell (R
-// channel) and to the nearest fog cell (G channel). Diagonal neighbors count
-// the same as cardinal ones, so the falloff band aligns equally to axes and
-// diagonals. Bilinear filtering of the mask interpolates distance between texel
+// Soft edges: two more tiny L8 textures (built by FogRenderer on the same
+// state-change event as `fog_grid`, no per-frame CPU) store, per cell, the
+// 8-neighbor Chebyshev ring distance to the nearest shroud cell (`shroud_edge`)
+// and to the nearest fog cell (`fog_edge`). Diagonal neighbors count the same as
+// cardinal ones, so the falloff band aligns equally to axes and diagonals.
+// Bilinear filtering of the masks interpolates distance between texel
 // centers, so the band ramps across the cell boundary while covered cells stay
 // pinned at distance 0 -> full intensity up to their exact edge. Each region's
 // alpha is `1 - smoothstep(0.5 + grow, 0.5 + grow + falloff, dist)` — the solid
@@ -27,7 +27,8 @@ render_mode blend_mix, depth_draw_never, cull_disabled, unshaded, depth_test_dis
 // pattern is pinned to the map columns no matter where the plane node sits.
 
 uniform sampler2D fog_grid : filter_nearest, repeat_disable;
-uniform sampler2D edge_mask : filter_linear, repeat_disable;
+uniform sampler2D shroud_edge : filter_linear, repeat_disable;
+uniform sampler2D fog_edge : filter_linear, repeat_disable;
 uniform vec2 grid_origin = vec2(-100.0, -100.0);
 uniform vec2 grid_size = vec2(200.0, 200.0);
 uniform float fog_darkness : hint_range(0.0, 1.0) = 0.65;
@@ -55,9 +56,8 @@ void fragment() {
     if (!in_map) {
         discard;
     }
-    vec2 mask = textureLod(edge_mask, uv, 0.0).rg;
-    float shroud_dist = mask.r * 255.0;
-    float fog_dist = mask.g * 255.0;
+    float shroud_dist = textureLod(shroud_edge, uv, 0.0).r * 255.0;
+    float fog_dist = textureLod(fog_edge, uv, 0.0).r * 255.0;
     float shroud_alpha = shroud_enabled
         ? 1.0 - smoothstep(
             0.5 + shroud_grow, 0.5 + shroud_grow + shroud_falloff, shroud_dist
