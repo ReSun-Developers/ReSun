@@ -12,7 +12,7 @@ extends Resource
 @export var license: String = ""
 ## Ids of the games it is for. Empty: all.
 @export var games: PackedStringArray = PackedStringArray()
-## Version of the game it was made for. Only for the reader.
+## Version of the game it was made for. In an older game the log has a warning.
 @export var game_version: String = ""
 ## Ids of mods that have to be there, and come first.
 @export var dependencies: PackedStringArray = PackedStringArray()

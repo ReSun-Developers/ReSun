@@ -19,6 +19,7 @@ static func read_patches(game: String) -> Array[Dictionary]:
     var errors: Array[String] = []
     var files: Array[Dictionary] = []
     for mod in _sorted(_find_mods(game, errors), _wanted_order(errors), errors):
+        _check_version(mod, errors)
         var folder := mod.folder.path_join("rules")
         for file in _names(DirAccess.get_files_at(folder) if _is_folder(folder) else []):
             if file.ends_with(".toml"):
@@ -32,8 +33,10 @@ static func read_patches(game: String) -> Array[Dictionary]:
         file["can_add"] = true
         if not file["rules"].is_empty():
             patches.append(file)
+    # The messages quote the files. A terminal would obey control characters in them.
+    var control := RegEx.create_from_string("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]")
     for error in errors:
-        push_warning("ModLoader: " + error)
+        push_warning("ModLoader: " + control.sub(error, "?", true))
     return patches
 
 
@@ -85,6 +88,44 @@ static func _read_mod(folder: String, errors: Array[String]) -> Mod:
     for problem in problems:
         errors.append("%s: %s" % [path, problem])
     return mod if mod.id == folder.get_file() else null
+
+
+## A mod for a newer version of the game is used all the same, but the player should know.
+static func _check_version(mod: Mod, errors: Array[String]) -> void:
+    if mod.game_version.is_empty():
+        return
+    # What a mod says can be any text, so it is quoted and cut.
+    var quoted := func(text: String) -> String: return JSON.stringify(text).left(60)
+    var name: String = quoted.call(mod.name if mod.name else mod.id)
+    var version: String = ProjectSettings.get_setting("application/config/version")
+    # At most nine digits, because the engine reports an error for a number of too many.
+    var form := RegEx.create_from_string("^[0-9]{1,9}([.][0-9]{1,9}){0,7}\\z")
+    if form.search(mod.game_version) == null:
+        errors.append(
+            (
+                "mod %s: %s: game_version: expected a version like %s, got %s"
+                % [mod.id, name, version, quoted.call(mod.game_version)]
+            )
+        )
+    elif _is_newer(mod.game_version, version):
+        errors.append(
+            (
+                "mod %s: %s is made for version %s of the game, and this is only %s"
+                % [mod.id, name, mod.game_version, version]
+            )
+        )
+
+
+## Compares the parts as numbers. A part that is missing is 0.
+static func _is_newer(version: String, other: String) -> bool:
+    var parts := version.split(".")
+    var others := other.split(".")
+    for i in maxi(parts.size(), others.size()):
+        var part := parts[i].to_int() if i < parts.size() else 0
+        var other_part := others[i].to_int() if i < others.size() else 0
+        if part != other_part:
+            return part > other_part
+    return false
 
 
 static func _wanted_order(errors: Array[String]) -> PackedStringArray:
