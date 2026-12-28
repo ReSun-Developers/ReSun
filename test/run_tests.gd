@@ -80,6 +80,7 @@ func _init() -> void:
         await create_timer(0.1).timeout
         waited += 1
 
+    _leave_out_mods()
     OS.add_logger(_script_errors)
     _discover_and_run_tests()
     # The whole run is one frame, the last one. Calls the tests deferred, a quit()
@@ -87,6 +88,18 @@ func _init() -> void:
     # _finish() sets the real exit code.
     quit(1)
     _finish.call_deferred()
+
+
+## The mods and tweaks of whoever runs the tests must not change the results.
+func _leave_out_mods() -> void:
+    var mod_loader := load("res://scripts/core/ModLoader.gd") as GDScript
+    var folders: Array[String] = ["user://test_mods"]
+    mod_loader.set("mod_folders", folders)
+    mod_loader.set("tweak_folder", "user://test_tweaks")
+    var game_context := get_root().get_node("GameContext")
+    var game: Resource = game_context.get("current")
+    if game and game.get("rules") != game_context.get("rules"):
+        game_context.call("select_game", game.get("id"))
 
 
 func _finish() -> void:

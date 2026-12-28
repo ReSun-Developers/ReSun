@@ -15,6 +15,18 @@ func _ready() -> void:
     var mission_id := _consume_mission_args(OS.get_cmdline_args(), OS.get_cmdline_user_args())
     if not mission_id.is_empty():
         GameContext.start_mission(mission_id)
+    if RulesWriter.FLAG in OS.get_cmdline_args() + OS.get_cmdline_user_args():
+        _write_rules()
+
+
+## Writes the values in effect for modders and ends the game.
+func _write_rules() -> void:
+    var folder := "user://rules"
+    if RulesWriter.write(folder):
+        print("Rules written to ", ProjectSettings.globalize_path(folder))
+    else:
+        push_error("MissionBoot: cannot write the rules to %s" % folder)
+    get_tree().quit()
 
 
 ## The --mission id from engine args, falling back to user args. Static-like pure
