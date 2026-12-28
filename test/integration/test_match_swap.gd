@@ -38,6 +38,9 @@ func _teardown(scene: Node) -> void:
     # Build mode frees its preview at the end of the frame, too late for the next suite.
     for child in BuildingManager._preview.get_children():
         child.free()
+    OrderSystem.cancel()
+    EntityPlacer.exit_placing_mode()
+    SelectionManager.deselect_all()
     _gc.current_mission = null
     _tree().paused = false
     var bounds := _bounds()
@@ -430,4 +433,152 @@ func test_build_mode_does_not_survive_match_swap() -> void:
     TestHelper.assert_true(not BuildingManager.is_build_mode, "build mode has ended")
     TestHelper.assert_true(BuildingManager.current_building_type == null, "nothing is selected")
     TestHelper.assert_true(not BuildingManager._preview.visible, "and no preview is shown")
+    _teardown(scene)
+
+
+func _hud(scene: Node, path: String) -> Node:
+    return scene.get_node("SessionShell").get_surface().get_node(path)
+
+
+## The new sidebar shows its buttons as off, so the first click would sell a structure.
+func test_order_modes_do_not_survive_match_swap() -> void:
+    var scene := _start_first_match()
+    if scene == null:
+        return
+    var barracks := EntityFactory.get_entity_data("GDI_BARRACKS")
+    var cell := Vector2i(45, 50)
+    var at := CellUtil.cell_to_world(cell)
+    var modes: Dictionary[String, CursorState.Type] = {
+        "sell": CursorState.Type.SELL,
+        "repair": CursorState.Type.REPAIR,
+        "power": CursorState.Type.POWER,
+    }
+    for mode: String in modes:
+        var structure := EntityPlacer.place_entity(barracks, at, 0)
+        (structure.get_node("HealthComponent") as HealthComponent).current_health -= 1
+        ShroudSystem.explore_all(0)
+        ShroudSystem.resolve_dirty()
+        (_hud(scene, "Sidebar").get(mode + "_button") as Button).pressed.emit()
+        TestHelper.assert_true(OrderSystem.is_action_mode(), "fixture: %s mode is on" % mode)
+        (
+            TestHelper
+            . assert_eq(
+                OrderSystem.get_cursor(structure, cell, at, {}),
+                modes[mode],
+                "fixture: a click on an own structure would be a %s order" % mode,
+            )
+        )
+
+        _gc.start_mission(MISSION_ID)
+
+        TestHelper.assert_true(not OrderSystem.is_action_mode(), "%s mode has ended" % mode)
+        var button := _hud(scene, "Sidebar").get(mode + "_button") as Button
+        TestHelper.assert_true(not button.button_pressed, "the sidebar shows %s as off" % mode)
+        structure = EntityPlacer.place_entity(barracks, at, 0)
+        (structure.get_node("HealthComponent") as HealthComponent).current_health -= 1
+        ShroudSystem.explore_all(0)
+        ShroudSystem.resolve_dirty()
+        var click := OrderSystem.resolve(structure, cell, at, {})
+        TestHelper.assert_eq(click.cursor, CursorState.Type.SELECT, "a click only selects")
+        TestHelper.assert_eq(click.orders.size(), 0, "and gives no order")
+        structure.free()
+    _teardown(scene)
+
+
+## A session without its preview takes every click on the map and never ends.
+func test_placing_session_does_not_survive_match_swap() -> void:
+    var scene := _start_first_match()
+    if scene == null:
+        return
+    var data := EntityFactory.get_entity_data("GDI_LIGHT_INFANTRY")
+    EntityPlacer.start_placing(data)
+    TestHelper.assert_true(EntityPlacer.has_preview(), "fixture: it is being placed")
+
+    _gc.start_mission(MISSION_ID)
+
+    TestHelper.assert_true(not EntityPlacer.is_placing(), "the session has ended")
+    TestHelper.assert_true(not EntityPlacer.has_preview(), "its preview is gone")
+    TestHelper.assert_true(
+        EntityPlacer.finalize_preview(0) == null, "and nothing is left that could be placed"
+    )
+    _teardown(scene)
+
+
+func test_selection_does_not_survive_match_swap() -> void:
+    var scene := _start_first_match()
+    if scene == null:
+        return
+    var data := EntityFactory.get_entity_data("GDI_LIGHT_INFANTRY")
+    var at := CellUtil.cell_to_world(Vector2i(10, 10))
+    var unit := EntityPlacer.place_entity(data, at, 0)
+    SelectionManager.add_entity(unit.get_node("SelectComponent") as SelectComponent)
+    SelectionManager.set_hover_node(unit)
+    TestHelper.assert_eq(SelectionManager.selected_entities.size(), 1, "fixture: it is selected")
+
+    _gc.start_mission(MISSION_ID)
+
+    TestHelper.assert_eq(SelectionManager.selected_entities.size(), 0, "nothing is selected")
+    TestHelper.assert_true(SelectionManager.hovered_node == null, "nothing is under the cursor")
+    var next := EntityPlacer.place_entity(data, at, 0)
+    SelectionManager.add_entity(next.get_node("SelectComponent") as SelectComponent)
+    TestHelper.assert_eq(
+        SelectionManager.selected_entities.size(), 1, "a unit of the new match is selected alone"
+    )
+    _teardown(scene)
+
+
+## Handy for testing, as long as the menu of the new match shows them as on.
+func test_cheats_stay_on_and_visible_over_match_swap() -> void:
+    var scene := _start_first_match()
+    if scene == null:
+        return
+    var names: Array[String] = [
+        "cb_no_prereqs",
+        "cb_no_build_time",
+        "cb_no_cost",
+        "cb_force_radar",
+        "cb_spatial_hash",
+        "cb_entity_bounds",
+        "cb_entity_ids",
+        "cb_occupied_cells",
+        "cb_map_bounds",
+    ]
+    # The nodes of a map with players reach the menu under other names than those without.
+    var map_path := "user://match_swap_players.json"
+    var map: Dictionary = JSON.parse_string(
+        FileAccess.get_file_as_string(_gc.current_mission.map_path)
+    )
+    map["players"] = [{"player_id": 0}]
+    var file := FileAccess.open(map_path, FileAccess.WRITE)
+    file.store_string(JSON.stringify(map))
+    file.close()
+    var with_players: Mission = _gc.current_mission.duplicate()
+    with_players.map_path = map_path
+    for name in names:
+        (_hud(scene, "DebugMenu").get(name) as CheckBox).button_pressed = true
+
+    for mission: Mission in [_gc.current_mission, with_players]:
+        _gc.current_mission = mission
+        _gc.mission_started.emit(mission)
+
+        var menu := _hud(scene, "DebugMenu")
+        for name in names:
+            var box := menu.get(name) as CheckBox
+            TestHelper.assert_true(
+                box.button_pressed, "%s: %s is checked" % [mission.map_path, name]
+            )
+        TestHelper.assert_true(Cheats.no_prereqs, "no prerequisites")
+        TestHelper.assert_true(Cheats.no_build_time, "no build time")
+        TestHelper.assert_true(Cheats.no_cost, "no cost")
+        TestHelper.assert_true(RadarSystem.force_online, "radar online")
+        TestHelper.assert_true(DebugVisualizer.show_occupied_cells, "occupied cells")
+        TestHelper.assert_true(not Cheats.place_anywhere, "what was off stays off")
+        TestHelper.assert_true(
+            not (menu.get("cb_place_anywhere") as CheckBox).button_pressed, "and shows as off"
+        )
+    for name in names:
+        (_hud(scene, "DebugMenu").get(name) as CheckBox).button_pressed = false
+    TestHelper.assert_true(not RadarSystem.force_online, "each box switches its cheat off again")
+    TestHelper.assert_true(not BoundsSystem.show_bounds, "and its overlay")
+    DirAccess.remove_absolute(map_path)
     _teardown(scene)

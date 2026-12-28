@@ -79,6 +79,8 @@ func _ready() -> void:
     fog_header.pressed.connect(_toggle_section.bind(fog_content))
     inspect_header.pressed.connect(_toggle_section.bind(inspect_content))
 
+    _sync_toggles()
+
     # Connect overlay checkboxes
     cb_pathfinding.toggled.connect(_on_pathfinding_toggled)
     cb_spatial_hash.toggled.connect(_on_spatial_hash_toggled)
@@ -110,9 +112,6 @@ func _ready() -> void:
 
     # Initialize lighting sliders
     _init_lighting_sliders()
-
-    # Reset on scene change
-    get_tree().node_added.connect(_on_node_added)
 
     # Sync inspection with selection
     SelectionManager.selection_changed.connect(_on_selection_changed)
@@ -167,6 +166,22 @@ func _update_stats() -> void:
 
     var fps_text := "FPS: %d" % Engine.get_frames_per_second()
     stats_label.text = " ".join(lines) + " | " + fps_text
+
+
+## Every match brings a new menu, but what the last one switched on stays on.
+func _sync_toggles() -> void:
+    cb_pathfinding.button_pressed = DebugVisualizer.enabled
+    cb_spatial_hash.button_pressed = DebugVisualizer.show_spatial_hash
+    cb_entity_bounds.button_pressed = DebugVisualizer.show_entity_bounds
+    cb_health_bars.button_pressed = _selection_overlay != null and _selection_overlay.visible
+    cb_entity_ids.button_pressed = DebugVisualizer.show_entity_ids
+    cb_occupied_cells.button_pressed = DebugVisualizer.show_occupied_cells
+    cb_map_bounds.button_pressed = BoundsSystem.show_bounds
+    cb_no_prereqs.button_pressed = Cheats.no_prereqs
+    cb_no_build_time.button_pressed = Cheats.no_build_time
+    cb_no_cost.button_pressed = Cheats.no_cost
+    cb_place_anywhere.button_pressed = Cheats.place_anywhere
+    cb_force_radar.button_pressed = RadarSystem.force_online
 
 
 # --- Overlay toggles ---
@@ -407,45 +422,9 @@ func _on_force_radar_toggled(v: bool) -> void:
     RadarSystem.force_online = v
 
 
-# --- Scene change reset ---
-
-
-func reset_state() -> void:
-    Cheats.reset()
-    cb_no_prereqs.button_pressed = false
-    cb_no_build_time.button_pressed = false
-    cb_no_cost.button_pressed = false
-    cb_place_anywhere.button_pressed = false
-    cb_force_radar.button_pressed = false
-    RadarSystem.force_online = false
-    var rules := GlobalRules.get_current()
-    if rules:
-        rules.shroud_enabled = true
-        rules.fog_of_war = false
-    _sync_fog_toggles()
-    _refresh_fog_renderer()
-    EntityPlacer.exit_placing_mode()
-    cb_pathfinding.button_pressed = true
-    cb_spatial_hash.button_pressed = false
-    cb_entity_bounds.button_pressed = false
-    cb_health_bars.button_pressed = false
-    cb_entity_ids.button_pressed = false
-    cb_occupied_cells.button_pressed = false
-    DebugVisualizer.reset_overlays()
-    if _selection_overlay:
-        _selection_overlay.visible = false
-    clear_inspection()
-
-
 func _on_place_anywhere_toggled(v: bool) -> void:
     Cheats.place_anywhere = v
     if v:
         EntityPlacer.enter_placing_mode()
     else:
         EntityPlacer.exit_placing_mode()
-
-
-func _on_node_added(node: Node) -> void:
-    # A closed menu is detached until the frame ends; the next map loads before that.
-    if is_inside_tree() and node.name.begins_with("Map"):
-        reset_state()
