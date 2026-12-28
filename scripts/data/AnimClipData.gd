@@ -30,6 +30,11 @@ class_name AnimClipData extends Resource
 ## A FILL clip shows how full the storage of the owner is, from empty (first frame) to
 ## full (last frame). StorageLevelComponent sets the pose.
 ##
+## DOOR and UNDER_DOOR are the door of a factory and what one sees behind it. The door
+## plays forward to open and backward to close, and the clip under it with each unit. They
+## stay where they are when the damaged model takes over or gives way: it moves along
+## unseen, in the time of the intact one. Without a damaged model the intact one stays.
+##
 ## Only one animation of the GLB is played at a time. In Blender, export the scene with
 ## "Split Animation by Object" off, or only one part will move.
 ##
@@ -59,6 +64,8 @@ enum Role {
 const BODY_ROLES: Array[Role] = [Role.IDLE, Role.MOVE, Role.FIRE, Role.DIE]
 ## Roles that gameplay state alone sets: neither played by name nor stopped by a blackout.
 const STATE_ROLES: Array[Role] = [Role.GATE, Role.PRE_PRODUCTION, Role.CHARGE, Role.FILL]
+## Roles of a door, whose damaged model runs along unseen, so that a swap keeps the pose.
+const DOOR_ROLES: Array[Role] = [Role.DOOR, Role.UNDER_DOOR]
 
 @export_group("Identity")
 ## How this clip is driven by the animation engine.
@@ -70,8 +77,8 @@ const STATE_ROLES: Array[Role] = [Role.GATE, Role.PRE_PRODUCTION, Role.CHARGE, R
 ## Animation to play inside the GLB. Empty plays the player's first animation, or
 ## for a body clip the one named after its role ("idle", "move", "fire", "die").
 @export var clip_name: String = ""
-## Damaged-variant GLB shown in place of this clip at low health (ACTIVE, GATE,
-## PRE_PRODUCTION, CHARGE and FILL only).
+## Damaged-variant GLB shown in place of this clip at low health (ACTIVE, DOOR,
+## UNDER_DOOR, GATE, PRE_PRODUCTION, CHARGE and FILL only).
 @export var damaged_model_path: String = ""
 
 @export_group("Playback")
@@ -105,4 +112,5 @@ func is_state_clip() -> bool:
 
 
 func has_damaged_model() -> bool:
-    return (role == Role.ACTIVE or is_state_clip()) and not damaged_model_path.is_empty()
+    var can_have_one := role == Role.ACTIVE or role in DOOR_ROLES or is_state_clip()
+    return can_have_one and not damaged_model_path.is_empty()

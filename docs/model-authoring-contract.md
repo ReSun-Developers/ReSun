@@ -125,6 +125,19 @@ door are cut off at the upper back edge of its bounds while they leave. If the c
 set `exit_edge` in the factory's `ArtData`: the distance from the origin towards the exit, and the height. The
 door should start slowly and be open at the end of the clip, which must not take longer than `exit_delay`.
 
+`damaged_model_path` is the door shown at half health. It is optional: without it the intact door stays. It needs
+an animation that opens it, best a copy of the intact one under the same name. The two swap at any moment, also
+half open, so both must cover the same opening and stand at the same height at every point of the clip. If the
+lengths differ, the engine fits the damaged one to the intact one. Units are cut off as the intact door says, so a
+dent must not leave a hole or lift the lower edge.
+
+What one sees behind the open door can be a GLB with the role `UNDER_DOOR`. It appears with the first unit and
+plays its clip once with each. `damaged_model_path` works as for the door. In the original the picture under the
+door has a damaged version in every war factory, the door itself only in Nod's.
+
+Other structures can have a `DOOR` as well, such as the lids of the missile silo. The same rules apply, except that
+nothing is cut off.
+
 ## Gates
 
 The barrier of a gate is a GLB of its own, with one clip that starts closed and ends open. The posts are the

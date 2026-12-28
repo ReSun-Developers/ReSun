@@ -95,7 +95,7 @@ On `PowerComponent.power_state_changed(false)`, `ArtComponent` SHALL pause every
 
 ### Requirement: Damaged-state clip swap
 
-`ArtComponent` SHALL connect to `HealthComponent.health_changed` and, while an ACTIVE, GATE, PRE_PRODUCTION, CHARGE or FILL clip entry has a non-empty `damaged_model_path`, SHALL hide the normal clip node and show the damaged node (playing the damaged animation; the others have the pose of the normal node) when the health ratio is at or below 0.5, and SHALL show the normal node again and hide the damaged node when the ratio rises above 0.5. Entries without a `damaged_model_path` SHALL be unaffected. An entity without a `HealthComponent` SHALL keep its normal clips.
+`ArtComponent` SHALL connect to `HealthComponent.health_changed` and, while an ACTIVE, DOOR, UNDER_DOOR, GATE, PRE_PRODUCTION, CHARGE or FILL clip entry has a non-empty `damaged_model_path`, SHALL hide the normal clip node and show the damaged node (playing the damaged animation; the others have the pose of the normal node) when the health ratio is at or below 0.5, and SHALL show the normal node again and hide the damaged node when the ratio rises above 0.5. Entries without a `damaged_model_path` SHALL be unaffected. An entity without a `HealthComponent` SHALL keep its normal clips.
 
 #### Scenario: Swap below threshold
 - **WHEN** health drops to exactly 50% and the entry has a `damaged_model_path`
@@ -268,3 +268,26 @@ An `ACTIVE` clip with `AnimClipData.hidden_offline = true` SHALL be hidden while
 #### Scenario: Beams of a fence
 - **WHEN** a laser fence is switched off
 - **THEN** its beam clip is hidden and its body stays, and both have the shape of the run
+
+### Requirement: Damaged door
+The damaged model of a `DOOR` or `UNDER_DOOR` clip SHALL always be at the same share of its animation as the intact one, and move in the same direction and time, whatever its own length is. So a swap, by damage or by repair, SHALL NOT move or restart the door, whether it is closed, opening, open, closing or stopped by a blackout. The damaged model SHALL play the animation `clip_name`, or its first one if it has none of that name. `clip_finished` SHALL come once, from the intact model. Without a damaged model, or when it cannot be loaded, the intact one SHALL stay. An `UNDER_DOOR` clip SHALL be hidden until the first unit comes out, damaged or not.
+
+#### Scenario: Damaged while the door opens
+- **WHEN** a war factory drops to half health while its door is a quarter open
+- **THEN** the damaged door shows a quarter open and opens on from there
+
+#### Scenario: Repaired while the door closes
+- **WHEN** the factory is repaired above half health while its damaged door closes
+- **THEN** the intact door goes on closing from the same position
+
+#### Scenario: Next unit
+- **WHEN** a damaged factory gives out the next unit while its door is still open
+- **THEN** the damaged door stays open
+
+#### Scenario: Damaged during a blackout
+- **WHEN** the door opens for a unit while the factory is without power, and the factory drops to half health
+- **THEN** the door goes on opening
+
+#### Scenario: No damaged door
+- **WHEN** a factory whose `DOOR` clip has no `damaged_model_path` drops to half health
+- **THEN** its intact door stays and goes on
