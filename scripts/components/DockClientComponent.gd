@@ -4,7 +4,7 @@ enum State { IDLE, MOVING, ROTATING, UNLOADING, QUEUED }
 
 ## Entity IDs this unit is allowed to dock with (e.g. ["GDI_REFINERY"]). Empty = any.
 @export_group("Dock Client")
-@export var can_dock_with: PackedStringArray = []
+@export var can_dock_with: PackedStringArray = PackedStringArray()
 ## Cells added to a host's distance per docker that uses it or waits there. Only
 ## ranks the hosts: a busy one is still found when there is no better one.
 @export var occupancy_penalty: float = 10.0

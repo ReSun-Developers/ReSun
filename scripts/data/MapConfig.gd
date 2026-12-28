@@ -14,5 +14,5 @@ class PlayerConfig:
     @export var spawn_index: int = 0
     @export var is_bot: bool = false
     @export var starting_credits: int = -1
-    @export var starting_units: PackedStringArray = []
+    @export var starting_units: PackedStringArray = PackedStringArray()
     @export var power_output: int = -1

@@ -172,6 +172,8 @@ CI runs lint + format on every push/PR (`.github/workflows/test.yml`). Config in
 
 Every variable, parameter, and return value must have explicit type hints.
 
+An exported packed array takes its default from the constructor: `@export var owner: PackedStringArray = PackedStringArray()`, never `= []`. With `[]` the editor loses the values of the `.tres` file (#706).
+
 ### Signal-Driven Architecture — "Signal Up, Call Down"
 
 Children emit signals; parents connect and react. Children never call parent methods directly.

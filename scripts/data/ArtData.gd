@@ -20,7 +20,7 @@ class_name ArtData extends Resource
 ## The pieces of its models end in "__" and four hex digits: bit m says whether the
 ## piece shows with the neighbours m, where 1 = north (-Z), 2 = east (+X), 4 = south
 ## and 8 = west. South and west together are m = 12, and so on.
-@export var connects_to: PackedStringArray = []
+@export var connects_to: PackedStringArray = PackedStringArray()
 ## Path to the diffuse/albedo texture override (empty = use model's default).
 @export var texture_path: String = ""
 ## Path to the sidebar cameo (build icon) image (e.g., "res://games/ts/assets/ui/cameos/e1.png").

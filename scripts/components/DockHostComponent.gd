@@ -6,7 +6,7 @@ class_name DockHostComponent extends Node
 ## Rotation in degrees the docker entity snaps to when docking (e.g. -90 for west-facing).
 @export var dock_rotation: float = 0.0
 ## Accepted dock type IDs (e.g. ["harvest"]). Empty = accepts all types.
-@export var dock_types: PackedStringArray = []
+@export var dock_types: PackedStringArray = PackedStringArray()
 ## Seconds to wait before promoting the next queued docker after the first.
 ## Delta-accumulated, so it stays frame-rate independent and scales with game speed.
 @export var dock_wait_seconds: float = 0.2
