@@ -412,6 +412,9 @@ func _tick_static(delta: float) -> void:
 ## resolved before colours are baked.
 func _bake_terrain() -> void:
     _terrain_pending = false
+    # The HUD of an ended match can leave the tree before its last bake.
+    if not is_inside_tree():
+        return
     var grid: Vector2i = TerrainSystem.grid_cells
     if grid == Vector2i.ZERO:
         return
@@ -812,7 +815,10 @@ func _handle_click(cell: Vector2i) -> void:
     if _is_placement_mode():
         BoundsSystem.center_camera_on_cell(cell)
         return
-    var target: Node3D = _cell_targets.get(cell) as Node3D
+    # Untyped: the entity can have died since the last refresh.
+    var target: Variant = _cell_targets.get(cell)
+    if not is_instance_valid(target):
+        target = null
     var target_level := _top_surface_level(cell)
     var world := _ground_order_pos(cell, target_level)
     var intake := OrderProbe.from_cell(

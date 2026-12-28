@@ -319,3 +319,43 @@ func test_later_dots_cover_earlier_ones_and_clicks_find_them():
                 TestHelper.assert_true(_is_color(_shown(minimap, cell), color), "dot %s" % cell)
     TestHelper.assert_eq(building_cells, 6, "fixture: the whole building was looked at")
     _teardown()
+
+
+## The HUD of the old match leaves the tree after the new map was loaded and before the bake
+## that the new map has asked for.
+func test_a_removed_minimap_ignores_its_pending_bake():
+    var minimap := _setup(Vector2i(14, 10))
+    _new_map(Vector2i(8, 21))
+    TestHelper.assert_true(minimap._terrain_pending, "fixture: a bake is pending")
+    minimap.get_parent().remove_child(minimap)
+    minimap._bake_terrain()
+    TestHelper.assert_eq(
+        minimap._map_cells, Vector2i(14, 10), "nothing is baked for a HUD that is gone"
+    )
+    _teardown()
+
+
+func test_click_on_the_dot_of_an_entity_that_is_gone():
+    var minimap := _setup(Vector2i(16, 16))
+    var cell := Vector2i(16, 16)
+    _reveal(cell)
+    var unit := _entity(cell)
+    minimap._refresh()
+    TestHelper.assert_eq(minimap._cell_targets.get(cell), unit, "fixture: the unit is a target")
+    var pivot := Node3D.new()
+    _add(pivot)
+    var old_pivot: Node3D = BoundsSystem.camera_pivot
+    BoundsSystem.camera_pivot = pivot
+    unit.free()
+    var aside := CellUtil.cell_to_world(Vector2i(14, 17))
+    pivot.global_position = aside
+    minimap._handle_click(cell)
+    var expected := CellUtil.cell_to_world(cell)
+    TestHelper.assert_true(expected.distance_to(aside) > 1.0, "fixture: the camera is elsewhere")
+    TestHelper.assert_eq(
+        Vector2(pivot.global_position.x, pivot.global_position.z),
+        Vector2(expected.x, expected.z),
+        "the click moves the camera as on empty ground"
+    )
+    BoundsSystem.camera_pivot = old_pivot
+    _teardown()
