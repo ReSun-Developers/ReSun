@@ -445,7 +445,7 @@ func paint_land_type(cells: Array[Vector2i], land_type_id: String) -> Array[Vect
     var rules := GlobalRules.get_current()
     var land_type := rules.get_land_type(land_type_id) if rules != null else null
     if land_type == null or not land_type.is_lat:
-        push_warning("TerrainSystem: '%s' is not a LAT" % land_type_id)
+        push_warning(LogText.clean("TerrainSystem: '%s' is not a LAT" % land_type_id))
         return []
     for cell in cells:
         if can_paint_land_type(cell):
@@ -1086,7 +1086,7 @@ func stamp_terrain_object(obj: TerrainObject, origin: Vector2i) -> void:
 func stamp_terrain_object_by_id(id: String, origin: Vector2i) -> bool:
     var obj := TerrainCatalog.get_object(id)
     if obj == null:
-        push_warning("TerrainSystem: unknown terrain object '%s'" % id)
+        push_warning(LogText.clean("TerrainSystem: unknown terrain object '%s'" % id))
         return false
     stamp_terrain_object(obj, origin)
     return true
@@ -1480,7 +1480,7 @@ func read_map(path: String) -> Dictionary:
             reason = "its version is %s and not up to %d" % [str(version).left(40), MAP_VERSION]
     if reason.is_empty():
         return json.data
-    push_error("TerrainSystem: %s is not loaded, %s" % [path, reason])
+    push_error(LogText.clean("TerrainSystem: %s is not loaded, %s" % [path, reason]))
     return {}
 
 
@@ -1559,12 +1559,11 @@ func _import_layers(path: String, data: Dictionary) -> void:
                 skipped += 1
                 first = "%s %s" % [layer, key.left(40)] if first.is_empty() else first
     if skipped > 0:
-        push_warning(
-            (
-                "TerrainSystem: skipped %d entries of %s in full or from an error on, first: %s"
-                % [skipped, path, first]
-            )
+        var message := (
+            "TerrainSystem: skipped %d entries of %s in full or from an error on, first: %s"
+            % [skipped, path, first]
         )
+        push_warning(LogText.clean(message))
 
 
 ## Sets the cells from `cell` on. Stops with false at the first one that does not fit the

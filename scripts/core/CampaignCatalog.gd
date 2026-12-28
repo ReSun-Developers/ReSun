@@ -98,4 +98,4 @@ func _load_file(path: String, cache: Dictionary, entry: Resource) -> void:
         else:
             cache[id] = entry
     for error in errors:
-        push_warning("CampaignCatalog: " + error)
+        push_warning(LogText.clean("CampaignCatalog: " + error))

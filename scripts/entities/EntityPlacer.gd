@@ -27,7 +27,7 @@ func place_entity(
 ) -> Node3D:
     var target: Node = parent if parent else World.spawn_container(World.Bucket.ENTITIES)
     if target == null:
-        push_error("EntityPlacer: no scene root to place %s" % entity_data.id)
+        push_error(LogText.clean("EntityPlacer: no scene root to place %s" % entity_data.id))
         return null
     var entity := (
         EntityFactory.spawn(
@@ -54,7 +54,7 @@ func start_preview(entity_data: EntityData) -> void:
     cancel_preview()
     var host: Node = World.spawn_container(World.Bucket.ENTITIES)
     if host == null:
-        push_error("EntityPlacer: no scene root for preview of %s" % entity_data.id)
+        push_error(LogText.clean("EntityPlacer: no scene root for preview of %s" % entity_data.id))
         exit_placing_mode()
         return
     # Spawn detached: inserted for rendering, excluded from every registry and

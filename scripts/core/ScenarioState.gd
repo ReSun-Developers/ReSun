@@ -50,7 +50,7 @@ func declare_variables(globals: Array, locals: Array) -> void:
 
 func set_global(name: String) -> bool:
     if not _declared_globals.has(name):
-        push_warning("ScenarioState: undeclared global '%s'" % name)
+        push_warning(LogText.clean("ScenarioState: undeclared global '%s'" % name))
         return false
     if bool(_globals.get(name, false)):
         return true
@@ -61,7 +61,7 @@ func set_global(name: String) -> bool:
 
 func clear_global(name: String) -> bool:
     if not _declared_globals.has(name):
-        push_warning("ScenarioState: undeclared global '%s'" % name)
+        push_warning(LogText.clean("ScenarioState: undeclared global '%s'" % name))
         return false
     if not bool(_globals.get(name, false)):
         return true
@@ -80,7 +80,7 @@ func has_global(name: String) -> bool:
 
 func set_local(house_id: String, name: String) -> bool:
     if not _declared_locals.has(name):
-        push_warning("ScenarioState: undeclared local '%s'" % name)
+        push_warning(LogText.clean("ScenarioState: undeclared local '%s'" % name))
         return false
     var house: Dictionary = _locals.get(house_id, {})
     if bool(house.get(name, false)):
@@ -93,7 +93,7 @@ func set_local(house_id: String, name: String) -> bool:
 
 func clear_local(house_id: String, name: String) -> bool:
     if not _declared_locals.has(name):
-        push_warning("ScenarioState: undeclared local '%s'" % name)
+        push_warning(LogText.clean("ScenarioState: undeclared local '%s'" % name))
         return false
     var house: Dictionary = _locals.get(house_id, {})
     if not bool(house.get(name, false)):

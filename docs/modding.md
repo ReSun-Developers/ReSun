@@ -7,7 +7,7 @@
 | Missions and campaigns | [TOML](https://toml.io) |
 | Tweaks and mods | TOML |
 
-Mistakes in a file are written to the log as warnings, with the file and the field. The rest of the file is used.
+Mistakes in a file are written to the log as warnings, with the file and the field. The rest of the file is used. In these messages `?` stands for a character that is not visible, and `…` for the middle of a long text.
 
 A TOML file has at most 4 MB, 64 levels and 20,000 characters in one text. One with a syntax error is not used at all.
 

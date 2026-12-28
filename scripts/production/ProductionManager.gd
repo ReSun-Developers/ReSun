@@ -373,12 +373,15 @@ func _spawn_unit(entity_data: EntityData, player_id: int) -> bool:
     # than spawning the unit inside the factory footprint.
     var spawn_cell: Variant = _find_exit_cell(result.factory)
     if spawn_cell == null:
-        push_warning("ProductionManager: no free exit cell near factory for %s" % entity_data.id)
+        var message := "ProductionManager: no free exit cell near factory for %s"
+        push_warning(LogText.clean(message % entity_data.id))
         return false
     var world_pos := CellUtil.cell_to_world(spawn_cell as Vector2i)
     var unit: Node3D = EntityPlacer.place_entity(entity_data, world_pos, player_id, result.factory)
     if unit == null:
-        push_error("ProductionManager: no scene root to place produced %s" % entity_data.id)
+        push_error(
+            LogText.clean("ProductionManager: no scene root to place produced %s" % entity_data.id)
+        )
         return false
     return true
 

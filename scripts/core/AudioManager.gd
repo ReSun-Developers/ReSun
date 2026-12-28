@@ -239,7 +239,7 @@ func play_report(ids: PackedStringArray, position: Vector3 = Vector3.INF) -> voi
         if id.is_empty():
             continue
         if get_audio_data(id) == null:
-            push_warning("AudioManager: Unknown sound id in report list: %s" % id)
+            push_warning(LogText.clean("AudioManager: Unknown sound id in report list: %s" % id))
             continue
         if get_active_count(id) < REPORT_STACK_PER_ID:
             play_sound(id, position)
@@ -258,7 +258,7 @@ func play_random(ids: PackedStringArray, position: Vector3 = Vector3.INF) -> voi
         if id.is_empty():
             continue
         if get_audio_data(id) == null:
-            push_warning("AudioManager: Unknown sound id in random list: %s" % id)
+            push_warning(LogText.clean("AudioManager: Unknown sound id in random list: %s" % id))
             continue
         known.append(id)
     if known.is_empty():
@@ -271,14 +271,17 @@ func play_random(ids: PackedStringArray, position: Vector3 = Vector3.INF) -> voi
 func play_sound(id: String, position: Vector3 = Vector3.INF) -> Node:
     var audio := get_audio_data(id)
     if not audio:
-        push_warning("AudioManager: Unknown sound id: %s" % id)
+        push_warning(LogText.clean("AudioManager: Unknown sound id: %s" % id))
         return null
     if audio.path.is_empty() or not ResourceLoader.exists(audio.path):
-        push_warning("AudioManager: Missing audio file for id %s: %s" % [id, audio.path])
+        push_warning(
+            LogText.clean("AudioManager: Missing audio file for id %s: %s" % [id, audio.path])
+        )
         return null
     var stream := load(audio.path) as AudioStream
     if not stream:
-        push_warning("AudioManager: Failed to load audio stream for id %s: %s" % [id, audio.path])
+        var message := "AudioManager: Failed to load audio stream for id %s: %s"
+        push_warning(LogText.clean(message % [id, audio.path]))
         return null
 
     var now_ms := Time.get_ticks_msec()
@@ -335,7 +338,7 @@ func play_sound(id: String, position: Vector3 = Vector3.INF) -> Node:
 func play_voice(voice_id: String, event_name: String) -> void:
     var voice := get_voice_data(voice_id)
     if not voice:
-        push_warning("AudioManager: Unknown voice id: %s" % voice_id)
+        push_warning(LogText.clean("AudioManager: Unknown voice id: %s" % voice_id))
         return
     # An incoming command acknowledgment supersedes this voice set's pending
     # select even when the acknowledgment itself has no playable variant — the

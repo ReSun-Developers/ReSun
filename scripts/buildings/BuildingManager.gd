@@ -357,7 +357,7 @@ func _place_terrain_modifier(modifier: EntityData, origin_cell: Vector2i) -> boo
 func _charge(pid: int, building_type: EntityData) -> bool:
     if EconomyManager.deduct(pid, building_type.cost, "build:%s" % building_type.id):
         return true
-    push_warning("[BuildingManager] Insufficient funds for %s" % building_type.id)
+    push_warning(LogText.clean("[BuildingManager] Insufficient funds for %s" % building_type.id))
     return false
 
 
@@ -388,7 +388,7 @@ func _place_structure(building_type: EntityData, origin_cell: Vector2i) -> bool:
 
     var parent := _get_buildings_parent()
     if parent == null:
-        push_error("[BuildingManager] no scene root for %s" % building_type.id)
+        push_error(LogText.clean("[BuildingManager] no scene root for %s" % building_type.id))
         return false
 
     # Deduct cost unless already paid via the production queue

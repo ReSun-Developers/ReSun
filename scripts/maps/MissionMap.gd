@@ -24,7 +24,7 @@ func _ready() -> void:
         return
     var path: String = mission.map_path
     if path.is_empty() or not FileAccess.file_exists(path):
-        push_error("MissionMap: mission '%s' map not found: %s" % [mission.id, path])
+        push_error(LogText.clean("MissionMap: mission '%s' map not found: %s" % [mission.id, path]))
         return
     MapLoader.load_map_into(path, self)
     _attach_map_config(path)
@@ -72,6 +72,6 @@ func _apply_home_cell(home_cell: String) -> void:
         return
     var parts := home_cell.split(",")
     if parts.size() != 2 or not parts[0].is_valid_int() or not parts[1].is_valid_int():
-        push_warning("MissionMap: invalid home_cell '%s'" % home_cell)
+        push_warning(LogText.clean("MissionMap: invalid home_cell '%s'" % home_cell))
         return
     BoundsSystem.center_camera_on_cell(Vector2i(parts[0].to_int(), parts[1].to_int()))

@@ -303,7 +303,7 @@ func execute_deploy(source_entity: Node3D) -> bool:
     _deploying.assign(_deploying.filter(_holds_claim))
     var deploy_cell := _find_deploy_cell(source_entity, target_data)
     if deploy_cell == Vector2i(-1, -1):
-        push_warning("[Deploy] No free cell for %s" % deploys_into)
+        push_warning(LogText.clean("[Deploy] No free cell for %s" % deploys_into))
         return false
 
     # Only once a cell is confirmed: cancel the orders that must not resume
@@ -530,7 +530,9 @@ func _do_deploy(
         return
     var buildings_parent := _get_buildings_parent()
     if buildings_parent == null:
-        push_error("[Deploy] no scene root for deployed structure: %s" % deploys_into)
+        push_error(
+            LogText.clean("[Deploy] no scene root for deployed structure: %s" % deploys_into)
+        )
         source.queue_free()
         _state = DeployState.IDLE
         return
@@ -556,7 +558,7 @@ func _do_deploy(
         as Node3D
     )
     if not target_entity:
-        push_error("[Deploy] Failed to create target entity: %s" % deploys_into)
+        push_error(LogText.clean("[Deploy] Failed to create target entity: %s" % deploys_into))
         source.queue_free()
         _state = DeployState.IDLE
         return
@@ -636,7 +638,9 @@ func _do_undeploy(
     source.queue_free()
     var parent := _get_buildings_parent()
     if parent == null:
-        push_error("[Deploy] no scene root for undeployed entity: %s" % undeploys_into)
+        push_error(
+            LogText.clean("[Deploy] no scene root for undeployed entity: %s" % undeploys_into)
+        )
         return
     var target_cell := CellUtil.world_to_cell(source_position) + deploy_cell
     var world_pos := CellUtil.cell_to_world(target_cell)
@@ -653,7 +657,7 @@ func _do_undeploy(
         as Node3D
     )
     if not target_entity:
-        push_error("[Deploy] Failed to create target entity: %s" % undeploys_into)
+        push_error(LogText.clean("[Deploy] Failed to create target entity: %s" % undeploys_into))
         return
     # It comes out the way it went in: the model of the structure looks there.
     target_entity.rotation.y = deg_to_rad(target_data.deploy_rotation)

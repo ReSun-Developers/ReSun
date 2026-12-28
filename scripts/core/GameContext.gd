@@ -107,7 +107,7 @@ func start_mission(id: String) -> void:
         return
     var mission: Mission = CampaignCatalog.get_mission(id)
     if mission == null:
-        push_error("GameContext: unknown mission id '%s'" % id)
+        push_error(LogText.clean("GameContext: unknown mission id '%s'" % id))
         return
     current_mission = mission
     mission_started.emit(mission)
