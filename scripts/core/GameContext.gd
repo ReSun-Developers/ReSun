@@ -23,10 +23,11 @@ var current: GameDefinition:
     get:
         return _current
 
-## Active game's GlobalRules, or null when no game is selected.
-var rules: GlobalRules:
-    get:
-        return _current.rules if _current else null
+## The GlobalRules in effect, or null when no game is selected. This is the only
+## place that stores them; every other way of asking ends here. Selecting or
+## unloading a game sets them to that game's own rules. Until then they can be
+## replaced with another object, which never changes the game's resource.
+var rules: GlobalRules = null
 
 ## Active mission, or null when no mission is running. Set only through
 ## start_mission; cleared whenever the game changes.
@@ -47,7 +48,7 @@ func _ready() -> void:
     if _defs.has(id):
         var def: GameDefinition = _defs[id]
         if _validate_rules(def):
-            _current = def
+            _activate(def)
         else:
             push_error("GameContext: boot refused game '%s'; continuing without content" % id)
     else:
@@ -81,7 +82,7 @@ func has_feature(id: String) -> bool:
 func select_game(id: String) -> void:
     current_mission = null
     if id.is_empty():
-        _current = null
+        _activate(null)
         game_changed.emit(null)
         return
     if not _defs.has(id):
@@ -90,7 +91,7 @@ func select_game(id: String) -> void:
     var def: GameDefinition = _defs[id]
     if not _validate_rules(def):
         return
-    _current = def
+    _activate(def)
     game_changed.emit(def)
 
 
@@ -242,6 +243,11 @@ func _scan_games_root(root: String) -> void:
                     _defs[def.id] = def
         file_name = dir.get_next()
     dir.list_dir_end()
+
+
+func _activate(def: GameDefinition) -> void:
+    _current = def
+    rules = def.rules if def else null
 
 
 func _load_persisted_id() -> String:

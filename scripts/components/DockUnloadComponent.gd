@@ -11,13 +11,11 @@ const DEFAULT_UNLOAD_RATE: float = 2.0
 
 var _economy_manager: Node = null
 var _credit_accumulator: float = 0.0
-var _global_rules: GlobalRules = null
 var _transfer: ContainerTransfer = ContainerTransfer.new(self)
 
 
 func _ready() -> void:
     _economy_manager = EconomyManager
-    _global_rules = EntityFactory.get_global_rules() as GlobalRules
     var dock := get_parent().get_node_or_null("DockHostComponent") as DockHostComponent
     if dock:
         dock.docker_undocked.connect(_on_docker_undocked)
@@ -41,8 +39,9 @@ func configure(data: EntityData) -> void:
 func get_effective_unload_rate() -> float:
     if unload_rate >= 0.0:
         return unload_rate
-    if _global_rules:
-        return _global_rules.refinery_unload_rate
+    var rules := GlobalRules.get_current()
+    if rules:
+        return rules.refinery_unload_rate
     return DEFAULT_UNLOAD_RATE
 
 
@@ -92,14 +91,15 @@ func _process(delta: float) -> void:
 
     var bales_to_unload := get_effective_unload_rate() * delta
     var removed := 0.0
+    var rules := GlobalRules.get_current()
 
     for type_id in transport.cargo.keys():
         var available: float = transport.cargo[type_id]
         var to_remove := minf(bales_to_unload, available)
         if to_remove > 0.0:
             var rt: ResourceType = null
-            if _global_rules:
-                rt = _global_rules.get_resource_type(type_id)
+            if rules:
+                rt = rules.get_resource_type(type_id)
             var value := rt.value if rt else 1.0
             _credit_accumulator += to_remove * value
             transport.remove_cargo(type_id, to_remove)
@@ -130,12 +130,13 @@ func _process(delta: float) -> void:
 func _validate_cargo(transport: TransportComponent) -> bool:
     if accepted_resource_categories.is_empty():
         return true
+    var rules := GlobalRules.get_current()
     for type_id in transport.cargo.keys():
         if transport.cargo[type_id] <= 0.0:
             continue
         var category := ""
-        if _global_rules:
-            category = _global_rules.get_resource_category(type_id)
+        if rules:
+            category = rules.get_resource_category(type_id)
         if category.is_empty():
             category = type_id
         if category not in accepted_resource_categories:

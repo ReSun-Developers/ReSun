@@ -189,17 +189,15 @@ func get_armor_type(armor_type_id: String) -> ArmorType:
     return armor_types.get(armor_type_id) as ArmorType
 
 
-## Returns the active GlobalRules resource loaded by the EntityFactory autoload,
-## or null when unavailable (editor context, tests before autoloads exist).
+## Returns the rules in effect, which the GameContext autoload holds, or null
+## when unavailable (editor context, tests before autoloads exist).
 static func get_current() -> GlobalRules:
     var main_loop := Engine.get_main_loop()
     if not main_loop:
         return null
     var root: Node = main_loop.root
-    var entity_factory: Node = root.get_node_or_null("EntityFactory")
-    if entity_factory and entity_factory.has_method("get_global_rules"):
-        return entity_factory.get_global_rules() as GlobalRules
-    return null
+    var context: Node = root.get_node_or_null("GameContext")
+    return context.get("rules") as GlobalRules if context else null
 
 
 ## Converts a Tiberian Sun `Speed` value (leptons per game frame) to world units

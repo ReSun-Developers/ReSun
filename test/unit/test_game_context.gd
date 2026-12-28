@@ -158,7 +158,7 @@ func test_select_game_switches_roster_and_rules():
     TestHelper.assert_true(
         _ef.get_entity_data("GDI_LIGHT_INFANTRY") == null, "previous roster cleared"
     )
-    TestHelper.assert_true(_ef._global_rules == def.rules, "rules rebound to the new game")
+    TestHelper.assert_true(_ef.get_global_rules() == def.rules, "rules rebound to the new game")
     TestHelper.assert_eq(emitted.size(), 1, "game_changed emitted exactly once")
     if emitted.size() == 1:
         TestHelper.assert_true(emitted[0] == def, "game_changed carries the new definition")
@@ -181,7 +181,7 @@ func test_select_game_empty_unloads_all_content():
     _gc.select_game("")
     TestHelper.assert_true(_gc.current == null, "no active game after unload")
     TestHelper.assert_true(_ef._entity_cache.is_empty(), "entity cache cleared")
-    TestHelper.assert_true(_ef._global_rules == null, "factory rules cleared")
+    TestHelper.assert_true(_ef.get_global_rules() == null, "factory rules cleared")
     TestHelper.assert_true(_tc._theaters.is_empty(), "theater registry cleared")
     TestHelper.assert_true(_am._audio_cache.is_empty(), "audio cache cleared")
     TestHelper.assert_true(GlobalRules.get_current() == null, "get_current null after unload")
@@ -219,7 +219,7 @@ func test_get_current_reflects_active_game():
         GlobalRules.get_current() == _gc.rules, "get_current routes to active game rules"
     )
     TestHelper.assert_true(
-        GlobalRules.get_current() == _ef._global_rules, "factory holds the same instance"
+        GlobalRules.get_current() == _ef.get_global_rules(), "factory holds the same instance"
     )
     TestHelper.restore_game_context(_gc, snap)
 
@@ -227,7 +227,7 @@ func test_get_current_reflects_active_game():
 func test_set_global_rules_monkeypatch_still_works():
     var snap := TestHelper.snapshot_game_context(_gc)
     _gc.select_game("ts")
-    var original: GlobalRules = _ef._global_rules
+    var original: GlobalRules = _ef.get_global_rules()
     var custom := GlobalRules.new()
     _ef.set_global_rules(custom)
     TestHelper.assert_true(
