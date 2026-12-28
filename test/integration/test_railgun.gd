@@ -210,6 +210,27 @@ func test_who_is_far_above_or_below_the_line_is_not_hit() -> void:
     _teardown()
 
 
+func test_who_digs_below_the_line_is_not_hit() -> void:
+    _setup()
+    var combat := _shooter(_weapon("mechrailgun"))
+    var digger := _unit(Vector2i(52, 50), 1)
+    var mover := MovementController.new()
+    mover.name = "MovementController"
+    digger.add_child(mover)
+    mover.set_physics_process(false)
+    var target := _unit(TO, 1)
+    _fire(combat, target)
+    TestHelper.assert_eq(_taken(digger), 200, "on the surface")
+    mover._is_subterranean = true
+    mover._hybrid_active = true
+    mover._state = MovementController.State.MOVING
+    TestHelper.assert_true(mover.is_underground(), "fixture: it digs")
+    _fire(combat, target)
+    TestHelper.assert_eq(_taken(target), 400, "the second shot hits as well")
+    TestHelper.assert_eq(_taken(digger), 200, "but not below the ground")
+    _teardown()
+
+
 func _raise(cell: Vector2i, height: int) -> void:
     for corner: Vector2i in [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.ONE]:
         _ts._set_vertex_no_cascade(cell.x + corner.x, cell.y + corner.y, height)
@@ -400,6 +421,7 @@ func test_mammoth_mk2_fires_one_rail_per_attack() -> void:
         if candidate.weapon.is_railgun:
             channel = candidate
     TestHelper.assert_true(channel != null, "it has a railgun")
+    combat._resolve_siblings()
     var target := _unit(TO, 1)
     _sh.rebuild()
     combat.set_target(target, true)
@@ -409,6 +431,7 @@ func test_mammoth_mk2_fires_one_rail_per_attack() -> void:
         combat._fire_channel(channel)
         TestHelper.assert_eq(_taken(target), 200 * (shot + 1), "200 with each attack")
         sides.append(signf(FxSystem._beams._live[0].from.z - mammoth.global_position.z))
+    TestHelper.assert_true(sides[0] != 0.0, "from a rail, not from the middle")
     TestHelper.assert_eq(sides[0], sides[2], "the first rail again")
     TestHelper.assert_eq(sides[0], -sides[1], "the other one in between")
     _teardown()
