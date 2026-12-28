@@ -1546,7 +1546,7 @@ func _import_layers(path: String, data: Dictionary) -> void:
             var entry: Variant = entries[key]
             var runs: Array[Array] = [[entry, 1]]
             if has_runs and entry is String:
-                runs = CellRuns.unpack(entry)
+                runs = CellRuns.unpack(entry, _vertex_grid.size())
                 for run in runs:
                     run[0] = _run_value(layer, run[0])
             if not _import_runs(layer, _json_cell(key), runs, taken):

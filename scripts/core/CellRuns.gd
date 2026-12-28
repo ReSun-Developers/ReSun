@@ -35,10 +35,11 @@ static func pack(values: Dictionary[Vector2i, String]) -> Dictionary[String, Str
 
 
 ## The values of an entry as [value, count] in their order. The value is null where the
-## text makes no sense: what comes after it has lost its place.
-static func unpack(entry: String) -> Array[Array]:
+## text makes no sense: what comes after it has lost its place. Nothing has room for more
+## than `max_cells`, so what an entry holds beyond that many runs stays one text.
+static func unpack(entry: String, max_cells: int) -> Array[Array]:
     var runs: Array[Array] = []
-    for text in entry.split(SEPARATOR):
+    for text in entry.split(SEPARATOR, true, max_cells):
         var value := text.get_slice(REPEAT, 0)
         var digits := text.trim_prefix(value + REPEAT) if text != value else "1"
         # As a float, because it may have more digits than an int can hold.

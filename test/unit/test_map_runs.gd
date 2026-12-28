@@ -311,6 +311,18 @@ func test_overlapping_and_endless_runs_cost_no_time() -> void:
     TestHelper.assert_true(hostile < usual + 2000000, "%d us instead of %d" % [hostile, usual])
 
 
+## Each run of a list costs more than a hundred times the memory of its text.
+func test_an_entry_is_only_read_as_far_as_a_row_goes() -> void:
+    var long := " ".join(_many("1", 100000))
+    TestHelper.assert_true(CellRuns.unpack(long, 41).size() <= 42, "the list ends with the row")
+    TestHelper.assert_eq(
+        _import({"vertices": {"18,0": " ".join(_many("1", 41))}}), [] as Array[String], "a full row"
+    )
+    TestHelper.assert_eq(_heights(18, 0, 41).count(1), 41, "all of its heights")
+    TestHelper.assert_eq(_import({"vertices": {"18,0": long}}).size(), 1, "one message")
+    TestHelper.assert_eq(_heights(18, 40, 1), [1], "the row is full")
+
+
 func _many(text: String, count: int) -> PackedStringArray:
     var texts := PackedStringArray()
     texts.resize(count)
