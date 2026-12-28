@@ -41,7 +41,11 @@ func _ready() -> void:
         return
     set_meta("is_map_editor", true)
     _setup_camera()
+    # What the last match left behind is not part of the new map.
+    TerrainCatalog.set_active_theater("")
+    TerrainSystem.clear()
     TerrainSystem.init_grid(ceili(map_size.x), ceili(map_size.y))
+    BoundsSystem.apply_saved_bounds({})
     BoundsSystem.camera_pivot = _camera_pivot
     BoundsSystem._center_camera_on_diamond()
     _setup_grid()
@@ -64,6 +68,7 @@ func _exit_tree() -> void:
         _cell_tag_tool.cleanup()
     _painted_entities.clear()
     TerrainSystem.clear()
+    BoundsSystem.show_bounds = false
     var renderer := get_node_or_null("TerrainRenderer")
     if renderer and renderer.has_method("clear_all"):
         renderer.clear_all()
@@ -530,6 +535,7 @@ func _apply_new_map(
 ) -> void:
     _save_load.clear_map()
     _clear_terrain_renderer()
+    TerrainCatalog.set_active_theater("")
     TerrainSystem.clear()
     TerrainSystem.init_grid(width, height)
     BoundsSystem.left_inset = left

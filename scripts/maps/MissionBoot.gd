@@ -71,6 +71,7 @@ func _on_mission_started(mission: Mission) -> void:
             ]
         )
     )
+    SpatialHash.instance.reset_for_match()
     ResourceGrowthSystem.reset_for_match()
     ShroudSystem.reset_for_match()
     world.add_child(map)

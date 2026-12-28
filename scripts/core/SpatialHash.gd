@@ -205,6 +205,13 @@ func rebuild() -> void:
     _rebuild_pending = false
 
 
+## The units of the last match are gone, and so are the cells they had reserved. Without this
+## they would take up room until the next physics frame, or until the player's next order.
+func reset_for_match() -> void:
+    clear_reservations()
+    rebuild()
+
+
 ## Allocation-free drift correction. Reads cached node/MC refs and only mutates
 ## the grid when a cell or state actually changed. No group scans, no node
 ## lookups, no per-entity dictionary allocations. Entries whose position has not

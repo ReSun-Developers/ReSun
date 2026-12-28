@@ -79,8 +79,9 @@ static func load_map_into(path: String, parent: Node) -> Array[Dictionary]:
     var theater_id: Variant = json.get("theater_id", "")
     if not theater_id is String:
         push_warning("MapLoader: 'theater_id' of the map is skipped, it is no text")
-    elif not theater_id.is_empty():
-        TerrainCatalog.set_active_theater(theater_id)
+        theater_id = ""
+    # A map without one gets the first theater of the game, not that of the last map.
+    TerrainCatalog.set_active_theater(theater_id)
 
     BoundsSystem.apply_saved_bounds(json)
     var entities := read_list(json, "entities", ENTITY_FIELDS)
