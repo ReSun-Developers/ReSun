@@ -10,6 +10,11 @@ var editor: Node3D = null
 ## has never heard of.
 var _loaded_map: Dictionary = {}
 
+## Entities of the loaded map that have no place in the editor's store, which has
+## one per cell and only those of the active game. Each is {"node", "data"}; the
+## node is null when the game does not know the id. They are saved unchanged.
+var _other_entities: Array[Dictionary] = []
+
 var _save_dialog: FileDialog
 var _load_dialog: FileDialog
 
@@ -47,6 +52,8 @@ func _on_save_file_selected(path: String) -> void:
         var entity_entry := build_entity_entry(data)
         entity_entry["cell"] = cell_key
         entities_array.append(entity_entry)
+    for entry in _other_entities:
+        entities_array.append(_whole_numbers_as_int(entry["data"]))
     var extra: Dictionary = {
         "entities": entities_array,
         "start_locations": editor._player_start_tool.save_data(),
@@ -81,13 +88,17 @@ static func _whole_numbers_as_int(value: Variant) -> Variant:
     return value
 
 
-static func _read_map(path: String) -> Dictionary:
+func _read_map(path: String) -> Dictionary:
     var file := FileAccess.open(path, FileAccess.READ)
     if not file:
         return {}
     var parsed: Variant = JSON.parse_string(file.get_as_text())
     if not parsed is Dictionary:
         return {}
+    var entities: Variant = parsed.get("entities")
+    for entity: Variant in entities if entities is Array else []:
+        if entity is Dictionary and not EntityFactory.get_entity_data(str(entity.get("id", ""))):
+            _other_entities.append({"node": null, "data": entity})
     # The editor writes these in any case. They are nearly the whole file, and more
     # than a kilobyte of memory per cell.
     for key: String in ["cells", "vertices", "entities"]:
@@ -97,11 +108,12 @@ static func _read_map(path: String) -> Dictionary:
 
 ## Forgets the open map: its entities and what was kept from its file.
 func clear_map() -> void:
-    for key in editor._painted_entities:
-        var node := editor._painted_entities[key].get("node") as Node3D
+    for entry: Dictionary in editor._painted_entities.values() + _other_entities:
+        var node := entry.get("node") as Node3D
         if is_instance_valid(node):
             node.queue_free()
     editor._painted_entities.clear()
+    _other_entities.clear()
     _loaded_map = {}
 
 
@@ -113,10 +125,11 @@ func _on_load_file_selected(path: String) -> void:
     editor._player_start_tool.load_data(start_locations if start_locations is Array else [])
     for entry in loaded:
         var key: String = entry.get("key", "")
-        if key.is_empty():
-            continue
         var node: Node3D = entry.get("node") as Node3D
         var data: Dictionary = entry.get("data", {})
+        if key.is_empty() or editor._painted_entities.has(key):
+            _other_entities.append({"node": node, "data": data})
+            continue
         editor._painted_entities[key] = {"node": node, "data": data}
         if not is_instance_valid(node):
             continue

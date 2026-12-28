@@ -249,3 +249,41 @@ func test_unknown_fields_of_an_entity_survive_an_edit() -> void:
     var expected := entry.merged({"current_health": 40})
     TestHelper.assert_eq(entities[0], _as_json(expected), "the edit and every other field")
     _teardown()
+
+
+## The cell of every entity node the editor shows.
+func _shown_cells() -> Array[Vector2i]:
+    var cells: Array[Vector2i] = []
+    for child: Node in _editor.get_children():
+        if child.has_node("StatsComponent") and not child.is_queued_for_deletion():
+            cells.append(CellUtil.world_to_cell((child as Node3D).global_position))
+    return cells
+
+
+func test_an_entity_the_game_does_not_know_is_saved_unchanged() -> void:
+    _setup()
+    var known := {"id": "GDI_LIGHT_INFANTRY", "cell": "20,20", "player_id": 0}
+    var unknown := {"id": "TANK_OF_A_MOD", "cell": "21,20", "house_id": "GDI", "group": 3}
+    TestHelper.assert_true(EntityFactory.get_entity_data(unknown["id"]) == null, "id is unknown")
+    _load(_map({"entities": [known, unknown]}))
+    TestHelper.assert_eq(_shown_cells(), [CELL], "only the known entity is shown")
+    TestHelper.assert_eq(_save()["entities"], _as_json([known, unknown]), "both are saved")
+    _load(_map({"entities": [known]}), OTHER)
+    TestHelper.assert_eq(_save()["entities"], _as_json([known]), "the next map does not get it")
+    _teardown()
+
+
+func test_entities_that_share_a_cell_survive() -> void:
+    _setup()
+    var entities := [
+        {"id": "GDI_LIGHT_INFANTRY", "cell": "20,20", "player_id": 0},
+        {"id": "GDI_LIGHT_INFANTRY", "cell": "20,20", "player_id": 1, "ai_note": 2.5},
+        {"id": "GDI_LIGHT_INFANTRY", "player_id": 0},
+    ]
+    _load(_map({"entities": entities}))
+    TestHelper.assert_eq(_shown_cells().size(), 3, "all are shown")
+    TestHelper.assert_eq(_save()["entities"], _as_json(entities), "all are saved")
+    _editor._apply_new_map(20, 20, 0, 2)
+    TestHelper.assert_eq(_shown_cells(), [] as Array[Vector2i], "a new map shows none of them")
+    TestHelper.assert_eq(_save()["entities"], [], "a new map has none of them")
+    _teardown()

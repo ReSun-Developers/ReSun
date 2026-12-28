@@ -9,6 +9,7 @@ The editor saves only the parts of a map it knows. Loading and saving a map remo
 - The editor keeps the keys of the loaded file and saves each one it does not write itself. This replaces the special cases.
 - There is no list of the editor's own keys. The export puts everything it writes into the file first, also what is empty, and a loaded key only fills a gap. Empty overlays are left out afterwards. A tag or land type the user has removed therefore does not come back.
 - An entity is saved with every field it was loaded with.
+- An entity the editor cannot track is saved unchanged: an unknown id, no cell, or a second one on a cell.
 - Kept whole numbers stay whole: 5 is not saved as 5.0.
 - A new map starts with no entities and no data of the map before.
 

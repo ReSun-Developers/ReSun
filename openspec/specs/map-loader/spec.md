@@ -34,7 +34,7 @@ Load a JSON map file into the running scene: restore terrain vertices and cells,
 - **THEN** its foundation cells get the land type and no entity is created
 
 ### Requirement: MapEditor saves entities to JSON
-The MapEditor SHALL serialize tracked entities into the `"entities"` array on save, each with all fields it was loaded with, also those the editor does not know.
+The MapEditor SHALL serialize tracked entities into the `"entities"` array on save, each with all fields it was loaded with, also those the editor does not know. An entity of the loaded map that the editor cannot track SHALL be saved unchanged: one with an id the active game does not have, one without a cell, and a further one on a cell that is taken.
 
 #### Scenario: Save with entities
 - **WHEN** the player clicks Save and the editor has painted entities
@@ -47,6 +47,14 @@ The MapEditor SHALL serialize tracked entities into the `"entities"` array on sa
 #### Scenario: Unknown field of an entity
 - **WHEN** a map whose entity has a field the editor does not know is loaded, the entity is edited, and the map is saved
 - **THEN** the entity is saved with the edit and with the unknown field unchanged
+
+#### Scenario: Entity of a mod
+- **WHEN** a map with an entity whose id the active game does not have is loaded and saved
+- **THEN** the entity is not shown and is saved with all its fields
+
+#### Scenario: Two entities on one cell
+- **WHEN** a map with two entities on the same cell is loaded and saved
+- **THEN** both are in the saved file
 
 ### Requirement: MapEditor keeps map data it does not write
 The MapEditor SHALL save every top-level key of the loaded map that it does not write itself, with the same value. Whole numbers SHALL stay whole numbers in the file. A key the editor writes SHALL always come from the editor, also when the editor leaves it out because it is empty. Nothing of a map SHALL get into the next loaded map or into a new map.
