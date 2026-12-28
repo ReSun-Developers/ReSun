@@ -10,80 +10,80 @@ const TS_SPEED_FACTOR: float = 2.56
 @export_group("Timebase")
 ## Logic frames per second the content's tick-based values (weapon
 ## rate_of_fire) are authored against.
-@export var logic_fps: float = 30.0
+@export_range(1, 240) var logic_fps: float = 30.0
 
 ## Veterancy
 @export_group("Veterancy")
-@export var veteran_ratio: float = 10.0
-@export var veteran_cap: int = 2
+@export_range(0, 1_000_000) var veteran_ratio: float = 10.0
+@export_range(0, 100) var veteran_cap: int = 2
 @export var initial_veteran: bool = false
 ## Veterancy multipliers per level
-@export var veteran_combat: float = 0.25
-@export var veteran_speed: float = 0.30
-@export var veteran_sight: float = 0.0
-@export var veteran_armor: float = 0.25
-@export var veteran_rof: float = 0.20
+@export_range(0, 100) var veteran_combat: float = 0.25
+@export_range(0, 100) var veteran_speed: float = 0.30
+@export_range(0, 100) var veteran_sight: float = 0.0
+@export_range(0, 100) var veteran_armor: float = 0.25
+@export_range(0, 100) var veteran_rof: float = 0.20
 
 ## Default current tech level for a session with no mission override.
-@export var tech_level: int = 10
+@export_range(-1, 100) var tech_level: int = 10
 
 ## Repair and refit
 @export_group("Repair and Refit")
-@export var refund_percent: float = 0.5
+@export_range(0, 10) var refund_percent: float = 0.5
 @export var reload_rate: float = 0.5
-@export var repair_percent: float = 0.2
+@export_range(0, 10) var repair_percent: float = 0.2
 @export var repair_rate: float = 0.016
-@export var repair_step: int = 8
-@export var unit_repair_rate: float = 0.016
+@export_range(1, 1_000_000) var repair_step: int = 8
+@export_range(0, 1000) var unit_repair_rate: float = 0.016
 @export var infantry_repair_rate: float = 0.001
 @export var infantry_repair_step: int = 1
 
 ## Income and production
 @export_group("Income and Production")
-@export var build_speed: float = 0.4
+@export_range(0, 1000) var build_speed: float = 0.4
 @export var buildup_time: float = 0.06
 ## Seconds until a deployed structure without a BUILDUP clip is usable. With one,
 ## the length of the clip counts.
-@export var clipless_deploy_time: float = 0.5
+@export_range(0, 3600) var clipless_deploy_time: float = 0.5
 ## Minutes between crystal timer ticks (randomized ±60s).
-@export var growth_rate: float = 5.0
+@export_range(0.01, 100_000) var growth_rate: float = 5.0
 ## Whether resource crystals grow denser over time.
 @export var resource_grows: bool = true
 ## Whether resources spread into adjacent cells.
 @export var resource_spreads: bool = true
-@export var starting_credits: int = 0
+@export_range(0, 1_000_000_000) var starting_credits: int = 0
 ## Bales harvested per real second. TS authors this as 18 logic ticks per bail;
 ## this project uses a 2x (30 ticks/second) time base, so 30/18 = ~1.667.
-@export var harvester_fill_rate: float = 2.0
+@export_range(0, 1_000_000) var harvester_fill_rate: float = 2.0
 @export var separate_aircraft: bool = true
 @export var survivor_rate: float = 0.4
-@export var survivor_divisor: int = 100
+@export_range(1, 1_000_000) var survivor_divisor: int = 100
 @export var placement_delay: float = 0.05
 ## Resource category the HUD, storage display and default economy deductions use
 ## (Tiberian Sun "tiberium", Red Alert 2 "ore").
 @export var primary_resource_category: String = "tiberium"
 ## Bales deposited per second by a docking harvester while unloading.
-@export var refinery_unload_rate: float = 2.0
+@export_range(0, 1_000_000) var refinery_unload_rate: float = 2.0
 
 ## Transports
 @export_group("Transports")
 ## Seconds between passenger ejects while a transport unloads (one passenger per interval).
-@export var unload_interval: float = 0.25
+@export_range(0, 3600) var unload_interval: float = 0.25
 
 ## Resource growth
 @export_group("Resource Growth")
 ## Minutes between tree timer ticks (randomized ±60s).
-@export var tree_growth_rate: float = 3.0
+@export_range(0.01, 100_000) var tree_growth_rate: float = 3.0
 ## Radius (cells) around tree where new resource crystals spawn (e.g. 3 = 7x7 area).
-@export var tree_spawn_radius: int = 3
+@export_range(0, 20) var tree_spawn_radius: int = 3
 ## Trees processed per tree timer tick.
-@export var growth_batch_trees: int = 10
+@export_range(0, 100_000) var growth_batch_trees: int = 10
 ## Resource entities processed per resource timer tick.
-@export var growth_batch_crystals: int = 500
+@export_range(0, 100_000) var growth_batch_crystals: int = 500
 ## Bales of resource created when spreading to a new cell (0.01-0.5).
-@export var spread_amount: float = 0.5
+@export_range(0, 1_000_000) var spread_amount: float = 0.5
 ## Max times a single resource entity can spread before it only self-grows.
-@export var spread_max: int = 3
+@export_range(0, 1000) var spread_max: int = 3
 
 ## Computer and movement controls
 @export_group("Computer and Movement Controls")
@@ -93,11 +93,11 @@ const TS_SPEED_FACTOR: float = 2.56
 @export var damage_delay: float = 1.0
 @export var game_speed_bias: float = 1.0
 @export var stray: float = 2.0
-@export var flight_level: int = 600
+@export_range(0, 100_000) var flight_level: int = 600
 
 ## Hover vehicle characteristics
 @export_group("Hover Vehicle Characteristics")
-@export var hover_height: int = 120
+@export_range(0, 100_000) var hover_height: int = 120
 @export var hover_dampen: float = 0.4
 @export var hover_bob: float = 0.04
 @export var hover_boost: float = 1.5
@@ -107,12 +107,12 @@ const TS_SPEED_FACTOR: float = 2.56
 ## Production and power effects
 @export_group("Production and Power Effects")
 ## TS rules.ini [General] MultipleFactory=.4 — speed bonus per extra factory.
-@export var multiple_factory: float = 0.4
+@export_range(0, 1000) var multiple_factory: float = 0.4
 @export var min_production_speed: float = 0.5
 ## TS rules.ini [General] WorstLowPowerBuildRate=.3 — production rate at full blackout.
-@export var worst_low_power_build_rate_coefficient: float = 0.3
+@export_range(0, 100) var worst_low_power_build_rate_coefficient: float = 0.3
 ## TS rules.ini [General] BestLowPowerBuildRate=.75 — production rate just below full power.
-@export var best_low_power_build_rate_coefficient: float = 0.75
+@export_range(0, 100) var best_low_power_build_rate_coefficient: float = 0.75
 
 ## Movement coefficients
 @export_group("Movement Coefficients")
@@ -121,15 +121,15 @@ const TS_SPEED_FACTOR: float = 2.56
 ## Extra pathfinding cost for traversing bib cells. High enough to divert
 ## ordinary traffic around building pads, low enough that dockers (harvesters)
 ## and emergency crossers can still pass.
-@export var bib_cost_penalty: float = 6.0
+@export_range(0, 1_000_000) var bib_cost_penalty: float = 6.0
 ## Ramp constants for locomotor Accelerate/Decelerate flags (time-based, scale-free).
-@export var ramp_accel_time: float = 0.75
-@export var ramp_decel_time: float = 0.5
-@export var ramp_crawl_fraction: float = 0.15
+@export_range(0.001, 1000) var ramp_accel_time: float = 0.75
+@export_range(0.001, 1000) var ramp_decel_time: float = 0.5
+@export_range(0.01, 1) var ramp_crawl_fraction: float = 0.15
 
 @export_group("Cell Occupancy")
 ## Max units whose Locomotor has shares_cell = true that may occupy one cell.
-@export var shared_slots_per_cell: int = 3
+@export_range(1, 10) var shared_slots_per_cell: int = 3
 
 @export_group("Land Types")
 ## Land type registry — maps land type id to LandType resource.
@@ -141,9 +141,9 @@ const TS_SPEED_FACTOR: float = 2.56
 
 @export_group("Combat Damage")
 ## Minimum damage after all adjustments, from rules.ini [CombatDamage] MinDamage.
-@export var min_damage: int = 1
+@export_range(0, 1_000_000_000) var min_damage: int = 1
 ## Maximum damage after all adjustments, from rules.ini [CombatDamage] MaxDamage.
-@export var max_damage: int = 1000
+@export_range(0, 1_000_000_000) var max_damage: int = 1000
 
 @export_group("Armor Types")
 ## Armor type registry — maps armor type id to ArmorType resource.
@@ -160,9 +160,9 @@ const TS_SPEED_FACTOR: float = 2.56
 ## ProjectileData.speed_override nor WeaponData.speed is set. 24 = the 2x TS time
 ## base movement also uses, keeping the default projectile faster than the
 ## fastest unit (Orca Fighter, Speed 20 -> 12 u/s).
-@export var default_projectile_speed: float = 24.0
+@export_range(0.1, 10_000) var default_projectile_speed: float = 24.0
 ## Degrees per second per unit of ProjectileData.homing_turn_rate.
-@export var homing_turn_per_sec_per_unit: float = 60.0
+@export_range(0, 1_000_000) var homing_turn_per_sec_per_unit: float = 60.0
 
 @export_group("Resource Types")
 ## Resource type definitions — maps resource ID to ResourceType.
@@ -171,16 +171,16 @@ const TS_SPEED_FACTOR: float = 2.56
 
 @export_group("UI Presentation")
 ## Output that fills the sidebar power bar; everything below is relative.
-@export var power_bar_max_output: float = 2000.0
+@export_range(1, 1_000_000_000) var power_bar_max_output: float = 2000.0
 ## Power-bar fill curve exponent: (value / max_output)^exponent.
-@export var power_bar_curve_exponent: float = 0.4
+@export_range(0.01, 10) var power_bar_curve_exponent: float = 0.4
 
 ## Misc
 @export_group("Misc")
 @export var shroud_enabled: bool = true
 @export var fog_of_war: bool = false
 @export var shroud_grows: bool = false
-@export var shroud_growth_interval: float = 10.0
+@export_range(0.1, 100_000) var shroud_growth_interval: float = 10.0
 @export var camera_range: int = 9
 @export var maximum_queued_objects: int = 4
 

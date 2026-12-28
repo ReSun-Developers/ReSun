@@ -2,8 +2,7 @@ extends Node
 
 # Corner-pivot terrain tiles must be placed and rotated about the foundation
 # center, not the mesh's corner pivot. Verifies CellUtil.tile_transform keeps a
-# tile's footprint centered on its cell at any rotation (pure math — MultiMesh
-# instance transforms aren't readable in headless), and that the renderer routes
+# tile's footprint centered on its cell at any rotation, and that the renderer routes
 # through it.
 
 const RENDERER_SCRIPT := "res://scripts/core/TerrainRenderer.gd"
@@ -70,17 +69,18 @@ func test_tile_transform_generalizes_to_multicell_half():
 
 
 func test_renderer_resolves_corner_pivot_submesh():
+    TerrainSystem.clear()
+    TerrainSystem.init_grid(8, 8)
+    var cell := Vector2i(8, 8)
+    TerrainSystem.compute_and_emit_cell(cell)
     var renderer := _make_node(RENDERER_SCRIPT)
-    renderer.clear_all()
-    var cell := Vector2i(0, 0)
-    renderer.render_cell(cell, {"type": "clear", "variant": 1, "height": 0, "rotation": 0.0})
-    var key := CellUtil.cell_key_str(cell)
-    var entry: Dictionary = renderer._instance_data.get(key, {})
-    TestHelper.assert_true(entry.has("mesh_name"), "clear cell instance recorded")
-    if entry.has("mesh_name"):
-        TestHelper.assert_eq(String(entry["mesh_name"]), "clear01", "resolves clear01 submesh")
+    renderer.draw_changes()
+    var tiles := DrawnTiles.by_cell(renderer)
+    TestHelper.assert_eq(tiles.keys(), [cell], "the tile is centered on its cell")
+    TestHelper.assert_eq(tiles[cell]["kind"], "clear01", "resolves clear01 submesh")
     _cleanup(renderer)
-    _finish()
+    TerrainSystem.clear()
+    TerrainSystem.init_grid(50, 50)
 
 
 func _finish() -> void:

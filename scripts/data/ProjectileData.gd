@@ -53,16 +53,16 @@ class_name ProjectileData extends Resource
 @export_group("Behavior")
 ## Rotation speed in degrees/sec for homing projectiles. 0 = no homing rotation.
 # ponytail: schema-first, no consumer yet
-@export var homing_turn_rate: int = 0
+@export_range(0, 1_000_000) var homing_turn_rate: int = 0
 ## Number of frames after firing before projectile can detonate (prevents point-blank explosions).
 # ponytail: schema-first, no consumer yet
-@export var arm_delay: int = 0
+@export_range(0, 1_000_000_000) var arm_delay: int = 0
 ## Number of sub-projectiles spawned on detonation (0 = single projectile, no split).
 # ponytail: schema-first, no consumer yet
-@export var sub_projectile_count: int = 0
+@export_range(0, 100) var sub_projectile_count: int = 0
 ## Custom speed override in cells/tick. 0 = use the weapon's fire speed instead.
 # ponytail: schema-first, no consumer yet
-@export var speed_override: float = 0.0
+@export_range(0, 10_000) var speed_override: float = 0.0
 
 ## Visuals — appearance during flight.
 @export_group("Visuals")

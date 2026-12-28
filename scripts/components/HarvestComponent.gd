@@ -364,7 +364,8 @@ func _change_state(new_state: int) -> void:
                 _seek_retry = SEEK_RETRY
                 _seek_cell = my_cell
                 _seek_from = my_cell
-                mc.move_to(_current_resource.global_position)
+                if mc:
+                    mc.move_to(_current_resource.global_position)
         State.HARVESTING:
             for field: Vector3 in _given_up.keys():
                 if _given_up[field] == JAMMED:
@@ -396,6 +397,9 @@ func _find_nearest_resource(search_from: Vector3) -> Node3D:
             if SpatialHash.instance.is_cell_blocked(ecell):
                 continue
             if SpatialHash.instance.is_cell_reserved(ecell):
+                continue
+            # reserve_cell() refuses these, and the search would start again at once.
+            if SpatialHash.instance.get_building_cells().has(CellUtil.cell_key(ecell)):
                 continue
         var dist := search_from.distance_squared_to(entity.global_position)
         if dist < nearest_dist and not _is_given_up(entity.global_position):

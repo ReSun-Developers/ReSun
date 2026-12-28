@@ -33,6 +33,8 @@ var rules: GlobalRules = null
 ## start_mission; cleared whenever the game changes.
 var current_mission: Mission = null
 
+## The rules to put back after a match that has its own, else null.
+var _rules_of_game: GlobalRules = null
 var _defs: Dictionary = {}
 var _current: GameDefinition = null
 ## Test seam: redirect persistence to a scratch file.
@@ -109,6 +111,17 @@ func start_mission(id: String) -> void:
         return
     current_mission = mission
     mission_started.emit(mission)
+
+
+## Replaces the rules in effect until this is called with null, which puts back those from
+## before. Used by RulesPatch.
+func set_match_rules(match_rules: GlobalRules) -> void:
+    if _rules_of_game:
+        rules = _rules_of_game
+        _rules_of_game = null
+    if match_rules:
+        _rules_of_game = rules
+        rules = match_rules
 
 
 ## Persists the game choice to [game] id in the settings file, preserving all
@@ -248,6 +261,7 @@ func _scan_games_root(root: String) -> void:
 func _activate(def: GameDefinition) -> void:
     _current = def
     rules = def.rules if def else null
+    _rules_of_game = null
 
 
 func _load_persisted_id() -> String:

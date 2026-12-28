@@ -13,6 +13,11 @@ var _viewport_rect_mesh: MeshInstance3D
 var _entity_dots_mesh: MeshInstance3D
 var _entity_dots_material: ORMMaterial3D
 var _needs_rebuild: bool = false
+## One texel per cell, transparent outside the map.
+var _terrain_image: Image
+var _terrain_texture := ImageTexture.new()
+## Cells to paint again with the next frame, as a set.
+var _changed_cells: Dictionary[Vector2i, bool] = {}
 var _game_camera: Camera3D = null
 var _game_camera_pivot: Node3D = null
 
@@ -31,8 +36,12 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
     if _needs_rebuild:
-        _needs_rebuild = false
         _update_visualization()
+    elif not _changed_cells.is_empty():
+        for cell in _changed_cells:
+            _paint_cell(cell)
+        _changed_cells.clear()
+        _terrain_texture.update(_terrain_image)
     _update_camera_size()
     _update_viewport_rect()
     _update_entity_dots()
@@ -79,6 +88,13 @@ func _update_camera_size() -> void:
 func _setup_terrain_visualization() -> void:
     _terrain_mesh = MeshInstance3D.new()
     _terrain_mesh.name = "TerrainVisualization"
+    _terrain_mesh.mesh = PlaneMesh.new()
+    var material := ORMMaterial3D.new()
+    material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+    material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+    material.albedo_texture = _terrain_texture
+    _terrain_mesh.material_override = material
     _sub_viewport.add_child(_terrain_mesh)
     _update_visualization()
 
@@ -204,50 +220,35 @@ func _add_dot(mesh: ImmediateMesh, center: Vector3, half: float, color: Variant)
 
 
 func _update_visualization() -> void:
-    var cells: Dictionary = TerrainSystem.get_all_cells()
-    if cells.is_empty():
+    _needs_rebuild = false
+    _changed_cells.clear()
+    var extent := CellUtil.get_diamond_extent(TerrainSystem.grid_cells)
+    _terrain_image = Image.create_empty(extent.x, extent.y, false, Image.FORMAT_RGBA8)
+    for z in extent.y:
+        for x in extent.x:
+            _paint_cell(Vector2i(x, z))
+    _terrain_texture.set_image(_terrain_image)
+    (_terrain_mesh.mesh as PlaneMesh).size = Vector2(extent) * CellUtil.CELL_SIZE
+
+
+func _paint_cell(cell: Vector2i) -> void:
+    if not CellUtil.is_in_diamond(cell, TerrainSystem.grid_cells):
         return
-    var mesh := ImmediateMesh.new()
-    var terrain_material := ORMMaterial3D.new()
-    terrain_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    terrain_material.vertex_color_use_as_albedo = true
-    terrain_material.vertex_color_is_srgb = true
-    var rules := GlobalRules.get_current()
-    var added := false
-    for key in cells:
-        var parts: PackedStringArray = key.split(",")
-        if parts.size() != 2:
-            continue
-        var cell := Vector2i(int(parts[0]), int(parts[1]))
-        var world_pos := CellUtil.cell_to_world(cell)
-        if not _is_in_diamond(world_pos):
-            continue
-        if not added:
-            mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, terrain_material)
-            added = true
-        var data: Dictionary = cells[key]
-        var height: int = data.get("height", 0)
-        var terrain_type: String = data.get("type", "clear")
-        var color := terrain_color
-        if terrain_type == "slope":
+    var data := TerrainSystem.get_cell(cell)
+    if data.is_empty():
+        _terrain_image.set_pixelv(cell, Color.TRANSPARENT)
+        return
+    var color := terrain_color
+    match data.get("type", "clear"):
+        "slope":
             color = slope_color
-        elif terrain_type == "water":
+        "water":
             color = water_color
-        var land_type := rules.get_land_type(TerrainSystem.get_painted_land_type(cell))
-        if land_type != null:
-            color = land_type.color
-        mesh.surface_set_color(color)
-        var half_size := CellUtil.CELL_SIZE * 0.5
-        var y: float = float(height) * TerrainSystem.HEIGHT_STEP + 0.1
-        mesh.surface_add_vertex(Vector3(world_pos.x - half_size, y, world_pos.z - half_size))
-        mesh.surface_add_vertex(Vector3(world_pos.x + half_size, y, world_pos.z - half_size))
-        mesh.surface_add_vertex(Vector3(world_pos.x + half_size, y, world_pos.z + half_size))
-        mesh.surface_add_vertex(Vector3(world_pos.x - half_size, y, world_pos.z - half_size))
-        mesh.surface_add_vertex(Vector3(world_pos.x + half_size, y, world_pos.z + half_size))
-        mesh.surface_add_vertex(Vector3(world_pos.x - half_size, y, world_pos.z + half_size))
-    if added:
-        mesh.surface_end()
-    _terrain_mesh.mesh = mesh
+    var land_id := TerrainSystem.get_painted_land_type(cell)
+    var land_type := GlobalRules.get_current().get_land_type(land_id)
+    if land_type != null:
+        color = land_type.color
+    _terrain_image.set_pixelv(cell, color)
 
 
 func _update_viewport_rect() -> void:
@@ -276,12 +277,17 @@ func _update_viewport_rect() -> void:
     _viewport_rect_mesh.mesh = mesh
 
 
-func _on_cell_changed(_cell_key: String, _cell_data: Dictionary) -> void:
-    _needs_rebuild = true
+func _on_cell_changed(cell_key: String, _cell_data: Dictionary) -> void:
+    if _needs_rebuild:
+        return
+    var parts := cell_key.split(",")
+    if parts.size() == 2:
+        _changed_cells[Vector2i(int(parts[0]), int(parts[1]))] = true
 
 
-func _on_land_type_changed(_cell: Vector2i) -> void:
-    _needs_rebuild = true
+func _on_land_type_changed(cell: Vector2i) -> void:
+    if not _needs_rebuild:
+        _changed_cells[cell] = true
 
 
 func _on_grid_initialized() -> void:

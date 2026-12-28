@@ -559,13 +559,7 @@ func test_mission_map_terrain_tiles_rendered() -> void:
     var map := _add_mission_map(ctx, mission)
     var renderer := map.get_node_or_null("TerrainRenderer")
     TestHelper.assert_true(renderer != null, "MissionMap has a TerrainRenderer")
-    var tiles := 0
     if renderer != null:
-        var terrain_parent := renderer.get_node_or_null("Terrain")
-        if terrain_parent != null:
-            for child in terrain_parent.get_children():
-                var mesh_instance := child as MultiMeshInstance3D
-                if mesh_instance and mesh_instance.multimesh:
-                    tiles += mesh_instance.multimesh.visible_instance_count
-    TestHelper.assert_true(tiles > 0, "the mission map renders terrain tiles")
+        renderer.draw_changes()
+        TestHelper.assert_eq(DrawnTiles.count(renderer), 5000, "one tile per cell of the 50x50 map")
     _teardown(ctx)

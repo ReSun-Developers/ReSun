@@ -23,6 +23,11 @@ var _cached_resources: Array = []
 
 
 func _ready() -> void:
+    reset_for_match()
+
+
+## Starts the intervals anew. What is left of one that the last match had set could be long.
+func reset_for_match() -> void:
     _reset_tree_timer()
     _reset_resource_timer()
     _rebuild_cache()

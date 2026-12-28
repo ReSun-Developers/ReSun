@@ -46,7 +46,21 @@ func _on_mission_started(mission: Mission) -> void:
     BuildingManager.clear_registry()
     PrerequisiteSystem.reset_for_match()
     ProductionManager.reset_for_match()
-    _swap_world(gameplay, map)
+    EntityPlacer.exit_placing_mode()
+    var world := _swap_world(gameplay, null)
+    # Now that the old match is gone, and before anything of the new one reads a value.
+    (
+        RulesPatch
+        . start_match(
+            [
+                MapLoader.read_rules(mission.map_path),
+                {"source": "mission %s" % mission.id, "rules": mission.rules},
+            ]
+        )
+    )
+    ResourceGrowthSystem.reset_for_match()
+    ShroudSystem.reset_for_match()
+    world.add_child(map)
     _show_match_session()
     PlayerManager.begin_mission(mission, map.find_child("MapConfig", true, false))
     _arm_scripting(mission)

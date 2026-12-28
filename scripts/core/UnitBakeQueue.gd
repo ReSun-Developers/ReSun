@@ -48,7 +48,7 @@ func _finish_job() -> void:
 
 func _on_model_loaded(path: String) -> void:
     var theater := TerrainCatalog.get_active_theater_id()
-    for data: EntityData in EntityFactory._entity_cache.values():
+    for data: EntityData in EntityFactory.get_entities().values():
         var art := data.art_data
         if art == null or not StatsComponent.is_unit_type(data.entity_type):
             continue
