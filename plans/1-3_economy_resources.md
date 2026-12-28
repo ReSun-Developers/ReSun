@@ -327,9 +327,8 @@ This is editor-local — not using SpatialHash (runtime system).
 ```
 {
   "version": 3,
-  "grid_cells": 512,
-  "vertices": { "0,0": 1, ... },
-  "cells": { "0,0": { "height": 2 }, ... },
+  "grid_cells": [50, 50],
+  "vertices": { "10,46": 1, ... },
   "entities": [
     { "id": "TIB", "cell": "12,5", "resource_amount": 300, "resource_max_amount": 300, "resource_type_id": "tiberium_green" },
     { "id": "TIBTRE01", "cell": "8,3" }
@@ -339,7 +338,7 @@ This is editor-local — not using SpatialHash (runtime system).
 
 ### MapLoader.gd
 Reads the JSON and restores both terrain and entities:
-1. Pass `"vertices"`/`"cells"` to `TerrainSystem.import_from_json()`
+1. Pass the file to `TerrainSystem.import_from_json()`
 2. Iterate `"entities"` array, call `EntityFactory.create_entity(id, overrides)` for each entry
 3. Add entities to scene, register in editor's `_painted_entities` dict
 Called from MapEditor load flow and game map load.
