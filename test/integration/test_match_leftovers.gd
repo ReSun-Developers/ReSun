@@ -22,6 +22,8 @@ func _root() -> Window:
 func _notification(what: int) -> void:
     if what == NOTIFICATION_PREDELETE:
         _start_afresh()
+        TerrainCatalog._theaters.erase("test_cold")
+        TerrainCatalog.set_active_theater("")
         if FileAccess.file_exists(PATH):
             DirAccess.remove_absolute(PATH)
 
@@ -93,6 +95,13 @@ func _opened_editor() -> Dictionary:
     _root().remove_child(editor)
     editor.free()
     return shown
+
+
+func _select_cold_theater() -> void:
+    var theater := TheaterData.new()
+    theater.id = "test_cold"
+    TerrainCatalog.register_theater(theater)
+    TerrainCatalog.set_active_theater(theater.id)
 
 
 func _build_hills() -> void:
@@ -215,5 +224,27 @@ func test_triggers_end_with_their_match() -> void:
     TriggerEngine.text_requested.disconnect(sink)
     TestHelper.assert_eq(BoundsSystem.camera_pivot.global_position, view, "the camera stays")
     TestHelper.assert_eq(texts, ["after 1 s"] as Array[String], "it does not run in the editor")
+    _root().remove_child(editor)
+    editor.free()
+
+
+func test_a_map_without_a_theater_gets_the_usual_one() -> void:
+    _write_map(Vector2i(24, 20))
+    _start_match()
+    TerrainCatalog.set_active_theater("")
+    var usual := TerrainCatalog.get_active_theater_id()
+    _select_cold_theater()
+    TestHelper.assert_eq(TerrainCatalog.get_active_theater_id(), "test_cold", "the last map's")
+    _start_match()
+    TestHelper.assert_eq(TerrainCatalog.get_active_theater_id(), usual, "in a match")
+    _select_cold_theater()
+    _leave_match()
+
+    var editor := MAP_EDITOR_SCENE.instantiate()
+    _root().add_child(editor)
+    TestHelper.assert_eq(TerrainCatalog.get_active_theater_id(), usual, "when the editor opens")
+    _select_cold_theater()
+    editor._apply_new_map(30, 30, 0, 2)
+    TestHelper.assert_eq(TerrainCatalog.get_active_theater_id(), usual, "on a new map")
     _root().remove_child(editor)
     editor.free()

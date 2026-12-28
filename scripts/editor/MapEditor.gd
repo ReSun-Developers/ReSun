@@ -42,6 +42,7 @@ func _ready() -> void:
     set_meta("is_map_editor", true)
     _setup_camera()
     # What the last match left behind is not part of the new map.
+    TerrainCatalog.set_active_theater("")
     TerrainSystem.clear()
     TerrainSystem.init_grid(ceili(map_size.x), ceili(map_size.y))
     BoundsSystem.apply_saved_bounds({})
@@ -534,6 +535,7 @@ func _apply_new_map(
 ) -> void:
     _save_load.clear_map()
     _clear_terrain_renderer()
+    TerrainCatalog.set_active_theater("")
     TerrainSystem.clear()
     TerrainSystem.init_grid(width, height)
     BoundsSystem.left_inset = left
