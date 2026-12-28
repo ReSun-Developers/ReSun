@@ -13,6 +13,9 @@ const GROW_TICKS: int = 20
 const LOSE_RANGE: float = CellUtil.SQRT2
 ## Width of the original: 100 leptons to each side.
 const HALF_WIDTH: float = 100.0 / 128.0
+## The picture ends this much above the end of the way, so that the ground does not hide it:
+## 50 leptons, as in the original.
+const LIFT := Vector3.UP * (50.0 / 128.0)
 
 var _weapon: WeaponData = null
 var _shooter: Node3D = null
@@ -62,7 +65,7 @@ static func fire(
 
 func _enter_tree() -> void:
     MatchClock.tick.connect(_on_tick)
-    _strip = FxSystem.start_wave(_from, _to, HALF_WIDTH)
+    _strip = FxSystem.start_wave(_from, _to + LIFT, HALF_WIDTH)
 
 
 func _exit_tree() -> void:
@@ -143,7 +146,7 @@ func _show() -> void:
     if _strip == null:
         return
     _strip.from = _from
-    _strip.to = _to
+    _strip.to = _to + LIFT
     _strip.tail = float(_tail) / GROW_TICKS
     _strip.head = float(_head) / GROW_TICKS
 

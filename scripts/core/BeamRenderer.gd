@@ -1,10 +1,12 @@
 class_name BeamRenderer extends MultiMeshInstance3D
 
 ## Draws straight beams: the shots of laser weapons, railguns and sonic weapons. All beams
-## are one draw call. Beams age with MatchClock, so they stop when the game is paused.
-## FxSystem owns the renderer of a match.
+## of a renderer are one draw call. Beams age with MatchClock, so they stop when the game is
+## paused. FxSystem owns the two renderers of a match: one for beams that glow, and one for
+## waves, which tint what is behind them.
 
 const SHADER: Shader = preload("res://shaders/entities/Beam.gdshader")
+const WAVE_SHADER: Shader = preload("res://shaders/entities/SonicWave.gdshader")
 const START_CAPACITY: int = 32
 ## The shader places the strips, so the engine cannot know where they are.
 const EVERYWHERE := AABB(Vector3.ONE * -10000.0, Vector3.ONE * 20000.0)
@@ -15,14 +17,14 @@ enum Style {
     GLOW,
     ## Line that winds around the beam, gets wider and falls apart.
     SPIRAL,
-    ## Rings that run along the beam, with gaps between them.
+    ## Flat rectangle with ripples that run along it. Only for a renderer with WAVE_SHADER.
     WAVE,
 }
 
 ## How far a spiral has spread when it is gone: 0.35 leptons per tick for 80 ticks.
 const SPIRAL_SPREAD: float = 28.0 / 128.0
-## World units the rings of a wave run per tick.
-const WAVE_SPEED: float = 0.09
+## World units the ripples of a wave run per tick.
+const WAVE_SPEED: float = 0.07
 
 var _live: Array[Beam] = []
 var _free: Array[Beam] = []
@@ -52,7 +54,7 @@ class Beam:
     var ticks_left: int
 
 
-func _init() -> void:
+func _init(shader: Shader = SHADER) -> void:
     var quad := QuadMesh.new()
     quad.size = Vector2(2, 1)
     multimesh = MultiMesh.new()
@@ -63,7 +65,7 @@ func _init() -> void:
     multimesh.instance_count = START_CAPACITY
     multimesh.visible_instance_count = 0
     var material := ShaderMaterial.new()
-    material.shader = SHADER
+    material.shader = shader
     material_override = material
     cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     gi_mode = GeometryInstance3D.GI_MODE_DISABLED
@@ -125,14 +127,12 @@ func add_spiral(
 
 ## Shows a wave that stays until its `lasting` is cleared. The caller moves it by its
 ## `from`, `to`, `tail` and `head`.
-func add_wave(from: Vector3, to: Vector3, color: Color, half_width: float) -> Beam:
+func add_wave(from: Vector3, to: Vector3, half_width: float) -> Beam:
     var beam := _new_beam(from, to, 1)
     if beam == null:
         return null
     beam.style = Style.WAVE
-    beam.core = color
-    beam.glow = color
-    beam.spread = Color.BLACK
+    beam.core = Color.WHITE
     beam.half_width = half_width
     beam.tail = 0.0
     beam.head = 0.0
@@ -197,21 +197,36 @@ func _upload_next(beam: Beam) -> void:
     var index := multimesh.visible_instance_count
     multimesh.set_instance_transform(index, strip_pose(beam))
     multimesh.set_instance_color(index, strip_core(beam))
-    multimesh.set_instance_custom_data(index, _strip_glow(beam))
+    var is_wave := beam.style == Style.WAVE
+    multimesh.set_instance_custom_data(index, wave_part(beam) if is_wave else _strip_glow(beam))
     multimesh.visible_instance_count = index + 1
 
 
 ## Origin at the start, z axis from the start to the end. The strip has no turn of its own,
 ## so the other two axes carry the style and its numbers to the shader.
+## A wave is a real rectangle instead, see `sheet_pose`.
 static func strip_pose(beam: Beam) -> Transform3D:
+    if beam.style == Style.WAVE:
+        return sheet_pose(beam)
     var numbers := Vector3.ZERO
-    match beam.style:
-        Style.SPIRAL:
-            numbers = Vector3(beam.radius, beam.turn, beam.phase)
-        Style.WAVE:
-            numbers = Vector3(beam.tail, beam.head, beam.phase)
+    if beam.style == Style.SPIRAL:
+        numbers = Vector3(beam.radius, beam.turn, beam.phase)
     var basis := Basis(Vector3(beam.style, 0, 0), numbers, beam.to - beam.from)
     return Transform3D(basis, beam.from)
+
+
+## Lays the mesh (2 wide, 1 long) from the start to the end, level from side to side.
+static func sheet_pose(beam: Beam) -> Transform3D:
+    var way := beam.to - beam.from
+    var side := way.cross(Vector3.UP)
+    side = Vector3.RIGHT if side.is_zero_approx() else side.normalized()
+    var basis := Basis(side * beam.half_width, way, side.cross(way).normalized())
+    return Transform3D(basis, beam.from + way * 0.5)
+
+
+## The part of the way that a wave covers, and how far its ripples have run.
+static func wave_part(beam: Beam) -> Color:
+    return Color(beam.tail, beam.head, beam.phase)
 
 
 ## Colour of the core, with the strength of the beam as alpha.

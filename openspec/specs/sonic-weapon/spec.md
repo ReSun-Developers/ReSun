@@ -62,8 +62,12 @@ A sonic weapon SHALL fire again after `rate_of_fire` logic ticks, but not before
 - **THEN** it fires twice, whether it is a rookie or elite
 
 ### Requirement: Sonic look
-The wave SHALL be drawn as rings around its line with gaps between them that run towards the target, 100 leptons to each side, narrower at the muzzle. It SHALL follow the rules of the `laser-beam` capability for fog, pause and drawing in one call.
+The wave SHALL be drawn as a flat rectangle from the muzzle to the target: 100 leptons to each side over its whole length, with straight parallel sides and square ends, level from side to side. Its far end SHALL be drawn 50 leptons above the end of the way. It SHALL tint what is behind it blue-green, so that the ground and the units below stay visible, also where waves overlap. Ripples SHALL run along it, away from the muzzle. Nearer ground and nearer objects SHALL hide it. Everybody who stands in the middle of a cell inside the rectangle SHALL be hurt, except in the cell of the muzzle. All waves SHALL be one draw call of their own; for fog and pause the rules of the `laser-beam` capability count.
 
 #### Scenario: Half grown
 - **WHEN** 10 ticks have passed since the shot
-- **THEN** the half of the way next to the muzzle has rings
+- **THEN** the rectangle covers the half of the way next to the muzzle
+
+#### Scenario: Several waves on one target
+- **WHEN** the waves of five Disruptors meet at one target
+- **THEN** the picture there is as strong as that of one wave, and the target can be seen

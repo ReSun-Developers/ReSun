@@ -12,10 +12,13 @@
 | Structures | Once for each of their cells below the wave. | `wave.cpp`, `Sonic_Damage` |
 | Walls | Hurt, by 3 whatever the warhead. | the same |
 | Tiberium | Only kinds that explode are set off. | the same |
+| What does it look like? | A flat rectangle from the muzzle to the target, 200 leptons wide everywhere, with straight sides and square ends. Red stays as it is, green and blue get 43 to 80 % more. The picture behind is shifted by up to 3 pixels, which looks like grain. Ripples 25 pixels apart run away from the muzzle, 1 pixel per tick. | `wave.cpp`; screenshots in "TS: A Player's Guide" (forums.cncnet.org), pages with the Disruptor and the "1-shot": ground of 71/58/53 is 73/91/76 in the wave, and it is 13 pixels high where 200 leptons are 13.3 |
+| What hides it? | Ground and objects in front of it, such as the refinery it is fired through. It is drawn over what is below. | the same |
+| Slopes | It does not follow the ground. It is one plane from the muzzle to 50 leptons above the target. | `wave.cpp` |
 | Rank | Neither more damage nor a shorter reload. | OpenTS `Rearm_Delay`; `Sonic_Damage` reads the weapon |
 | Shooter dies | The wave fades and does no more damage. | `wave.cpp` |
 
-OpenTS (GPL-3) was read for behaviour only; no code was taken from it. ModEnc could not be read for this, and the original was not run.
+OpenTS (GPL-3) was read for behaviour only; no code was taken from it. ModEnc could not be read for this, and the original was not run: the ripples in motion are known from OpenTS only. Yuri's Revenge draws its magnetron with the same wave in other colours (Ares manual, "Waves"), and OpenRA draws the Disruptor as a flat, clear cyan strip as well.
 
 ## Decisions
 
@@ -24,7 +27,10 @@ OpenTS (GPL-3) was read for behaviour only; no code was taken from it. ModEnc co
 - **Immunity sits where damage is done**, in `WeaponDetonation`, as in the original. It counts for every weapon.
 - **The reach counts to the nearest wall of a structure**, like the range of the weapon. The original measures to the middle, but its range does so as well, with half the size of the structure on top. Measured from wall to middle, a shot at a war factory from its corner would end at once.
 - **No impact report.** Every victim is hit 30 times a second, and the original plays nothing for it.
-- **Rings, not a bent picture.** The original brightens and shifts the picture behind the wave. Reading the screen back would cost a copy of it and its own draw call. Rings with gaps show direction and width as well.
+- **A rectangle that multiplies the picture.** That is what the original does to the colours. It needs no copy of the screen, and fog and smoke in the wave stay right. It needs another way of blending than the glowing beams, so waves have a second `BeamRenderer`: one more draw call for all waves. The shift by a few pixels would need the copy and is left out.
+- **Less red instead of much more green and blue.** The original stops at white. Here bright snow would go beyond it, glow, and hide the wave.
+- **Overlapping waves count once**, by the stencil buffer. In the original they add up. Five Disruptors on one target would make a glaring spot here in which nobody can see the target.
+- **The rectangle is made on the CPU**, as the pose of the instance. So a test can compare what is drawn with who is hurt.
 
 ## Deviations
 

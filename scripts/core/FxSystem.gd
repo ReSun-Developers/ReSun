@@ -35,13 +35,12 @@ const BIG_LASER_HALF_WIDTH: float = 44.0 / 128.0
 const RAIL_HALF_WIDTH: float = 24.0 / 128.0
 const RAIL_CORE_TICKS: int = 10
 
-const WAVE_COLOR := Color(0.62, 0.86, 1.0)
-
 ## Live effects: each entry is
 ## {node: Node3D, time_left: float, age: float, frozen: bool, ignore_fog: bool}.
 var _active: Array[Dictionary] = []
-## Draws the beams of the running match and goes away with it.
+## Draw the beams and the sonic waves of the running match and go away with it.
 var _beams: BeamRenderer = null
+var _waves: BeamRenderer = null
 
 
 func _ready() -> void:
@@ -160,8 +159,14 @@ func play_rail(weapon: WeaponData, from: Vector3, to: Vector3) -> void:
 ## Starts the picture of a sonic wave (see `BeamRenderer.add_wave`). Null without a place
 ## to draw it.
 func start_wave(from: Vector3, to: Vector3, half_width: float) -> BeamRenderer.Beam:
-    var beams := _beam_renderer()
-    return beams.add_wave(from, to, WAVE_COLOR, half_width) if beams else null
+    var host := _effect_parent()
+    if host == null:
+        return null
+    if not is_instance_valid(_waves) or _waves.get_parent() != host:
+        _waves = BeamRenderer.new(BeamRenderer.WAVE_SHADER)
+        _waves.name = "Waves"
+        host.add_child(_waves)
+    return _waves.add_wave(from, to, half_width)
 
 
 ## The renderer of the running match, or null when there is nothing to draw in.

@@ -8,6 +8,10 @@ extends "res://test/integration/along_the_way_fixture.gd"
 
 const FAR := Vector2i(56, 50)
 const HITS_AT_THE_END := 81
+## The original draws the wave 200 leptons wide and ends it 50 above the target. A cell has
+## 256 leptons and 2 world units.
+const WIDTH := 200.0 / 128.0
+const LIFT := 50.0 / 128.0
 
 
 func _disruptor() -> CombatComponent:
@@ -139,8 +143,9 @@ func test_wave_follows_target_and_shooter() -> void:
     _sh.rebuild()
     _ticks(1)
     TestHelper.assert_eq(_taken(new_way), 2, "below it when the target has moved")
-    var strip: BeamRenderer.Beam = FxSystem._beams._live[0]
-    TestHelper.assert_eq(strip.to, target.global_position, "the picture follows the target")
+    var strip: BeamRenderer.Beam = FxSystem._waves._live[0]
+    var end := target.global_position + Vector3(0, LIFT, 0)
+    TestHelper.assert_true(strip.to.is_equal_approx(end), "the picture follows the target")
     var shooter := combat.get_parent() as Node3D
     shooter.global_position += Vector3(0, 0, 1)
     _ticks(1)
@@ -271,7 +276,7 @@ func test_wave_fades_when_the_target_dies_or_the_order_changes() -> void:
         TestHelper.assert_eq(_waves().size(), 0, "%s: gone after 20 ticks" % way)
         TestHelper.assert_eq(_taken(other), 0, "%s: it does not turn to another one" % way)
         _ticks(2)
-        TestHelper.assert_eq(FxSystem._beams.live_count(), 0, "%s: nothing left to see" % way)
+        TestHelper.assert_eq(FxSystem._waves.live_count(), 0, "%s: nothing left to see" % way)
         _teardown()
 
 
@@ -355,16 +360,97 @@ func test_wave_strip_shows_the_covered_part_and_ends_with_the_match() -> void:
     var target := _unit(FAR, 1)
     _fire(combat, target)
     _ticks(10)
-    var strip: BeamRenderer.Beam = FxSystem._beams._live[0]
-    var numbers := BeamRenderer.strip_pose(strip).basis.y
-    TestHelper.assert_eq([numbers.x, numbers.y], [0.0, 0.5], "half the way after 10 ticks")
+    var strip: BeamRenderer.Beam = FxSystem._waves._live[0]
+    var part := BeamRenderer.wave_part(strip)
+    TestHelper.assert_eq([part.r, part.g], [0.0, 0.5], "half the way after 10 ticks")
+    var ripples := part.b
     _ticks(80)
-    numbers = BeamRenderer.strip_pose(strip).basis.y
-    TestHelper.assert_eq([numbers.x, numbers.y], [0.5, 1.0], "the far half after 90")
+    part = BeamRenderer.wave_part(strip)
+    TestHelper.assert_eq([part.r, part.g], [0.5, 1.0], "the far half after 90")
+    TestHelper.assert_true(part.b > ripples, "the ripples run to the target")
     _waves()[0].free()
     _ticks(1)
-    TestHelper.assert_eq(FxSystem._beams.live_count(), 0, "gone with its wave")
+    TestHelper.assert_eq(FxSystem._waves.live_count(), 0, "gone with its wave")
     _teardown()
+
+
+## Corners of the drawn rectangle: both at the muzzle, then both at the target.
+func _corners() -> Array[Vector3]:
+    TestHelper.assert_eq(FxSystem._waves.live_count(), 1, "one wave is drawn")
+    var pose := BeamRenderer.strip_pose(FxSystem._waves._live[0])
+    var corners: Array[Vector3] = []
+    for corner: Vector2 in [Vector2(-1, -0.5), Vector2(1, -0.5), Vector2(1, 0.5), Vector2(-1, 0.5)]:
+        corners.append(pose * Vector3(corner.x, corner.y, 0))
+    return corners
+
+
+func test_wave_is_drawn_as_a_rectangle() -> void:
+    _setup()
+    var ways: Array[Vector3] = [Vector3(12, 0, 0), Vector3(-6, 3, 8), Vector3(5, -1, -5)]
+    for way: Vector3 in [
+        Vector3(12, 0, 0), Vector3(-6, 3, 8), Vector3(5, -1, -5), Vector3(0, 6, 0)
+    ]:
+        var combat := _disruptor()
+        var target := _unit(FROM, 1, "heavy", way)
+        _fire(combat, target)
+        _ticks(1)
+        var at := _corners()
+        var muzzle := (combat.get_parent() as Node3D).global_position + Vector3(0, 1, 0)
+        var end := target.global_position + Vector3(0, LIFT, 0)
+        TestHelper.assert_true(((at[0] + at[1]) / 2).distance_to(muzzle) < 0.001, "from the muzzle")
+        TestHelper.assert_true(((at[2] + at[3]) / 2).distance_to(end) < 0.001, "to the target")
+        for side: Vector3 in [at[1] - at[0], at[2] - at[3]]:
+            TestHelper.assert_true(absf(side.length() - WIDTH) < 0.001, "as wide at both ends")
+            TestHelper.assert_true(absf(side.y) < 0.001, "level from side to side")
+            TestHelper.assert_true(absf(side.dot(end - muzzle)) < 0.001, "with square ends")
+        combat.get_parent().free()
+        target.free()
+        _drop_beams()
+        _ticks(25)
+    _teardown()
+
+
+## What is drawn is what is hurt: everybody who stands in the middle of a cell inside the
+## rectangle, and nobody in a cell that it does not touch.
+func test_drawn_rectangle_is_the_area_that_is_hurt() -> void:
+    for far: Vector2i in [Vector2i(6, 0), Vector2i(4, 4), Vector2i(-5, 2), Vector2i(-1, -5)]:
+        _setup()
+        var combat := _disruptor()
+        var units: Array[Node3D] = []
+        var target: Node3D = null
+        for x in range(-7, 8):
+            for z in range(-7, 8):
+                if Vector2i(x, z) != Vector2i.ZERO:
+                    units.append(_unit(FROM + Vector2i(x, z), 1))
+                if Vector2i(x, z) == far:
+                    target = units[-1]
+        _fire(combat, target)
+        _ticks(40)
+        var drawn := PackedVector2Array()
+        for corner in _corners():
+            drawn.append(Vector2(corner.x, corner.z))
+        var inside := 0
+        for unit in units:
+            var middle := Vector2(unit.global_position.x, unit.global_position.z)
+            var cell := Rect2(middle - Vector2.ONE, Vector2.ONE * 2)
+            if Geometry2D.is_point_in_polygon(middle, drawn):
+                inside += 1
+                TestHelper.assert_true(_taken(unit) > 0, "%s: hurt inside at %s" % [far, middle])
+            elif Geometry2D.intersect_polygons(_square(cell), drawn).is_empty():
+                TestHelper.assert_eq(_taken(unit), 0, "%s: not hurt at %s" % [far, middle])
+        TestHelper.assert_true(inside >= 3, "%s: some stand inside" % far)
+        _teardown()
+
+
+static func _square(rect: Rect2) -> PackedVector2Array:
+    return PackedVector2Array(
+        [
+            rect.position,
+            Vector2(rect.end.x, rect.position.y),
+            rect.end,
+            Vector2(rect.position.x, rect.end.y),
+        ]
+    )
 
 
 func test_shipped_values_are_those_of_the_original() -> void:

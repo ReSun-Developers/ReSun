@@ -26,8 +26,9 @@ func _teardown() -> void:
 
 
 func _drop_beams() -> void:
-    if is_instance_valid(FxSystem._beams):
-        FxSystem._beams.free()
+    for beams: Variant in [FxSystem._beams, FxSystem._waves]:
+        if is_instance_valid(beams):
+            beams.free()
 
 
 func _ticks(count: int) -> void:
