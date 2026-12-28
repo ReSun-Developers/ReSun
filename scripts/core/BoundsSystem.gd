@@ -136,7 +136,7 @@ func center_camera_on_cell(cell: Vector2i) -> void:
     camera_pivot.global_position = Vector3(p.x, camera_pivot.global_position.y, p.z)
 
 
-## Restore visible-bounds insets from loaded map data (JSON v4), with a v3 fallback.
+## Restore visible-bounds insets from loaded map data, with a v3 fallback.
 func apply_saved_bounds(data: Dictionary) -> void:
     var vb: Variant = data.get("visible_bounds")
     var is_number := func(inset: Variant) -> bool: return inset is float or inset is int

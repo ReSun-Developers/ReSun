@@ -153,6 +153,7 @@ are 45°-rotated rectangles, i.e. diamonds.
 | `smudge` | Editor-placed cosmetic ground stain (burns/scorch) sourced from `entities/smudge/`. | games/ts/entities/smudge/ |
 | cell pin | Cliff-stamp overlay: cell → `TerrainObject` id. A pinned cell renders its pinned object, locks its vertices against height edits, and persists as `cell_pins`, with the corner heights of its stamp as `pin_corners`. Stamp + lock + delete via one mechanism. | [terrain-cell-pins](openspec/changes/editor-foundations/specs/terrain-cell-pins/spec.md) · scripts/core/TerrainSystem.gd |
 | cell tag | Sparse overlay binding a map cell to an opaque mission tag id; a tag id may cover many cells (a region). Queried by the trigger engine and persisted as `cell_tags`. Storage only — trigger evaluation is separate. | [terrain-cell-tags](openspec/changes/add-celltags-subsystem/specs/terrain-cell-tags/spec.md) · scripts/core/TerrainSystem.gd |
+| cell run | One entry of a map file for a run of cells with y going up: `"18,17": "1 2*2 1"`. Used by all keys with a value per cell since map version 5. | [map-loader](openspec/specs/map-loader/spec.md) · scripts/core/CellRuns.gd |
 | asset browser | Standalone dev tool (`scenes/AssetBrowser.tscn`, Run Scene / F6) browsing a game's visual + audio assets by category, with a preview-owned camera (zoom + free/auto/90° rotation). Non-visual data categories are out of scope (#410). | [asset-browser](openspec/specs/asset-browser/spec.md) · #409 |
 
 ## Resources & Economy
@@ -214,7 +215,7 @@ are 45°-rotated rectangles, i.e. diamonds.
 | weapon mount group | Per-unit binding of one weapon to one or more sockets plus its firing discipline. A weapon absent from every group is body-mounted. | [turret-system change](openspec/specs/turrets/spec.md) · scripts/data/WeaponMountGroupData.gd |
 | salvo | Fire discipline: every socket in a mount group fires on the same tick. | [turret-system change](openspec/specs/turrets/spec.md) |
 | alternate | Fire discipline: one socket per attack, the next one with the next attack. | [turrets](openspec/specs/turrets/spec.md) |
-| ambient damage | Damage that a weapon does along its way instead of at one point (`WeaponData.ambient_damage`): a railgun once to everybody on its line, a sonic wave in every tick. | [railgun-weapon](openspec/specs/railgun-weapon/spec.md) |
+| ambient damage | Damage that a weapon does along its way instead of at one point (`WeaponData.ambient_damage`): a railgun once to everybody on its line, a sonic wave in every tick, a flame every third tick. | [railgun-weapon](openspec/specs/railgun-weapon/spec.md) |
 | type immune | Takes no damage from its own kind of the same player (`EntityData.type_immune`, TS `TypeImmune`). | [weapon-detonation](openspec/specs/weapon-detonation/spec.md) |
 | stagger | Fire discipline: sockets fire in order, each `fire_delay` seconds after the previous. | [turret-system change](openspec/specs/turrets/spec.md) |
 | turret | A `yaw_free` socket that yaws to the target while the body holds course; a fixed socket keeps the whole-body facing gate. | [turret-system change](openspec/specs/turrets/spec.md) · scripts/components/TurretComponent.gd |
@@ -310,6 +311,7 @@ are 45°-rotated rectangles, i.e. diamonds.
 | beam | Straight glowing line from the muzzle to the point of impact that fades out over some logic ticks. Drawn by `BeamRenderer`; laser weapons use it (`WeaponData.is_laser`). Not the beams of a laser fence, which are part of its model. | [laser-beam](openspec/specs/laser-beam/spec.md) · scripts/core/BeamRenderer.gd |
 | railgun trail | The spiral that stays around the line of a railgun shot. The weapon fires again when it is gone (`WeaponData.rail_ticks`). | [railgun-weapon](openspec/specs/railgun-weapon/spec.md) |
 | sonic wave | The shot of a sonic weapon (Disruptor): a flat rectangle from the muzzle to the target that ripples the picture behind it and makes it greener and bluer. It hurts everybody below it in every logic tick. | [sonic-weapon](openspec/specs/sonic-weapon/spec.md) · scripts/combat/SonicWave.gd |
+| flame stream | The shot of a flame weapon (Devil's Tongue): flames that leave the nozzle one after the other and hurt everybody in the cells they fly through. | [flame-weapon](openspec/specs/flame-weapon/spec.md) · scripts/combat/FlameStream.gd |
 | impact FX | One-shot effect played at the resolved impact point on each weapon detonation (`WarheadData.impact_fx`), played by `FxSystem.play_impact` behind the detonation module so it covers both projectile arrival and hitscan. | [fx-system](openspec/specs/fx-system/spec.md) |
 
 ## Data Fields (high-drift picks)
