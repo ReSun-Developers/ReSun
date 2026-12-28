@@ -28,6 +28,15 @@ func configure(data: EntityData) -> void:
         current_health = data.spawn_health if data.spawn_health > 0 else data.strength
 
 
+## Whether `entity` is there and has health left. Takes any value, as a freed object cannot
+## be passed as a node.
+static func is_alive(entity: Variant) -> bool:
+    if not is_instance_valid(entity):
+        return false
+    var health := (entity as Node).get_node_or_null("HealthComponent") as HealthComponent
+    return health != null and health.current_health > 0
+
+
 ## Applies a hit and returns the amount left after veteran armor; 0 when the hit
 ## is empty or this entity is already dead. Overkill is not subtracted.
 func take_damage(
