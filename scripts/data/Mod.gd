@@ -8,17 +8,17 @@ extends Resource
 @export var id: String = ""
 @export var name: String = ""
 @export var version: String = ""
-@export var authors: PackedStringArray = []
+@export var authors: PackedStringArray = PackedStringArray()
 @export var license: String = ""
 ## Ids of the games it is for. Empty: all.
-@export var games: PackedStringArray = []
+@export var games: PackedStringArray = PackedStringArray()
 ## Version of the game it was made for. Only for the reader.
 @export var game_version: String = ""
 ## Ids of mods that have to be there, and come first.
-@export var dependencies: PackedStringArray = []
+@export var dependencies: PackedStringArray = PackedStringArray()
 ## Ids of mods that come first when they are there.
-@export var load_after: PackedStringArray = []
+@export var load_after: PackedStringArray = PackedStringArray()
 ## Ids of mods that it does not work with.
-@export var conflicts: PackedStringArray = []
+@export var conflicts: PackedStringArray = PackedStringArray()
 
 var folder: String = ""
