@@ -17,6 +17,7 @@ cost = 50
 tech_level = 6
 sight = 1
 foundation = Vector2i(1, 1)
+is_wall = true
 height = 1.5
 owner = PackedStringArray("Nod")
 buildable = true

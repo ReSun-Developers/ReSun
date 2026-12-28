@@ -1,13 +1,24 @@
 class_name BeamRenderer extends MultiMeshInstance3D
 
-## Draws straight beams that fade out: the shots of laser weapons, and later of railguns
-## and sonic weapons. All beams are one draw call. Beams age with MatchClock, so they stop
+## Draws straight beams that fade out: the shots of laser weapons and railguns, and later
+## of sonic weapons. All beams are one draw call. Beams age with MatchClock, so they stop
 ## when the game is paused. FxSystem owns the renderer of a match.
 
 const SHADER: Shader = preload("res://shaders/entities/Beam.gdshader")
 const START_CAPACITY: int = 32
 ## The shader places the strips, so the engine cannot know where they are.
 const EVERYWHERE := AABB(Vector3.ONE * -10000.0, Vector3.ONE * 20000.0)
+
+## What the shader draws along a beam.
+enum Style {
+    ## Thin hot core in a soft glow.
+    GLOW,
+    ## Line that winds around the beam, gets wider and falls apart.
+    SPIRAL,
+}
+
+## How far a spiral has spread when it is gone: 0.35 leptons per tick for 80 ticks.
+const SPIRAL_SPREAD: float = 28.0 / 128.0
 
 var _live: Array[Beam] = []
 var _free: Array[Beam] = []
@@ -23,6 +34,11 @@ class Beam:
     ## Largest random change of each part of the glow colour, new in every tick.
     var spread: Color
     var half_width: float
+    var style: Style
+    ## Of a spiral: radius when it is new, radians it turns per world unit, first angle.
+    var radius: float
+    var turn: float
+    var phase: float
     var ticks: int
     var ticks_left: int
 
@@ -63,17 +79,54 @@ func add(
     half_width: float,
     ticks: int
 ) -> void:
-    if ticks <= 0 or not from.is_finite() or not to.is_finite() or from.is_equal_approx(to):
+    var beam := _new_beam(from, to, ticks)
+    if beam == null:
         return
-    var beam: Beam = Beam.new() if _free.is_empty() else _free.pop_back()
-    beam.from = from
-    beam.to = to
+    beam.style = Style.GLOW
     beam.core = core
     beam.glow = glow
     beam.spread = spread
     beam.half_width = half_width
+    _show(beam)
+
+
+## Shows a spiral that turns from `color` to `fade_color` and is gone after `ticks`.
+func add_spiral(
+    from: Vector3,
+    to: Vector3,
+    color: Color,
+    fade_color: Color,
+    radius: float,
+    turn: float,
+    ticks: int
+) -> void:
+    var beam := _new_beam(from, to, ticks)
+    if beam == null:
+        return
+    beam.style = Style.SPIRAL
+    beam.core = color
+    beam.glow = fade_color
+    beam.spread = Color.BLACK
+    beam.radius = radius
+    beam.turn = turn
+    beam.phase = _random.randf_range(0.0, TAU)
+    beam.half_width = (radius + SPIRAL_SPREAD) * 1.5
+    _show(beam)
+
+
+## A record to fill in, or null when there is nothing to draw.
+func _new_beam(from: Vector3, to: Vector3, ticks: int) -> Beam:
+    if ticks <= 0 or not from.is_finite() or not to.is_finite() or from.is_equal_approx(to):
+        return null
+    var beam: Beam = Beam.new() if _free.is_empty() else _free.pop_back()
+    beam.from = from
+    beam.to = to
     beam.ticks = ticks
     beam.ticks_left = ticks
+    return beam
+
+
+func _show(beam: Beam) -> void:
     _live.append(beam)
     if _live.size() > multimesh.instance_count:
         multimesh.instance_count *= 2
@@ -117,9 +170,14 @@ func _upload_next(beam: Beam) -> void:
     multimesh.visible_instance_count = index + 1
 
 
-## Origin at the start, z axis from the start to the end.
+## Origin at the start, z axis from the start to the end. The strip has no turn of its own,
+## so the other two axes carry the numbers of a spiral to the shader.
 static func strip_pose(beam: Beam) -> Transform3D:
-    return Transform3D(Basis(Vector3.RIGHT, Vector3.UP, beam.to - beam.from), beam.from)
+    var spiral := Vector3.ZERO
+    if beam.style == Style.SPIRAL:
+        spiral = Vector3(beam.radius, beam.turn, beam.phase)
+    var basis := Basis(Vector3(beam.style, 0, 0), spiral, beam.to - beam.from)
+    return Transform3D(basis, beam.from)
 
 
 ## Colour of the core, with the strength of the beam as alpha.

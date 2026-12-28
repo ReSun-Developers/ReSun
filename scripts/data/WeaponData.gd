@@ -52,8 +52,8 @@ class_name WeaponData extends Resource
 @export var sound_report: String = ""
 ## Sound(s) played when the weapon starts to charge — comma-separated IDs.
 @export var charge_sound: String = ""
-## Ambient damage per tick — used for continuous-damage weapons (e.g., sonic, flame).
-## Separate from per-shot damage; applied while the weapon is active.
+## Damage along the way of the shot. A railgun does it once to everybody on the line, and
+## its `damage` is not used. Sonic and flame weapons do it again and again.
 @export var ambient_damage: int = 0
 
 ## Visual effects
@@ -76,10 +76,24 @@ class_name WeaponData extends Resource
 ## Logic ticks until the beam has faded out.
 @export var laser_duration: int = 10
 
+## Railgun
+@export_group("Railgun")
+## A shot has no projectile: it hits everybody on the line to the target at once.
+@export var is_railgun: bool = false
+## Colour of the straight core.
+@export var rail_core_color: Color = Color.WHITE
+## Colours of the spiral around it, when it is new and when it is old.
+@export var rail_spiral_color: Color = Color.WHITE
+@export var rail_spiral_fade_color: Color = Color.GRAY
+## Radius of the new spiral, in world units.
+@export var rail_spiral_radius: float = 0.1
+## Radians the spiral turns per world unit.
+@export var rail_spiral_turn: float = 4.0
+## Logic ticks until the spiral is gone. The weapon cannot fire again before that.
+@export var rail_ticks: int = 80
+
 ## Special weapon types
 @export_group("Special Weapon Types")
-## Fires a hitscan railgun beam (instant hit, no projectile travel).
-@export var is_railgun: bool = false
 ## Fires a continuous sonic wave (area damage in a line).
 @export var is_sonic: bool = false
 ## Speed boost applied to the unit while this weapon is active.
@@ -113,6 +127,7 @@ func validate() -> PackedStringArray:
         "ambient_damage",
         "charge_ticks",
         "laser_duration",
+        "rail_ticks",
     ]:
         if get(field) < 0:
             errors.append("%s: %s must be >= 0" % [id, field])

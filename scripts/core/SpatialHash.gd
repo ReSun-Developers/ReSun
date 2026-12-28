@@ -23,6 +23,11 @@ class CellOccupancy:
     var reserved: bool = false
 
 
+## How far a beam or flame reaches up and down to the feet of a unit. High bridges and
+## aircraft are more than 3 units above the ground.
+const REACH_UP: float = 0.5
+const REACH_DOWN: float = 2.5
+
 static var instance: SpatialHash
 
 var _grid: Dictionary = {}
@@ -605,6 +610,48 @@ func resolve_cell_victim(cell: Vector2i, impact_pos: Vector3, shooter: Node3D) -
         ):
             best = building
     return best
+
+
+## Everybody in `cell` whom a beam or a flame at the world height `height` reaches: units
+## of all players and structures, but not `shooter`. Unlike `resolve_cell_victim` it
+## returns them all. Units on a deck above or below and aircraft in the air are out of
+## reach.
+func get_cell_victims(cell: Vector2i, height: float, shooter: Node3D) -> Array[Node3D]:
+    var victims: Array[Node3D] = []
+    var key := CellUtil.cell_key(cell)
+    for entry in _grid.get(key, []):
+        # Untyped: between two rebuilds a node can be gone already.
+        var node: Variant = entry["node"]
+        if not is_instance_valid(node) or node == shooter:
+            continue
+        if entry["entity_type"] == EntityData.EntityType.BUILDING:
+            if _is_alive(node):
+                victims.append(node)
+            continue
+        if not StatsComponent.is_unit_type(entry["entity_type"]):
+            continue
+        var above: float = height - node.global_position.y
+        if above < -REACH_UP or above > REACH_DOWN or not _is_alive(node):
+            continue
+        var mc: Variant = entry["mc"]
+        if is_instance_valid(mc) and mc.is_underground():
+            continue
+        victims.append(node)
+    # A structure is in the grid only at its centre cell.
+    var building: Variant = _building_cells.get(key)
+    if (
+        is_instance_valid(building)
+        and building != shooter
+        and not victims.has(building)
+        and _is_alive(building)
+    ):
+        victims.append(building)
+    return victims
+
+
+static func _is_alive(node: Node3D) -> bool:
+    var health := node.get_node_or_null("HealthComponent") as HealthComponent
+    return health != null and health.current_health > 0
 
 
 ## Overlays in `cell` a warhead may damage: a destructible LOW normal bridge

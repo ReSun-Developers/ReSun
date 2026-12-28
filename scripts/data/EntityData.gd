@@ -105,6 +105,8 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 @export_group("Foundation")
 ## Footprint in cells (width × depth) — determines placement grid and collision.
 @export var foundation: Vector2i = Vector2i(1, 1)
+## A wall (TS `Wall=yes`). Railguns shoot over it.
+@export var is_wall: bool = false
 ## Whether this building's foundation cells are solid (block placement and pathing).
 ## False for walkable buildings such as invisible light emitters.
 @export var blocks_cells: bool = true
