@@ -39,4 +39,4 @@ extends Resource
 
 ## Values of the game that this mission changes, on top of those its map changes: category, id
 ## and the changed fields, see RulesPatch.
-@export var rules: Dictionary = {}
+@export_custom(PROPERTY_HINT_NONE, DataFields.ANY_CONTENT) var rules: Dictionary = {}

@@ -364,7 +364,8 @@ func _change_state(new_state: int) -> void:
                 _seek_retry = SEEK_RETRY
                 _seek_cell = my_cell
                 _seek_from = my_cell
-                mc.move_to(_current_resource.global_position)
+                if mc:
+                    mc.move_to(_current_resource.global_position)
         State.HARVESTING:
             for field: Vector3 in _given_up.keys():
                 if _given_up[field] == JAMMED:

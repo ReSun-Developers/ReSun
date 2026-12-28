@@ -72,6 +72,7 @@ light = 0.6 # the other armors stay
 
 - A choice is written by its name (`entity_type = "Building"`), a vector as a list (`foundation = [2, 3]`), a color as `"#ff8000"`.
 - `_add` and `_remove` change a list, a table is merged by key.
+- A number has to be in the range of its field, `@export_range` in the script, or else between -1,000,000,000 and 1,000,000,000. The message names the range.
 - `weapon_mount_groups` and the tables of `global` cannot be changed. New ids cannot be added.
 
 ## Campaign

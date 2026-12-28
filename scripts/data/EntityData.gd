@@ -20,18 +20,18 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 ## Core stats
 @export_group("Core Stats")
 ## Maximum hit points. Entity is destroyed when health reaches 0.
-@export var strength: int = 0
+@export_range(0, 1_000_000_000) var strength: int = 0
 ## Health percentage (0–100) at which this entity spawns. -1 = use full strength.
-@export var spawn_health: int = 0
+@export_range(-1, 1_000_000_000) var spawn_health: int = 0
 ## Armor type string (e.g., "none", "wood", "light", "heavy", "concrete").
 @export var armor: String = "none"
 ## Cost in credits to produce this entity.
-@export var cost: int = 0
+@export_range(0, 1_000_000_000) var cost: int = 0
 ## Tech level required to build: the house's current level must be at least
 ## this. -1 = never buildable (original TS semantics).
-@export var tech_level: int = -1
+@export_range(-1, 100) var tech_level: int = -1
 ## Sight range in cells — how far this entity can see on the map.
-@export var sight: int = 1
+@export_range(0, 30) var sight: int = 1
 ## Whether this entity can be selected by click, hover, or box selection.
 @export var is_selectable: bool = true
 ## Whether this entity can be selected by dragging a box over it.
@@ -59,20 +59,20 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 ## Movement
 @export_group("Movement")
 ## Movement speed as the TS `Speed` value: leptons per game frame. 0 = immobile.
-@export var speed: float = 0.0
+@export_range(0, 1000) var speed: float = 0.0
 ## Movement zone — TS pathfinding domain class (e.g. Normal, Infantry, Fly). TS uses it for
 ## zone-map reachability; ReSun does not build that map yet, so it is validated metadata only.
 @export var movement_zone: String = ""
 ## Locomotor type — determines movement behavior and animation (e.g., "Walk", "Drive", "Fly").
 @export var locomotor: String = ""
 ## Rotation speed in degrees per second when turning.
-@export var rotation_speed: float = 180.0
+@export_range(0, 1_000_000) var rotation_speed: float = 180.0
 ## Whether this entity can crush infantry underfoot.
 @export var crusher: bool = false
 ## Whether this entity can be crushed by larger units.
 @export var crushable: bool = false
 ## Weight class — affects crushing interactions (heavier units crush lighter ones).
-@export var weight: float = 1.0
+@export_range(0, 1_000_000) var weight: float = 1.0
 
 ## Vehicle behavior
 @export_group("Vehicle Behavior")
@@ -104,7 +104,7 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 ## Foundation
 @export_group("Foundation")
 ## Footprint in cells (width × depth) — determines placement grid and collision.
-@export var foundation: Vector2i = Vector2i(1, 1)
+@export_custom(PROPERTY_HINT_RANGE, "1,16") var foundation: Vector2i = Vector2i(1, 1)
 ## A wall (TS `Wall=yes`). Railguns shoot over it.
 @export var is_wall: bool = false
 ## Whether this building's foundation cells are solid (block placement and pathing).
@@ -115,16 +115,16 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 ## that cannot take it keep their ground; one cell that can is enough.
 @export var to_land_type: String = ""
 ## Visual height in world units — affects bounding box and selection overlay.
-@export var height: float = 1.0
+@export_range(0, 100) var height: float = 1.0
 ## Cells that form the building's bib (the raised foundation edge).
 @export var bib_cells: Array[Vector2i] = []
 ## 3D hitbox size in world units for projectile collision.
-@export var hitbox_size: Vector3 = Vector3.ZERO
+@export_custom(PROPERTY_HINT_RANGE, "0,100") var hitbox_size: Vector3 = Vector3.ZERO
 
 ## Aircraft behavior
 @export_group("Aircraft Behavior")
 ## Altitude at which this aircraft flies (in world units); 0 = use GlobalRules.flight_level.
-@export var flight_level: float = 0.0
+@export_range(0, 1000) var flight_level: float = 0.0
 ## Whether orders may send it to ground its player has never explored.
 @export var move_to_shroud: bool = true
 ## Whether this aircraft can land on helipads or ground.
@@ -134,12 +134,12 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 @export var carryall: bool = false
 ## Where the origin of a carried vehicle hangs, relative to the origin of the
 ## aircraft. The aircraft hovers this high above the ground to take or release it.
-@export var cargo_offset: Vector3 = Vector3(0.0, -0.8, 0.0)
+@export_custom(PROPERTY_HINT_RANGE, "-100,100") var cargo_offset: Vector3 = Vector3(0.0, -0.8, 0.0)
 
 ## Dock — building-side configuration for the dock system.
 @export_group("Dock")
 ## Local offset from the building's top-left cell to the dock cell.
-@export var dock_position: Vector3 = Vector3.ZERO
+@export_custom(PROPERTY_HINT_RANGE, "-100,100") var dock_position: Vector3 = Vector3.ZERO
 ## Rotation in degrees the docker entity snaps to when docking (e.g. -90 for west-facing).
 @export var dock_rotation: float = 0.0
 ## Whether this building has a dock for unloading cargo.
@@ -168,7 +168,7 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 @export var cloak_generator: bool = false
 ## Radius in cells of the cloak generator field.
 # ponytail: schema-first, no consumer yet
-@export var cloak_radius_cells: int = 0
+@export_range(0, 100) var cloak_radius_cells: int = 0
 
 ## Building Capabilities
 @export_group("Building Capabilities")
@@ -191,7 +191,7 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 # ponytail: schema-first, no consumer yet
 @export var unit_reload: bool = false
 ## Number of upgrades this building takes (TS `Upgrades`). 0 = none.
-@export var upgrade_slots: int = 0
+@export_range(0, 100) var upgrade_slots: int = 0
 ## Entity id of the building this upgrade is placed on (TS `PowersUpBuilding`).
 ## Empty = not an upgrade. An upgrade adds its power and its weapons to the host.
 ## TS gives upgrades that exclude each other a positive `PowersUpToLevel`; here such
@@ -211,20 +211,20 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 ## Exit — where units spawn and exit from this building.
 @export_group("Exit")
 ## Local-space offset where unit appears inside building (Vector3.ZERO = no exit).
-@export var spawn_offset: Vector3 = Vector3.ZERO
+@export_custom(PROPERTY_HINT_RANGE, "-100,100") var spawn_offset: Vector3 = Vector3.ZERO
 ## Local-space offset where unit exits to (e.g., Vector3(0, 0, 2) = south side).
-@export var exit_offset: Vector3 = Vector3.ZERO
+@export_custom(PROPERTY_HINT_RANGE, "-100,100") var exit_offset: Vector3 = Vector3.ZERO
 ## Rotation in degrees the unit faces after exit.
 @export var exit_facing: int = 0
 ## Seconds to wait after spawn before unit starts moving (door animation time).
-@export var exit_delay: float = 0.0
+@export_range(0, 3600) var exit_delay: float = 0.0
 ## Whether this building supports rally points for units after exit.
 @export var has_rally_point: bool = false
 
 ## Transport — unit-side cargo and docking configuration.
 @export_group("Transport")
 ## Number of infantry passengers this unit can carry.
-@export var passengers: int = 0
+@export_range(0, 1000) var passengers: int = 0
 ## Dock type ID this unit docks with (e.g. "GDI_REFINERY").
 @export var dock: String = ""
 ## Whether this unit is a harvester (auto-seeks resources and docks when full).
@@ -235,7 +235,7 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 ## Resource categories this harvester collects. Empty = every category.
 @export var harvestable_categories: PackedStringArray = []
 ## Maximum resource bales this unit can carry (raw units, not credit value).
-@export var storage: int = 0
+@export_range(0, 1_000_000_000) var storage: int = 0
 ## Animation scale key for pip overlays on the sidebar.
 @export var pip_scale: String = ""
 ## Seat pip color drawn for this entity while it rides as a passenger in a transport.
@@ -248,7 +248,7 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 ## ResourceType ID for this crystal (e.g. "tiberium_green", "tiberium_blue").
 @export var resource_type_id: String = ""
 ## Regrowth rate override — negative means use the ResourceType's grow_rate.
-@export var resource_regrowth_rate: float = -1.0
+@export_range(-1, 1000) var resource_regrowth_rate: float = -1.0
 ## Renders through the procedural ResourceComponent instead of an ArtComponent.
 @export var procedural_resource_visual: bool = false
 ## Breakable surface (e.g. ice): drowns occupants when destroyed. Behavior only
@@ -262,13 +262,13 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 ## Entity ID of the crystal to spawn (e.g. "TIBERIUM_RIPARIUS").
 @export var spawned_entity_id: String = ""
 ## Spawn radius in cells around this entity.
-@export var radius_cells: int = 0
+@export_range(0, 50) var radius_cells: int = 0
 ## Maximum number of crystal nodes to spawn within the radius.
-@export var node_count: int = 0
+@export_range(0, 10_000) var node_count: int = 0
 ## Initial spawn density (0.0–1.0) — fraction of max nodes placed on spawn.
-@export var spawn_strength: float = 0.5
+@export_range(0, 1) var spawn_strength: float = 0.5
 ## Maximum spawn density (0.0–1.0) — cap for regrowth.
-@export var max_spawn_strength: float = 1.0
+@export_range(0, 1) var max_spawn_strength: float = 1.0
 
 ## Bridge overlay — a walkable deck surface spanning one or more cells.
 @export_group("Bridge")
@@ -284,11 +284,11 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 @export var bridge_end: bool = false
 ## HIGH bridge deck rise above the cell terrain height, in world units. Defaults
 ## to four height steps (4 * TerrainSystem.HEIGHT_STEP = 3.26).
-@export var bridge_rise: float = 4.0 * TerrainSystem.HEIGHT_STEP
+@export_range(0, 100) var bridge_rise: float = 4.0 * TerrainSystem.HEIGHT_STEP
 ## Deck surface level: 1 = first deck above ground. Defaults to 0 (ground), which
 ## is inert for a non-bridge entity and invalid for a bridge. Higher levels stack
 ## extra-high decks, bounded by MAX_HEIGHT.
-@export var bridge_level: int = 0
+@export_range(0, 10) var bridge_level: int = 0
 
 ## Special abilities
 @export_group("Special Abilities")
@@ -316,7 +316,7 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 @export_group("Building Properties")
 ## Max empty-cell gap (Chebyshev) allowed between this building's footprint and
 ## existing friendly footprints when placing. <= 0 = no requirement.
-@export var adjacent: int = 0
+@export_range(-1, 20) var adjacent: int = 0
 ## Whether the building is crewed (affects survival on destruction).
 @export var crewed: bool = false
 ## Whether the building explodes on death (affects debris and damage).
@@ -330,10 +330,10 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 ## Structures only: opens for units of its owner and allies, and is a wall for all others.
 @export var gate: bool = false
 ## Logic ticks the barrier takes to open, and again to close.
-@export var gate_travel_ticks: int = 40
+@export_range(0, 1_000_000) var gate_travel_ticks: int = 40
 ## Logic ticks from the start of the opening, or from when the gate was last
 ## occupied, until it closes.
-@export var gate_close_delay_ticks: int = 180
+@export_range(0, 1_000_000) var gate_close_delay_ticks: int = 180
 
 ## Fences and walls of energy
 @export_group("Energy Fence")
@@ -342,7 +342,7 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 @export var fence_section: String = ""
 ## Largest distance to the next post in cells (TS `GuardRange`). A distance of 10 leaves
 ## room for 9 sections.
-@export var fence_range: int = 0
+@export_range(0, 100) var fence_range: int = 0
 ## Can be switched on and off: solid for every ground unit while on, and no obstacle
 ## while off. One cell only.
 @export var energy_barrier: bool = false
@@ -356,9 +356,9 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 @export var buildable: bool = false
 ## Multiplier on the cost-derived build duration (TS formula). 1.0 = default,
 ## 0.5 = half duration, 2.0 = double. Leave unset unless tuning an entity.
-@export var build_time_mult: float = 1.0
+@export_range(0, 1000) var build_time_mult: float = 1.0
 ## Max count per player (0 = unlimited).
-@export var build_limit: int = 0
+@export_range(0, 1_000_000) var build_limit: int = 0
 
 ## Prerequisites
 @export_group("Prerequisites")

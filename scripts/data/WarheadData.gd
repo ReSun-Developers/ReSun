@@ -9,9 +9,9 @@ class_name WarheadData extends Resource
 ## Damage
 @export_group("Damage")
 ## Multiplier applied to base weapon damage (1.0 = full damage, 0.5 = half).
-@export var damage_modifier: float = 1.0
+@export_range(0, 1000) var damage_modifier: float = 1.0
 ## Splash radius in cells — area of effect around impact point.
-@export var splash_radius: float = 0.0
+@export_range(0, 100) var splash_radius: float = 0.0
 ## Animation played on the target when this warhead kills (e.g., "PIFF", "EXPLOMED").
 @export var kill_animation: String = ""
 
@@ -36,9 +36,9 @@ class_name WarheadData extends Resource
 ## 0 = no special death, 1 = small puff, 2 = medium explosion, 3 = gory,
 ## 4 = fire/burn, 5 = special (e.g., obelisk disintegration).
 @export_group("Infantry Death")
-@export var infantry_death_type: int = 0
+@export_range(0, 100) var infantry_death_type: int = 0
 ## Damage multiplier against prone (crawling) infantry. 1.0 = full damage.
-@export var prone_damage_modifier: float = 1.0
+@export_range(0, 1000) var prone_damage_modifier: float = 1.0
 
 ## Visual effects
 @export_group("Visual Effects")
@@ -47,7 +47,7 @@ class_name WarheadData extends Resource
 ## Whether this warhead deforms terrain on impact (craters, scorch marks).
 @export var deforms_terrain: bool = false
 ## Minimum damage threshold required to trigger terrain deformation.
-@export var deform_threshold: int = 0
+@export_range(0, 1_000_000_000) var deform_threshold: int = 0
 ## Whether the projectile renders as a bright/glowing effect on impact.
 @export var bright: bool = false
 ## One-shot effect played at the victim on each damaging hit. Null = no effect.

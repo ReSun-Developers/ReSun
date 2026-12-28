@@ -9,6 +9,16 @@ extends RefCounted
 ## a 5. A choice is its name or its number, a vector a list of numbers, a color `"#rrggbb"`. A
 ## list replaces the old one, `{_add = […], _remove = […]}` changes it. A table is merged by key.
 ## Another resource is named by its id.
+##
+## A number has to be in the range that its field declares, `@export_range(0, 100)`, which for a
+## vector is `@export_custom(PROPERTY_HINT_RANGE, "0,100")`. Without one the limit is
+## `MAX_NUMBER`. That keeps loops, allocations and sums of the game within bounds.
+
+## Largest number, with either sign, that a field takes when it declares no range.
+const MAX_NUMBER: float = 1e9
+
+## Hint of a table that is taken as it is, because its user checks what it contains.
+const ANY_CONTENT: String = "any_content"
 
 
 ## Sets every field that `values` names. A field that does not exist or has the wrong type is
@@ -35,8 +45,7 @@ static func apply(
         if value != null:
             target.set(field, value)
         elif problem.is_empty():
-            var shown := JSON.stringify(values[field]).left(60)
-            errors.append("%s: expected %s, got %s" % [field, _expected(property), shown])
+            errors.append(_mistake(field, _expected(property), values[field]))
         else:
             errors.append("%s: %s" % [field, problem[0]])
 
@@ -76,21 +85,21 @@ static func _convert(
         TYPE_INT:
             if property["hint"] == PROPERTY_HINT_ENUM:
                 return _choice(value, property["hint_string"])
-            return int(value) if _is_whole(value) else null
+            return int(value) if _is_whole(value) and _in_range(value, property) else null
         TYPE_FLOAT:
-            return float(value) if _is_number(value) else null
+            return float(value) if _in_range(value, property) else null
         TYPE_VECTOR2I:
-            var cell: Variant = _numbers(value, 2)
+            var cell: Variant = _numbers(value, 2, property)
             var is_cell: bool = cell != null and (cell as Array).all(_is_whole)
             return Vector2i(int(cell[0]), int(cell[1])) if is_cell else null
         TYPE_VECTOR3:
-            var axes: Variant = _numbers(value, 3)
+            var axes: Variant = _numbers(value, 3, property)
             return Vector3(axes[0], axes[1], axes[2]) if axes != null else null
         TYPE_COLOR:
             var is_color: bool = value is String and Color.html_is_valid(value)
             return Color.html(value) if is_color else null
         TYPE_DICTIONARY:
-            if current == null:
+            if current == null or property["hint_string"] == ANY_CONTENT:
                 return value if value is Dictionary else null
             return _merged(value, current, problem)
         TYPE_OBJECT:
@@ -153,12 +162,15 @@ static func _merged(value: Variant, current: Dictionary, problem: Array[String])
     for key: Variant in value:
         var entry: Variant = value[key]
         if sample is int:
-            entry = int(entry) if _is_whole(entry) else null
+            entry = int(entry) if _is_whole(entry) and _in_range(entry) else null
         elif sample is float:
-            entry = float(entry) if _is_number(entry) else null
-        elif sample != null or not (_is_number(entry) or entry is Dictionary):
+            entry = float(entry) if _in_range(entry) else null
+        elif sample != null or not _in_range(entry):
             entry = null
         if entry == null:
+            var type := typeof(sample) if sample != null else TYPE_FLOAT
+            var expected := _expected({"type": type, "hint": PROPERTY_HINT_NONE})
+            problem.append(_mistake(key, expected, value[key]))
             return null
         out[key] = entry
     return out
@@ -191,8 +203,21 @@ static func _is_whole(value: Variant) -> bool:
     return value is int or (_is_number(value) and value == floorf(value))
 
 
-static func _numbers(value: Variant, count: int) -> Variant:
-    if value is Array and value.size() == count and (value as Array).all(_is_number):
+static func _in_range(value: Variant, property: Dictionary = {}) -> bool:
+    var limits := _limits(property)
+    return _is_number(value) and value >= limits[0] and value <= limits[1]
+
+
+## The smallest and the largest number that `property` takes.
+static func _limits(property: Dictionary) -> Array[float]:
+    if property.get("hint") != PROPERTY_HINT_RANGE:
+        return [-MAX_NUMBER, MAX_NUMBER]
+    var hint: String = property["hint_string"]
+    return [hint.get_slice(",", 0).to_float(), hint.get_slice(",", 1).to_float()]
+
+
+static func _numbers(value: Variant, count: int, property: Dictionary) -> Variant:
+    if value is Array and value.size() == count and value.all(_in_range.bind(property)):
         return value
     return null
 
@@ -209,6 +234,10 @@ static func _element(property: Dictionary) -> Dictionary:
     }
 
 
+static func _mistake(field: String, expected: String, value: Variant) -> String:
+    return "%s: expected %s, got %s" % [field, expected, JSON.stringify(value).left(60)]
+
+
 static func _expected(property: Dictionary) -> String:
     match int(property["type"]):
         TYPE_BOOL:
@@ -219,15 +248,15 @@ static func _expected(property: Dictionary) -> String:
                 for choice: String in property["hint_string"].split(","):
                     names.append(choice.get_slice(":", 0))
                 return "one of " + ", ".join(names)
-            return "a whole number"
+            return "a whole number" + _range_text(property)
         TYPE_FLOAT:
-            return "a number"
+            return "a number" + _range_text(property)
         TYPE_STRING:
             return "a text"
         TYPE_VECTOR2I:
-            return "two whole numbers like [1, 2]"
+            return "two whole numbers like [1, 2]" + _range_text(property)
         TYPE_VECTOR3:
-            return "three numbers like [1, 2, 3]"
+            return "three numbers like [1, 2, 3]" + _range_text(property)
         TYPE_COLOR:
             return 'a color like "#ff8000"'
         TYPE_DICTIONARY:
@@ -244,3 +273,10 @@ static func _expected(property: Dictionary) -> String:
                     return "a list of %s ids" % _element(property)["class_name"]
             return "a list, each entry " + _expected(_element(property))
     return type_string(property["type"])
+
+
+static func _range_text(property: Dictionary) -> String:
+    var texts := _limits(property).map(
+        func(limit: float) -> String: return str(limit).trim_suffix(".0")
+    )
+    return " from %s to %s" % texts
