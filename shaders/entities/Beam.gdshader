@@ -4,7 +4,9 @@ render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shado
 // One beam of BeamRenderer: a camera-facing strip with a thin hot core in a soft glow.
 // The instance transform holds the beam: origin = start, z axis = start to end.
 // COLOR = core colour, a = strength. INSTANCE_CUSTOM = glow colour, a = half width.
-// The x axis holds the style. The y axis holds the radius, turn and first angle of a spiral.
+// The x axis holds the style. The y axis holds the radius, turn and first angle of a spiral,
+// or the tail, head and age of a fire in logic ticks. The x axis also holds the sway of a
+// fire per unit of length.
 
 // Half width of the core, as a part of the half width of the beam.
 uniform float core_part = 0.10;
@@ -27,8 +29,17 @@ uniform float min_spiral_pixels = 4.0;
 // Length of one grain along the beam.
 uniform float grain = 0.07;
 
+// Fire: world units a flame flies per tick, and radians its sway turns per tick
+// (FlameStream.SPEED, SWAY_TURN).
+uniform float flame_speed = 0.21875;
+uniform float sway_turn = 0.125;
+uniform float fire_energy = 1.35;
+uniform float nozzle_width = 0.07;
+
 varying flat int style;
+varying flat float sway;
 varying flat vec3 spiral;
+varying flat float glow_width;
 varying flat vec3 core_color;
 varying flat vec4 glow_color;
 varying flat float half_width;
@@ -50,14 +61,19 @@ void vertex() {
     side = length(side) > 0.001 ? normalize(side) : vec3(1.0, 0.0, 0.0);
 
     style = int(MODEL_MATRIX[0].x + 0.5);
+    sway = MODEL_MATRIX[0].y;
     spiral = MODEL_MATRIX[1].xyz;
     if (style == 1) {
         spiral.x = max(spiral.x, pixel * min_spiral_pixels) + spiral_spread * (1.0 - COLOR.a);
     }
+    glow_width = INSTANCE_CUSTOM.a;
     core_color = COLOR.rgb;
     glow_color = vec4(INSTANCE_CUSTOM.rgb, COLOR.a);
     core_width = max(INSTANCE_CUSTOM.a * core_part, pixel * min_core_pixels);
     half_width = max(INSTANCE_CUSTOM.a, core_width * 2.0);
+    if (style == 3) {
+        half_width = INSTANCE_CUSTOM.a * 1.4 + abs(sway) * beam_length;
+    }
     if (style == 1) {
         core_width = max(spiral_line, pixel * 0.9);
         half_width = spiral.x * 1.5 + core_width * 2.0;
@@ -66,6 +82,10 @@ void vertex() {
     // The mesh is 2 wide and 1 long. Half a width more at both ends makes room for round caps.
     at = vec2(VERTEX.x * half_width, mix(-half_width, beam_length + half_width, VERTEX.y + 0.5));
     VERTEX = from + along * at.y + side * at.x;
+    if (style == 3) {
+        // Fire flies low. Without this the ground would cut off its lower half.
+        VERTEX += to_eye * INSTANCE_CUSTOM.a;
+    }
     NORMAL = to_eye;
 }
 
@@ -97,8 +117,52 @@ vec4 spiral_at(float x, float y, float fade) {
     return vec4(mix(color, vec3(1.0), 0.15 * fade * front.y), cover);
 }
 
+float hash2(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+        mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x),
+        mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x),
+        f.y);
+}
+
+vec4 fire_at(float x, float y) {
+    float ticks = spiral.z;
+    float way = clamp(y / beam_length, 0.0, 1.0);
+    // Where the nozzle pointed when the flame at this place left it.
+    float left = ticks - y / flame_speed;
+    x -= sway * y * sin(left * sway_turn);
+    float width = mix(nozzle_width, glow_width, pow(way, 0.75));
+    // The pattern flies with the flames; a finer one is a little faster and tears it up.
+    float along = y - ticks * flame_speed;
+    float coarse = noise(vec2(x * 2.6 / (0.5 + way), along * 2.2));
+    float fine = noise(vec2(x * 6.0 / (0.5 + way) + 7.0, along * 5.0 - ticks * 0.12));
+    float torn = coarse * 0.62 + fine * 0.38;
+    float body = 1.0 - abs(x) / width + (torn - 0.55) * mix(0.5, 1.9, way);
+    float tail = spiral.x * beam_length;
+    float head = spiral.y * beam_length;
+    float ragged = (torn - 0.5) * 0.8;
+    body *= smoothstep(tail - 0.05, tail + 0.35 * step(0.001, tail) + 0.02, y + ragged * step(0.001, tail));
+    body *= 1.0 - smoothstep(head - 0.4, head, y + ragged);
+    float cover = smoothstep(0.05, 0.30, body) * (1.0 - smoothstep(0.72, 1.0, way + ragged * 0.3));
+    float heat = clamp(body * 1.1, 0.0, 1.0) * (1.0 - way * 0.8);
+    vec3 color = mix(core_color * vec3(0.55, 0.22, 0.1), core_color, smoothstep(0.08, 0.34, heat));
+    color = mix(color, vec3(1.0, 0.78, 0.25), smoothstep(0.38, 0.75, heat));
+    color = mix(color, vec3(1.0, 0.97, 0.80), smoothstep(0.78, 1.05, heat));
+    return vec4(color * fire_energy * cover, cover * 0.9);
+}
+
 void fragment() {
-    if (style == 1) {
+    if (style == 3) {
+        vec4 fire = fire_at(at.x, at.y);
+        ALBEDO = fire.rgb;
+        ALPHA = fire.a;
+    } else if (style == 1) {
         vec4 line = spiral_at(at.x, at.y, glow_color.a);
         ALBEDO = line.rgb * line.a;
         ALPHA = line.a;
