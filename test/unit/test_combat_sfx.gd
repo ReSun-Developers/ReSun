@@ -33,7 +33,7 @@ func _register_warhead(id: String, impact: String) -> void:
     warhead.id = id
     warhead.sound_impact = impact
     warhead.armor_damage_multipliers = {"none": 1.0}
-    _ef._global_rules.warheads[id] = warhead
+    _ef.get_global_rules().warheads[id] = warhead
 
 
 func _count_bus_players(bus: String) -> int:
@@ -47,10 +47,11 @@ func _count_bus_players(bus: String) -> int:
 
 func test_damaging_hit_plays_warhead_impact():
     TestHelper.assert_true(
-        _ef != null and _am != null and _ef._global_rules != null, "autoloads and rules present"
+        _ef != null and _am != null and _ef.get_global_rules() != null,
+        "autoloads and rules present"
     )
-    TestHelper.assert_true(_ef and _am and _ef._global_rules, "autoloads and rules present")
-    if not _ef or not _am or not _ef._global_rules:
+    TestHelper.assert_true(_ef and _am and _ef.get_global_rules(), "autoloads and rules present")
+    if not _ef or not _am or not _ef.get_global_rules():
         return
     _register_tone("TEST_IMPACT_SFX", "SFX")
     _register_warhead("TEST_IMPACT_WH", "TEST_IMPACT_SFX")
@@ -69,7 +70,7 @@ func test_damaging_hit_plays_warhead_impact():
                 _count_bus_players("SFX"), before + 1, "impact report plays on the SFX bus"
             )
         entity.free()
-    _ef._global_rules.warheads.erase("TEST_IMPACT_WH")
+    _ef.get_global_rules().warheads.erase("TEST_IMPACT_WH")
 
 
 func test_non_warhead_damage_is_silent():
@@ -169,10 +170,11 @@ func test_entity_without_death_sound_is_silent():
 
 func test_unknown_impact_and_death_ids_stay_silent():
     TestHelper.assert_true(
-        _ef != null and _am != null and _ef._global_rules != null, "autoloads and rules present"
+        _ef != null and _am != null and _ef.get_global_rules() != null,
+        "autoloads and rules present"
     )
-    TestHelper.assert_true(_ef and _am and _ef._global_rules, "autoloads and rules present")
-    if not _ef or not _am or not _ef._global_rules:
+    TestHelper.assert_true(_ef and _am and _ef.get_global_rules(), "autoloads and rules present")
+    if not _ef or not _am or not _ef.get_global_rules():
         return
     _register_warhead("TEST_MISSING_WH", "NO_SUCH_IMPACT_ID")
     var entity := _ef.create_entity("GDI_LIGHT_INFANTRY") as Node3D
@@ -188,7 +190,7 @@ func test_unknown_impact_and_death_ids_stay_silent():
                 _count_bus_players("SFX"), before, "unknown impact id stays silent"
             )
         entity.free()
-    _ef._global_rules.warheads.erase("TEST_MISSING_WH")
+    _ef.get_global_rules().warheads.erase("TEST_MISSING_WH")
 
     var corpse := Node3D.new()
     var data := EntityData.new()
@@ -201,7 +203,7 @@ func test_unknown_impact_and_death_ids_stay_silent():
 
 func test_random_impact_plays_exactly_one_entry():
     TestHelper.assert_true(_ef != null and _am != null, "autoloads present")
-    if not _ef or not _am or not _ef._global_rules:
+    if not _ef or not _am or not _ef.get_global_rules():
         return
     _register_tone("TEST_RAND_A", "SFX")
     _register_tone("TEST_RAND_B", "SFX")
@@ -219,7 +221,7 @@ func test_random_impact_plays_exactly_one_entry():
                 _count_bus_players("SFX"), before + 1, "random impact plays exactly one entry"
             )
         entity.free()
-    _ef._global_rules.warheads.erase("TEST_RAND_WH")
+    _ef.get_global_rules().warheads.erase("TEST_RAND_WH")
 
 
 func test_random_death_plays_exactly_one_entry():

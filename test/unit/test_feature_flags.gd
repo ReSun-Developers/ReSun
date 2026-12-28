@@ -111,7 +111,6 @@ func test_dock_unload_rate_uses_rules():
     rules.refinery_unload_rate = 5.0
     _ef.set_global_rules(rules)
     var dock := DockUnloadComponent.new()
-    dock._global_rules = rules
     TestHelper.assert_true(
         absf(dock.get_effective_unload_rate() - 5.0) < 0.001, "sentinel reads rules rate"
     )

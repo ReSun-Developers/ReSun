@@ -91,7 +91,6 @@ const TURRET_COMPONENT_SCRIPT: GDScript = preload("res://scripts/components/Turr
 const GUARD_COMPONENT_SCRIPT: GDScript = preload("res://scripts/components/GuardComponent.gd")
 
 var _entity_cache: Dictionary = {}
-var _global_rules: GlobalRules = null
 var _data_sets: Array[String] = []
 
 
@@ -100,9 +99,9 @@ func _ready() -> void:
     _load_from_context()
 
 
-## Registers entity data from the active game's layer roots and binds its
-## rules. Pulled at _ready (boot-time game_changed fires before this autoload
-## exists) and re-run on every runtime game switch.
+## Registers entity data from the active game's layer roots. Pulled at _ready
+## (boot-time game_changed fires before this autoload exists) and re-run on
+## every runtime game switch.
 func _load_from_context() -> void:
     reset_content()
     var def := GameContext.current
@@ -110,8 +109,6 @@ func _load_from_context() -> void:
         return
     for root in def.data_sets:
         register_data_set(root.trim_suffix("/") + "/entities/")
-    if def.rules:
-        _global_rules = def.rules
 
 
 func _on_game_changed(_def: GameDefinition) -> void:
@@ -122,7 +119,6 @@ func _on_game_changed(_def: GameDefinition) -> void:
 func reset_content() -> void:
     _entity_cache.clear()
     _data_sets.clear()
-    _global_rules = null
 
 
 func _on_entity_death(entity: Node3D, data: EntityData = null) -> void:
@@ -670,7 +666,8 @@ func get_primary_resource_entity() -> EntityData:
 
 
 func _primary_resource_category() -> String:
-    return _global_rules.primary_resource_category if _global_rules else ""
+    var rules := get_global_rules()
+    return rules.primary_resource_category if rules else ""
 
 
 func _is_primary_resource_entity(data: EntityData, category: String) -> bool:
@@ -690,12 +687,13 @@ func _sorted_entity_ids() -> Array:
 
 
 func get_global_rules() -> GlobalRules:
-    return _global_rules
+    return GameContext.rules
 
 
-## Overrides the active GlobalRules — used by tests to inject controlled rules.
+## Replaces the rules in effect for everybody until the game is switched or
+## unloaded — used by tests to inject controlled rules.
 func set_global_rules(rules: GlobalRules) -> void:
-    _global_rules = rules
+    GameContext.rules = rules
 
 
 func _add_resource_tree_component(entity: Node3D, data: EntityData) -> void:

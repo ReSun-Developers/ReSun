@@ -1657,9 +1657,6 @@ func test_dock_unload_completes_full_cargo_despite_stale_timeout():
     var dock_unload := _get_dock_unload(dock_entity)
     dock_unload.unload_rate = 1.0
     dock_unload._economy_manager = _em
-    # _ready() never fires for this out-of-tree test node: inject the rules so
-    # tiberium_green's 25 credits/bail is used instead of the 1.0 fallback.
-    dock_unload._global_rules = EntityFactory.get_global_rules()
     # Same owner so the credits gate accepts the dock.
     (_get_stats(dock_entity) as StatsComponent).player_id = 500
     dock_comp.current_docker = _get_harvest(entity)
