@@ -323,6 +323,22 @@ func test_an_entry_is_only_read_as_far_as_a_row_goes() -> void:
     TestHelper.assert_eq(_heights(18, 40, 1), [1], "the row is full")
 
 
+func test_a_newer_version_is_refused() -> void:
+    TestHelper.assert_eq(_import({"vertices": {"18,10": "3"}}), [] as Array[String], "version 5")
+    for version: Variant in [6, 5.5, 1e300, "5", null, [5]]:
+        var map := {"version": version, "grid_cells": [20, 20], "vertices": {"18,10": "7"}}
+        var file := FileAccess.open(PATH, FileAccess.WRITE)
+        file.store_string(JSON.stringify(map))
+        file.close()
+        var messages := MessageLog.new()
+        OS.add_logger(messages)
+        TestHelper.assert_true(not _ts.import_from_json(PATH), "%s is refused" % [version])
+        OS.remove_logger(messages)
+        TestHelper.assert_eq(messages.texts.size(), 1, "one message")
+        TestHelper.assert_true("".join(messages.texts).contains("version"), "with the reason")
+        TestHelper.assert_eq(_heights(18, 10, 1), [3], "the terrain stays")
+
+
 func _many(text: String, count: int) -> PackedStringArray:
     var texts := PackedStringArray()
     texts.resize(count)

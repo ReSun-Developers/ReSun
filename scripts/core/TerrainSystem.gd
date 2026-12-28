@@ -1387,6 +1387,8 @@ const MAP_LAYERS: Array[String] = [
 ## From this version on, a text in one of them covers a run of cells, see CellRuns. Before,
 ## it was one id, which may look like a run.
 const RUNS_VERSION: int = 5
+## The version that is written. A newer one may mean something else by the same keys.
+const MAP_VERSION: int = 5
 const HEX_DIGITS: String = "0123456789abcdef"
 
 
@@ -1425,7 +1427,7 @@ func export_to_json(
         tags[_json_cell(key)] = _cell_tags[key]
 
     var data: Dictionary = {
-        "version": RUNS_VERSION,
+        "version": MAP_VERSION,
         "grid_cells": [grid_cells.x, grid_cells.y],
         "vertices": CellRuns.pack(vertices),
         "visible_bounds":
@@ -1472,6 +1474,10 @@ func read_map(path: String) -> Dictionary:
             "its grid_cells are %s and not [1, 1] to [%d, %d]"
             % [str(json.data["grid_cells"]).left(40), MAX_GRID_CELLS, MAX_GRID_CELLS]
         )
+    else:
+        var version: Variant = json.data.get("version", 0.0)
+        if not version is float or version > MAP_VERSION:
+            reason = "its version is %s and not up to %d" % [str(version).left(40), MAP_VERSION]
     if reason.is_empty():
         return json.data
     push_error("TerrainSystem: %s is not loaded, %s" % [path, reason])

@@ -40,6 +40,13 @@ In `"vertices"`, `"cell_pins"`, `"pin_corners"`, `"land_types"`, `"land_layers"`
 - **WHEN** a version 4 map has the tag `sand*5` on a cell
 - **THEN** this one cell has the tag `sand*5`
 
+### Requirement: Map version of the future
+A map file whose `"version"` is higher than the one the game writes, or is no number, SHALL be refused with one message, because its keys may mean something else. A map without the key SHALL load as an old one.
+
+#### Scenario: Map of a newer game
+- **WHEN** a map file has `"version": 6`
+- **THEN** it is refused with one message, and a map that is open in the map editor stays open
+
 ### Requirement: Broken runs
 The loader SHALL read a run up to the first value or count that makes no sense, up to the edge of the map, or up to a cell that another entry has set before, and SHALL skip the rest of that entry, because the place of what follows is not known. All other entries SHALL be loaded. The time to load a map SHALL NOT depend on the size of a count.
 

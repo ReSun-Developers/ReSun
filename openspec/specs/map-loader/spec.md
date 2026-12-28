@@ -131,6 +131,13 @@ The loader SHALL read a run up to the first value or count that makes no sense, 
 - **WHEN** an entry is `"4*99999999999999999999"`
 - **THEN** the cells up to the edge of the map have the height 4, and there is one message
 
+### Requirement: Map version of the future
+A map file whose `"version"` is higher than the one the game writes, or is no number, SHALL be refused with one message, because its keys may mean something else. A map without the key SHALL load as an old one.
+
+#### Scenario: Map of a newer game
+- **WHEN** a map file has `"version": 6`
+- **THEN** it is refused with one message, and a map that is open in the map editor stays open
+
 ### Requirement: Map dimensions persist and restore
 `TerrainSystem.export_to_json` SHALL write the four visible-bounds insets as `visible_bounds`, and `MapLoader` SHALL restore the visible bounds onto `BoundsSystem` when loading a map.
 
