@@ -35,6 +35,8 @@ const BIG_LASER_HALF_WIDTH: float = 44.0 / 128.0
 const RAIL_HALF_WIDTH: float = 24.0 / 128.0
 const RAIL_CORE_TICKS: int = 10
 
+const WAVE_COLOR := Color(0.62, 0.86, 1.0)
+
 ## Live effects: each entry is
 ## {node: Node3D, time_left: float, age: float, frozen: bool, ignore_fog: bool}.
 var _active: Array[Dictionary] = []
@@ -153,6 +155,13 @@ func play_rail(weapon: WeaponData, from: Vector3, to: Vector3) -> void:
     )
     var core := weapon.rail_core_color
     beams.add(from, to, core, core, Color.BLACK, RAIL_HALF_WIDTH, RAIL_CORE_TICKS)
+
+
+## Starts the picture of a sonic wave (see `BeamRenderer.add_wave`). Null without a place
+## to draw it.
+func start_wave(from: Vector3, to: Vector3, half_width: float) -> BeamRenderer.Beam:
+    var beams := _beam_renderer()
+    return beams.add_wave(from, to, WAVE_COLOR, half_width) if beams else null
 
 
 ## The renderer of the running match, or null when there is nothing to draw in.

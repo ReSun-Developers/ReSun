@@ -104,6 +104,13 @@ static func strike(weapon: WeaponData, shooter: Node3D, base_damage: int, victim
     return damage
 
 
+## One of the many small hits of a weapon that hurts all the time: the ambient damage by
+## armor, without a bonus for the rank and without an impact report. A sound or an effect
+## for every victim in every tick would be far too much, and the original has none.
+static func scorch(weapon: WeaponData, shooter: Node3D, victim: Node3D) -> int:
+    return _damage(weapon, shooter, weapon.ambient_damage, victim, victim.global_position)
+
+
 ## The middle of the body, where beams end, or the feet of an entity without a hitbox.
 static func body_middle(entity: Node3D) -> Vector3:
     if not has_body(entity):
@@ -122,11 +129,19 @@ static func _damage(
     weapon: WeaponData, shooter: Node3D, base_damage: int, victim: Node3D, impact_pos: Vector3
 ) -> int:
     var health := victim.get_node_or_null("HealthComponent") as HealthComponent
-    if health == null:
+    if health == null or _is_immune(victim, shooter):
         return 0
     return health.take_damage(
         _damage_for(weapon, base_damage, victim), weapon.warhead, shooter, impact_pos
     )
+
+
+static func _is_immune(victim: Node3D, shooter: Node3D) -> bool:
+    var stats := victim.get_node_or_null("StatsComponent") as StatsComponent
+    if stats == null or not stats.type_immune or not is_instance_valid(shooter):
+        return false
+    var source := shooter.get_node_or_null("StatsComponent") as StatsComponent
+    return source != null and source.id == stats.id and source.player_id == stats.player_id
 
 
 ## A repair always has full strength: armour and rank do not change it. The damage

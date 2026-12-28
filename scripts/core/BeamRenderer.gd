@@ -1,8 +1,8 @@
 class_name BeamRenderer extends MultiMeshInstance3D
 
-## Draws straight beams that fade out: the shots of laser weapons and railguns, and later
-## of sonic weapons. All beams are one draw call. Beams age with MatchClock, so they stop
-## when the game is paused. FxSystem owns the renderer of a match.
+## Draws straight beams: the shots of laser weapons, railguns and sonic weapons. All beams
+## are one draw call. Beams age with MatchClock, so they stop when the game is paused.
+## FxSystem owns the renderer of a match.
 
 const SHADER: Shader = preload("res://shaders/entities/Beam.gdshader")
 const START_CAPACITY: int = 32
@@ -15,10 +15,14 @@ enum Style {
     GLOW,
     ## Line that winds around the beam, gets wider and falls apart.
     SPIRAL,
+    ## Rings that run along the beam, with gaps between them.
+    WAVE,
 }
 
 ## How far a spiral has spread when it is gone: 0.35 leptons per tick for 80 ticks.
 const SPIRAL_SPREAD: float = 28.0 / 128.0
+## World units the rings of a wave run per tick.
+const WAVE_SPEED: float = 0.09
 
 var _live: Array[Beam] = []
 var _free: Array[Beam] = []
@@ -39,6 +43,11 @@ class Beam:
     var radius: float
     var turn: float
     var phase: float
+    ## Of a wave: the part of the way that it covers, from 0 to 1.
+    var tail: float
+    var head: float
+    ## Stays until its owner clears this, and may be moved by it.
+    var lasting: bool = false
     var ticks: int
     var ticks_left: int
 
@@ -114,6 +123,25 @@ func add_spiral(
     _show(beam)
 
 
+## Shows a wave that stays until its `lasting` is cleared. The caller moves it by its
+## `from`, `to`, `tail` and `head`.
+func add_wave(from: Vector3, to: Vector3, color: Color, half_width: float) -> Beam:
+    var beam := _new_beam(from, to, 1)
+    if beam == null:
+        return null
+    beam.style = Style.WAVE
+    beam.core = color
+    beam.glow = color
+    beam.spread = Color.BLACK
+    beam.half_width = half_width
+    beam.tail = 0.0
+    beam.head = 0.0
+    beam.phase = 0.0
+    beam.lasting = true
+    _show(beam)
+    return beam
+
+
 ## A record to fill in, or null when there is nothing to draw.
 func _new_beam(from: Vector3, to: Vector3, ticks: int) -> Beam:
     if ticks <= 0 or not from.is_finite() or not to.is_finite() or from.is_equal_approx(to):
@@ -144,6 +172,9 @@ func _on_tick(_frame: int) -> void:
         return
     for i in range(_live.size() - 1, -1, -1):
         var beam := _live[i]
+        if beam.lasting:
+            beam.phase += WAVE_SPEED
+            continue
         beam.ticks_left -= 1
         if beam.ticks_left <= 0:
             _live[i] = _live[-1]
@@ -171,12 +202,15 @@ func _upload_next(beam: Beam) -> void:
 
 
 ## Origin at the start, z axis from the start to the end. The strip has no turn of its own,
-## so the other two axes carry the numbers of a spiral to the shader.
+## so the other two axes carry the style and its numbers to the shader.
 static func strip_pose(beam: Beam) -> Transform3D:
-    var spiral := Vector3.ZERO
-    if beam.style == Style.SPIRAL:
-        spiral = Vector3(beam.radius, beam.turn, beam.phase)
-    var basis := Basis(Vector3(beam.style, 0, 0), spiral, beam.to - beam.from)
+    var numbers := Vector3.ZERO
+    match beam.style:
+        Style.SPIRAL:
+            numbers = Vector3(beam.radius, beam.turn, beam.phase)
+        Style.WAVE:
+            numbers = Vector3(beam.tail, beam.head, beam.phase)
+    var basis := Basis(Vector3(beam.style, 0, 0), numbers, beam.to - beam.from)
     return Transform3D(basis, beam.from)
 
 

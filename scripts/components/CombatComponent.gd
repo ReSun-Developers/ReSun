@@ -4,7 +4,7 @@ class_name CombatComponent extends Node3D
 # TODO: Combat system is incomplete. When implemented, this component needs to:
 # - Resolve WeaponData.projectile → ProjectileData for trajectory/visuals
 # - Resolve WeaponData.warhead → WarheadData for damage type, armor multipliers, effects
-# - Apply WeaponData.ambient_damage for sonic and flame weapons
+# - Apply WeaponData.ambient_damage for flame weapons
 # - Check ProjectileData.targets_air / targets_ground for valid targets
 # - Use ProjectileData.homing_turn_rate, arm_delay, sub_projectile_count
 # - Use WarheadData.armor_damage_multipliers for per-armor damage calculation
@@ -42,8 +42,6 @@ const CHASE_RETRY_BACKOFF: float = 0.5
 ## stops exactly at its range and may miss that point by the arrival tolerance of its
 ## MovementController (0.001); without this it would never fire from there.
 const RANGE_TOLERANCE: float = 0.01
-
-const NO_MUZZLE := Transform3D(Basis.IDENTITY, Vector3.INF)
 
 @export_group("Combat")
 @export var weapons: Array[WeaponData] = []
@@ -240,6 +238,16 @@ func get_target() -> Node3D:
 ## than get_target(), which is null for force-fire at the ground.
 func is_engaged() -> bool:
     return _attack_active
+
+
+## True while this very target is attacked: an entity, or with null the ground at
+## `ground_pos`. It may be `reach` world units away, measured like the range of a weapon.
+func is_attacking(target: Node3D, ground_pos: Vector3, reach: float) -> bool:
+    if not _attack_active or _target_is_entity != (target != null):
+        return false
+    if _horizontal_distance() > reach:
+        return false
+    return _target == target if target else _target_pos == ground_pos
 
 
 ## Aboard a transport, where it is not in the tree and has no place of its own, or below a
@@ -652,7 +660,7 @@ func _channel_in_range(channel: FireChannel) -> bool:
 func _fire_channel(channel: FireChannel) -> void:
     channel.attacks += 1
     if channel.socket_ids.is_empty():
-        _fire_weapon(channel.weapon, _target, _muzzle(channel, ""))
+        _fire_weapon(channel.weapon, _target, _muzzle.bind(channel, ""))
         channel.cooldown = _rof_seconds(channel.weapon)
         return
     if channel.fire_mode == WeaponMountGroupData.FireMode.ALTERNATE:
@@ -675,7 +683,7 @@ func _fire_channel(channel: FireChannel) -> void:
 
 func _fire_socket(channel: FireChannel, index: int) -> void:
     var socket_id := channel.socket_ids[index] if index < channel.socket_ids.size() else ""
-    _fire_weapon(channel.weapon, _target, _muzzle(channel, socket_id))
+    _fire_weapon(channel.weapon, _target, _muzzle.bind(channel, socket_id))
 
 
 ## The shots of a burst come from both sides in turn (TS: the lateral FLH is negated for
@@ -696,9 +704,11 @@ func _logic_fps() -> float:
 func _rof_seconds(weapon: WeaponData) -> float:
     var rules := GlobalRules.get_current()
     var base := maxf(weapon.rate_of_fire, 0.001) / _logic_fps()
-    # As in the original: the trail has to be gone first, and a rank shortens neither.
+    # As in the original: the last shot has to be gone first, and a rank shortens neither.
     if weapon.is_railgun:
         return maxf(base, weapon.rail_ticks / _logic_fps())
+    if weapon.is_sonic:
+        return maxf(base, SonicWave.TICKS / _logic_fps())
     if not rules:
         return base
     var parent := get_parent()
@@ -732,13 +742,17 @@ func _is_facing_target(delta: float) -> bool:
     return _rotation_completed
 
 
-## `muzzle` is where the shot starts. Without it, that is the body's first muzzle.
-func _fire_weapon(weapon: WeaponData, target: Node3D, muzzle: Transform3D = NO_MUZZLE) -> void:
-    if muzzle == NO_MUZZLE:
-        muzzle = WeaponMuzzle.resolve(get_parent() as Node3D, _art_data, 0)
+## `muzzle_now` returns where the shot starts, also later while it lasts. Without it, that
+## is the body's first muzzle.
+func _fire_weapon(weapon: WeaponData, target: Node3D, muzzle_now := Callable()) -> void:
+    if not muzzle_now.is_valid():
+        muzzle_now = WeaponMuzzle.resolve.bind(get_parent() as Node3D, _art_data, 0)
+    var muzzle: Transform3D = muzzle_now.call()
     var projectile_data: ProjectileData = _resolve_projectile(weapon)
     if weapon.is_railgun:
         _fire_railgun(weapon, target, muzzle.origin)
+    elif weapon.is_sonic:
+        SonicWave.fire(weapon, self, target, _engagement_pos(), muzzle_now)
     elif projectile_data:
         _spawn_projectile(projectile_data, weapon, target, muzzle.origin)
     else:
