@@ -155,6 +155,8 @@ func _minimap_entities() -> Array:
                 var data: Variant = entry.get("data")
                 if data is Dictionary:
                     pid = int(data.get("player_id", -1))
+                    if pid < 0 and data.has("house_id"):
+                        pid = Houses.index_for(str(data["house_id"]))
                 out.append({"node": node, "player_id": pid})
             return out
         ancestor = ancestor.get_parent()

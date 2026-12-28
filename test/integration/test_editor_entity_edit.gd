@@ -297,7 +297,7 @@ func test_minimap_shows_entities_in_the_color_of_their_owner() -> void:
     var entities := [
         SOLDIER.merged({"player_id": 0}),
         SOLDIER.merged({"cell": "22,20", "player_id": 1}, true),
-        SOLDIER.merged({"cell": "18,20", "player_id": 1}, true),
+        SOLDIER.merged({"cell": "18,20", "house_id": "Nod"}, true),
     ]
     _setup(entities)
     var minimap: Node = _editor.get_node("EditorUI/Minimap")
@@ -317,6 +317,7 @@ func test_minimap_shows_entities_in_the_color_of_their_owner() -> void:
     TestHelper.assert_eq(_dots(minimap), {}, "an empty map has no dots")
     for player in 2:
         PlayerManager.get_player_data(player).color = colors[player]
+    TestHelper.assert_eq(Houses.index_for("Nod"), 1, "fixture: Nod is the house of player 1")
     _teardown()
 
 

@@ -37,3 +37,7 @@ The minimap of the map editor SHALL show one dot per placed entity, in the color
 #### Scenario: Entities of two players
 - **WHEN** a map has entities of two players
 - **THEN** each has a dot in the color of its player
+
+#### Scenario: Entity with a house only
+- **WHEN** a map gives an entity a `house_id` and no `player_id`
+- **THEN** its dot has the color of the player that the panel shows
