@@ -5,7 +5,11 @@ The system SHALL provide 7 toggleable debug overlays, each controlled by a check
 
 #### Scenario: Pathfinding overlay
 - **WHEN** the "Pathfinding lines" checkbox is enabled
-- **THEN** green/gray lines are drawn showing movement paths for entities with active movement commands
+- **THEN** green/gray lines are drawn showing movement paths for entities with active movement commands, also for entities that appear later
+
+#### Scenario: Pathfinding lines end with their entity
+- **WHEN** an entity leaves the scene while it moves, or its match ends
+- **THEN** its line is removed
 
 #### Scenario: Spatial hash grid overlay
 - **WHEN** the "Spatial hash grid" checkbox is enabled
@@ -76,3 +80,10 @@ The system SHALL provide 5 independent cheat toggles in the Cheats section: No p
 #### Scenario: Placing ends with the match
 - **WHEN** a match starts while "Place anywhere" is on
 - **THEN** the toggle stays on, but no free-placement session runs until the player clicks a cameo
+
+## REMOVED Requirements
+
+### Requirement: Scene change reset
+
+**Reason**: Cheats and overlays stay on in the next match, and the panel shows them as they are. The reset ran for any node whose name starts with "Map", so it depended on whether the map had players.
+**Migration**: The placing session, its preview and the selection end with the match (see match-root).

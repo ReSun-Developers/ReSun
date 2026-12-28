@@ -14,4 +14,5 @@ The debug panel was meant to switch everything off for a new map. It did so for 
 ## Impact
 
 - Code: `MissionBoot.gd`, `DebugMenu.gd`, `DebugVisualizer.gd` (unused `reset_overlays()` removed).
-- The panel now shows "Pathfinding lines" and "Health bars" as checked from the start: both have always been on.
+- The panel now shows "Health bars" as checked from the start: they have always been on.
+- "Pathfinding lines" starts unchecked, because no lines are drawn until somebody switches them on. Switched on, it holds for units that appear later and for the next match, and a line goes with its unit (`MovementController.gd`).

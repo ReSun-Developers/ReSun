@@ -40,7 +40,11 @@ The system SHALL provide 7 toggleable debug overlays, each controlled by a check
 
 #### Scenario: Pathfinding overlay
 - **WHEN** the "Pathfinding lines" checkbox is enabled
-- **THEN** green/gray lines are drawn showing movement paths for entities with active movement commands
+- **THEN** green/gray lines are drawn showing movement paths for entities with active movement commands, also for entities that appear later
+
+#### Scenario: Pathfinding lines end with their entity
+- **WHEN** an entity leaves the scene while it moves, or its match ends
+- **THEN** its line is removed
 
 #### Scenario: Spatial hash grid overlay
 - **WHEN** the "Spatial hash grid" checkbox is enabled
@@ -242,13 +246,6 @@ The system SHALL provide a centralized EntityPlacer singleton for all entity pla
 #### Scenario: Placement-mode truth is centralized
 - **WHEN** the PauseMenu ESC guard or MouseHandler click routing needs placement-mode state
 - **THEN** it reads `EntityPlacer.is_placing()`; no gameplay script queries the Sidebar for placement state
-
-### Requirement: Scene change reset
-The system SHALL reset all debug state when a new map is loaded, detected via the node_added signal watching for nodes starting with "Map".
-
-#### Scenario: New map loaded
-- **WHEN** a node with name starting with "Map" is added to the scene tree
-- **THEN** all cheat toggles reset, debug place mode exits, EntityPlacer cancels preview, overlay checkboxes reset, and inspection clears
 
 ### Requirement: Debug facilities gated to debug builds
 All debug facilities — the DebugMenu panel, DebugVisualizer overlays, and per-entity path visualization (`MovementController.debug_show_path`) — SHALL be inert in non-debug builds. Behavior in debug builds SHALL be unchanged.
