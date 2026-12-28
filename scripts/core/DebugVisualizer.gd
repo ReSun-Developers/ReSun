@@ -2,7 +2,7 @@ extends Node
 
 ## Pathfinding overlay
 @export_group("Debug")
-@export var enabled: bool = OS.is_debug_build()
+@export var enabled: bool = false
 
 ## Overlay toggles
 @export var show_spatial_hash: bool = false
@@ -459,19 +459,6 @@ func _hide_all_entity_ids() -> void:
 
 
 # --- Cleanup ---
-
-
-func reset_overlays() -> void:
-    enabled = OS.is_debug_build()
-    show_spatial_hash = false
-    show_entity_bounds = false
-    show_health_bars = false
-    show_entity_ids = false
-    show_occupied_cells = false
-    _clear_overlay_mesh("DebugSpatialHash")
-    _clear_bounds_meshes()
-    _clear_overlay_mesh("DebugOccupiedCells")
-    _hide_all_entity_ids()
 
 
 func clear_all() -> void:

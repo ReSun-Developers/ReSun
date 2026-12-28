@@ -40,7 +40,11 @@ The system SHALL provide 7 toggleable debug overlays, each controlled by a check
 
 #### Scenario: Pathfinding overlay
 - **WHEN** the "Pathfinding lines" checkbox is enabled
-- **THEN** green/gray lines are drawn showing movement paths for entities with active movement commands
+- **THEN** green/gray lines are drawn showing movement paths for entities with active movement commands, also for entities that appear later
+
+#### Scenario: Pathfinding lines end with their entity
+- **WHEN** an entity leaves the scene while it moves, or its match ends
+- **THEN** its line is removed
 
 #### Scenario: Spatial hash grid overlay
 - **WHEN** the "Spatial hash grid" checkbox is enabled
@@ -70,9 +74,9 @@ The system SHALL provide 7 toggleable debug overlays, each controlled by a check
 - **WHEN** user disables an overlay
 - **THEN** all meshes and canvas items created by that overlay are removed from the scene
 
-#### Scenario: Overlay reset on scene change
-- **WHEN** the scene changes (new map loaded)
-- **THEN** all overlay checkboxes reset to off and all overlay visuals are cleaned up
+#### Scenario: Overlays stay on in the next match
+- **WHEN** a match replaces another one while an overlay is enabled
+- **THEN** the overlay stays enabled, and the debug panel of the new match shows its checkbox as checked
 
 ### Requirement: Lighting controls
 The system SHALL provide sliders in the Lighting section of the debug panel for 8 lighting properties plus a color picker. Changes SHALL apply in real-time to the scene's LightPivot and WorldEnvironment nodes. The system SHALL read the scene's initial light pivot rotation to avoid overwriting baked lighting.
@@ -147,13 +151,13 @@ The system SHALL provide 5 independent cheat toggles in the Cheats section: No p
 - **WHEN** the "Force radar online" toggle is enabled while the local player owns no radar structure
 - **THEN** `RadarSystem.force_online` becomes true and the gameplay minimap renders live instead of the offline placeholder
 
-#### Scenario: Force radar toggle reset
-- **WHEN** the scene changes (new map loaded)
-- **THEN** the "Force radar online" toggle is unchecked and `RadarSystem.force_online` is false
+#### Scenario: Cheats stay on in the next match
+- **WHEN** a match replaces another one while some cheats are on, whatever the new map contains
+- **THEN** these cheats stay on and the debug panel of the new match shows exactly these toggles as on
 
-#### Scenario: Cheat reset on scene change
-- **WHEN** the scene changes (new map loaded)
-- **THEN** all cheat toggles reset to off and debug place mode is exited
+#### Scenario: Placing ends with the match
+- **WHEN** a match starts while "Place anywhere" is on
+- **THEN** the toggle stays on, but no free-placement session runs until the player clicks a cameo
 
 ### Requirement: Action buttons
 The system SHALL provide 2 action buttons in the Cheats section: "Clear All Paths" and "Add 100k Credits".
@@ -242,13 +246,6 @@ The system SHALL provide a centralized EntityPlacer singleton for all entity pla
 #### Scenario: Placement-mode truth is centralized
 - **WHEN** the PauseMenu ESC guard or MouseHandler click routing needs placement-mode state
 - **THEN** it reads `EntityPlacer.is_placing()`; no gameplay script queries the Sidebar for placement state
-
-### Requirement: Scene change reset
-The system SHALL reset all debug state when a new map is loaded, detected via the node_added signal watching for nodes starting with "Map".
-
-#### Scenario: New map loaded
-- **WHEN** a node with name starting with "Map" is added to the scene tree
-- **THEN** all cheat toggles reset, debug place mode exits, EntityPlacer cancels preview, overlay checkboxes reset, and inspection clears
 
 ### Requirement: Debug facilities gated to debug builds
 All debug facilities — the DebugMenu panel, DebugVisualizer overlays, and per-entity path visualization (`MovementController.debug_show_path`) — SHALL be inert in non-debug builds. Behavior in debug builds SHALL be unchanged.

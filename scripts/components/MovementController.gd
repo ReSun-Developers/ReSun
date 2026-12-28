@@ -246,7 +246,7 @@ func face_toward(target_pos: Vector3, delta: float) -> bool:
 
 func _ready() -> void:
     _parent = get_parent() as Node3D
-    debug_show_path = OS.is_debug_build() and debug_show_path
+    debug_show_path = OS.is_debug_build() and (debug_show_path or DebugVisualizer.enabled)
     _resolve_rotation_target()
     _speed_jitter = randf_range(0.95, 1.0)
     _wait_threshold = randf_range(WAIT_MIN_SECONDS, WAIT_MAX_SECONDS)
@@ -259,6 +259,11 @@ func _ready() -> void:
         _veteran_speed_mult = _get_veteran_speed_mult(stats.veteran_level)
     _resolve_locomotor()
     _apply_speed()
+
+
+func _exit_tree() -> void:
+    if debug_show_path:
+        DebugVisualizer.clear_path(get_path())
 
 
 func _resolve_locomotor() -> void:

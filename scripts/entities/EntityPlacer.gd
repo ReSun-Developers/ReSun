@@ -142,7 +142,7 @@ func enter_placing_mode() -> void:
 
 
 ## Disarm the mode and drop any live preview. The single exit path for the
-## session (toggle-off, commit, cancel, scene-change reset all route here).
+## session (toggle-off, commit, cancel, a new match all route here).
 ## Clears the commit latch first so a session teardown never leaves a stale
 ## "consumed click" claim behind; the commit path re-arms the latch AFTER this
 ## returns.
