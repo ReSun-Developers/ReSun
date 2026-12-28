@@ -108,7 +108,7 @@ func _init(parts: Array[Dictionary]) -> void:
     _rules.projectiles = _entries["projectiles"]
     _rules.warheads = _entries["warheads"]
     for error in errors:
-        push_warning("RulesPatch: " + error)
+        push_warning(LogText.clean("RulesPatch: " + error))
 
 
 func _check_categories(source: String, rules: Variant) -> void:
@@ -242,7 +242,8 @@ func _note_mod(part: Dictionary, place: String, fields: Dictionary) -> void:
         var key := "%s.%s" % [place, field]
         var other: String = _changed_by.get(key, part["mod"])
         if other != part["mod"]:
-            print("RulesPatch: %s: mod %s replaces the value of mod %s" % [key, part["mod"], other])
+            var message := "RulesPatch: %s: mod %s replaces the value of mod %s"
+            print(LogText.clean(message % [key, part["mod"], other]))
         _changed_by[key] = part["mod"]
 
 

@@ -175,12 +175,12 @@ func _scan_directory(path: String) -> void:
 
 func create_entity(entity_id: String, overrides: Dictionary = {}) -> Node3D:
     if not _entity_cache.has(entity_id):
-        push_warning("EntityFactory: Unknown entity id: %s" % entity_id)
+        push_warning(LogText.clean("EntityFactory: Unknown entity id: %s" % entity_id))
         return null
     var data := _entity_cache[entity_id] as EntityData
     var errors := data.validate()
     for error in errors:
-        push_warning("EntityFactory: %s" % error)
+        push_warning(LogText.clean("EntityFactory: %s" % error))
     if not overrides.is_empty():
         data = data.duplicate() as EntityData
         for key in overrides:
@@ -265,7 +265,7 @@ func spawn(entity_id: String, placement: Dictionary = {}) -> Node3D:
     if parent == null:
         parent = World.spawn_container(World.Bucket.ENTITIES)
     if parent == null:
-        push_error("EntityFactory.spawn: no scene root for %s" % entity_id)
+        push_error(LogText.clean("EntityFactory.spawn: no scene root for %s" % entity_id))
         entity.free()
         return null
     parent.add_child(entity)
@@ -621,7 +621,7 @@ func _configure_components(entity: Node3D, data: EntityData) -> void:
         if child.has_method("validate"):
             for warning in child.validate(data):
                 # Messages already self-identify (e.g. "FactoryComponent: ...").
-                push_warning(warning)
+                push_warning(LogText.clean(warning))
         if child.has_method("configure"):
             child.configure(data)
 

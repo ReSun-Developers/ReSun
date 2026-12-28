@@ -128,7 +128,9 @@ func arm(triggers_data: Array, overlay: Array = [], is_incomplete: bool = false)
     MapLoader.report_skipped("triggers", parsed["skipped"])
     var errors: Array[String] = parsed["errors"]
     if not errors.is_empty():
-        push_error("TriggerEngine: no trigger is armed, %s" % MapLoader.first_of(errors))
+        push_error(
+            LogText.clean("TriggerEngine: no trigger is armed, %s" % MapLoader.first_of(errors))
+        )
         return false
     _defs = parsed["definitions"]
     _order.clear()

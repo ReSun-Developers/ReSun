@@ -271,7 +271,7 @@ func _resolve_locomotor() -> void:
         return
     var data: Locomotor = _rules.get_locomotor(locomotor)
     if data == null:
-        push_error("[MovementController] Unknown locomotor: %s" % locomotor)
+        push_error(LogText.clean("[MovementController] Unknown locomotor: %s" % locomotor))
         return
     apply_locomotor(data, _rules)
 

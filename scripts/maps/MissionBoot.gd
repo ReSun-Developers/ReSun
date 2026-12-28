@@ -41,7 +41,9 @@ func _consume_mission_args(args: PackedStringArray, user_args: PackedStringArray
 func _on_mission_started(mission: Mission) -> void:
     var gameplay := _find_gameplay()
     if gameplay == null:
-        push_error("MissionBoot: no Gameplay node; cannot load mission '%s'" % mission.id)
+        push_error(
+            LogText.clean("MissionBoot: no Gameplay node; cannot load mission '%s'" % mission.id)
+        )
         return
     # Nothing has changed so far: without a map the player stays in the menu.
     if TerrainSystem.read_map(mission.map_path).is_empty():

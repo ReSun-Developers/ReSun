@@ -197,7 +197,9 @@ func _faction_for_house(house_id: String, playable: Array[Faction], fallback_ind
         var faction := FactionCatalog.get_faction(house_id) as Faction
         if faction:
             return faction
-        push_warning("[PlayerManager] mission player_house '%s' not found" % house_id)
+        push_warning(
+            LogText.clean("[PlayerManager] mission player_house '%s' not found" % house_id)
+        )
     if fallback_index < playable.size():
         return playable[fallback_index]
     return null

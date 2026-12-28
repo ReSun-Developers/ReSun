@@ -33,10 +33,8 @@ static func read_patches(game: String) -> Array[Dictionary]:
         file["can_add"] = true
         if not file["rules"].is_empty():
             patches.append(file)
-    # The messages quote the files. A terminal would obey control characters in them.
-    var control := RegEx.create_from_string("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]")
     for error in errors:
-        push_warning("ModLoader: " + control.sub(error, "?", true))
+        push_warning(LogText.clean("ModLoader: " + error))
     return patches
 
 

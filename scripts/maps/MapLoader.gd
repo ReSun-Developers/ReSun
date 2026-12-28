@@ -107,10 +107,14 @@ static func load_map_into(path: String, parent: Node) -> Array[Dictionary]:
         var entry_player_id: int = entry_dict.get("player_id", -1)
         var entity_data := EntityFactory.get_entity_data(entity_id)
         if entity_data and entity_data.is_upgrade():
-            push_warning("MapLoader: upgrade %s is no entity, list it at its host" % entity_id)
+            push_warning(
+                LogText.clean("MapLoader: upgrade %s is no entity, list it at its host" % entity_id)
+            )
             continue
         if entity_data and entity_data.is_fence_section():
-            push_warning("MapLoader: %s appears by itself between its posts" % entity_id)
+            push_warning(
+                LogText.clean("MapLoader: %s appears by itself between its posts" % entity_id)
+            )
             continue
         var cell_str: String = entry_dict.get("cell", "")
         var has_cell := false
@@ -189,7 +193,8 @@ static func load_map_into(path: String, parent: Node) -> Array[Dictionary]:
             var host := UpgradeHostComponent.of(entity)
             var upgrade := EntityFactory.get_entity_data(str(upgrade_id))
             if host == null or not host.install(upgrade):
-                push_warning("MapLoader: %s does not take upgrade %s" % [entity_id, upgrade_id])
+                var message := "MapLoader: %s does not take upgrade %s" % [entity_id, upgrade_id]
+                push_warning(LogText.clean(message))
         var current_health: int = entry_dict.get("current_health", 0)
         if current_health > 0:
             var hp := entity.get_node_or_null("HealthComponent") as HealthComponent
@@ -244,12 +249,11 @@ static func read_list(
 ## One message for all entries of a list or object that are skipped. It names the first ones.
 static func report_skipped(key: String, names: Array[String]) -> void:
     if not names.is_empty():
-        push_warning(
-            (
-                "MapLoader: skipped %d entries of '%s' that cannot be used: %s"
-                % [names.size(), key, first_of(names)]
-            )
+        var message := (
+            "MapLoader: skipped %d entries of '%s' that cannot be used: %s"
+            % [names.size(), key, first_of(names)]
         )
+        push_warning(LogText.clean(message))
 
 
 ## The first few of many texts in one, for a message that anybody can still read.

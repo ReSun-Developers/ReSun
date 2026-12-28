@@ -191,9 +191,8 @@ func _select_theater(theater_id: String) -> void:
     if theater:
         _active_theater = theater
         return
-    push_warning(
-        "TerrainCatalog: unknown theater id '%s'; using first registered theater" % theater_id
-    )
+    var message := "TerrainCatalog: unknown theater id '%s'; using first registered theater"
+    push_warning(LogText.clean(message % theater_id))
     _active_theater = _first_theater()
 
 
@@ -239,9 +238,8 @@ func resolve_cell_art(
         var pinned: String = TerrainSystem.get_pin(cell)
         if not pinned.is_empty():
             if get_object(pinned) == null:
-                push_warning(
-                    "TerrainCatalog: pinned object '%s' unknown; using derived resolution" % pinned
-                )
+                var message := "TerrainCatalog: pinned object '%s' unknown; using derived one"
+                push_warning(LogText.clean(message % pinned))
             else:
                 return resolve_art(pinned, get_active_theater_id())
     var object_id: String = cell_data.get("object_id", "")
