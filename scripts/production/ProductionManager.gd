@@ -53,6 +53,36 @@ func _ready() -> void:
     PowerGrid.grid_state_changed.connect(_on_power_grid_changed)
 
 
+## Drops all production for a fresh match and pays nothing back: the credits belonged to
+## the players of the old one. Call it before the old factories leave the tree, or they
+## cancel their orders with a refund.
+func reset_for_match() -> void:
+    # Its preview belongs to a structure that is about to be dropped.
+    if BuildingManager.is_build_mode:
+        BuildingManager.exit_build_mode()
+    var ended_keys: Dictionary[String, bool] = {}
+    for queue_key: String in _queues:
+        ended_keys[queue_key] = true
+    for player_id: int in _ready_to_place:
+        for data: EntityData in get_ready_buildings(player_id):
+            ended_keys[_queue_key(player_id, data.buildable_queue)] = true
+    for player_id: int in _ready_to_spawn:
+        for entry: Dictionary in get_ready_spawns(player_id):
+            var data := entry["entity_data"] as EntityData
+            ended_keys[_queue_key(player_id, data.buildable_queue)] = true
+    _queues.clear()
+    _stalled.clear()
+    _active_index.clear()
+    _deduction_accums.clear()
+    _waiting_for_placement.clear()
+    _ready_to_place.clear()
+    _ready_to_spawn.clear()
+    _is_spawn_due = false
+    _speed_cache.clear()
+    for queue_key in ended_keys:
+        production_cancelled.emit(queue_key)
+
+
 func _on_power_grid_changed(player_id: int) -> void:
     # Low-power build rate is baked into cached speeds — drop the player's
     # stale entries so the next lookup recomputes with the new rate.
