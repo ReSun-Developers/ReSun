@@ -264,3 +264,210 @@ func test_forcing_does_not_touch_the_countdown() -> void:
     _run_until(91)
     _assert_fired([31, 42, 61, 91], "the forced one comes in between")
     _teardown()
+
+
+# In the original, a change of a variable starts the elapsed time again for every trigger with
+# an event that names it (#721).
+
+
+func _arm_with(trigger: Dictionary, others: Array) -> void:
+    _arm([DESTROYED])
+    TestHelper.assert_true(TriggerEngine.arm([trigger] + others), "all are valid")
+
+
+## A trigger that does something with a variable whenever something is destroyed.
+func _setter(action: int, variable: String, id: String = "setter") -> Dictionary:
+    var setter := _trigger(id, [DESTROYED], PERSISTENT)
+    setter["actions"] = [{"id": action, "params": [variable]}]
+    return setter
+
+
+func _house() -> String:
+    return TriggerEngine.house_for_player(PlayerManager.get_local_player_id())
+
+
+func test_setting_a_variable_starts_the_countdown_again() -> void:
+    for persistence: int in [VOLATILE, PERSISTENT]:
+        for events: Array in [[_after(1), FLAG_SET], [FLAG_SET, _after(1)]]:
+            for tick: int in [10, SECOND - 1, SECOND, SECOND + 1, 100]:
+                _arm(events, persistence)
+                _run_until(tick)
+                ScenarioState.set_global("Flag")
+                _run_until(tick + 2 * SECOND)
+                var expected: Array[int] = [tick + SECOND]
+                if persistence == PERSISTENT:
+                    expected.append(tick + 2 * SECOND)
+                _assert_fired(expected, "set after tick %d, %s" % [tick, events])
+    _teardown()
+
+
+func test_both_events_and_both_changes_of_a_variable_count() -> void:
+    _arm([_after(1), FLAG_CLEAR], VOLATILE)
+    _run_until(10)
+    ScenarioState.set_global("Flag")
+    _run_until(100)
+    _assert_fired([], "not while it is set")
+    ScenarioState.clear_global("Flag")
+    _run_until(200)
+    _assert_fired([130], "a second after it is clear again")
+
+    _arm([_after(1), FLAG_SET])
+    ScenarioState.set_global("Flag")
+    _run_until(40)
+    ScenarioState.clear_global("Flag")
+    _run_until(50)
+    ScenarioState.set_global("Flag")
+    _run_until(110)
+    _assert_fired([30, 80, 110], "a second after each change to set")
+    _teardown()
+
+
+func test_setting_the_value_that_a_variable_has_is_no_change() -> void:
+    _arm([_after(1), FLAG_SET])
+    ScenarioState.set_global("Flag")
+    for tick: int in [10, 20, 29, 30, 31]:
+        _run_until(tick)
+        ScenarioState.set_global("Flag")
+    _run_until(60)
+    _assert_fired([30, 60], "set again and again")
+    _arm([_after(1), LOCAL_CLEAR])
+    _run_until(10)
+    ScenarioState.clear_local(_house(), "Local")
+    _run_until(61)
+    _assert_fired([31, 61], "clear from the start")
+    _teardown()
+
+
+func test_other_variables_do_not_touch_the_countdown() -> void:
+    for events: Array in [[_after(1), FLAG_CLEAR], [_after(1), LOCAL_CLEAR], [_after(1)]]:
+        _arm(events)
+        # A local variable with the name of a global one is another variable.
+        ScenarioState.declare_variables(["Flag", "Other", "Local"], ["Local", "Other", "Flag"])
+        _run_until(10)
+        ScenarioState.set_global("Other")
+        ScenarioState.set_local(_house(), "Other")
+        ScenarioState.set_local("SOMEBODY_ELSE", "Local")
+        ScenarioState.set_global("Local")
+        ScenarioState.set_local(_house(), "Flag")
+        _run_until(61)
+        _assert_fired([31, 61], "nothing changes for %s" % [events])
+    _teardown()
+
+
+func test_local_variables_start_the_countdown_again() -> void:
+    _arm([_after(1), {"id": 36, "params": ["Local"]}], VOLATILE)
+    _run_until(50)
+    ScenarioState.set_local(_house(), "Local")
+    _run_until(200)
+    _assert_fired([80], "a second after it is set")
+    _arm([_after(1), LOCAL_CLEAR], VOLATILE)
+    ScenarioState.set_local(_house(), "Local")
+    _run_until(50)
+    ScenarioState.clear_local(_house(), "Local")
+    _run_until(200)
+    _assert_fired([80], "a second after it is clear")
+    _teardown()
+
+
+## An action runs after all triggers were looked at, so the order of their ids does not matter.
+func test_action_changes_a_variable_while_the_countdown_ends() -> void:
+    for persistence: int in [VOLATILE, PERSISTENT]:
+        for id: String in ["a_first", "z_last"]:
+            for tick: int in [SECOND - 1, SECOND]:
+                var trigger := _trigger("t", [_after(1), FLAG_SET], persistence)
+                _arm_with(trigger, [_setter(28, "Flag", id)])
+                _run_until(tick - 1)
+                TriggerEngine.offer(7)
+                _run_until(tick + SECOND)
+                _assert_fired([tick + SECOND], "%s sets it in tick %d" % [id, tick])
+            # The second is over, and the trigger fires in the tick in which the other one runs.
+            var due := _trigger("t", [_after(1), FLAG_CLEAR], persistence)
+            _arm_with(due, [_setter(28, "Flag", id)])
+            _run_until(SECOND)
+            TriggerEngine.offer(7)
+            _run_until(4 * SECOND)
+            _assert_fired([SECOND + 1], "%s is too late to stop it" % id)
+    _teardown()
+
+
+func test_trigger_that_changes_its_own_variable() -> void:
+    var text := {"id": 11, "params": ["t"]}
+    var set_flag := {"id": 28, "params": ["Flag"]}
+    var clear_flag := {"id": 29, "params": ["Flag"]}
+    for case: Array in [
+        # It ends what it waits for, so it fires once.
+        [FLAG_CLEAR, [text, set_flag], [31]],
+        # There and back again: it repeats after a full second.
+        [FLAG_CLEAR, [text, set_flag, clear_flag], [31, 61, 91, 121]],
+        # It has this value already.
+        [FLAG_CLEAR, [text, clear_flag], [31, 61, 91, 121]],
+    ]:
+        var trigger := _trigger("t", [_after(1), case[0]], PERSISTENT)
+        trigger["actions"] = case[1]
+        _arm_with(trigger, [])
+        _run_until(4 * SECOND + 1)
+        _assert_fired(Array(case[2], TYPE_INT, "", null), "%s" % [case[1]])
+    # Without any time it could go round for ever in one tick.
+    var quick := _trigger("t", [_after(0), FLAG_CLEAR], PERSISTENT)
+    quick["actions"] = [text, set_flag, clear_flag]
+    _arm_with(quick, [])
+    _run_until(20)
+    TestHelper.assert_true(_fired.size() > 2, "it repeats: %s" % [_fired])
+    for i in range(1, _fired.size()):
+        TestHelper.assert_true(_fired[i] > _fired[i - 1], "at most once in a tick")
+    _teardown()
+
+
+func test_variable_changes_while_the_trigger_is_disabled() -> void:
+    for persistence: int in [VOLATILE, PERSISTENT]:
+        _arm([_after(1), FLAG_SET], persistence)
+        _run_until(10)
+        TriggerEngine._set_enabled("t", false)
+        ScenarioState.set_global("Flag")
+        _run_until(100)
+        _assert_fired([], "not while it is disabled")
+        TriggerEngine._set_enabled("t", true)
+        _run_until(131)
+        _assert_fired([131], "a second after it is enabled")
+    _arm([_after(1), FLAG_CLEAR], VOLATILE)
+    _run_until(40)
+    ScenarioState.set_global("Flag")
+    ScenarioState.clear_global("Flag")
+    _run_until(200)
+    _assert_fired([31], "one that is gone does not come back")
+    _teardown()
+
+
+func test_semi_persistent_trigger_waits_after_a_change() -> void:
+    var cells := {"attach": "cell", "cells": ["1,1"]}
+    _arm([_after(1), FLAG_SET, {"id": 1, "params": []}], SEMI_PERSISTENT, cells)
+    _run_until(50)
+    ScenarioState.set_global("Flag")
+    _run_until(60)
+    TriggerEngine.offer(1, {"cell": Vector2i(1, 1)})
+    _run_until(90)
+    _assert_fired([], "too early, the second is not over")
+    TriggerEngine.offer(1, {"cell": Vector2i(1, 1)})
+    _run_until(200)
+    _assert_fired([91], "the time is over")
+    _teardown()
+
+
+## What was remembered stays so, only the time starts again.
+func test_change_of_a_variable_keeps_what_has_happened() -> void:
+    _arm([_after(1), FLAG_SET, DESTROYED])
+    TriggerEngine.offer(7)
+    _run_until(50)
+    ScenarioState.set_global("Flag")
+    _run_until(200)
+    _assert_fired([80], "once, for the one that was destroyed")
+    _teardown()
+
+
+func test_trigger_without_a_time_fires_at_once() -> void:
+    _arm([FLAG_SET])
+    _run_until(10)
+    ScenarioState.set_global("Flag")
+    _look_again_until(50)
+    _assert_fired([11], "once, in the next tick")
+    _teardown()
