@@ -1,46 +1,50 @@
 extends Node
 
-const MAX_INSTANCES_PER_MESH: int = 10000
+## Draws the terrain tiles of the map. The cells are split into square chunks with one
+## MultiMesh per kind of tile, so there is no limit to the number of cells, the engine
+## skips the chunks that the camera does not see, and a changed cell only rebuilds its
+## chunk. The tiles are read from TerrainSystem once per frame, after all its changes.
+## A large map has thousands of MultiMeshes. They are no nodes, because searches through
+## the scene tree would take longer with each of them.
+
+## Cells along one side of a chunk.
+const CHUNK_SIZE: int = 16
+## Kind of tile for cells without art.
+const PLACEHOLDER: String = "PINK"
+## Size of a transform in `MultiMesh.buffer`.
+const FLOATS_PER_TILE: int = 12
 
 var _terrain_scene: PackedScene
 var _mesh_cache: Dictionary = {}
-var _multimesh_nodes: Dictionary = {}
-var _multimesh_meshes: Dictionary = {}
-var _multimesh_aabb: Dictionary = {}
-var _active_counts: Dictionary = {}
-var _instance_data: Dictionary = {}
-var _index_to_key: Dictionary = {}
-var _terrain_parent: Node3D
 var _glb_instance: Node = null
-var _on_cell_changed_count: int = 0
-var _pink_multimesh: MultiMesh = null
-var _pink_mmi: MultiMeshInstance3D = null
-var _pink_counts: int = 0
-var _pink_data: Dictionary = {}
+## Chunk -> kind of tile -> its MultiMesh.
+var _chunks: Dictionary[Vector2i, Dictionary] = {}
+## MultiMesh -> what shows it (RenderingServer instance).
+var _instances: Dictionary[MultiMesh, RID] = {}
+## Chunks to build again before the next frame is drawn, as a set.
+var _changed_chunks: Dictionary[Vector2i, bool] = {}
+## Pin, object, type, variant and rotation of a cell -> what `_look_of` gives for it. Kept
+## while chunks are built, as many cells are alike.
+var _looks: Dictionary[Array, Array] = {}
+## Families without art that were already reported, as a set.
+var _reported: Dictionary[String, bool] = {}
 var _lat_ground := LatGround.new()
 
 
 func _ready() -> void:
     _terrain_scene = TerrainCatalog.load_terrain_scene()
-    _terrain_parent = Node3D.new()
-    _terrain_parent.name = "Terrain"
-    add_child(_terrain_parent)
     _extract_meshes()
-    _setup_multimesh_nodes()
+    _add_placeholder_mesh()
     _reload_ground()
     TerrainSystem.cell_changed.connect(_on_cell_changed)
     TerrainSystem.land_type_changed.connect(_lat_ground.update_cell)
     TerrainSystem.cliffs_changed.connect(_lat_ground.update_cell)
     TerrainSystem.grid_initialized.connect(_lat_ground.rebuild_cells)
     TerrainCatalog.theater_changed.connect(_reload_ground)
-    var existing := TerrainSystem.get_all_cells()
-    var mesh_keys := _multimesh_meshes.keys()
-    if OS.is_stdout_verbose():
-        print(
-            "[TerrainRenderer] _ready: mesh_names=", mesh_keys, " existing_cells=", existing.size()
-        )
-    for key in existing:
-        _on_cell_changed(key, existing[key])
+    var extent := CellUtil.get_diamond_extent(TerrainSystem.grid_cells)
+    for y in ceili(float(extent.y) / CHUNK_SIZE):
+        for x in ceili(float(extent.x) / CHUNK_SIZE):
+            _mark_changed(Vector2i(x, y))
 
 
 func _exit_tree() -> void:
@@ -90,25 +94,13 @@ func _find_all_meshes(node: Node) -> void:
         _find_all_meshes(child)
 
 
-func _setup_multimesh_nodes() -> void:
-    for mesh_name in _mesh_cache:
-        var entry: Dictionary = _mesh_cache[mesh_name]
-        var multimesh := MultiMesh.new()
-        multimesh.mesh = entry["mesh"]
-        multimesh.transform_format = MultiMesh.TRANSFORM_3D
-        multimesh.instance_count = MAX_INSTANCES_PER_MESH
-        multimesh.visible_instance_count = 0
-        var mmi := MultiMeshInstance3D.new()
-        mmi.multimesh = multimesh
-        var mats: Array = entry["materials"]
-        for i in mats.size():
-            if mats[i]:
-                multimesh.mesh.surface_set_material(i, mats[i])
-        mmi.name = "MM_" + mesh_name
-        _terrain_parent.add_child(mmi)
-        _multimesh_nodes[mesh_name] = mmi
-        _multimesh_meshes[mesh_name] = multimesh
-        _active_counts[mesh_name] = 0
+func _add_placeholder_mesh() -> void:
+    var box := BoxMesh.new()
+    box.size = Vector3(CellUtil.CELL_SIZE, TerrainSystem.HEIGHT_STEP, CellUtil.CELL_SIZE)
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color(1.0, 0.0, 1.0)
+    box.material = material
+    _mesh_cache[PLACEHOLDER] = {"mesh": box, "materials": [], "half": Vector3.ZERO}
 
 
 ## Gives the ground surfaces of all tiles the look of the active theater: the blending
@@ -120,7 +112,7 @@ func _reload_ground() -> void:
     if art == null:
         return
     for mesh_name in _mesh_cache:
-        var mesh: ArrayMesh = _mesh_cache[mesh_name]["mesh"]
+        var mesh: Mesh = _mesh_cache[mesh_name]["mesh"]
         var materials: Array = _mesh_cache[mesh_name]["materials"]
         for i in materials.size():
             var own := materials[i] as BaseMaterial3D
@@ -131,174 +123,123 @@ func _reload_ground() -> void:
             )
 
 
-func render_cell(cell: Vector2i, data: Dictionary) -> void:
-    var key := CellUtil.cell_key_str(cell)
-    if _instance_data.has(key) or _pink_data.has(key):
-        remove_cell(cell)
-    var resolution: TerrainArtData.ArtResolution = TerrainCatalog.resolve_cell_art(data, cell)
-    var object_id: String = data.get("object_id", "")
-    if not resolution.valid or not _multimesh_meshes.has(resolution.submesh_id):
-        _render_pink_placeholder(cell, data, object_id)
-        return
-    var mesh_name: String = resolution.submesh_id
-    var multimesh: MultiMesh = _multimesh_meshes[mesh_name]
-    var idx: int = _active_counts[mesh_name]
-    if idx >= MAX_INSTANCES_PER_MESH:
-        return
-    _active_counts[mesh_name] = idx + 1
-    multimesh.visible_instance_count = idx + 1
+## Removes all tiles until their cells change again.
+func clear_all() -> void:
+    for instance: RID in _instances.values():
+        RenderingServer.free_rid(instance)
+    _instances.clear()
+    _chunks.clear()
+    _changed_chunks.clear()
+
+
+## Builds the chunks whose cells have changed. Runs by itself at the end of the frame.
+func draw_changes() -> void:
+    _looks.clear()
+    for chunk in _changed_chunks:
+        _draw_chunk(chunk)
+    _changed_chunks.clear()
+
+
+## The tiles of one chunk as they are on the map now: kind of tile -> transforms of its
+## cells in the layout of `MultiMesh.buffer`.
+func chunk_tiles(chunk: Vector2i) -> Dictionary[String, PackedFloat32Array]:
+    var tiles: Dictionary[String, PackedFloat32Array] = {}
+    var first := chunk * CHUNK_SIZE
+    for z in range(first.y, first.y + CHUNK_SIZE):
+        for x in range(first.x, first.x + CHUNK_SIZE):
+            var cell := Vector2i(x, z)
+            var data := TerrainSystem.get_cell(cell)
+            if not data.is_empty():
+                _add_tile(tiles, cell, data)
+    return tiles
+
+
+func _add_tile(
+    tiles: Dictionary[String, PackedFloat32Array], cell: Vector2i, data: Dictionary
+) -> void:
+    var key: Array = [
+        TerrainSystem.get_pin(cell),
+        data.get("object_id", ""),
+        data["type"],
+        data["variant"],
+        data["rotation"],
+    ]
+    var look: Array = _looks.get(key, [])
+    if look.is_empty():
+        look = _look_of(cell, data)
+        _looks[key] = look
+    var tile: PackedFloat32Array = look[1].duplicate()
     var center := CellUtil.cell_to_world(cell)
-    var height: int = data.get("height", 0)
-    center.y = height * TerrainSystem.HEIGHT_STEP
-    var rotation: float = data.get("rotation", resolution.rotation)
+    tile[3] += center.x
+    tile[7] = data["height"] * TerrainSystem.HEIGHT_STEP
+    tile[11] += center.z
+    if not tiles.has(look[0]):
+        tiles[look[0]] = PackedFloat32Array()
+    tiles[look[0]].append_array(tile)
+
+
+## Kind of tile that shows a cell, and its transform for a cell at the world origin.
+func _look_of(cell: Vector2i, data: Dictionary) -> Array:
+    var resolution: TerrainArtData.ArtResolution = TerrainCatalog.resolve_cell_art(data, cell)
+    var mesh_name := resolution.submesh_id
+    if not resolution.valid or not _mesh_cache.has(mesh_name):
+        _report_missing(data.get("object_id", ""), cell)
+        mesh_name = PLACEHOLDER
     # Corner-pivot tiles rotate about the foundation center: the pivot (mesh
     # origin) is a footprint corner, so offset the instance by the rotated
     # pivot -> foundation-center vector to keep the footprint centered.
     var half: Vector3 = _mesh_cache[mesh_name]["half"]
-    multimesh.set_instance_transform(idx, CellUtil.tile_transform(center, rotation, half))
-    _instance_data[key] = {"mesh_name": mesh_name, "index": idx}
-    _index_to_key[mesh_name + ":" + str(idx)] = key
-    _update_multimesh_aabb(mesh_name, multimesh, center, half)
+    var tile := CellUtil.tile_transform(Vector3.ZERO, data["rotation"], half)
+    var floats := PackedFloat32Array()
+    for row in 3:
+        floats.append(tile.basis.x[row])
+        floats.append(tile.basis.y[row])
+        floats.append(tile.basis.z[row])
+        floats.append(tile.origin[row])
+    return [mesh_name, floats]
 
 
-func _update_multimesh_aabb(
-    mesh_name: String, multimesh: MultiMesh, world_pos: Vector3, half: Vector3
-) -> void:
-    var step := maxf(TerrainSystem.HEIGHT_STEP, 0.1)
-    var cell_min := world_pos - half
-    var cell_size := Vector3(half.x * 2.0, step, half.z * 2.0)
-    var cell_aabb := AABB(cell_min, cell_size)
-    if not _multimesh_aabb.has(mesh_name):
-        _multimesh_aabb[mesh_name] = cell_aabb
-        multimesh.custom_aabb = cell_aabb
-    else:
-        var merged: AABB = _multimesh_aabb[mesh_name].merge(cell_aabb)
-        _multimesh_aabb[mesh_name] = merged
-        multimesh.custom_aabb = merged
-
-
-func remove_cell(cell: Vector2i) -> void:
-    var key := CellUtil.cell_key_str(cell)
-    var entry: Dictionary = _instance_data.get(key, {})
-    if entry.is_empty():
-        _remove_pink(key)
+func _report_missing(family: String, cell: Vector2i) -> void:
+    if _reported.has(family):
         return
-    var mesh_name: String = entry["mesh_name"]
-    var idx: int = entry["index"]
-    var multimesh: MultiMesh = _multimesh_meshes.get(mesh_name)
-    if not multimesh:
-        _instance_data.erase(key)
-        _index_to_key.erase(mesh_name + ":" + str(idx))
-        return
-    var last_idx: int = _active_counts[mesh_name] - 1
-    _index_to_key.erase(mesh_name + ":" + str(idx))
-    if idx != last_idx:
-        var last_transform: Transform3D = multimesh.get_instance_transform(last_idx)
-        multimesh.set_instance_transform(idx, last_transform)
-        var last_key: String = _index_to_key.get(mesh_name + ":" + str(last_idx), "")
-        if not last_key.is_empty():
-            _instance_data[last_key]["index"] = idx
-            _index_to_key[mesh_name + ":" + str(idx)] = last_key
-            _index_to_key.erase(mesh_name + ":" + str(last_idx))
-    _active_counts[mesh_name] = last_idx
-    multimesh.visible_instance_count = last_idx
-    multimesh.set_instance_transform(last_idx, Transform3D(Basis(), Vector3(-9999, -9999, -9999)))
-    _instance_data.erase(key)
+    _reported[family] = true
+    push_warning("TerrainRenderer: no art for family '%s', first at %s" % [family, cell])
 
 
-func clear_all() -> void:
-    for mesh_name in _multimesh_meshes:
-        _active_counts[mesh_name] = 0
-        var multimesh: MultiMesh = _multimesh_meshes[mesh_name]
-        multimesh.visible_instance_count = 0
-    _pink_counts = 0
-    if _pink_multimesh:
-        _pink_multimesh.visible_instance_count = 0
-    _instance_data.clear()
-    _pink_data.clear()
-    _index_to_key.clear()
-    _multimesh_aabb.clear()
+func _draw_chunk(chunk: Vector2i) -> void:
+    var tiles := chunk_tiles(chunk)
+    var drawn: Dictionary = _chunks.get(chunk, {})
+    for kind: String in drawn.keys():
+        if not tiles.has(kind):
+            RenderingServer.free_rid(_instances[drawn[kind]])
+            _instances.erase(drawn[kind])
+            drawn.erase(kind)
+    for kind in tiles:
+        if not drawn.has(kind):
+            drawn[kind] = _add_multimesh(kind)
+        var multimesh: MultiMesh = drawn[kind]
+        multimesh.instance_count = tiles[kind].size() / FLOATS_PER_TILE
+        multimesh.buffer = tiles[kind]
+    _chunks[chunk] = drawn
 
 
-func _on_cell_changed(cell_key: String, cell_data: Dictionary) -> void:
-    _on_cell_changed_count += 1
-    if (
-        OS.is_stdout_verbose()
-        and (_on_cell_changed_count <= 3 or _on_cell_changed_count % 200 == 0)
-    ):
-        var empty := cell_data.is_empty()
-        print(
-            "[TerrainRenderer] _on_cell_changed #",
-            _on_cell_changed_count,
-            " key=",
-            cell_key,
-            " empty=",
-            empty
-        )
+func _add_multimesh(kind: String) -> MultiMesh:
+    var multimesh := MultiMesh.new()
+    multimesh.transform_format = MultiMesh.TRANSFORM_3D
+    multimesh.mesh = _mesh_cache[kind]["mesh"]
+    _instances[multimesh] = RenderingServer.instance_create2(
+        multimesh.get_rid(), get_viewport().find_world_3d().scenario
+    )
+    return multimesh
+
+
+func _on_cell_changed(cell_key: String, _cell_data: Dictionary) -> void:
     var parts := cell_key.split(",")
     if parts.size() == 2:
-        var cell := Vector2i(int(parts[0]), int(parts[1]))
-        if cell_data.is_empty():
-            remove_cell(cell)
-        else:
-            var mesh_data := cell_data
-            if not mesh_data.has("type"):
-                mesh_data = TerrainSystem.calculate_cell_mesh(cell)
-            render_cell(cell, mesh_data)
+        _mark_changed(Vector2i(int(parts[0]), int(parts[1])) / CHUNK_SIZE)
 
 
-func _ensure_pink_mesh() -> void:
-    if _pink_mmi:
-        return
-    var box := BoxMesh.new()
-    box.size = Vector3(CellUtil.CELL_SIZE, TerrainSystem.HEIGHT_STEP, CellUtil.CELL_SIZE)
-    var mat := StandardMaterial3D.new()
-    mat.albedo_color = Color(1.0, 0.0, 1.0)
-    var multimesh := MultiMesh.new()
-    multimesh.mesh = box
-    multimesh.transform_format = MultiMesh.TRANSFORM_3D
-    multimesh.instance_count = MAX_INSTANCES_PER_MESH
-    multimesh.visible_instance_count = 0
-    multimesh.mesh.surface_set_material(0, mat)
-    var mmi := MultiMeshInstance3D.new()
-    mmi.multimesh = multimesh
-    mmi.name = "MM_PINK"
-    _terrain_parent.add_child(mmi)
-    _pink_multimesh = multimesh
-    _pink_mmi = mmi
-
-
-func _render_pink_placeholder(cell: Vector2i, data: Dictionary, family: String) -> void:
-    push_warning(
-        "TerrainRenderer: no art for family '%s' at %s" % [family, CellUtil.cell_key_str(cell)]
-    )
-    _ensure_pink_mesh()
-    var idx := _pink_counts
-    if idx >= MAX_INSTANCES_PER_MESH:
-        return
-    _pink_counts = idx + 1
-    _pink_multimesh.visible_instance_count = idx + 1
-    var world_pos := CellUtil.cell_to_world(cell)
-    world_pos.y = int(data.get("height", 0)) * TerrainSystem.HEIGHT_STEP
-    _pink_multimesh.set_instance_transform(idx, Transform3D(Basis(), world_pos))
-    _pink_data[CellUtil.cell_key_str(cell)] = idx
-
-
-func _remove_pink(key: String) -> void:
-    if not _pink_data.has(key) or _pink_multimesh == null:
-        return
-    var idx: int = _pink_data[key]
-    var last_idx := _pink_counts - 1
-    if idx != last_idx:
-        var last_transform: Transform3D = _pink_multimesh.get_instance_transform(last_idx)
-        _pink_multimesh.set_instance_transform(idx, last_transform)
-        for k in _pink_data:
-            if int(_pink_data[k]) == last_idx:
-                _pink_data[k] = idx
-                break
-    _pink_counts = last_idx
-    _pink_multimesh.visible_instance_count = last_idx
-    _pink_multimesh.set_instance_transform(
-        last_idx, Transform3D(Basis(), Vector3(-9999, -9999, -9999))
-    )
-    _pink_data.erase(key)
+func _mark_changed(chunk: Vector2i) -> void:
+    if _changed_chunks.is_empty():
+        draw_changes.call_deferred()
+    _changed_chunks[chunk] = true
