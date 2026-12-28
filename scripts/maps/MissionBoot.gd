@@ -33,9 +33,11 @@ func _on_mission_started(mission: Mission) -> void:
         return
     var map: Node = MISSION_MAP_SCENE.instantiate()
     # The new map's buildings register on load; clear the previous match's
-    # registry and prerequisite counts first so they do not accumulate.
+    # registry and prerequisite counts first so they do not accumulate. Its
+    # production ends here too, before its factories leave with their World.
     BuildingManager.clear_registry()
     PrerequisiteSystem.reset_for_match()
+    ProductionManager.reset_for_match()
     _swap_world(gameplay, map)
     _show_match_session()
     PlayerManager.begin_mission(mission, map.find_child("MapConfig", true, false))

@@ -32,6 +32,12 @@ func _tree() -> SceneTree:
 
 
 func _teardown(scene: Node) -> void:
+    # A structure that a failed test left behind would block the queue of the next one.
+    for data: EntityData in ProductionManager.get_ready_buildings(0):
+        ProductionManager.cancel_ready_building(0, data.id)
+    # Build mode frees its preview at the end of the frame, too late for the next suite.
+    for child in BuildingManager._preview.get_children():
+        child.free()
     _gc.current_mission = null
     _tree().paused = false
     var bounds := _bounds()
@@ -257,4 +263,171 @@ func test_waiting_unit_does_not_come_in_the_next_match() -> void:
     TestHelper.assert_eq(came.size(), 0, "nobody comes out of the new barracks")
     TestHelper.assert_true(not ProductionManager.is_ready_to_spawn(0, data.id), "nobody waits")
     TestHelper.assert_eq(EconomyManager.get_balance(0), credits, "and nothing is refunded")
+    _teardown(scene)
+
+
+## Runs the first match of a swap test, or returns null when the harness is incomplete.
+func _start_first_match() -> Node:
+    if not _guard():
+        return null
+    _gc.select_game("ts")
+    var scene := MAIN_SCENE.instantiate()
+    _tree().root.add_child(scene)
+    _gc.start_mission(MISSION_ID)
+    return scene
+
+
+## Finishes a structure like a player does: ordered, paid and waiting to be placed.
+func _finish_structure(data: EntityData) -> void:
+    Cheats.no_prereqs = true
+    Cheats.no_build_time = true
+    TestHelper.assert_true(ProductionManager.start_production(0, data), "fixture: it is ordered")
+    ProductionManager._process(0.1)
+    Cheats.no_build_time = false
+    TestHelper.assert_true(
+        ProductionManager.is_ready_to_place(0, data.id), "fixture: it waits to be placed"
+    )
+
+
+## Why the balance of the local player changed while `action` ran.
+func _payments_during(action: Callable) -> Array[String]:
+    var reasons: Array[String] = []
+    var note := func(player_id: int, _balance: int, reason: String, _category: String) -> void:
+        if player_id == 0:
+            reasons.append(reason)
+    EconomyManager.credits_changed.connect(note)
+    action.call()
+    EconomyManager.credits_changed.disconnect(note)
+    return reasons
+
+
+func test_ready_building_does_not_survive_match_swap() -> void:
+    var scene := _start_first_match()
+    if scene == null:
+        return
+    var plant := EntityFactory.get_entity_data("GDI_POWER_PLANT")
+    _finish_structure(plant)
+
+    _gc.start_mission(MISSION_ID)
+
+    TestHelper.assert_eq(
+        ProductionManager.get_ready_buildings(0).size(), 0, "nothing waits to be placed"
+    )
+    TestHelper.assert_true(
+        not ProductionManager.place_ready_building(0, plant.id), "it cannot be placed for free"
+    )
+    TestHelper.assert_true(not BuildingManager.is_build_mode, "and build mode does not start")
+    _teardown(scene)
+
+
+func test_placement_block_does_not_survive_match_swap() -> void:
+    var scene := _start_first_match()
+    if scene == null:
+        return
+    var plant := EntityFactory.get_entity_data("GDI_POWER_PLANT")
+    var key := ProductionManager.get_queue_key(0, plant.buildable_queue)
+    _finish_structure(plant)
+    TestHelper.assert_true(
+        ProductionManager._waiting_for_placement.get(key, false),
+        "fixture: the finished structure blocks the queue"
+    )
+
+    _gc.start_mission(MISSION_ID)
+
+    TestHelper.assert_true(ProductionManager.start_production(0, plant), "a new order is taken")
+    ProductionManager._process(0.5)
+    TestHelper.assert_true(ProductionManager.get_progress(key) > 0.0, "and it is being built")
+    ProductionManager.cancel_production(0, key, 0)
+    _teardown(scene)
+
+
+func test_no_refund_into_next_match() -> void:
+    var scene := _start_first_match()
+    if scene == null:
+        return
+    var opening: int = EconomyManager.get_balance(0)
+    var plant := EntityFactory.get_entity_data("GDI_POWER_PLANT")
+    _finish_structure(plant)
+    TestHelper.assert_eq(
+        EconomyManager.get_balance(0), opening - plant.cost, "fixture: the structure was paid"
+    )
+
+    _gc.start_mission(MISSION_ID)
+
+    TestHelper.assert_eq(EconomyManager.get_balance(0), opening, "the match has its own credits")
+    TestHelper.assert_true(
+        not ProductionManager.cancel_ready_building(0, plant.id), "there is nothing to cancel"
+    )
+    TestHelper.assert_eq(EconomyManager.get_balance(0), opening, "and nothing is refunded")
+    _teardown(scene)
+
+
+## The old factories leave the tree during the swap. They must not find their orders any
+## more, or they cancel them one by one and pay them back.
+func test_running_production_ends_without_refund() -> void:
+    var scene := _start_first_match()
+    if scene == null:
+        return
+    var soldier := EntityFactory.get_entity_data("GDI_LIGHT_INFANTRY")
+    var key := ProductionManager.get_queue_key(0, soldier.buildable_queue)
+    var barracks := EntityFactory.get_entity_data("GDI_BARRACKS")
+    var factory := EntityPlacer.place_entity(barracks, CellUtil.cell_to_world(Vector2i(20, 20)), 0)
+    var factory_component := factory.get_node("FactoryComponent") as FactoryComponent
+    factory_component.is_busy = true
+    Cheats.no_prereqs = true
+    Cheats.no_build_time = true
+    ProductionManager.start_production(0, soldier)
+    ProductionManager._process(0.1)
+    Cheats.no_build_time = false
+    TestHelper.assert_true(
+        ProductionManager.is_ready_to_spawn(0, soldier.id), "fixture: one waits for the exit"
+    )
+    ProductionManager.start_production(0, soldier, 3)
+    ProductionManager._process(0.5)
+    TestHelper.assert_true(ProductionManager.get_progress(key) > 0.0, "fixture: one is in training")
+
+    var ended: Array[String] = []
+    var note := func(queue_key: String) -> void: ended.append(queue_key)
+    ProductionManager.production_cancelled.connect(note)
+    var payments := _payments_during(func() -> void: _gc.start_mission(MISSION_ID))
+    ProductionManager.production_cancelled.disconnect(note)
+
+    TestHelper.assert_eq(payments, [] as Array[String], "the swap pays nothing back")
+    TestHelper.assert_eq(ended, [key] as Array[String], "the end is announced once per queue")
+    TestHelper.assert_eq(ProductionManager.get_queue_items(key).size(), 0, "nobody is in training")
+    TestHelper.assert_true(not ProductionManager.is_ready_to_spawn(0, soldier.id), "nobody waits")
+
+    # A late report of the old factory finds the orders of the new match.
+    EntityPlacer.place_entity(barracks, CellUtil.cell_to_world(Vector2i(20, 20)), 0)
+    ProductionManager.start_production(0, soldier, 2)
+    ProductionManager._process(0.5)
+    var progress := ProductionManager.get_progress(key)
+    TestHelper.assert_true(progress > 0.0, "fixture: the new match trains a soldier")
+    payments = _payments_during(
+        func() -> void:
+            factory_component.factories_changed.emit()
+            factory_component.became_free.emit()
+    )
+    TestHelper.assert_eq(payments, [] as Array[String], "the old factory cancels nothing")
+    TestHelper.assert_eq(ProductionManager.get_queue_count(0, soldier), 2, "both orders stay")
+    TestHelper.assert_eq(ProductionManager.get_progress(key), progress, "with their progress")
+    ProductionManager.cancel_production(0, key, 0, 2)
+    _teardown(scene)
+
+
+## The next click on the map would otherwise build the structure of the last match.
+func test_build_mode_does_not_survive_match_swap() -> void:
+    var scene := _start_first_match()
+    if scene == null:
+        return
+    var plant := EntityFactory.get_entity_data("GDI_POWER_PLANT")
+    _finish_structure(plant)
+    ProductionManager.place_ready_building(0, plant.id)
+    TestHelper.assert_true(BuildingManager.is_build_mode, "fixture: it is being placed")
+
+    _gc.start_mission(MISSION_ID)
+
+    TestHelper.assert_true(not BuildingManager.is_build_mode, "build mode has ended")
+    TestHelper.assert_true(BuildingManager.current_building_type == null, "nothing is selected")
+    TestHelper.assert_true(not BuildingManager._preview.visible, "and no preview is shown")
     _teardown(scene)
