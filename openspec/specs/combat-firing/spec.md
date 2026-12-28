@@ -288,7 +288,7 @@ CombatComponent SHALL NOT acquire targets or fire while its entity's `PowerCompo
 - **THEN** the conversion falls back to 30 logic ticks per second without error
 
 ### Requirement: Veteran ROF shortens reload delay
-When setting a weapon group's cooldown after firing, `CombatComponent` SHALL divide the base cooldown by `GlobalRules.get_veteran_rof_multiplier(veteran_level)`. A rookie (`veteran_level = 0`) SHALL use the base cooldown unchanged. The bonus SHALL apply from the next shot after a promotion. Railguns and sonic weapons SHALL NOT get the bonus: their last shot has to be gone first.
+When setting a weapon group's cooldown after firing, `CombatComponent` SHALL divide the base cooldown by `GlobalRules.get_veteran_rof_multiplier(veteran_level)`. A rookie (`veteran_level = 0`) SHALL use the base cooldown unchanged. The bonus SHALL apply from the next shot after a promotion. Railguns, sonic and flame weapons SHALL NOT get the bonus: their last shot has to be gone first.
 
 #### Scenario: Veteran reloads faster
 - **WHEN** a veteran unit with `veteran_rof = 0.20` and a 1.0 s base cooldown fires

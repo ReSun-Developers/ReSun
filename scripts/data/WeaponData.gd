@@ -100,7 +100,7 @@ class_name WeaponData extends Resource
 @export var turbo_boost: float = 0.0
 ## Attached particle system that plays while the weapon fires (e.g., flame trail).
 @export var attached_particle_system: String = ""
-## Uses fire-colored particles for muzzle/trail effects.
+## A shot is a stream of flames that do the `ambient_damage` in the cells they fly through.
 @export var use_fire_particles: bool = false
 ## Uses spark-colored particles for muzzle/trail effects.
 @export var use_spark_particles: bool = false
