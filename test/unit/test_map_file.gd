@@ -125,15 +125,21 @@ func _read() -> Dictionary:
     return JSON.parse_string(FileAccess.get_file_as_string(PATH))
 
 
+func _messages_of(action: Callable) -> Array[String]:
+    var messages := MessageLog.new()
+    OS.add_logger(messages)
+    action.call()
+    OS.remove_logger(messages)
+    return messages.texts
+
+
 ## The messages of one import, which must return `loads`.
 func _import(map: Dictionary, loads: bool) -> Array[String]:
     _write(map)
-    var messages := MessageLog.new()
-    OS.add_logger(messages)
-    var loaded: Variant = _ts.import_from_json(PATH)
-    OS.remove_logger(messages)
-    TestHelper.assert_eq(loaded, loads, "%s is loaded" % str(map).left(60))
-    return messages.texts
+    var results := []
+    var messages := _messages_of(func() -> void: results.append(_ts.import_from_json(PATH)))
+    TestHelper.assert_eq(results, [loads], "%s is loaded" % str(map).left(60))
+    return messages
 
 
 func test_a_saved_map_has_no_cells_and_loads_the_same() -> void:
@@ -233,6 +239,95 @@ func test_a_refused_map_places_nothing() -> void:
     _write(map)
     TestHelper.assert_eq(MapLoader.load_map_into(PATH, parent).size(), 0, "a refused map")
     TestHelper.assert_eq(_ts.grid_cells, Vector2i(20, 20), "the size of the good map")
+    parent.free()
+
+
+func test_a_file_that_is_no_map_is_refused_with_one_message() -> void:
+    _build_terrain()
+    var before := _terrain()
+    var parent := Node3D.new()
+    (Engine.get_main_loop() as SceneTree).root.add_child(parent)
+    for text: String in ["", "{", "[1, 2]", "[]", "{}", "3", '"text"', "null", "[".repeat(100000)]:
+        var file := FileAccess.open(PATH, FileAccess.WRITE)
+        file.store_string(text)
+        file.close()
+        var placed := []
+        var messages := _messages_of(
+            func() -> void: placed.append_array(MapLoader.load_map_into(PATH, parent))
+        )
+        TestHelper.assert_eq(messages.size(), 1, "'%s': %s" % [text.left(9), messages])
+        TestHelper.assert_eq(placed, [], "nothing is placed")
+        TestHelper.assert_eq(
+            MapLoader.read_scripting(PATH),
+            {"triggers": [], "waypoints": {}, "variables": {}},
+            "no scripting"
+        )
+    _assert_same_terrain(_terrain(), before, "after the refused files")
+    parent.free()
+
+
+func test_entities_with_wrong_types_are_skipped() -> void:
+    var good := {"id": "GDI_LIGHT_INFANTRY", "cell": "20,20", "player_id": 0}
+    var bad: Array = [3, "text", null, [good]]
+    for field: String in ["id", "cell", "house_id"]:
+        for value: Variant in [3, [], {}, null, true]:
+            bad.append(good.merged({field: value}, true))
+    for field: String in ["player_id", "rotation_y", "current_health", "bridge_rise"]:
+        for value: Variant in ["3", [], {}, null]:
+            bad.append(good.merged({field: value}, true))
+    var parent := Node3D.new()
+    (Engine.get_main_loop() as SceneTree).root.add_child(parent)
+    _write({"grid_cells": [20, 20], "entities": bad + [good]})
+    var placed: Array[Dictionary] = []
+    var messages := _messages_of(
+        func() -> void: placed.assign(MapLoader.load_map_into(PATH, parent))
+    )
+    TestHelper.assert_eq(placed.size(), 1, "the good one is on the map")
+    TestHelper.assert_eq(messages.size(), 1, "one message: %s" % [messages])
+    TestHelper.assert_true("".join(messages).contains(" %d " % bad.size()), "it counts them")
+    parent.free()
+
+
+func test_lists_and_theater_of_the_wrong_type_are_skipped() -> void:
+    var parent := Node3D.new()
+    (Engine.get_main_loop() as SceneTree).root.add_child(parent)
+    var map := {
+        "grid_cells": [20, 20],
+        "theater_id": "temperate",
+        "entities": [{"id": "GDI_LIGHT_INFANTRY", "cell": "20,20", "player_id": 0}],
+        "start_locations": [{"player_id": 0, "cell": "20,20"}],
+    }
+    for key: String in ["theater_id", "entities", "start_locations"]:
+        for wrong: Variant in [3, {"a": 1}, null, true]:
+            _write(map.merged({key: wrong}, true))
+            var placed := []
+            var messages := _messages_of(
+                func() -> void: placed.append_array(MapLoader.load_map_into(PATH, parent))
+            )
+            TestHelper.assert_eq(messages.size(), 1, "%s %s: %s" % [key, wrong, messages])
+            TestHelper.assert_eq(placed.size(), int(key != "entities"), "the rest is loaded")
+    parent.free()
+
+
+func test_a_wrong_start_location_does_not_hide_the_others() -> void:
+    var tree := Engine.get_main_loop() as SceneTree
+    var parent := Node3D.new()
+    var pivot := Node3D.new()
+    parent.add_child(pivot)
+    tree.root.add_child(parent)
+    BoundsSystem.camera_pivot = pivot
+    var good := {"player_id": PlayerManager.get_local_player_id(), "cell": "12,20"}
+    var bad := [
+        3, "text", null, good.merged({"cell": 3}, true), good.merged({"player_id": []}, true)
+    ]
+    _write({"grid_cells": [20, 20], "start_locations": bad + [good]})
+    var messages := _messages_of(func() -> void: MapLoader.load_map_into(PATH, parent))
+    TestHelper.assert_eq(messages.size(), 1, "one message: %s" % [messages])
+    var expected := CellUtil.cell_to_world(Vector2i(12, 20))
+    TestHelper.assert_eq(
+        Vector2(pivot.position.x, pivot.position.z), Vector2(expected.x, expected.z), "camera"
+    )
+    BoundsSystem.camera_pivot = null
     parent.free()
 
 

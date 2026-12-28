@@ -31,6 +31,10 @@ func _on_mission_started(mission: Mission) -> void:
     if gameplay == null:
         push_error("MissionBoot: no Gameplay node; cannot load mission '%s'" % mission.id)
         return
+    # Nothing has changed so far: without a map the player stays in the menu.
+    if TerrainSystem.read_map(mission.map_path).is_empty():
+        GameContext.current_mission = null
+        return
     var map: Node = MISSION_MAP_SCENE.instantiate()
     # What the player was about to do in the old match ends with it.
     OrderSystem.cancel()

@@ -145,6 +145,24 @@ Loading a map SHALL skip an entry of a terrain key whose cell is not on the map 
 - **WHEN** a map has the vertices `"20,20": 3` and `"21,20": "high"`
 - **THEN** the first height is loaded, the second is skipped, and there is one message
 
+### Requirement: Files that hold no usable map
+A map file that is missing, is no JSON object or is refused for its size SHALL cause one message. A mission with such a map SHALL NOT start, so the player stays in the menu. The map editor SHALL keep the map that is open, with its entities and all its keys.
+
+#### Scenario: Mission with a refused map
+- **WHEN** the player starts a mission whose map asks for 513 x 512 cells
+- **THEN** no World is created, the menu stays, and no mission is active
+
+#### Scenario: Refused map in the map editor
+- **WHEN** a map with entities is open and a file is loaded that is no JSON object
+- **THEN** saving writes the open map as before
+
+### Requirement: Entries of the wrong type
+An entry of `"entities"`, `"start_locations"` or `"players"` that is no object, or has a field of the wrong type that the loader reads, SHALL be skipped, with one message for each list. A list that is no list and a `"theater_id"` that is no text SHALL count as missing, with one message. All other data of the map SHALL be loaded. The map editor SHALL save a skipped entity unchanged.
+
+#### Scenario: Text as a player number
+- **WHEN** a map has two entities and one of them has the `"player_id"` `"GDI"`
+- **THEN** the other one is placed, and there is one message
+
 ### Requirement: Entity override keys
 MapLoader SHALL pass entity overrides using the current field names from EntityData. The override key for resource type SHALL be `resource_type_id` (not the legacy `tiberium_type`).
 

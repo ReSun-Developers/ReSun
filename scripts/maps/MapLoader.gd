@@ -21,6 +21,18 @@ const OVERRIDE_KEYS: PackedStringArray = [
     "bridge_piece_id",
 ]
 
+## The fields that are read here, with the type they have in a map file.
+const ENTITY_FIELDS: Dictionary[String, int] = {
+    "id": TYPE_STRING,
+    "cell": TYPE_STRING,
+    "house_id": TYPE_STRING,
+    "player_id": TYPE_FLOAT,
+    "rotation_y": TYPE_FLOAT,
+    "current_health": TYPE_FLOAT,
+    "bridge_rise": TYPE_FLOAT,
+}
+const START_FIELDS: Dictionary[String, int] = {"player_id": TYPE_FLOAT, "cell": TYPE_STRING}
+
 ## Optional top-level scripting keys preserved on a map round-trip.
 const SCRIPTING_KEYS: PackedStringArray = ["triggers", "waypoints", "variables"]
 
@@ -32,9 +44,9 @@ static func read_scripting(path: String) -> Dictionary:
     var file := FileAccess.open(path, FileAccess.READ)
     if not file:
         return out
-    var json := JSON.parse_string(file.get_as_text()) as Dictionary
+    var json: Variant = JSON.parse_string(file.get_as_text())
     file.close()
-    if json == null:
+    if not json is Dictionary:
         return out
     if json.get("triggers") is Array:
         out["triggers"] = json["triggers"]
@@ -46,41 +58,29 @@ static func read_scripting(path: String) -> Dictionary:
 
 
 static func load_map_into(path: String, parent: Node) -> Array[Dictionary]:
-    var file := FileAccess.open(path, FileAccess.READ)
-    if not file:
-        push_error("MapLoader: Cannot open file: %s" % path)
-        return []
-    var text := file.get_as_text()
-    file.close()
-    var json := JSON.parse_string(text) as Dictionary
-    if json == null:
-        push_error("MapLoader: Invalid JSON: %s" % path)
-        return []
-
     if not TerrainSystem.import_from_json(path):
         return []
+    var json: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
 
-    var theater_id: String = json.get("theater_id", "")
-    if not theater_id.is_empty():
+    var theater_id: Variant = json.get("theater_id", "")
+    if not theater_id is String:
+        push_warning("MapLoader: 'theater_id' of the map is skipped, it is no text")
+    elif not theater_id.is_empty():
         TerrainCatalog.set_active_theater(theater_id)
 
     BoundsSystem.apply_saved_bounds(json)
-    var entities: Array = json.get("entities", [])
+    var entities := read_list(json, "entities", ENTITY_FIELDS)
+    var starts := read_list(json, "start_locations", START_FIELDS)
 
     # Load the models of the whole map ahead of entity creation.
     var placed: Dictionary[String, EntityData] = {}
-    for entry in entities:
-        var entry_dict := entry as Dictionary
-        if entry_dict:
-            var id: String = entry_dict.get("id", "")
-            placed[id] = EntityFactory.get_entity_data(id)
+    for entry_dict in entities:
+        var id: String = entry_dict.get("id", "")
+        placed[id] = EntityFactory.get_entity_data(id)
     BatchLoader.preload_batch(EntityModels.of_entities(placed.values()))
 
     var result: Array[Dictionary] = []
-    for entry in entities:
-        var entry_dict := entry as Dictionary
-        if entry_dict == null:
-            continue
+    for entry_dict in entities:
         var entity_id: String = entry_dict.get("id", "")
         if entity_id.is_empty():
             continue
@@ -186,9 +186,44 @@ static func load_map_into(path: String, parent: Node) -> Array[Dictionary]:
     nodes.assign(result.map(func(loaded: Dictionary) -> Node3D: return loaded["node"]))
     FencePostComponent.connect_all(nodes)
 
-    if not parent.has_meta("is_map_editor"):
-        _frame_camera_to_local_start(json)
+    if not parent.has_meta("is_map_editor") and json.has("start_locations"):
+        _frame_camera_to_local_start(starts)
     return result
+
+
+## Whether an entry of a list in a map is an object whose `fields` have the right type.
+static func is_readable(entry: Variant, fields: Dictionary[String, int]) -> bool:
+    if not entry is Dictionary:
+        return false
+    for field in fields:
+        if not entry.has(field):
+            continue
+        var type := typeof(entry[field])
+        # All numbers of a file are floats, the editor also hands over whole ones.
+        if type != fields[field] and not (type == TYPE_INT and fields[field] == TYPE_FLOAT):
+            return false
+    return true
+
+
+## The entries of a list in a map. Those that cannot be read are skipped, with one message
+## for all of them.
+static func read_list(
+    json: Dictionary, key: String, fields: Dictionary[String, int]
+) -> Array[Dictionary]:
+    var out: Array[Dictionary] = []
+    var list: Variant = json.get(key, [])
+    if not list is Array:
+        push_warning("MapLoader: '%s' of the map is skipped, it is no list" % key)
+        return out
+    out.assign(list.filter(is_readable.bind(fields)))
+    if out.size() < list.size():
+        push_warning(
+            (
+                "MapLoader: skipped %d entries of '%s' with a value of the wrong type"
+                % [list.size() - out.size(), key]
+            )
+        )
+    return out
 
 
 ## House id for a map entity entry: an explicit `house_id` wins; legacy entries
@@ -209,12 +244,7 @@ static func resolve_house_id(entry: Dictionary) -> String:
 ## Maps with no `start_locations` key keep the existing default behavior and
 ## are left untouched. When the key is present, the local player's override is
 ## used if listed, otherwise the shared default cluster cell.
-static func _frame_camera_to_local_start(json: Dictionary) -> void:
-    if not json.has("start_locations"):
-        return
-    var start_data: Array = json["start_locations"] as Array
-    if not start_data is Array:
-        return
+static func _frame_camera_to_local_start(starts: Array[Dictionary]) -> void:
     var tree: SceneTree = Engine.get_main_loop() as SceneTree
     if not tree:
         return
@@ -227,10 +257,7 @@ static func _frame_camera_to_local_start(json: Dictionary) -> void:
         local_player = pm.get_local_player_id()
     var override_cell: Vector2i = Vector2i(-999, -999)
     var found := false
-    for item in start_data:
-        var entry := item as Dictionary
-        if entry == null:
-            continue
+    for entry in starts:
         if int(entry.get("player_id", -1)) != local_player:
             continue
         var parts := (entry.get("cell", "") as String).split(",")

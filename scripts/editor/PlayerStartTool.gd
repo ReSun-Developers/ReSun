@@ -83,9 +83,9 @@ func save_data() -> Array[Dictionary]:
 func load_data(data: Array) -> void:
     _overrides.clear()
     for item in data:
-        var entry := item as Dictionary
-        if entry == null:
+        if not MapLoader.is_readable(item, MapLoader.START_FIELDS):
             continue
+        var entry: Dictionary = item
         var player_id: int = int(entry.get("player_id", -1))
         if player_id < 0:
             continue

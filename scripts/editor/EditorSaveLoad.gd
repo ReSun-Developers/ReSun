@@ -96,11 +96,14 @@ func _read_map(path: String) -> Dictionary:
     if not file:
         return {}
     var parsed: Variant = JSON.parse_string(file.get_as_text())
-    if not parsed is Dictionary or TerrainSystem.read_grid_cells(parsed) == Vector2i.ZERO:
+    if not parsed is Dictionary:
         return {}
     var entities: Variant = parsed.get("entities")
     for entity: Variant in entities if entities is Array else []:
-        if entity is Dictionary and not EntityFactory.get_entity_data(str(entity.get("id", ""))):
+        if not entity is Dictionary:
+            continue
+        var is_readable := MapLoader.is_readable(entity, MapLoader.ENTITY_FIELDS)
+        if not is_readable or not EntityFactory.get_entity_data(entity.get("id", "")):
             _other_entities.append({"node": null, "data": entity})
     # The editor writes the vertices and entities in any case, and they are nearly the whole
     # file. The cells of an older map are never read and must not get into the saved one.
@@ -122,6 +125,9 @@ func clear_map() -> void:
 
 
 func _on_load_file_selected(path: String) -> void:
+    # A file that is no map leaves the open one as it is.
+    if TerrainSystem.read_map(path).is_empty():
+        return
     clear_map()
     var loaded := MapLoader.load_map_into(path, editor)
     _loaded_map = _read_map(path)

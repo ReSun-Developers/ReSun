@@ -379,6 +379,66 @@ func test_mission_start_switches_session_to_match() -> void:
     tree.paused = false
 
 
+## Without a map there is no match: the running one, or the menu, stays.
+func test_a_refused_map_starts_no_match() -> void:
+    if not _guard():
+        return
+    var path := "user://test_refused_map.json"
+    var ctx := _setup()
+    var shell := _StubSessionShell.new()
+    shell.name = "SessionShell"
+    (ctx["root"] as Node).add_child(shell)
+    var mission := Mission.new()
+    mission.id = "refused"
+    mission.map_path = path
+    for text: String in ['{"grid_cells": [513, 20]}', "[]", "{", ""]:
+        var file := FileAccess.open(path, FileAccess.WRITE)
+        file.store_string(text)
+        file.close()
+        TestHelper.assert_true(_boot(ctx, mission) == null, "'%s': no World" % text)
+        TestHelper.assert_true(not shell.match_requested, "the menu stays")
+        TestHelper.assert_true(_gc.current_mission == null, "no mission is active")
+    DirAccess.remove_absolute(path)
+    TestHelper.assert_true(_boot(ctx, mission) == null, "a missing file: no World")
+    mission.map_path = CREDITS_MAP_PATH
+    TestHelper.assert_true(_boot(ctx, mission) != null, "a good map starts")
+    TestHelper.assert_true(shell.match_requested, "with the match screen")
+    _teardown(ctx)
+
+
+func test_players_with_wrong_types_are_skipped() -> void:
+    if not _guard():
+        return
+    var path := "user://test_wrong_players.json"
+    var ctx := _setup()
+    var mission := Mission.new()
+    mission.id = "wrong_players"
+    mission.map_path = path
+    var good := {
+        "player_id": 0,
+        "starting_credits": 200,
+        "color": ["red", 1, 1, 1],
+        "starting_units": [3, null, {}, "GDI_LIGHT_INFANTRY"],
+    }
+    var wrong := [3, null, "text", good.merged({"player_id": []}, true)]
+    wrong.append(good.merged({"display_name": 5}, true))
+    wrong.append(good.merged({"is_bot": "no"}, true))
+    for players: Variant in [3, "text", null, {"a": 1}, wrong, wrong + [good]]:
+        var file := FileAccess.open(path, FileAccess.WRITE)
+        file.store_string(JSON.stringify({"grid_cells": [20, 20], "players": players}))
+        file.close()
+        for child in (ctx["gameplay"] as Node).get_children():
+            child.free()
+        var map := _boot(ctx, mission)
+        TestHelper.assert_true(map != null, "the match starts")
+        var config: Node = map.get_node_or_null("MapConfig")
+        var count: int = config.players.size() if config != null else 0
+        TestHelper.assert_eq(count, int(players is Array and good in players), str(players))
+    TestHelper.assert_eq(_pm.get_player_data(0).free_credits, 200, "the good player counts")
+    DirAccess.remove_absolute(path)
+    _teardown(ctx)
+
+
 ## Booting a map that defines players materializes a MapConfig node under the
 ## MissionMap so PlayerManager can read the map's overrides.
 func test_map_config_materialized_on_boot() -> void:

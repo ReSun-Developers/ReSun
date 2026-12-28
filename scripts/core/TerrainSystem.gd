@@ -1455,22 +1455,34 @@ func export_to_json(
         file.close()
 
 
+## The content of a map file. Empty, with one message, when the file cannot be used.
+func read_map(path: String) -> Dictionary:
+    var json := JSON.new()
+    var reason := ""
+    if not FileAccess.file_exists(path):
+        reason = "there is no such file"
+    elif json.parse(FileAccess.get_file_as_string(path)) != OK:
+        reason = "line %d: %s" % [json.get_error_line(), json.get_error_message()]
+    elif not json.data is Dictionary or json.data.is_empty():
+        reason = "it holds no map"
+    elif read_grid_cells(json.data) == Vector2i.ZERO:
+        reason = (
+            "its grid_cells are %s and not [1, 1] to [%d, %d]"
+            % [str(json.data["grid_cells"]).left(40), MAX_GRID_CELLS, MAX_GRID_CELLS]
+        )
+    if reason.is_empty():
+        return json.data
+    push_error("TerrainSystem: %s is not loaded, %s" % [path, reason])
+    return {}
+
+
 ## Reads the terrain of a map file. False when the file cannot be used; the terrain is
 ## then left as it was.
 func import_from_json(path: String) -> bool:
-    var json: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-    if not json is Dictionary:
+    var data := read_map(path)
+    if data.is_empty():
         return false
-    var data: Dictionary = json
     var size := read_grid_cells(data)
-    if size == Vector2i.ZERO:
-        push_error(
-            (
-                "TerrainSystem: %s is not loaded, its grid_cells are %s and not [1, 1] to [%d, %d]"
-                % [path, str(data["grid_cells"]).left(40), MAX_GRID_CELLS, MAX_GRID_CELLS]
-            )
-        )
-        return false
 
     for key: String in _cells.keys():
         cell_changed.emit(key, {})
