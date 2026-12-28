@@ -125,8 +125,19 @@ The impact of a repair weapon SHALL add the weapon's full amount to the health o
 - **THEN** its health does not change
 
 ### Requirement: Direct hit of a beam
-`WeaponDetonation.strike(weapon, shooter, base_damage, victim)` SHALL damage one entity with the same armor, warhead, damage limits and kill credit as a detonation, without an area and without the overlays of the cell. It SHALL play one impact report when it did damage. Weapons that hit everybody on their way SHALL use it for each victim.
+`WeaponDetonation.strike(weapon, shooter, base_damage, victim)` SHALL damage one entity with the same armor, warhead, damage limits and kill credit as a detonation, without an area and without the overlays of the cell. It SHALL play one impact report when it did damage. Railguns SHALL use it for each victim. Weapons that hurt again and again SHALL use `WeaponDetonation.scorch(weapon, shooter, victim)`, which does the same with `ambient_damage`, but plays no impact report.
 
 #### Scenario: Several victims
 - **WHEN** a beam strikes two entities of different armor
 - **THEN** each takes the damage for its own armor, and both kills go to the shooter
+
+### Requirement: Immune to the own kind
+An entity with `type_immune` SHALL take no damage from a shooter with the same entity id and the same player, whatever the weapon. The Disruptor and the Devil's Tongue SHALL have it.
+
+#### Scenario: Two Disruptors of one player
+- **WHEN** a Disruptor stands below the wave of another one of the same player
+- **THEN** it takes no damage
+
+#### Scenario: Disruptor of another player
+- **WHEN** the two belong to different players
+- **THEN** it is hurt

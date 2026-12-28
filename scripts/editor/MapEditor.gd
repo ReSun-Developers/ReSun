@@ -378,7 +378,7 @@ func _show_new_map_dialog() -> void:
     vbox.add_child(width_label)
     var width_spin := SpinBox.new()
     width_spin.min_value = 20.0
-    width_spin.max_value = 512.0
+    width_spin.max_value = TerrainSystem.MAX_GRID_CELLS
     width_spin.step = 1.0
     width_spin.value = 50.0
     width_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -389,7 +389,7 @@ func _show_new_map_dialog() -> void:
     vbox.add_child(height_label)
     var height_spin := SpinBox.new()
     height_spin.min_value = 20.0
-    height_spin.max_value = 512.0
+    height_spin.max_value = TerrainSystem.MAX_GRID_CELLS
     height_spin.step = 1.0
     height_spin.value = 50.0
     height_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -563,7 +563,7 @@ func _show_map_settings_dialog() -> void:
     vbox.add_child(width_label)
     var width_spin := SpinBox.new()
     width_spin.min_value = 20.0
-    width_spin.max_value = 512.0
+    width_spin.max_value = TerrainSystem.MAX_GRID_CELLS
     width_spin.step = 1.0
     width_spin.value = float(TerrainSystem.grid_cells.x)
     width_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -574,7 +574,7 @@ func _show_map_settings_dialog() -> void:
     vbox.add_child(height_label)
     var height_spin := SpinBox.new()
     height_spin.min_value = 20.0
-    height_spin.max_value = 512.0
+    height_spin.max_value = TerrainSystem.MAX_GRID_CELLS
     height_spin.step = 1.0
     height_spin.value = float(TerrainSystem.grid_cells.y)
     height_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL

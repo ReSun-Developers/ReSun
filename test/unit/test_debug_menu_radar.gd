@@ -1,7 +1,7 @@
 extends Node
 
 # DebugMenu radar override tests — the Force radar online cheat drives
-# RadarSystem.force_online and resets with the scene.
+# RadarSystem.force_online, and a new menu shows what is on.
 
 const DEBUG_MENU_SCENE: PackedScene = preload("res://scenes/ui/DebugMenu.tscn")
 
@@ -13,40 +13,29 @@ func _make_menu() -> DebugMenu:
     return menu
 
 
-func test_force_radar_toggle_sets_system_and_reset_clears():
-    var tree: SceneTree = Engine.get_main_loop() as SceneTree
-    var system := tree.root.get_node_or_null("RadarSystem")
-    if system == null:
-        TestHelper.fail("RadarSystem autoload missing")
-        return
-    system.force_online = false
+func test_force_radar_toggle_sets_system_and_new_menu_shows_it() -> void:
+    RadarSystem.force_online = false
     var menu := _make_menu()
+    TestHelper.assert_true(not menu.cb_force_radar.button_pressed, "fixture: it is off")
     menu.cb_force_radar.button_pressed = true
-    TestHelper.assert_true(system.force_online, "checkbox enables the radar override")
-    menu.reset_state()
-    TestHelper.assert_true(not system.force_online, "scene reset clears the radar override")
-    TestHelper.assert_true(
-        not menu.cb_force_radar.button_pressed, "scene reset unchecks the checkbox"
-    )
+    TestHelper.assert_true(RadarSystem.force_online, "checkbox enables the radar override")
     menu.free()
-    system.force_online = false
+    menu = _make_menu()
+    TestHelper.assert_true(menu.cb_force_radar.button_pressed, "the next menu shows it as on")
+    menu.cb_force_radar.button_pressed = false
+    TestHelper.assert_true(not RadarSystem.force_online, "checkbox ends the radar override")
+    menu.free()
 
 
-## A closed session leaves its menu detached until the frame ends. The next map
-## loads in that same frame and must not reach the old menu.
-func test_detached_menu_ignores_a_new_map():
-    var tree: SceneTree = Engine.get_main_loop() as SceneTree
+## The menu used to reset itself for every node whose name starts with "Map". That was the
+## MapConfig of a map with players, so its cheats went off and those of other maps did not.
+func test_map_nodes_change_no_toggle() -> void:
     var menu := _make_menu()
+    menu.cb_no_cost.button_pressed = true
     var map := Node.new()
-    map.name = "MapUnderTest"
-    menu.cb_no_cost.button_pressed = true
-    tree.root.add_child(map)
-    TestHelper.assert_true(not menu.cb_no_cost.button_pressed, "a new map resets a mounted menu")
-
-    tree.root.remove_child(map)
-    tree.root.remove_child(menu)
-    menu.cb_no_cost.button_pressed = true
-    tree.root.add_child(map)
-    TestHelper.assert_true(menu.cb_no_cost.button_pressed, "a detached menu is left alone")
+    map.name = "MapConfig"
+    (Engine.get_main_loop() as SceneTree).root.add_child(map)
+    TestHelper.assert_true(menu.cb_no_cost.button_pressed, "the box stays checked")
+    TestHelper.assert_true(Cheats.no_cost, "and the cheat stays on")
     menu.free()
     map.free()

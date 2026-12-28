@@ -41,7 +41,7 @@ func _map(extra: Dictionary = {}) -> Dictionary:
         "grid_cells": [20, 20],
         "map_size": [20, 20],
         "vertices": {},
-        "cells": {},
+        "cells": {"20,20": {"height": 9, "type": "clear"}},
         "entities": [],
         "start_locations": [],
         "visible_bounds": [5, 5, 4, 4],
@@ -165,12 +165,57 @@ func test_nothing_gets_into_a_new_map() -> void:
     _teardown()
 
 
-func test_nothing_is_left_after_a_failed_load() -> void:
+## Half of the open map would be worse than none: its terrain cannot be taken away with it.
+func test_a_refused_file_leaves_the_open_map_alone() -> void:
+    _setup()
+    var entities := [
+        {"id": "TANK_OF_A_MOD", "cell": "20,20"}, {"id": "GDI_LIGHT_INFANTRY", "cell": "21,20"}
+    ]
+    var start := {"player_id": 1, "cell": "15,15"}
+    _load(
+        _map(
+            {
+                "rules": RULES,
+                "entities": entities,
+                "start_locations": [start],
+                "vertices": {"20,20": 1},
+            }
+        )
+    )
+    var before := _save()
+    TestHelper.assert_eq((before["entities"] as Array).size(), 2, "the entities are on the map")
+    TestHelper.assert_eq((before["start_locations"] as Array).size(), 1, "and the start")
+    var closed := [0]
+    _editor._save_load.map_closing.connect(func() -> void: closed[0] += 1)
+    _editor._save_load._on_load_file_selected("user://no_such_map.json")
+    TestHelper.assert_eq(_save(), before, "after a missing file")
+    _load(_map({"other": 1, "entities": [entities[0]], "grid_cells": [513, 20]}), OTHER)
+    TestHelper.assert_eq(_save(), before, "after a map that is too large")
+    TestHelper.assert_eq(closed[0], 0, "the map was never closed")
+    _load(_map({"other": 1}), OTHER)
+    TestHelper.assert_true(_save().has("other"), "a good map replaces it")
+    TestHelper.assert_eq(closed[0], 1, "and closes it")
+    _teardown()
+
+
+func test_an_entity_that_cannot_be_read_is_saved_unchanged() -> void:
+    _setup()
+    var broken := {"id": "GDI_LIGHT_INFANTRY", "cell": "20,20", "player_id": "GDI"}
+    _load(_map({"entities": [broken], "start_locations": [3, {"player_id": 1, "cell": [2]}]}))
+    TestHelper.assert_eq(_editor._painted_entities.size(), 0, "it is not on the map")
+    var saved := _save()
+    TestHelper.assert_eq(saved["entities"], [broken], "it is still in the file")
+    TestHelper.assert_eq(saved["start_locations"], [], "the wrong starts are not")
+    _teardown()
+
+
+func test_the_cells_of_an_old_map_are_not_saved() -> void:
     _setup()
     _load(_map({"rules": RULES}))
-    TestHelper.assert_true(_save().has("rules"), "the key is in the loaded map")
-    _editor._save_load._on_load_file_selected("user://no_such_map.json")
-    TestHelper.assert_true(not _save().has("rules"), "the key is gone with its map")
+    var saved := _save()
+    TestHelper.assert_true(not saved.has("cells"), "the block is gone")
+    TestHelper.assert_eq(_ts.get_cell(CELL)["height"], 0, "and it changed nothing")
+    TestHelper.assert_true(saved.has("rules"), "the rest of the map is there")
     _teardown()
 
 
@@ -208,7 +253,6 @@ func test_keys_of_the_editor_come_from_the_editor() -> void:
     TestHelper.assert_eq(saved["visible_bounds"], [7.0, 5.0, 4.0, 4.0], "visible bounds")
     TestHelper.assert_eq(saved["start_locations"], [], "start locations")
     TestHelper.assert_eq(saved["entities"], [], "entities")
-    TestHelper.assert_eq((saved["cells"] as Dictionary).size(), 800, "cells of a 20x20 map")
     _teardown()
 
 

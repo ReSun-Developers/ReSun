@@ -11,7 +11,7 @@ static var no_cost: bool = false
 static var place_anywhere: bool = false
 
 
-## Clears every cheat flag. Called on scene reset and before each test.
+## Clears every cheat flag. Called before each test; a new match keeps the flags.
 static func reset() -> void:
     no_prereqs = false
     no_build_time = false

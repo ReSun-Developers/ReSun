@@ -4,7 +4,7 @@ render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shado
 // One beam of BeamRenderer: a camera-facing strip with a thin hot core in a soft glow.
 // The instance transform holds the beam: origin = start, z axis = start to end.
 // COLOR = core colour, a = strength. INSTANCE_CUSTOM = glow colour, a = half width.
-// The x axis holds the style, the y axis the radius, turn and first angle of a spiral.
+// The x axis holds the style. The y axis holds the radius, turn and first angle of a spiral.
 
 // Half width of the core, as a part of the half width of the beam.
 uniform float core_part = 0.10;
@@ -51,7 +51,9 @@ void vertex() {
 
     style = int(MODEL_MATRIX[0].x + 0.5);
     spiral = MODEL_MATRIX[1].xyz;
-    spiral.x = max(spiral.x, pixel * min_spiral_pixels) + spiral_spread * (1.0 - COLOR.a);
+    if (style == 1) {
+        spiral.x = max(spiral.x, pixel * min_spiral_pixels) + spiral_spread * (1.0 - COLOR.a);
+    }
     core_color = COLOR.rgb;
     glow_color = vec4(INSTANCE_CUSTOM.rgb, COLOR.a);
     core_width = max(INSTANCE_CUSTOM.a * core_part, pixel * min_core_pixels);

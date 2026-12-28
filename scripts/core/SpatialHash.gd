@@ -625,13 +625,13 @@ func get_cell_victims(cell: Vector2i, height: float, shooter: Node3D) -> Array[N
         if not is_instance_valid(node) or node == shooter:
             continue
         if entry["entity_type"] == EntityData.EntityType.BUILDING:
-            if _is_alive(node):
+            if HealthComponent.is_alive(node):
                 victims.append(node)
             continue
         if not StatsComponent.is_unit_type(entry["entity_type"]):
             continue
         var above: float = height - node.global_position.y
-        if above < -REACH_UP or above > REACH_DOWN or not _is_alive(node):
+        if above < -REACH_UP or above > REACH_DOWN or not HealthComponent.is_alive(node):
             continue
         var mc: Variant = entry["mc"]
         if is_instance_valid(mc) and mc.is_underground():
@@ -639,19 +639,9 @@ func get_cell_victims(cell: Vector2i, height: float, shooter: Node3D) -> Array[N
         victims.append(node)
     # A structure is in the grid only at its centre cell.
     var building: Variant = _building_cells.get(key)
-    if (
-        is_instance_valid(building)
-        and building != shooter
-        and not victims.has(building)
-        and _is_alive(building)
-    ):
+    if HealthComponent.is_alive(building) and building != shooter and not victims.has(building):
         victims.append(building)
     return victims
-
-
-static func _is_alive(node: Node3D) -> bool:
-    var health := node.get_node_or_null("HealthComponent") as HealthComponent
-    return health != null and health.current_health > 0
 
 
 ## Overlays in `cell` a warhead may damage: a destructible LOW normal bridge
