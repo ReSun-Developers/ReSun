@@ -1,0 +1,12 @@
+id = "gdi01"
+display_name = "Reinforce Phoenix Base"
+map_path = "res://games/ts/maps/gdi01.json"
+player_house = "GDI"
+starting_credits = 5000
+briefing = """
+Commander, Nod forces have overrun our forward positions around Phoenix Base.
+Reinforce the base and repel the assault before the defenses collapse.
+
+Establish your construction yard, rebuild the perimeter, and push the Brotherhood back.
+
+(Placeholder briefing - final script pending.)"""

@@ -1,0 +1,4 @@
+id = "alpha"
+display_name = "Alpha Campaign"
+faction_id = "GDI"
+missions = ["alpha01"]

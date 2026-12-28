@@ -7,7 +7,6 @@ extends Node
 
 const MISSION_MAP_SCENE: PackedScene = preload("res://scenes/maps/MissionMap.tscn")
 const MISSION_BOOT_SCRIPT: GDScript = preload("res://scripts/maps/MissionBoot.gd")
-const GDI01_MISSION_PATH: String = "res://games/ts/missions/gdi01.tres"
 const GDI01_MAP_PATH: String = "res://games/ts/maps/gdi01.json"
 const MISSING_MAP_PATH: String = "res://games/ts/maps/does_not_exist.json"
 const CREDITS_MAP_PATH: String = "res://test/fixtures/maps/mission_map_credits.json"
@@ -76,7 +75,7 @@ func _teardown(ctx: Dictionary) -> void:
 
 
 func _gdi01() -> Mission:
-    var base := load(GDI01_MISSION_PATH) as Mission
+    var base := CampaignCatalog.get_mission("gdi01")
     return base.duplicate() as Mission if base else null
 
 

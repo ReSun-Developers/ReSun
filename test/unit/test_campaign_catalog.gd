@@ -10,6 +10,7 @@ const MISSION_FIXTURE: String = "res://test/fixtures/campaigns/missions/"
 const CAMPAIGN_OVERRIDE: String = "res://test/fixtures/campaigns_override/campaigns/"
 const MISSION_OVERRIDE: String = "res://test/fixtures/campaigns_override/missions/"
 const MISSING_FIXTURE: String = "res://test/fixtures/does_not_exist/"
+const SCRATCH: String = "user://campaign_catalog_test/"
 
 var _gc: Node = null
 var _cc: Node = null
@@ -173,3 +174,90 @@ func test_empty_catalog_lists_nothing() -> void:
     TestHelper.assert_eq(campaigns.size(), 0, "empty catalog has no campaigns")
     TestHelper.assert_true(_cc.get_campaign("gdi") == null, "empty catalog has no lookups")
     TestHelper.restore_game_context(_gc, snap)
+
+
+func test_broken_files_are_skipped_with_one_message_each() -> void:
+    if not _guard():
+        return
+    var snap := TestHelper.snapshot_game_context(_gc)
+    var files := {
+        "a_syntax.toml": 'id = "syntax"\nbriefing = "never closed\nmap_path = ""\n',
+        "b_no_id.toml": 'display_name = "Nobody"\n',
+        "c_fields.toml":
+        (
+            'id = "fields"\ndisplay_nam = "Typo"\nstarting_credits = "many"\n'
+            + 'show_briefing = false\ntriggers = ["none"]\n'
+        ),
+        "d_good.toml": '\ufeffid = "good"\nstarting_credits = 12\n',
+    }
+    DirAccess.make_dir_recursive_absolute(SCRATCH)
+    for file_name: String in files:
+        var file := FileAccess.open(SCRATCH + file_name, FileAccess.WRITE)
+        file.store_string(files[file_name])
+        file.close()
+    var latin := FileAccess.open(SCRATCH + "e_latin.toml", FileAccess.WRITE)
+    latin.store_buffer('id = "caf'.to_utf8_buffer() + PackedByteArray([0xE9, 0x22, 0x0A]))
+    latin.close()
+    var warnings := TestHelper.WarningLog.new("CampaignCatalog")
+    _cc.reset_content()
+    OS.add_logger(warnings)
+    _cc.register_data_set(CAMPAIGN_FIXTURE, SCRATCH)
+    OS.remove_logger(warnings)
+    for file_name in DirAccess.get_files_at(SCRATCH):
+        DirAccess.remove_absolute(SCRATCH + file_name)
+    DirAccess.remove_absolute(SCRATCH)
+
+    TestHelper.assert_eq(warnings.texts.size(), 6, "one message per problem")
+    var mission_warnings := "\n".join(warnings.texts)
+    for part: String in [
+        SCRATCH + "a_syntax.toml, line 2, column 25: ",
+        SCRATCH + "b_no_id.toml: skipped, it has no id",
+        SCRATCH + 'c_fields.toml: display_nam: unknown field, did you mean "display_name"?',
+        SCRATCH + 'c_fields.toml: starting_credits: expected a whole number, got "many"',
+        SCRATCH + 'c_fields.toml: triggers: expected a list of tables, got ["none"]',
+        SCRATCH + "e_latin.toml: the text is not encoded as UTF-8",
+    ]:
+        TestHelper.assert_true(mission_warnings.contains(part), "message: " + part)
+    TestHelper.assert_true(_cc.get_mission("syntax") == null, "a broken file gives no mission")
+    var partly: Mission = _cc.get_mission("fields")
+    TestHelper.assert_true(partly != null, "a mission with a wrong value is kept")
+    if partly:
+        TestHelper.assert_eq(partly.show_briefing, false, "its right values are used")
+        TestHelper.assert_eq(partly.starting_credits, -1, "the wrong one keeps its default")
+    var good: Mission = _cc.get_mission("good")
+    TestHelper.assert_true(good != null, "broken files do not stop the others")
+    if good:
+        TestHelper.assert_eq(good.starting_credits, 12, "its values are read")
+    TestHelper.restore_game_context(_gc, snap)
+
+
+func test_resource_among_the_missions_is_not_loaded() -> void:
+    if not _guard():
+        return
+    var snap := TestHelper.snapshot_game_context(_gc)
+    DirAccess.make_dir_recursive_absolute(SCRATCH)
+    var mission := Mission.new()
+    mission.id = "from_a_resource"
+    for extension: String in ["tres", "res"]:
+        ResourceSaver.save(mission, SCRATCH + "mission." + extension)
+    TestHelper.assert_eq(DirAccess.get_files_at(SCRATCH).size(), 2, "fixture: files are there")
+    _cc.reset_content()
+    _cc.register_data_set(SCRATCH, SCRATCH)
+    TestHelper.assert_eq(_cc._missions, {}, "only .toml files are read")
+    TestHelper.assert_eq(
+        ResourceLoader.has_cached(SCRATCH + "mission.tres"), false, "the file was not loaded"
+    )
+    for file_name in DirAccess.get_files_at(SCRATCH):
+        DirAccess.remove_absolute(SCRATCH + file_name)
+    DirAccess.remove_absolute(SCRATCH)
+    TestHelper.restore_game_context(_gc, snap)
+
+
+func test_deep_nesting_is_an_error() -> void:
+    for text: String in ["x = " + "[".repeat(5000), "x = " + "{a=".repeat(5000), "a.".repeat(5000)]:
+        var errors: Array[String] = []
+        TestHelper.assert_true(TOML.parse_string(text, errors) == null, "refused")
+        TestHelper.assert_true(not errors.is_empty(), "with a message: " + text.left(10))
+    TestHelper.assert_eq(
+        TOML.parse_string("x = " + "[".repeat(60) + "]".repeat(60)).size(), 1, "60 levels are fine"
+    )

@@ -56,8 +56,8 @@ const REPLACEMENT_CHARACTER_CODE := 0xFFFD
 var _source: String
 ## Token Array built during tokenization.
 var _tokens: Array[TOMLToken]
-## If [code]true[/code], the lexer reported an error during tokenization.
-var _had_error: bool = false
+## Everything the lexer complained about during tokenization, with line and column.
+var errors: Array[String] = []
 
 ## Start position on [member _source] for the next token.
 var _start: int
@@ -88,7 +88,7 @@ var _tokenization_context_stack: Array[TokenizationContext]
 func tokenize(source_text: String) -> Array[TOMLToken]:
 	_source = source_text
 	_tokens.clear()
-	_had_error = false
+	errors.clear()
 	
 	_current = 0
 	_line = 1
@@ -110,13 +110,12 @@ func tokenize(source_text: String) -> Array[TOMLToken]:
 
 ## Returns [code]true[/code] if the lexer reported an error during tokenization.
 func had_error() -> bool:
-	return _had_error
+	return not errors.is_empty()
 
 
 ## Reports a lexer error.
 func _error(line: int, column: int, msg: String) -> void:
-	push_error("TOML Lexer Error at (%d, %d): %s" % [line, column, msg])
-	_had_error = true
+	errors.append("line %d, column %d: %s" % [line, column, msg])
 
 
 #region Source navigation

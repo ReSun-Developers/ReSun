@@ -10,6 +10,9 @@ enum ParserContext {
 const TOMLLexer = preload("uid://cangnbsyvnbnj")
 const TOMLToken = TOMLLexer.TOMLToken
 
+## Levels that arrays, inline tables and dotted keys may be nested.
+const MAX_DEPTH := 64
+
 const VALID_VALUE_TOKENS: Array[TOMLToken.Type] = [
 	TOMLToken.Type.BASIC_STRING,
 	TOMLToken.Type.MULTILINE_BASIC_STRING,
@@ -25,11 +28,13 @@ const VALID_VALUE_TOKENS: Array[TOMLToken.Type] = [
 #region Members
 ## Tokens input Array.
 var _tokens: Array[TOMLToken]
-## If [code]true[/code], the parser reported an error during parsing.
-var _had_error: bool
+## Everything the parser complained about during parsing, with line and column.
+var errors: Array[String] = []
 
 ## Current token position on [member _tokens]
 var _current: int
+## Arrays and inline tables around the current token.
+var _depth: int
 ## The complete table representing the whole TOML parsed document.
 var _toml_root: TOMLTable
 ## Current TOML table that is being parsed. Updated after a table header.
@@ -42,28 +47,28 @@ var _current_table: TOMLTable
 ## Use [method had_error] to check for errors after parsing.
 func parse(p_tokens: Array[TOMLToken]) -> Dictionary[Variant, Variant]:
 	_tokens = p_tokens
-	_had_error = false
+	errors.clear()
 	
 	_current = 0
+	_depth = 0
 	_toml_root = TOMLTable.new(true, true)
 	_current_table = _toml_root
 	
 	_parse_toml()
 	
-	if _had_error:
+	if had_error():
 		return {}
 	return _toml_root.get_content()
 
 
 ## Returns [code]true[/code] if the parser reported an error during parsing.
 func had_error() -> bool:
-	return _had_error
+	return not errors.is_empty()
 
 
 ## Reports a parser error.
 func _error(line: int, column: int, msg: String) -> void:
-	push_error("TOML Parser error at (%d:%d): %s" % [line, column, msg])
-	_had_error = true
+	errors.append("line %d, column %d: %s" % [line, column, msg])
 
 
 #region Token navigation
@@ -283,6 +288,19 @@ func _parse_inline_table() -> Dictionary[Variant, Variant]:
 ## Parses any valid TOML value and returns it.
 ## Returns [code]null[/code] on error.
 func _parse_value() -> Variant:
+	# Validation: Nesting. The rest of the file is skipped, or every open level reports it again
+	if _depth >= MAX_DEPTH:
+		_error(_peek().line, _peek().column, "Nested deeper than %d levels." % MAX_DEPTH)
+		_current = _tokens.size() - 1
+		return null
+	
+	_depth += 1
+	var value: Variant = _parse_nested_value()
+	_depth -= 1
+	return value
+
+
+func _parse_nested_value() -> Variant:
 	# Check for Inline Table
 	if _check(TOMLToken.Type.L_BRACE):
 		var r: Dictionary[Variant, Variant] = _parse_inline_table()
@@ -327,6 +345,11 @@ func _parse_key_components() -> Array[StringName]:
 	# Validation: Key paths can't have a trailing dot
 	if has_trailing_dot:
 		_error(_peek().line, _peek().column, "Invalid trailing dot in key.")
+		return []
+	
+	# Validation: Nesting
+	if keys.size() > MAX_DEPTH:
+		_error(_peek().line, _peek().column, "Nested deeper than %d levels." % MAX_DEPTH)
 		return []
 	
 	return keys
@@ -532,7 +555,7 @@ func _parse_toml() -> void:
 		# Validation: New line after previous statement
 		if newline_expected and not _is_at_end():
 			if not _match(TOMLToken.Type.NEWLINE):
-				if not _had_error:
+				if not had_error():
 					_error(_peek().line, _peek().column, "Expected end of line after statement.")
 				_synchronize()
 		

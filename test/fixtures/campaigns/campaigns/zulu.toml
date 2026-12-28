@@ -1,0 +1,4 @@
+id = "zulu"
+display_name = "Zulu Campaign"
+faction_id = "Nod"
+missions = []

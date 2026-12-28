@@ -16,17 +16,19 @@ var data: Dictionary[Variant, Variant] = {}
 
 
 ## Attempts to parse the provided [param toml_string] and returns a [code]Dictionary[Variant, Variant][/code]
-## on success. Returns [code]null[/code] if parsing failed.
-static func parse_string(toml_string: String) -> Variant:
+## on success. Returns [code]null[/code] if parsing failed, and adds what is wrong to [param errors].
+static func parse_string(toml_string: String, errors: Array[String] = []) -> Variant:
 	var lexer := TOMLLexer.new()
 	var parser := TOMLParser.new()
 	
 	var tokens: Array[TOMLLexer.TOMLToken] = lexer.tokenize(toml_string)
 	if lexer.had_error():
+		errors.append_array(lexer.errors)
 		return null
 	
 	var result: Dictionary[Variant, Variant] = parser.parse(tokens)
 	if parser.had_error():
+		errors.append_array(parser.errors)
 		return null
 	
 	return result
