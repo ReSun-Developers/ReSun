@@ -454,7 +454,9 @@ func _fire(id: String, rt: Dictionary, def: Dictionary) -> void:
     else:
         rt["latched"].clear()
         rt["marked"].clear()
-        _schedule_time_trigger(id)
+        # A countdown is looked at in the tick after its deadline. Without this one tick less,
+        # each repetition would be late by one more tick.
+        _schedule_time_trigger(id, 1)
 
 
 ## Semi-persistent tags fire only on the last remaining holder. Returns true when
@@ -683,8 +685,9 @@ func _schedule_time_events() -> void:
 
 
 ## Schedules one trigger's elapsed-time countdowns, one deadline per TIME event
-## keyed by event index. Called on arm, enable and after a persistent fire.
-func _schedule_time_trigger(id: String) -> void:
+## keyed by event index. Called on arm, enable and after a persistent fire. The deadlines come
+## `ticks_earlier`.
+func _schedule_time_trigger(id: String, ticks_earlier: int = 0) -> void:
     if not _rt.has(id) or bool(_rt[id]["destroyed"]) or not bool(_rt[id]["enabled"]):
         return
     var events: Array = _defs[id]["events"]
@@ -694,7 +697,10 @@ func _schedule_time_trigger(id: String) -> void:
             continue
         ready[i] = false
         var seconds: int = maxi(int((events[i]["params"] as Array)[0]), 0)
-        MatchClock.schedule("time:%s:%d" % [id, i], seconds * MatchClock.TICKS_PER_SECOND)
+        var ticks := seconds * MatchClock.TICKS_PER_SECOND - ticks_earlier
+        MatchClock.schedule("time:%s:%d" % [id, i], ticks)
+        # Its time is not over any more, so the end of the countdown is a rising edge again.
+        _rt[id]["was_ready"] = false
     _time_ready[id] = ready
 
 
