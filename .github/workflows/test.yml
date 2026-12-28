@@ -30,6 +30,7 @@ jobs:
               - 'shaders/**'
               - 'test/**'
               - 'project.godot'
+              - 'export_presets.cfg'
               - '.github/workflows/test.yml'
 
   lint:
