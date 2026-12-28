@@ -32,6 +32,10 @@ func _on_mission_started(mission: Mission) -> void:
         push_error("MissionBoot: no Gameplay node; cannot load mission '%s'" % mission.id)
         return
     var map: Node = MISSION_MAP_SCENE.instantiate()
+    # What the player was about to do in the old match ends with it.
+    OrderSystem.cancel()
+    EntityPlacer.exit_placing_mode()
+    SelectionManager.deselect_all()
     # The new map's buildings register on load; clear the previous match's
     # registry and prerequisite counts first so they do not accumulate. Its
     # production ends here too, before its factories leave with their World.
