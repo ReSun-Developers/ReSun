@@ -287,3 +287,15 @@ func test_entities_that_share_a_cell_survive() -> void:
     TestHelper.assert_eq(_shown_cells(), [] as Array[Vector2i], "a new map shows none of them")
     TestHelper.assert_eq(_save()["entities"], [], "a new map has none of them")
     _teardown()
+
+
+func test_loading_a_map_ends_the_selection() -> void:
+    _setup()
+    _load(_map({"entities": [{"id": "GDI_LIGHT_INFANTRY", "cell": "20,20"}]}))
+    var node: Node = _editor._painted_entities["20,20"]["node"]
+    _editor._entity_selector.select_component(node.get_node("EditorSelectComponent"))
+    TestHelper.assert_true(_editor._entity_properties.visible, "the entity is selected")
+    _load(_map(), OTHER)
+    TestHelper.assert_true(not _editor._entity_properties.visible, "its panel is closed")
+    TestHelper.assert_eq(_editor._entity_selector._selected_components.size(), 0, "none selected")
+    _teardown()

@@ -1,5 +1,8 @@
 extends Node
 
+## The open map is about to go away, its entities are still valid.
+signal map_closing
+
 ## Above this a float no longer holds every whole number.
 const MAX_EXACT_INT: float = 9007199254740992.0
 
@@ -108,6 +111,7 @@ func _read_map(path: String) -> Dictionary:
 
 ## Forgets the open map: its entities and what was kept from its file.
 func clear_map() -> void:
+    map_closing.emit()
     for entry: Dictionary in editor._painted_entities.values() + _other_entities:
         var node := entry.get("node") as Node3D
         if is_instance_valid(node):
