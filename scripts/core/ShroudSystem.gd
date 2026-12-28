@@ -480,6 +480,15 @@ func get_cell_effective_state(local_player: int, idx: int) -> int:
     return state
 
 
+## Cells of the player's team that changed since the last `state_changed`.
+func get_unresolved_cells(player_id: int) -> PackedInt32Array:
+    var cells := PackedInt32Array()
+    for pid in _allied_player_ids(player_id):
+        if _states.has(pid):
+            cells.append_array(PackedInt32Array(_states[pid]["dirty"]))
+    return cells
+
+
 # ========================================
 # Exploration (triggers / reveals)
 # ========================================

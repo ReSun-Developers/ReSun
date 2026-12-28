@@ -2,8 +2,8 @@ class_name Minimap extends Control
 
 ## Gameplay minimap: a 2D top-down bake of the diamond terrain grid, composed
 ## with the local player's fog state, resource/overlay objects, entities, and the
-## gameplay camera footprint. Terrain is baked once per grid; overlays and fog
-## refresh at a low fixed rate.
+## gameplay camera footprint. Terrain is baked once per grid; fog follows the cells
+## that change; overlays refresh at a low fixed rate.
 
 const STATE_SHROUD: int = 0
 const STATE_FOG: int = 1
@@ -45,8 +45,17 @@ var _map_cells: Vector2i = Vector2i.ZERO
 ## transform, clicks, and the baked crop all agree.
 var _play_insets: Vector4i = Vector4i.ZERO
 var _terrain: PackedByteArray = PackedByteArray()
+## Shroud state per cell for the local player's team, kept up to date by
+## `ShroudSystem.state_changed`.
+var _states: PackedByteArray = PackedByteArray()
+## `_terrain` under the shroud and fog of `_states`.
+var _ground: PackedByteArray = PackedByteArray()
+## What `_ground` was painted for; other values need every cell painted again.
+var _shroud_on: bool = false
+var _fog_on: bool = false
+var _team: Array[PlayerData] = []
+## `_ground` with the entity dots.
 var _working: PackedByteArray = PackedByteArray()
-var _image: Image = null
 var _texture: ImageTexture = null
 var _refresh_accum: float = 0.0
 var _terrain_pending: bool = false
@@ -78,6 +87,7 @@ func _ready() -> void:
     _radar_system.radar_availability_changed.connect(_on_radar_availability_changed)
     TerrainSystem.grid_initialized.connect(_on_grid_initialized)
     TerrainSystem.land_type_changed.connect(_on_land_type_changed)
+    ShroudSystem.state_changed.connect(_on_shroud_changed)
     if TerrainSystem.grid_cells != Vector2i.ZERO:
         _schedule_terrain_bake()
 
@@ -86,6 +96,7 @@ func _exit_tree() -> void:
     if TerrainSystem.grid_initialized.is_connected(_on_grid_initialized):
         TerrainSystem.grid_initialized.disconnect(_on_grid_initialized)
         TerrainSystem.land_type_changed.disconnect(_on_land_type_changed)
+        ShroudSystem.state_changed.disconnect(_on_shroud_changed)
     if (
         _radar_system
         and is_instance_valid(_radar_system)
@@ -312,6 +323,8 @@ func _on_grid_initialized() -> void:
 func _on_land_type_changed(cell: Vector2i) -> void:
     if not _terrain_pending and not _terrain.is_empty():
         _bake_cell(cell)
+        if CellUtil.is_in_diamond(cell, _map_cells):
+            _paint_ground_cell(cell_to_index(cell, _grid_size.x))
 
 
 func _schedule_terrain_bake() -> void:
@@ -412,9 +425,9 @@ func _bake_terrain() -> void:
     for y in dims.y:
         for x in dims.x:
             _bake_cell(Vector2i(x, y))
-    _working = _terrain.duplicate()
-    _image = Image.create_from_data(dims.x, dims.y, false, Image.FORMAT_RGBA8, _working)
-    _texture = ImageTexture.create_from_image(_image)
+    _paint_ground()
+    _texture = null
+    _refresh()
 
 
 ## Writes the terrain colour of one cell. Crops the permanently-shrouded rim: only
@@ -476,38 +489,67 @@ static func _write_rgba(buffer: PackedByteArray, base: int, color: Color) -> voi
 func _refresh() -> void:
     if not _radar_online:
         return
-    if _terrain.is_empty() or _grid_size == Vector2i.ZERO:
+    if _terrain_pending or _terrain.is_empty():
         return
-    _working = _terrain.duplicate()
-    var shroud_on := ShroudSystem.is_shroud_enabled()
-    var fog_on := ShroudSystem.is_fog_enabled()
-    var states := PackedByteArray()
-    if shroud_on or fog_on:
-        states = ShroudSystem.get_effective_state(PlayerManager.get_local_player_id())
-    _apply_fog(states, shroud_on, fog_on)
-    _stamp_overlays(shroud_on, fog_on)
-    _image = Image.create_from_data(_grid_size.x, _grid_size.y, false, Image.FORMAT_RGBA8, _working)
+    if (
+        _shroud_on != ShroudSystem.is_shroud_enabled()
+        or _fog_on != ShroudSystem.is_fog_enabled()
+        or _team != _local_team()
+    ):
+        _paint_ground()
+    # Changes that the shroud announces only with its next tick.
+    _on_shroud_changed(ShroudSystem.get_unresolved_cells(PlayerManager.get_local_player_id()))
+    _working = _ground.duplicate()
+    _stamp_overlays()
+    var image := Image.create_from_data(
+        _grid_size.x, _grid_size.y, false, Image.FORMAT_RGBA8, _working
+    )
     if _texture == null:
-        _texture = ImageTexture.create_from_image(_image)
+        _texture = ImageTexture.create_from_image(image)
     else:
-        _texture.update(_image)
+        _texture.update(image)
 
 
-func _apply_fog(states: PackedByteArray, shroud_on: bool, fog_on: bool) -> void:
-    var texels := _grid_size.x * _grid_size.y
-    for i in texels:
-        var base := i * 4
-        var state := STATE_VISIBLE
-        if not states.is_empty() and i < states.size():
-            state = states[i]
-        var factor := fog_factor(state, shroud_on, fog_on)
-        _working[base] = int(_working[base] * factor)
-        _working[base + 1] = int(_working[base + 1] * factor)
-        _working[base + 2] = int(_working[base + 2] * factor)
+func _local_team() -> Array[PlayerData]:
+    var local := PlayerManager.get_player_data(PlayerManager.get_local_player_id())
+    return PlayerManager.get_players_by_team(local.team_id)
 
 
-func _stamp_overlays(shroud_on: bool, fog_on: bool) -> void:
+func _on_shroud_changed(dirty: PackedInt32Array) -> void:
+    if _terrain_pending or _terrain.is_empty():
+        return
+    var local := PlayerManager.get_local_player_id()
+    for index in dirty:
+        var state: int = ShroudSystem.get_cell_effective_state(local, index)
+        if state != _states[index]:
+            _states[index] = state
+            _paint_ground_cell(index)
+
+
+## Paints every cell. Slow on a large map: only for a new terrain, another team or a
+## switched toggle.
+func _paint_ground() -> void:
+    _shroud_on = ShroudSystem.is_shroud_enabled()
+    _fog_on = ShroudSystem.is_fog_enabled()
+    _team = _local_team()
+    _states = ShroudSystem.get_effective_state(PlayerManager.get_local_player_id())
+    _ground = _terrain.duplicate()
+    for index in _states.size():
+        _paint_ground_cell(index)
+
+
+func _paint_ground_cell(index: int) -> void:
+    var factor := fog_factor(_states[index], _shroud_on, _fog_on)
+    var base := index * 4
+    _ground[base] = int(_terrain[base] * factor)
+    _ground[base + 1] = int(_terrain[base + 1] * factor)
+    _ground[base + 2] = int(_terrain[base + 2] * factor)
+    _ground[base + 3] = _terrain[base + 3]
+
+
+func _stamp_overlays() -> void:
     var targets := {}
+    var grid := Rect2i(Vector2i.ZERO, _grid_size)
     for group in OVERLAY_GROUPS:
         for node in get_tree().get_nodes_in_group(group):
             if not (node is Node3D):
@@ -515,13 +557,15 @@ func _stamp_overlays(shroud_on: bool, fog_on: bool) -> void:
             var world_node := node as Node3D
             var footprint := _overlay_footprint(world_node)
             var origin := CellUtil.world_to_cell_origin(world_node.global_position, footprint)
+            var state := STATE_SHROUD
+            if grid.has_point(origin):
+                state = _states[cell_to_index(origin, _grid_size.x)]
+            if fog_factor(state, _shroud_on, _fog_on) <= 0.0:
+                continue
             var color: Variant = _resolve_overlay_color(world_node)
             if color == null:
                 continue
-            var state := STATE_VISIBLE
-            if shroud_on or fog_on:
-                state = ShroudSystem.cell_state_to_local(origin)
-            var final: Color = overlay_color(color, state, shroud_on, fog_on)
+            var final: Color = overlay_color(color, state, _shroud_on, _fog_on)
             if final.a <= 0.0:
                 continue
             for index in overlay_stamp_cells(footprint, origin, _grid_size):
