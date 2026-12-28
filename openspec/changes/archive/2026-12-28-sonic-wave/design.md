@@ -27,13 +27,17 @@ OpenTS (GPL-3) was read for behaviour only; no code was taken from it. ModEnc co
 - **Immunity sits where damage is done**, in `WeaponDetonation`, as in the original. It counts for every weapon.
 - **The reach counts to the nearest wall of a structure**, like the range of the weapon. The original measures to the middle, but its range does so as well, with half the size of the structure on top. Measured from wall to middle, a shot at a war factory from its corner would end at once.
 - **No impact report.** Every victim is hit 30 times a second, and the original plays nothing for it.
-- **A rectangle that multiplies the picture.** That is what the original does to the colours. It needs no copy of the screen, and fog and smoke in the wave stay right. It needs another way of blending than the glowing beams, so waves have a second `BeamRenderer`: one more draw call for all waves. The shift by a few pixels would need the copy and is left out.
-- **Less red instead of much more green and blue.** The original stops at white. Here bright snow would go beyond it, glow, and hide the wave.
-- **Overlapping waves count once**, by the stencil buffer. In the original they add up. Five Disruptors on one target would make a glaring spot here in which nobody can see the target.
+- **A rectangle that shows the picture behind it again**, moved by the ripples and with more green and blue, as in the original. It reads the engine's copy of the screen, which is made once per frame and only while a wave can be seen. It needs another shader than the glowing beams, so waves have a second `BeamRenderer`: one more draw call for all waves.
+- **Everything transparent is drawn after the waves.** The copy holds only what is opaque, so anything transparent drawn before a wave would vanish below it. So the cells of the build grid, for example, lie on top of a wave and keep their own colours.
+- **The numbers of the original count for colours as they are shown.** The picture here is linear light before tone mapping, so the factors are raised to the power of 2.2.
+- **Red gives way where green and blue are cut off.** The original stops at white, and so does this, so that snow does not glow. But snow is almost white here by day, and only cutting off would leave no more than a trace of the wave. So where both green and blue would go beyond white, red is divided by the square root of the smaller excess. On darker ground this changes nothing.
+- **The ripples move the picture in world units to the sides of the way**, 0.18 at most, which are the 3 pixels of the original. Towards the edges of the rectangle this goes to zero, so that a unit below an edge stays in one piece. The picture is not moved where the other place is outside the screen or covered by something nearer than the wave.
+- **Overlapping waves replace each other.** Each one shows the same picture, so no spot is brighter than one wave, and five Disruptors do not hide their target. In the original they add up.
 - **The rectangle is made on the CPU**, as the pose of the instance. So a test can compare what is drawn with who is hurt.
 
 ## Deviations
 
+- In the original, the shift goes on up to the edges and looks like grain at its resolution. Here it follows the ripples and is smooth.
 - The edge that counts while the wave fades is left out. It makes a difference between directions that no player can know.
 - In the original, armor is applied to a number that all victims of a cell share, so the second one takes less. That is a bug and not copied.
 - The original cuts off fractions of damage, this project rounds them. So concrete takes 2 per tick here and 1 there (3 x 60 % = 1.8). That is the same for all weapons and not changed here.

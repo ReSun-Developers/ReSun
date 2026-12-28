@@ -306,7 +306,7 @@ are 45°-rotated rectangles, i.e. diamonds.
 | muzzle flash | One-shot effect played at a weapon's muzzle on each shot (`WeaponData.muzzle_fx`). | [combat-firing](openspec/specs/combat-firing/spec.md) |
 | beam | Straight glowing line from the muzzle to the point of impact that fades out over some logic ticks. Drawn by `BeamRenderer`; laser weapons use it (`WeaponData.is_laser`). Not the beams of a laser fence, which are part of its model. | [laser-beam](openspec/specs/laser-beam/spec.md) · scripts/core/BeamRenderer.gd |
 | railgun trail | The spiral that stays around the line of a railgun shot. The weapon fires again when it is gone (`WeaponData.rail_ticks`). | [railgun-weapon](openspec/specs/railgun-weapon/spec.md) |
-| sonic wave | The shot of a sonic weapon (Disruptor): a flat blue-green rectangle from the muzzle to the target that hurts everybody below it in every logic tick. | [sonic-weapon](openspec/specs/sonic-weapon/spec.md) · scripts/combat/SonicWave.gd |
+| sonic wave | The shot of a sonic weapon (Disruptor): a flat rectangle from the muzzle to the target that ripples the picture behind it and makes it greener and bluer. It hurts everybody below it in every logic tick. | [sonic-weapon](openspec/specs/sonic-weapon/spec.md) · scripts/combat/SonicWave.gd |
 | impact FX | One-shot effect played at the resolved impact point on each weapon detonation (`WarheadData.impact_fx`), played by `FxSystem.play_impact` behind the detonation module so it covers both projectile arrival and hitscan. | [fx-system](openspec/specs/fx-system/spec.md) |
 
 ## Data Fields (high-drift picks)

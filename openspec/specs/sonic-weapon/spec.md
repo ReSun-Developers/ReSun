@@ -66,7 +66,7 @@ A sonic weapon SHALL fire again after `rate_of_fire` logic ticks, but not before
 - **THEN** it fires twice, whether it is a rookie or elite
 
 ### Requirement: Sonic look
-The wave SHALL be drawn as a flat rectangle from the muzzle to the target: 100 leptons to each side over its whole length, with straight parallel sides and square ends, level from side to side. Its far end SHALL be drawn 50 leptons above the end of the way. It SHALL tint what is behind it blue-green, so that the ground and the units below stay visible, also where waves overlap. Ripples SHALL run along it, away from the muzzle. Nearer ground and nearer objects SHALL hide it. It SHALL tint no other beam, fire or effect. Everybody who stands in the middle of a cell inside the rectangle SHALL be hurt, except in the cell of the muzzle. All waves SHALL be one draw call of their own; for fog and pause the rules of the `laser-beam` capability count.
+The wave SHALL be drawn as a flat rectangle from the muzzle to the target: 100 leptons to each side over its whole length, with straight parallel sides and square ends, level from side to side. Its far end SHALL be drawn 50 leptons above the end of the way. It SHALL show the picture behind it with more green and blue, by 43 to 80 % of what is there, so that black stays black and the ground and the units below stay visible. No colour SHALL get brighter than white; red SHALL stay as it is, and give way only where both others reach white. Ripples SHALL run along it, away from the muzzle, and stop when the game is paused. They SHALL move the picture to the sides of the way, by up to 0.18 world units in the middle and not at all at the edges, whatever the zoom and the size of the window. Nearer ground and nearer objects SHALL hide it, and SHALL NOT appear in the moved picture. It SHALL leave every other beam, fire and transparent thing as it is. Where waves overlap, the picture SHALL be no brighter than that of one wave. While no wave can be seen, nothing SHALL be drawn for them. Everybody who stands in the middle of a cell inside the rectangle SHALL be hurt, except in the cell of the muzzle. All waves SHALL be one draw call of their own; for fog and pause the rules of the `laser-beam` capability count.
 
 #### Scenario: Half grown
 - **WHEN** 10 ticks have passed since the shot
@@ -74,4 +74,8 @@ The wave SHALL be drawn as a flat rectangle from the muzzle to the target: 100 l
 
 #### Scenario: Several waves on one target
 - **WHEN** the waves of five Disruptors meet at one target
-- **THEN** the picture there is as strong as that of one wave, and the target can be seen
+- **THEN** the picture there is as bright as that of one wave, and the target can be seen
+
+#### Scenario: Dark and bright ground
+- **WHEN** a wave lies over dark ground and over snow
+- **THEN** it is dark green or blue on the first and pale cyan on the second, and does not glow

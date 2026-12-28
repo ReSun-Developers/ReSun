@@ -3,7 +3,7 @@ class_name BeamRenderer extends MultiMeshInstance3D
 ## Draws straight beams: the shots of laser weapons, railguns and sonic weapons. All beams
 ## of a renderer are one draw call. Beams age with MatchClock, so they stop when the game is
 ## paused. FxSystem owns the two renderers of a match: one for beams that glow, and one for
-## waves, which tint what is behind them.
+## waves, which change the picture behind them.
 
 const SHADER: Shader = preload("res://shaders/entities/Beam.gdshader")
 const WAVE_SHADER: Shader = preload("res://shaders/entities/SonicWave.gdshader")
@@ -67,13 +67,14 @@ func _init(shader: Shader = SHADER) -> void:
     var material := ShaderMaterial.new()
     material.shader = shader
     if shader == WAVE_SHADER:
-        # Below everything else that is transparent. Otherwise a wave tints the beams and
-        # flashes above it or not, by which of them was the first in the match.
+        # Below everything else that is transparent: a wave draws the opaque picture again,
+        # and would wipe out what was drawn before it.
         material.render_priority = -1
     material_override = material
     cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     gi_mode = GeometryInstance3D.GI_MODE_DISABLED
     custom_aabb = EVERYWHERE
+    visible = false
 
 
 func _enter_tree() -> void:
@@ -165,6 +166,7 @@ func _show(beam: Beam) -> void:
         _upload()
     else:
         _upload_next(beam)
+        _hide_if_empty()
 
 
 func live_count() -> int:
@@ -192,6 +194,12 @@ func _upload() -> void:
     multimesh.visible_instance_count = 0
     for beam in _live:
         _upload_next(beam)
+    _hide_if_empty()
+
+
+## The engine copies the screen in every frame while a renderer of waves is visible.
+func _hide_if_empty() -> void:
+    visible = multimesh.visible_instance_count > 0
 
 
 ## Writes a beam behind the ones already written, or leaves it out if nobody sees it.

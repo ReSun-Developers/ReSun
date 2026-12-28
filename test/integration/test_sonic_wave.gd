@@ -374,6 +374,31 @@ func test_wave_strip_shows_the_covered_part_and_ends_with_the_match() -> void:
     _teardown()
 
 
+## While the renderer is visible, the engine copies the screen for it in every frame.
+func test_waves_cost_nothing_while_none_can_be_seen() -> void:
+    _setup()
+    var rules := _ef.get_global_rules() as GlobalRules
+    var saved := [rules.fog_of_war, rules.shroud_enabled]
+    for hidden: bool in [false, true]:
+        rules.fog_of_war = hidden
+        rules.shroud_enabled = hidden
+        var combat := _disruptor()
+        var target := _unit(FAR, 1)
+        _fire(combat, target)
+        TestHelper.assert_eq(FxSystem._waves.visible, not hidden, "new, in the fog: %s" % hidden)
+        _ticks(30)
+        TestHelper.assert_eq(FxSystem._waves.live_count(), 1, "it is there")
+        TestHelper.assert_eq(FxSystem._waves.visible, not hidden, "in the fog: %s" % hidden)
+        _ticks(90)
+        TestHelper.assert_eq(FxSystem._waves.live_count(), 0, "it is over")
+        TestHelper.assert_true(not FxSystem._waves.visible, "nothing to draw")
+        target.free()
+        combat.get_parent().free()
+    rules.fog_of_war = saved[0]
+    rules.shroud_enabled = saved[1]
+    _teardown()
+
+
 ## Corners of the drawn rectangle: both at the muzzle, then both at the target.
 func _corners() -> Array[Vector3]:
     TestHelper.assert_eq(FxSystem._waves.live_count(), 1, "one wave is drawn")
@@ -410,7 +435,8 @@ func test_wave_is_drawn_as_a_rectangle() -> void:
 
 
 ## All of them are transparent and at the same place for the engine, so without a priority
-## the one that was made first is drawn first, and a wave turned a red laser above it grey.
+## the one that was made first is drawn first. A wave shows the opaque picture again, and
+## would wipe out a laser that was drawn before it.
 func test_wave_is_drawn_below_beams_whoever_fires_first() -> void:
     for first: String in ["wave", "laser"]:
         _setup()
