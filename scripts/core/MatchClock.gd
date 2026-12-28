@@ -52,7 +52,9 @@ func _advance_one_tick() -> void:
     _collect_due()
     tick.emit(frame)
     for key in _due:
-        deadline_reached.emit(key)
+        # One that was scheduled again in this tick has a new time.
+        if not _deadlines.has(key):
+            deadline_reached.emit(key)
     _due.clear()
 
 

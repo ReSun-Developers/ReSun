@@ -226,6 +226,25 @@ func test_enabling_starts_the_countdown_again() -> void:
     _teardown()
 
 
+# The clock reports the end of a countdown after the actions of its tick.
+func test_enabling_in_the_tick_in_which_the_countdown_ends() -> void:
+    var enabler := _trigger("enabler", [DESTROYED], PERSISTENT)
+    enabler["actions"] = [{"id": 53, "params": ["t"]}]
+    for persistence: int in [VOLATILE, PERSISTENT]:
+        for tick: int in [SECOND - 1, SECOND]:
+            _arm([_after(1)])
+            var trigger := _trigger("t", [_after(1)], persistence)
+            TestHelper.assert_true(TriggerEngine.arm([enabler, trigger]), "both are valid")
+            _run_until(tick - 1)
+            TriggerEngine.offer(7)
+            _run_until(tick + 2 * SECOND + 1)
+            var expected: Array[int] = [tick + SECOND + 1]
+            if persistence == PERSISTENT:
+                expected.append(tick + 2 * SECOND + 1)
+            _assert_fired(expected, "a whole second after tick %d" % tick)
+    _teardown()
+
+
 func test_enabling_does_not_repeat_an_event_that_stays_true() -> void:
     _arm([RICH])
     _set_credits(500)
