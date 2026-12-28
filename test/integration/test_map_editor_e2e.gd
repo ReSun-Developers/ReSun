@@ -48,15 +48,8 @@ func _count_ghost_cells(cells: Dictionary, grid_cells: Vector2i) -> int:
 
 
 func _renderer_ghost_count(renderer: Node, grid_cells: Vector2i) -> int:
-    var instance_data: Dictionary = renderer.get("_instance_data")
-    if instance_data == null:
-        return 0
     var ghost_count: int = 0
-    for key: String in instance_data:
-        var parts := key.split(",")
-        if parts.size() != 2:
-            continue
-        var cell := Vector2i(int(parts[0]), int(parts[1]))
+    for cell in DrawnTiles.by_cell(renderer):
         if not CellUtil.is_in_diamond(cell, grid_cells):
             ghost_count += 1
     return ghost_count
@@ -93,8 +86,8 @@ func test_scene_terrain_renderer_connected_and_rendered() -> void:
     var instance_count: int = 0
     if has_renderer:
         connected = TerrainSystem.cell_changed.is_connected(Callable(renderer, "_on_cell_changed"))
-        var instance_data: Dictionary = renderer.get("_instance_data")
-        instance_count = instance_data.size() if instance_data != null else -1
+        renderer.draw_changes()
+        instance_count = DrawnTiles.by_cell(renderer).size()
     var expected: int = _expected_cell_count(50, 50)
     _cleanup_map_editor(editor)
     _ts.clear()
@@ -112,6 +105,8 @@ func test_scene_no_ghost_cells_after_ready() -> void:
     _ts.init_grid(50, 50)
     var editor: Node3D = _create_map_editor()
     var renderer: Node = _find_terrain_renderer(editor)
+    if renderer:
+        renderer.draw_changes()
     var grid_cells: Vector2i = _ts.grid_cells
     var terrain_ghosts: int = _count_ghost_cells(_ts.get_all_cells(), grid_cells)
     var renderer_ghosts: int = _renderer_ghost_count(renderer, grid_cells) if renderer else -1
@@ -157,8 +152,8 @@ func test_apply_new_map_terrain_renderer_in_sync() -> void:
     var instance_count: int = -1
     var renderer_ghosts: int = -1
     if renderer:
-        var instance_data: Dictionary = renderer.get("_instance_data")
-        instance_count = instance_data.size()
+        renderer.draw_changes()
+        instance_count = DrawnTiles.by_cell(renderer).size()
         renderer_ghosts = _renderer_ghost_count(renderer, grid_cells)
     _cleanup_map_editor(editor)
     _ts.clear()
@@ -184,8 +179,8 @@ func test_apply_new_map_second_call_clears_stale() -> void:
     var instance_count: int = -1
     var renderer_ghosts: int = -1
     if renderer:
-        var instance_data: Dictionary = renderer.get("_instance_data")
-        instance_count = instance_data.size()
+        renderer.draw_changes()
+        instance_count = DrawnTiles.by_cell(renderer).size()
         renderer_ghosts = _renderer_ghost_count(renderer, grid_cells)
     _cleanup_map_editor(editor)
     _ts.clear()

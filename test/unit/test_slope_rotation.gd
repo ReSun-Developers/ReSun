@@ -92,34 +92,33 @@ func test_compute_cell_slope_carries_catalog_object():
 
 
 func test_renderer_resolves_catalog_slope_submesh():
+    var ts := _ts()
+    ts.clear()
+    ts.init_grid(8, 8)
     var renderer := Node.new()
     renderer.set_script(load("res://scripts/core/TerrainRenderer.gd"))
     Engine.get_main_loop().root.add_child(renderer)
-    renderer.clear_all()
-    var cell := Vector2i(1, 1)
-    (
-        renderer
-        . render_cell(
-            cell,
-            {
-                "type": "slope",
-                "variant": 1,
-                "rotation": 90.0,
-                "height": 0,
-                "object_id": "slope01_w",
-            },
-        )
-    )
-    var key := CellUtil.cell_key_str(cell)
-    var entry: Dictionary = renderer._instance_data.get(key, {})
-    TestHelper.assert_true(entry.has("mesh_name"), "slope instance recorded")
-    if entry.has("mesh_name"):
-        TestHelper.assert_eq(
-            String(entry["mesh_name"]), "slope_edge", "north-edge slope uses the slope_edge submesh"
-        )
+    var expected := {
+        Vector2i(8, 7): "slope01_e",
+        Vector2i(9, 8): "slope01_s",
+        Vector2i(8, 9): "slope01_w",
+        Vector2i(7, 8): "slope01_n",
+    }
+    for cell: Vector2i in expected:
+        ts.compute_and_emit_cell(cell)
+    ts.compute_and_emit_cell(Vector2i(8, 8))
+    ts.raise_cell(Vector2i(8, 8))
+    renderer.draw_changes()
+    var tiles := DrawnTiles.by_cell(renderer)
+    for cell: Vector2i in expected:
+        TestHelper.assert_eq(ts.get_cell(cell)["object_id"], expected[cell], "fixture: slope")
+        TestHelper.assert_eq(tiles[cell]["kind"], "slope_edge", "%s uses slope_edge" % cell)
+        var turn := roundi(TerrainArtData.direction_rotation(expected[cell]))
+        TestHelper.assert_eq(posmod(tiles[cell]["rotation"], 360), turn, "%s turned" % cell)
     Engine.get_main_loop().root.remove_child(renderer)
-    renderer.queue_free()
-    _finish()
+    renderer.free()
+    ts.clear()
+    ts.init_grid(50, 50)
 
 
 func _finish() -> void:

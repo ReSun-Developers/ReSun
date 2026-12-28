@@ -17,6 +17,8 @@ func setup(ui: CanvasLayer) -> void:
         _entity_browser.name = "EntityBrowser"
         _entity_browser.position = Vector2(10, 50)
         _entity_browser.visible = true
+        _entity_browser.save_load = editor._save_load
+        editor._save_load.map_changed.connect(_entity_browser.refresh_buildable)
         _entity_browser.entity_selected.connect(_on_entity_selected)
         _entity_browser.player_changed.connect(_on_player_changed)
         ui.add_child(_entity_browser)

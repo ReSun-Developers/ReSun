@@ -36,3 +36,7 @@ extends Resource
 ## Changes to the triggers of the map, by trigger id: the keys an entry names replace those of
 ## the map's trigger, an entry with a new id is added.
 @export var triggers: Array[Dictionary] = []
+
+## Values of the game that this mission changes, on top of those its map changes: category, id
+## and the changed fields, see RulesPatch.
+@export_custom(PROPERTY_HINT_NONE, DataFields.ANY_CONTENT) var rules: Dictionary = {}

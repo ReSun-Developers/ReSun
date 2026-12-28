@@ -344,3 +344,66 @@ func test_loading_a_map_ends_the_selection() -> void:
     TestHelper.assert_true(not _editor._entity_properties.visible, "its panel is closed")
     TestHelper.assert_eq(_editor._entity_selector._selected_components.size(), 0, "none selected")
     _teardown()
+
+
+func _select_in_browser(id: String) -> CheckBox:
+    var browser: Node = _editor.find_child("EntityBrowser", true, false)
+    browser._on_search_changed(id)
+    TestHelper.assert_eq(browser._entity_list.item_count, 1, "fixture: only %s is listed" % id)
+    browser._entity_list.select(0)
+    browser._on_entity_selected(0)
+    return browser._buildable_check
+
+
+## The switch for what can be built on a map (#642).
+func test_buildable_switch_is_saved_with_the_map() -> void:
+    _setup()
+    _load(_map({"rules": {"entities": {"GDI_SANDBAGS": {"cost": 5}}, "global": {"x": 1}}}))
+    var check: CheckBox = _editor.find_child("EntityBrowser", true, false)._buildable_check
+    TestHelper.assert_true(check.disabled, "nothing to switch before a type is selected")
+    _select_in_browser("GDI_SANDBAGS")
+    TestHelper.assert_eq([check.disabled, check.button_pressed], [false, false], "off in the game")
+    check.button_pressed = true
+    _select_in_browser("GDI_POWER_PLANT")
+    TestHelper.assert_true(check.button_pressed, "on in the game")
+    check.button_pressed = false
+
+    var expected := {
+        "entities":
+        {
+            "GDI_SANDBAGS": {"cost": 5.0, "buildable": true},
+            "GDI_POWER_PLANT": {"buildable": false},
+        },
+        "global": {"x": 1.0},
+    }
+    TestHelper.assert_eq(_save().get("rules"), expected, "saved beside what was there")
+    var game: EntityData = EntityFactory.get_entity_data("GDI_SANDBAGS")
+    TestHelper.assert_true(not game.buildable, "the entity of the game is not touched")
+
+    _load(_map(), OTHER)
+    TestHelper.assert_true(check.button_pressed, "the plant is on again in another map")
+    TestHelper.assert_true(not _save().has("rules"), "which has no changes")
+
+    _load(_map({"rules": expected}))
+    TestHelper.assert_true(not check.button_pressed, "off when the first is loaded again")
+    check.button_pressed = true
+    _select_in_browser("GDI_SANDBAGS")
+    TestHelper.assert_true(check.button_pressed, "and the sandbags are on")
+    check.button_pressed = false
+    expected["entities"] = {"GDI_SANDBAGS": {"cost": 5.0}}
+    TestHelper.assert_eq(_save().get("rules"), expected, "switched back, nothing is left of it")
+    _teardown()
+
+
+func test_buildable_switch_on_a_new_map() -> void:
+    _setup()
+    _load(_map({"rules": "broken"}))
+    var check := _select_in_browser("GDI_SANDBAGS")
+    TestHelper.assert_true(not check.button_pressed, "rules of a wrong type change nothing")
+    _editor._apply_new_map(20, 20, 0, 2)
+    check.button_pressed = true
+    var expected := {"entities": {"GDI_SANDBAGS": {"buildable": true}}}
+    TestHelper.assert_eq(_save().get("rules"), expected, "saved with the new map")
+    check.button_pressed = false
+    TestHelper.assert_true(not _save().has("rules"), "and gone again")
+    _teardown()

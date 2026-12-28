@@ -90,7 +90,10 @@ const UPGRADE_HOST_COMPONENT_SCRIPT: GDScript = preload(
 const TURRET_COMPONENT_SCRIPT: GDScript = preload("res://scripts/components/TurretComponent.gd")
 const GUARD_COMPONENT_SCRIPT: GDScript = preload("res://scripts/components/GuardComponent.gd")
 
+## Id -> EntityData in effect: that of the game, or that of a match which changes some.
 var _entity_cache: Dictionary = {}
+## The entities of the game while a match has its own, else empty.
+var _game_entities: Dictionary = {}
 var _data_sets: Array[String] = []
 
 
@@ -118,6 +121,7 @@ func _on_game_changed(_def: GameDefinition) -> void:
 ## Clears all registered content. Called before every (re)registration.
 func reset_content() -> void:
     _entity_cache.clear()
+    _game_entities = {}
     _data_sets.clear()
 
 
@@ -623,6 +627,22 @@ func _configure_components(entity: Node3D, data: EntityData) -> void:
 
 func get_entity_data(entity_id: String) -> EntityData:
     return _entity_cache.get(entity_id)
+
+
+## Every entity type in effect by its id. Read only.
+func get_entities() -> Dictionary:
+    return _entity_cache
+
+
+## Replaces all entity types until this is called with an empty dictionary, which puts those of
+## the game back. Used by RulesPatch.
+func set_match_entities(entities: Dictionary) -> void:
+    if not _game_entities.is_empty():
+        _entity_cache = _game_entities
+        _game_entities = {}
+    if not entities.is_empty():
+        _game_entities = _entity_cache
+        _entity_cache = entities
 
 
 func get_all_by_type(entity_type: EntityData.EntityType) -> Array[EntityData]:

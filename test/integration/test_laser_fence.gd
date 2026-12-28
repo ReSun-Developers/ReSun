@@ -1331,7 +1331,9 @@ func test_shipped_data() -> void:
     TestHelper.assert_eq(Array(post.prerequisite), [PLANT], "the Advanced Power Plant")
     TestHelper.assert_eq([post.fence_section, post.fence_range], [SECTION, 10], "its fence")
     TestHelper.assert_true(post.buildable and not post.capturable, "built, not captured")
-    TestHelper.assert_true(_bm.building_types.has(post), "in the build menu")
+    TestHelper.assert_true(
+        _ef.get_all_by_type(EntityData.EntityType.BUILDING).has(post), "in the build menu"
+    )
     var section: EntityData = _ef.get_entity_data(SECTION)
     TestHelper.assert_eq([section.cost, section.strength], [0, 800], "section")
     TestHelper.assert_eq([section.armor, section.power], ["concrete", 0], "section")
