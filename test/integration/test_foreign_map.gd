@@ -203,6 +203,30 @@ func test_path_that_climbs_out_of_the_game_is_foreign() -> void:
     _remove_files()
 
 
+## The engine reads the .remap file beside a resource as soon as it is asked whether the
+## resource exists, and an object in that file is created on the spot.
+func test_remap_file_beside_a_foreign_map_is_not_read() -> void:
+    var path := _write_foreign_map("remapped")
+    DirAccess.remove_absolute(_overlay_of(path))
+    _write(
+        _overlay_of(path) + ".remap",
+        (
+            '[remap]\n\npath=Object(RefCounted,"script":Object(GDScript,"script/source":'
+            + '"extends RefCounted\nfunc _init() -> void:\n'
+            + '    Engine.set_meta(&\\"%s\\", true)\n"))\n' % MARK
+        )
+    )
+    for map_path: String in [path, ProjectSettings.globalize_path(path)]:
+        Engine.remove_meta(MARK)
+        TestHelper.assert_eq(
+            _armed_texts(map_path), ["from the map"] as Array[String], "map only: " + map_path
+        )
+        TestHelper.assert_true(not Engine.has_meta(MARK), "no script runs: " + map_path)
+    ResourceLoader.exists(_overlay_of(path))
+    TestHelper.assert_true(Engine.has_meta(MARK), "fixture: asking for it runs the script")
+    _remove_files()
+
+
 ## Every text field of a map JSON holds the path of a hostile resource.
 func test_no_text_of_a_map_is_loaded_as_a_path() -> void:
     _gc.select_game("ts")

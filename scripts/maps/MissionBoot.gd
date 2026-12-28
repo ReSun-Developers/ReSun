@@ -64,11 +64,13 @@ func _arm_scripting(mission: Mission) -> void:
 func _load_overlay(mission: Mission) -> Array:
     var map_path: String = mission.map_path.simplify_path()
     var overlay_path: String = map_path.get_basename() + "_triggers.tres"
-    if not ResourceLoader.exists(overlay_path):
-        return []
     # A simplified path keeps only the ".." that lead out of the game.
     if not map_path.begins_with("res://") or map_path.contains(".."):
-        push_warning("MissionBoot: skipped %s, its map is not part of the game" % overlay_path)
+        # Not ResourceLoader.exists(): it reads a .remap file, which can hold a script too.
+        if FileAccess.file_exists(overlay_path):
+            push_warning("MissionBoot: skipped %s, its map is not part of the game" % overlay_path)
+        return []
+    if not ResourceLoader.exists(overlay_path):
         return []
     var trigger_set := load(overlay_path) as TriggerSet
     return trigger_set.triggers if trigger_set != null else []
