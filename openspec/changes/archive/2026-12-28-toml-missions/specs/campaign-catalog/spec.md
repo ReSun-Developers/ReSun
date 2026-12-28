@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Campaign and mission files are data
-A campaign or mission SHALL be one TOML file whose keys are the exported fields of `Campaign` or `Mission`. The file SHALL be read as text and SHALL NOT go through the resource loader, whatever lies in the folder. Every problem SHALL give one warning that names the file, and the line for a syntax error or the field and the expected type for a value. An unknown field or a value of the wrong type SHALL be skipped and the rest of the file used. A file that is no valid TOML or has no id SHALL be skipped. The other files SHALL load in every case.
+A campaign or mission SHALL be one TOML file whose keys are the exported fields of `Campaign` or `Mission`. The file SHALL be read as text and SHALL NOT go through the resource loader, whatever lies in the folder. Every problem SHALL give one warning that names the file, and the line for a syntax error or the field and the expected type for a value. An unknown field or a value of the wrong type SHALL be skipped and the rest of the file used. A file that is no valid TOML or has no id SHALL be skipped. So SHALL one that is too large, nested too deeply or has a too long text, without a long wait. The other files SHALL load in every case.
 
 #### Scenario: Wrong value
 - **WHEN** a mission file says `starting_credits = "many"` and `show_briefing = false`

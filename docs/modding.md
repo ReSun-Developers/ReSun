@@ -8,6 +8,8 @@
 
 Mistakes in a file are written to the log as warnings, with the file and the field. The rest of the file is used.
 
+A TOML file has at most 4 MB, 64 levels and 20,000 characters in one text. One with a syntax error is not used at all.
+
 ## Mission
 
 `games/<game>/missions/<id>.toml`. The keys are the fields of `scripts/data/Mission.gd`; only `id` is required.

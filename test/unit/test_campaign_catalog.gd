@@ -16,6 +16,23 @@ var _gc: Node = null
 var _cc: Node = null
 
 
+class EngineErrors:
+    extends Logger
+    var texts: Array[String] = []
+
+    func _log_error(
+        _function: String,
+        _file: String,
+        _line: int,
+        code: String,
+        rationale: String,
+        _editor_notify: bool,
+        _error_type: int,
+        _script_backtraces: Array[ScriptBacktrace]
+    ) -> void:
+        texts.append(rationale if rationale else code)
+
+
 func _guard() -> bool:
     if _gc == null or _cc == null:
         TestHelper.fail("GameContext/CampaignCatalog not injected")
@@ -261,3 +278,60 @@ func test_deep_nesting_is_an_error() -> void:
     TestHelper.assert_eq(
         TOML.parse_string("x = " + "[".repeat(60) + "]".repeat(60)).size(), 1, "60 levels are fine"
     )
+
+
+## A dotted key opens as many levels as it has parts.
+func test_deep_dotted_keys_in_inline_tables_are_an_error() -> void:
+    var key := "a.".repeat(20) + "a"
+    TestHelper.assert_eq(
+        TOML.parse_string("%s = {%s = 1}" % [key, key]).size(), 1, "42 levels are fine"
+    )
+    var text := ("%s = {" % key).repeat(10) + "b = 1" + "}".repeat(10)
+    var errors: Array[String] = []
+    TestHelper.assert_true(TOML.parse_string(text, errors) == null, "210 levels are refused")
+    TestHelper.assert_true(errors[0].contains("Nested deeper"), "the message says why")
+
+
+## The reader needs quadratic time for a single long text.
+func test_long_texts_and_files_are_refused() -> void:
+    var errors: Array[String] = []
+    var long := "x".repeat(20000)
+    var read: Variant = TOML.parse_string('a = "%s"' % long, errors)
+    TestHelper.assert_eq(read, {&"a": long}, "a long briefing is fine")
+    for text: String in ["x", "\\n"]:
+        for form: String in ['b = 1\na = "%s"', 'b = 1\na = """%s"""']:
+            errors = []
+            TestHelper.assert_true(
+                TOML.parse_string(form % text.repeat(200000), errors) == null, "too long is refused"
+            )
+            TestHelper.assert_true(errors[0].begins_with("line 2, "), "with the place of the text")
+    for text: String in ["1".repeat(200000), "a".repeat(200000)]:
+        TestHelper.assert_true(TOML.parse_string("a = " + text) == null, "refused as a value")
+        TestHelper.assert_true(TOML.parse_string(text + " = 1") == null, "refused as a key")
+    errors = []
+    TestHelper.assert_true(
+        TOML.parse_string("a = [%s]" % ",".repeat(600000), errors) == null, "too many signs"
+    )
+    TestHelper.assert_eq(errors.size(), 1, "with one message")
+
+    var path := "user://long.toml"
+    var file := FileAccess.open(path, FileAccess.WRITE)
+    file.store_string("a = 1\n" + "# comment\n".repeat(500000))
+    file.close()
+    errors = []
+    TestHelper.assert_eq(TomlFile.read(path, errors), {}, "a file of 5 MB is refused")
+    TestHelper.assert_eq(errors.size(), 1, "one message")
+    TestHelper.assert_true(errors[0].begins_with(path + ": "), "which names the file")
+    DirAccess.remove_absolute(path)
+
+
+## The reader's own mistakes go to the log of the engine, without file and line.
+func test_mistakes_are_reported_by_the_reader_and_not_the_engine() -> void:
+    var log_errors := EngineErrors.new()
+    OS.add_logger(log_errors)
+    for text: String in ["a = 1, b = 2", "a = 12345678901234567890", ", a = 1"]:
+        var errors: Array[String] = []
+        TestHelper.assert_true(TOML.parse_string(text, errors) == null, "refused: " + text)
+        TestHelper.assert_true(errors[0].begins_with("line 1, "), "with the line: " + text)
+    OS.remove_logger(log_errors)
+    TestHelper.assert_eq(log_errors.texts, [], "nothing from the engine")
