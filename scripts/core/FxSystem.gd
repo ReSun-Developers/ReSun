@@ -27,9 +27,15 @@ const MAX_FROZEN_AGE: float = 30.0
 ## lives a full `lifetime`, so `2 * lifetime` bounds every explosiveness value.
 const PARTICLE_DURATION_CEILING: float = 2.0
 
+## Half width of a laser beam with its glow, in world units: 34 and 44 leptons.
+const LASER_HALF_WIDTH: float = 34.0 / 128.0
+const BIG_LASER_HALF_WIDTH: float = 44.0 / 128.0
+
 ## Live effects: each entry is
 ## {node: Node3D, time_left: float, age: float, frozen: bool, ignore_fog: bool}.
 var _active: Array[Dictionary] = []
+## Draws the beams of the running match and goes away with it.
+var _beams: BeamRenderer = null
 
 
 func _ready() -> void:
@@ -104,6 +110,31 @@ func play_impact(damage_type: String, position: Vector3) -> void:
     if not warhead.sound_impact.is_empty():
         AudioManager.play_random(warhead.sound_impact.split(",", false), position)
     impact_played.emit(damage_type, position)
+
+
+## Shows the beam of a laser weapon from the muzzle to the point of impact. Does nothing
+## for any other weapon.
+func play_laser(weapon: WeaponData, from: Vector3, to: Vector3) -> void:
+    if weapon == null or not weapon.is_laser:
+        return
+    var host := _effect_parent()
+    if host == null:
+        return
+    if not is_instance_valid(_beams) or _beams.get_parent() != host:
+        _beams = BeamRenderer.new()
+        _beams.name = "Beams"
+        host.add_child(_beams)
+    # Black means no colour of its own, as in the original.
+    var has_glow := weapon.laser_outer_color.get_luminance() > 0.0
+    _beams.add(
+        from,
+        to,
+        weapon.laser_inner_color,
+        weapon.laser_outer_color if has_glow else weapon.laser_inner_color,
+        weapon.laser_outer_spread if has_glow else Color.BLACK,
+        BIG_LASER_HALF_WIDTH if weapon.is_big_laser else LASER_HALF_WIDTH,
+        weapon.laser_duration
+    )
 
 
 func active_count() -> int:

@@ -42,8 +42,6 @@ class_name WeaponData extends Resource
 @export var requires_charge: bool = false
 ## Logic ticks from the start of the charge to the shot. Comes on top of `rate_of_fire`.
 @export var charge_ticks: int = 0
-## Is laser — renders as a continuous laser beam instead of projectile.
-@export var is_laser: bool = false
 ## Splash radius in cells (0 = no splash damage).
 @export var splash_radius: float = 0.0
 ## Ammo count (-1 = unlimited).
@@ -62,6 +60,21 @@ class_name WeaponData extends Resource
 @export_group("Visual Effects")
 ## One-shot effect played at the muzzle on each shot. Null = no effect.
 @export var muzzle_fx: FxData = null
+
+## Laser beam
+@export_group("Laser")
+## A shot draws a beam from the muzzle to the point of impact.
+@export var is_laser: bool = false
+## Thick beam (e.g., Obelisk of Light).
+@export var is_big_laser: bool = false
+## Colour of the thin core.
+@export var laser_inner_color: Color = Color.BLACK
+## Colour of the glow around it. Black = the colour of the core.
+@export var laser_outer_color: Color = Color.BLACK
+## Flicker of the outer colour: largest random change of each part, in every tick.
+@export var laser_outer_spread: Color = Color.BLACK
+## Logic ticks until the beam has faded out.
+@export var laser_duration: int = 10
 
 ## Special weapon types
 @export_group("Special Weapon Types")
@@ -99,6 +112,7 @@ func validate() -> PackedStringArray:
         "splash_radius",
         "ambient_damage",
         "charge_ticks",
+        "laser_duration",
     ]:
         if get(field) < 0:
             errors.append("%s: %s must be >= 0" % [id, field])

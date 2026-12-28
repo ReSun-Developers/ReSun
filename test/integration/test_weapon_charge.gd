@@ -223,6 +223,34 @@ func test_blackout_ends_the_charge() -> void:
     _teardown()
 
 
+## The beam of the Obelisk (#668) starts at its tip, and a cancelled charge has none.
+func test_beam_comes_with_the_shot() -> void:
+    _setup()
+    if is_instance_valid(FxSystem._beams):
+        FxSystem._beams.free()
+    var power := _obelisk.get_node("PowerComponent") as PowerComponent
+    var target := _spawn_target()
+    _combat.set_target(target)
+    _tick(CHARGE - 6)
+    power.set_online(false)
+    _tick(CHARGE)
+    TestHelper.assert_true(not is_instance_valid(FxSystem._beams), "no beam without a shot")
+    power.set_online(true)
+    _tick(CHARGE + 2)
+    TestHelper.assert_eq(_shots.size(), 1, "then it fires")
+    TestHelper.assert_true(is_instance_valid(FxSystem._beams), "with a beam")
+    if is_instance_valid(FxSystem._beams):
+        TestHelper.assert_eq(FxSystem._beams.live_count(), 1, "one")
+        var beam: BeamRenderer.Beam = FxSystem._beams._live[0]
+        var start := beam.from - _obelisk.global_position
+        TestHelper.assert_true(start.y > 2.8 and start.y < 3.3, "from the tip: %s" % start)
+        var end := beam.to - target.global_position
+        TestHelper.assert_true(Vector2(end.x, end.z).length() < 0.01, "to the target: %s" % end)
+        TestHelper.assert_true(end.y > 0.2, "above its feet")
+        FxSystem._beams.free()
+    _teardown()
+
+
 func test_change_of_target_keeps_the_charge() -> void:
     _setup()
     var first := _spawn_target()
