@@ -86,19 +86,11 @@ func _arm_scripting(mission: Mission) -> void:
     ScenarioState.reset()
     var scripting: Dictionary = MapLoader.read_scripting(mission.map_path)
     var variables: Dictionary = scripting["variables"]
-    ScenarioState.declare_variables(
-        _as_array(variables.get("globals", [])), _as_array(variables.get("locals", []))
-    )
-    ScenarioState.load_waypoints(scripting["waypoints"])
+    ScenarioState.declare_variables(variables.get("globals", []), variables.get("locals", []))
+    var has_all_waypoints := ScenarioState.load_waypoints(scripting["waypoints"])
+    var is_incomplete := scripting.has("is_incomplete") or not has_all_waypoints
     TriggerEngine.reset()
-    TriggerEngine.arm(_as_array(scripting["triggers"]), mission.triggers)
-
-
-## Coerces an untyped JSON value to an Array, so malformed imported content
-## (e.g. a string where an array is expected) declares nothing instead of
-## raising a type error.
-func _as_array(value: Variant) -> Array:
-    return value if value is Array else []
+    TriggerEngine.arm(scripting["triggers"], mission.triggers, is_incomplete)
 
 
 ## Replaces any existing World root with a fresh one hosting `map`, and returns

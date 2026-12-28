@@ -33,12 +33,17 @@ const ENTITY_FIELDS: Dictionary[String, int] = {
 }
 const START_FIELDS: Dictionary[String, int] = {"player_id": TYPE_FLOAT, "cell": TYPE_STRING}
 
+## Names that a message about skipped entries shows at most.
+const MAX_SHOWN: int = 5
+
 ## Optional top-level scripting keys preserved on a map round-trip.
 const SCRIPTING_KEYS: PackedStringArray = ["triggers", "waypoints", "variables"]
 
 
 ## Reads the optional scripting block from a map JSON file. Always returns a
-## dictionary with the three keys (empty defaults) so callers can arm blindly.
+## dictionary with the three keys (empty defaults) so callers can arm blindly. What has the
+## wrong type is skipped, and the key "is_incomplete" says so. The triggers and the waypoints
+## are checked by those who read them.
 static func read_scripting(path: String) -> Dictionary:
     var out := {"triggers": [], "waypoints": {}, "variables": {}}
     var file := FileAccess.open(path, FileAccess.READ)
@@ -48,12 +53,15 @@ static func read_scripting(path: String) -> Dictionary:
     file.close()
     if not json is Dictionary:
         return out
-    if json.get("triggers") is Array:
-        out["triggers"] = json["triggers"]
-    if json.get("waypoints") is Dictionary:
-        out["waypoints"] = json["waypoints"]
-    if json.get("variables") is Dictionary:
-        out["variables"] = json["variables"]
+    var skipped: Array[String] = []
+    for key in SCRIPTING_KEYS:
+        out[key] = _read_block(json, key, out[key], skipped)
+    var variables: Dictionary = out["variables"]
+    for scope: String in ["globals", "locals"]:
+        if variables.has(scope):
+            variables[scope] = _read_names(variables, scope, skipped)
+    if not skipped.is_empty():
+        out["is_incomplete"] = true
     return out
 
 
@@ -199,16 +207,19 @@ static func load_map_into(path: String, parent: Node) -> Array[Dictionary]:
 
 ## Whether an entry of a list in a map is an object whose `fields` have the right type.
 static func is_readable(entry: Variant, fields: Dictionary[String, int]) -> bool:
-    if not entry is Dictionary:
-        return false
+    return entry is Dictionary and wrong_field(entry, fields).is_empty()
+
+
+## The first of the `fields` that has the wrong type, or "".
+static func wrong_field(entry: Dictionary, fields: Dictionary[String, int]) -> String:
     for field in fields:
         if not entry.has(field):
             continue
         var type := typeof(entry[field])
         # All numbers of a file are floats, the editor also hands over whole ones.
         if type != fields[field] and not (type == TYPE_INT and fields[field] == TYPE_FLOAT):
-            return false
-    return true
+            return field
+    return ""
 
 
 ## The entries of a list in a map. Those that cannot be read are skipped, with one message
@@ -217,10 +228,7 @@ static func read_list(
     json: Dictionary, key: String, fields: Dictionary[String, int]
 ) -> Array[Dictionary]:
     var out: Array[Dictionary] = []
-    var list: Variant = json.get(key, [])
-    if not list is Array:
-        push_warning("MapLoader: '%s' of the map is skipped, it is no list" % key)
-        return out
+    var list: Array = _read_block(json, key, [])
     out.assign(list.filter(is_readable.bind(fields)))
     if out.size() < list.size():
         push_warning(
@@ -229,6 +237,53 @@ static func read_list(
                 % [list.size() - out.size(), key]
             )
         )
+    return out
+
+
+## One message for all entries of a list or object that are skipped. It names the first ones.
+static func report_skipped(key: String, names: Array[String]) -> void:
+    if not names.is_empty():
+        push_warning(
+            (
+                "MapLoader: skipped %d entries of '%s' that cannot be used: %s"
+                % [names.size(), key, first_of(names)]
+            )
+        )
+
+
+## The first few of many texts in one, for a message that anybody can still read.
+static func first_of(texts: Array[String]) -> String:
+    var shown := texts.slice(0, MAX_SHOWN).map(func(text: String) -> String: return text.left(120))
+    var rest := texts.size() - shown.size()
+    return ", ".join(shown) + (" and %d more" % rest if rest > 0 else "")
+
+
+## The list or object under `key`, or `default` when there is none. One of the wrong type is
+## skipped with a message, and its key gets into `skipped`.
+static func _read_block(
+    json: Dictionary, key: String, default: Variant, skipped: Array[String] = []
+) -> Variant:
+    var value: Variant = json.get(key, default)
+    if typeof(value) == typeof(default):
+        return value
+    var expected := "list" if default is Array else "object"
+    push_warning("MapLoader: '%s' of the map is skipped, it is no %s" % [key, expected])
+    skipped.append(key)
+    return default
+
+
+## The texts of a list. All other entries are skipped, and get into `skipped`.
+static func _read_names(json: Dictionary, key: String, skipped: Array[String]) -> Array[String]:
+    var out: Array[String] = []
+    var wrong: Array[String] = []
+    var list: Array = _read_block(json, key, [], skipped)
+    for i in list.size():
+        if list[i] is String:
+            out.append(list[i])
+        else:
+            wrong.append("entry %d" % (i + 1))
+    report_skipped(key, wrong)
+    skipped.append_array(wrong)
     return out
 
 

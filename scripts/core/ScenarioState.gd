@@ -137,25 +137,30 @@ func has_waypoint(id: String) -> bool:
 
 
 ## Loads waypoints from a `{id: "x,y"}` object. Malformed values are discarded
-## with a diagnostic; the rest load.
-func load_waypoints(data: Dictionary) -> void:
-    for id in data:
-        var parsed: Variant = parse_cell(String(data[id]))
+## with one diagnostic; the rest load. False when there were any.
+func load_waypoints(data: Dictionary) -> bool:
+    var malformed: Array[String] = []
+    for id: String in data:
+        var parsed: Variant = parse_cell(data[id]) if data[id] is String else null
         if parsed == null:
-            push_warning("ScenarioState: malformed waypoint '%s' -> '%s'" % [id, data[id]])
+            malformed.append(id)
             continue
-        set_waypoint(String(id), parsed)
+        set_waypoint(id, parsed)
+    MapLoader.report_skipped("waypoints", malformed)
+    return malformed.is_empty()
 
 
+## The cell that a text "x,y" names, or null.
 static func parse_cell(text: String) -> Variant:
     var parts := text.split(",")
-    if (
-        parts.size() != 2
-        or not parts[0].strip_edges().is_valid_int()
-        or not parts[1].strip_edges().is_valid_int()
-    ):
+    if parts.size() != 2:
         return null
-    return Vector2i(parts[0].strip_edges().to_int(), parts[1].strip_edges().to_int())
+    for i in 2:
+        parts[i] = parts[i].strip_edges()
+        # The range comes first: the engine reports an error for a number of too many digits.
+        if not (parts[i].is_valid_int() and DataFields.is_whole_number(parts[i].to_float())):
+            return null
+    return Vector2i(parts[0].to_int(), parts[1].to_int())
 
 
 func start_timer() -> void:

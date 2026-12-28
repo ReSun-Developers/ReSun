@@ -17,7 +17,8 @@ parameter arity. At load the engine SHALL validate every definition and reject t
 with a diagnostic when any of the following hold: a duplicate trigger id; an unknown event or action
 numeric id; a parameter list whose length does not match the catalog arity; or a reference to an
 undeclared waypoint, variable, or trigger id. Loading SHALL be all-or-nothing: if any definition is
-invalid, no trigger is armed.
+invalid, no trigger is armed. All errors SHALL give one diagnostic that names the first ones. Triggers
+that cannot be read are no definitions, see "Triggers that cannot be read are skipped".
 
 #### Scenario: Valid definitions load
 - **WHEN** a map's `triggers` array contains only catalogued events and actions with correct arity
@@ -289,3 +290,39 @@ the counts when it leaves the world.
 - **WHEN** an uncounted structure of an id is sold or undeployed while a counted structure of the same
   id still stands
 - **THEN** the counted structure's built and alive counts are unchanged
+
+### Requirement: Triggers that cannot be read are skipped
+
+A trigger that is no object, has no text as its id, or has a value of the wrong type anywhere inside
+(its fields, difficulty flags, tags, cells, events, actions and their parameters) SHALL be skipped as a
+whole. A number SHALL be a whole number from -1e9 to 1e9. This SHALL hold for the triggers of the map and
+for those that a mission changes or adds. All skipped triggers SHALL give one diagnostic with their
+number, which names the first ones, and the other triggers SHALL be armed. An action on a skipped trigger
+or its tag SHALL do nothing. When waypoints, variables or triggers were skipped, a trigger that refers to
+an unknown name SHALL be skipped too and SHALL NOT reject the others.
+
+#### Scenario: Text where the events belong
+- **WHEN** a map has two triggers and one of them has the `events` `"none"`
+- **THEN** the other one is armed, and one diagnostic names the skipped one
+
+#### Scenario: Number that is no number
+- **WHEN** a mission gives a trigger of its map the parameter `inf` or `nan`
+- **THEN** that trigger is skipped with one diagnostic, and the others are armed
+
+#### Scenario: Waypoint that was skipped
+- **WHEN** a trigger reveals the waypoint `"A"`, whose cell is the number 5
+- **THEN** that trigger is skipped, and the others are armed
+
+### Requirement: Triggers cannot hang or fill the game
+
+Arming SHALL take time in proportion to the size of the lists. Forced triggers SHALL NOT queue more
+actions than the command budget of a tick lets run. The diagnostic about a used-up budget SHALL be given
+once per mission. An action on an object that is gone SHALL do nothing.
+
+#### Scenario: Triggers force each other
+- **WHEN** two triggers with 2000 actions each force each other with all of them
+- **THEN** the tick ends after the command budget, and no more actions wait than a tick can run
+
+#### Scenario: Object is gone
+- **WHEN** a trigger destroys the object that sprang it, and the object was freed before the tick
+- **THEN** that action does nothing, and the next actions run

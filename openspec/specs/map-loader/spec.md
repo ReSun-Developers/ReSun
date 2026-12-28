@@ -245,7 +245,9 @@ The map JSON SHALL carry the optional top-level keys `"triggers"` (trigger defin
 names). All three SHALL be optional: a map lacking any of them SHALL load without error. Exporting a
 map that defines a non-empty value for any of them SHALL write it back, so an import-then-save
 round-trip preserves scripting data. The loaded values SHALL be surfaced to the trigger engine when a
-mission starts.
+mission starts. A key, or a list of variable names, that has the wrong type SHALL count as missing, and a variable
+name that is no text SHALL be skipped, each with one message for the list. The map editor SHALL save all
+of it unchanged.
 
 #### Scenario: Round-trip scripting keys
 - **WHEN** a map with `"triggers"`, `"waypoints"`, and `"variables"` is loaded and exported
@@ -258,6 +260,14 @@ mission starts.
 #### Scenario: Waypoints are surfaced to the engine
 - **WHEN** a mission map declares `"waypoints"`
 - **THEN** the named waypoints are available to the trigger engine for the running mission
+
+#### Scenario: Wrong type
+- **WHEN** a mission starts on a map whose `"variables"` is a list and whose `"triggers"` are valid
+- **THEN** there is one message, and the triggers that need no variable are armed
+
+#### Scenario: Wrong type in the map editor
+- **WHEN** a map with the number 5 as `"waypoints"` is loaded in the map editor and saved
+- **THEN** the saved map has the number 5 there
 
 ### Requirement: Maps are data
 A map SHALL never cause a resource outside the game (`res://`) to be loaded, because a resource can hold a script that runs when it is loaded. A text from a map JSON SHALL only select something the game has registered, by its id. It SHALL NOT be used as a path or as part of a path of a resource, and where it is shown it SHALL NOT be read as markup. No file beside a map SHALL be loaded, and the resource loader SHALL NOT be asked about one: it reads a `.remap` file there, which can hold a script too.
