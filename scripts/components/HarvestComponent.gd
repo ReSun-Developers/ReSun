@@ -398,6 +398,9 @@ func _find_nearest_resource(search_from: Vector3) -> Node3D:
                 continue
             if SpatialHash.instance.is_cell_reserved(ecell):
                 continue
+            # reserve_cell() refuses these, and the search would start again at once.
+            if SpatialHash.instance.get_building_cells().has(CellUtil.cell_key(ecell)):
+                continue
         var dist := search_from.distance_squared_to(entity.global_position)
         if dist < nearest_dist and not _is_given_up(entity.global_position):
             nearest_dist = dist

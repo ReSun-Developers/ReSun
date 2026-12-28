@@ -632,6 +632,27 @@ func test_a_harvester_that_cannot_move() -> void:
     _teardown()
 
 
+## Nobody can reserve the cell of a structure. A search that finds one there again and again
+## never ends: the next one starts in the same frame.
+func test_a_structure_that_counts_as_a_resource() -> void:
+    _setup()
+    var crystals := {"resource_category": "tiberium", "resource_type_id": "tiberium_green"}
+    _play({"entities": {BARRACKS: crystals}})
+    var harvester := _spawn("GDI_HARVESTER", Vector2i(34, 27))
+    var harvest := harvester.get_node("HarvestComponent") as HarvestComponent
+    var crystal := _spawn("TIBERIUM_GREEN_01", Vector2i(38, 27))
+    harvest._assess_next_action()
+    TestHelper.assert_true(harvest._current_resource == crystal, "fixture: takes the crystal")
+    harvest._release_resource_cell()
+    crystal.free()
+    harvest._assess_next_action()
+    var state := harvest._state
+    # Ends the search, which would hang the test run.
+    harvester.free()
+    TestHelper.assert_eq(state, HarvestComponent.State.HIBERNATE, "leaves the structure alone")
+    _teardown()
+
+
 ## The values of a match without the match, which takes a second to load.
 func _start_match(patch: Dictionary) -> void:
     RulesPatch.start_match([{"source": "patch", "rules": patch}])
