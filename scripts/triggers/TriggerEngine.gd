@@ -102,9 +102,10 @@ func _on_building_placed(building: Node3D, data: EntityData) -> void:
 
 
 ## Parses and arms trigger definitions. Returns false and arms nothing when any
-## definition is invalid. `triggers_data` is the map's `triggers` array; `overlay`
-## is an optional array of partial trigger entries that patch entries by id.
-func arm(triggers_data: Array, overlay: Array = []) -> bool:
+## definition is invalid. Triggers that cannot be read are left out. `triggers_data` is the
+## map's `triggers` array; `overlay` is an optional array of partial trigger entries that patch
+## entries by id. `is_incomplete` says that waypoints or variables of the map were skipped.
+func arm(triggers_data: Array, overlay: Array = [], is_incomplete: bool = false) -> bool:
     reset()
     var merged: Array = triggers_data
     if not overlay.is_empty():
@@ -116,12 +117,13 @@ func arm(triggers_data: Array, overlay: Array = []) -> bool:
             ScenarioState.declared_globals(),
             ScenarioState.declared_locals(),
             ScenarioState.waypoint_ids(),
+            is_incomplete,
         )
     )
-    var errors: Array = parsed["errors"]
+    MapLoader.report_skipped("triggers", parsed["skipped"])
+    var errors: Array[String] = parsed["errors"]
     if not errors.is_empty():
-        for message in errors:
-            push_error("TriggerEngine: %s" % message)
+        push_error("TriggerEngine: no trigger is armed, %s" % MapLoader.first_of(errors))
         return false
     _defs = parsed["definitions"]
     _order.clear()
@@ -364,12 +366,7 @@ func _on_tick(_frame: int) -> void:
         _drain_journal()
         iterations += 1
     if not _dirty.is_empty() or not _journal.is_empty():
-        push_warning(
-            (
-                "TriggerEngine: cascade budget exhausted; dropped %d triggers / %d actions"
-                % [_dirty.size(), _journal.size()]
-            )
-        )
+        _warn_once("cascade budget exhausted; dropping what is left of it")
         _dirty.clear()
         _journal.clear()
 
@@ -498,7 +495,7 @@ func _drain_journal() -> void:
     _journal = []
     for command in commands:
         if _actions_this_tick >= MAX_ACTIONS_PER_TICK:
-            push_warning("TriggerEngine: action budget exhausted; dropping queued actions")
+            _warn_once("action budget exhausted; dropping queued actions")
             break
         _actions_this_tick += 1
         _dispatch(command)
@@ -574,6 +571,10 @@ func _force_trigger(id: String) -> void:
     if bool(rt["destroyed"]) or not bool(rt["enabled"]):
         return
     for action in _defs[id]["actions"]:
+        # Triggers that force each other would fill the memory. One more than the budget is
+        # enough for the message about it.
+        if _journal.size() > MAX_ACTIONS_PER_TICK:
+            return
         _journal.append({"trigger_id": id, "action": action, "payload": {}})
 
 
@@ -608,7 +609,7 @@ func _destroy_tag(tag_id: String) -> void:
 
 func _kill_attached(payload: Dictionary) -> void:
     var node: Variant = payload.get("object", null)
-    if node is Node and is_instance_valid(node):
+    if is_instance_valid(node) and node is Node:
         var health := (node as Node).get_node_or_null("HealthComponent")
         if health and health.has_method("kill"):
             health.kill()
@@ -616,7 +617,7 @@ func _kill_attached(payload: Dictionary) -> void:
 
 func _damage_attached(payload: Dictionary, amount: int) -> void:
     var node: Variant = payload.get("object", null)
-    if node is Node and is_instance_valid(node):
+    if is_instance_valid(node) and node is Node:
         var health := (node as Node).get_node_or_null("HealthComponent")
         if health and health.has_method("take_damage"):
             health.take_damage(amount, "trigger", null, (node as Node3D).global_position)
@@ -743,8 +744,7 @@ func _build_indices() -> void:
         _time_ready[id] = {}
         for ev in def["events"]:
             var list: Array = _by_event.get(int(ev["id"]), [])
-            if not list.has(id):
-                list.append(id)
+            _append_once(list, id)
             _by_event[int(ev["id"])] = list
         for tag in def["tags"]:
             _register_tag(id, tag)
@@ -756,27 +756,30 @@ func _register_tag(id: String, tag: Dictionary) -> void:
         _tag_owner[tag_id] = id
     match String(tag["attach"]):
         "general":
-            if not _general.has(id):
-                _general.append(id)
+            _append_once(_general, id)
         "house":
             var owner: String = _defs[id]["owner"]
             var list: Array = _house_lists.get(owner, [])
-            if not list.has(id):
-                list.append(id)
+            _append_once(list, id)
             _house_lists[owner] = list
         "cell":
             for holder in tag["holders"]:
                 var key := _cell_key(holder["cell"])
                 var cell_list: Array = _cell_lists.get(key, [])
-                if not cell_list.has(id):
-                    cell_list.append(id)
+                _append_once(cell_list, id)
                 _cell_lists[key] = cell_list
         "object":
             for holder in tag["holders"]:
                 var object_list: Array = _object_lists.get(String(holder["id"]), [])
-                if not object_list.has(id):
-                    object_list.append(id)
+                _append_once(object_list, id)
                 _object_lists[String(holder["id"])] = object_list
+
+
+## The triggers are registered one after the other, so only the last entry can be `id`.
+## Looking through all of them takes minutes when a map has 100,000.
+static func _append_once(list: Array, id: String) -> void:
+    if list.is_empty() or list[-1] != id:
+        list.append(id)
 
 
 func _reachable(id: String, payload: Dictionary) -> bool:

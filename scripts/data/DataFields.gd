@@ -72,6 +72,11 @@ static func suggestion(text: String, known: Array) -> String:
     return ', did you mean "%s"?' % best if best else ""
 
 
+## Whether `value` is a whole number that the game can use, for values that belong to no field.
+static func is_whole_number(value: Variant) -> bool:
+    return _is_whole(value) and _in_range(value)
+
+
 ## `value` as `property` needs it, or null when that is not possible. `problem` then says why,
 ## or stays empty when the type is wrong.
 static func _convert(

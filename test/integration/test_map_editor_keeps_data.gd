@@ -136,6 +136,29 @@ func test_players_scripting_and_theater_survive() -> void:
     _teardown()
 
 
+func test_broken_scripting_is_saved_unchanged() -> void:
+    _setup()
+    var values: Array = ["text", 3, 2.5, null, true, [[1], {}], {"a": [null]}]
+    var trigger := {"id": 3, "tags": values, "events": {"id": "x"}, "actions": null}
+    for broken: Variant in values:
+        var kept := {"triggers": broken, "waypoints": broken, "variables": broken}
+        _load(_map(kept))
+        var saved := _save()
+        for key: String in kept:
+            TestHelper.assert_true(saved.has(key), "%s = %s is there" % [key, broken])
+            TestHelper.assert_eq(saved.get(key), _as_json(broken), key)
+    var entries := {
+        "triggers": values + [trigger],
+        "waypoints": {"A": 5, "B": "nowhere", "C": "1,2", "": null},
+        "variables": {"globals": values, "locals": 3, "others": values},
+    }
+    _load(_map(entries))
+    var saved := _save()
+    for key: String in entries:
+        TestHelper.assert_eq(saved.get(key), _as_json(entries[key]), "entries of " + key)
+    _teardown()
+
+
 func test_nothing_gets_into_the_next_map() -> void:
     _setup()
     var kept := {"rules": RULES, "players": [{"player_id": 0}], "triggers": [{"id": "t1"}]}
