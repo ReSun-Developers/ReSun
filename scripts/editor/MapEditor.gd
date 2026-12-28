@@ -51,7 +51,7 @@ func _ready() -> void:
     _prefill_terrain()
     _setup_ui()
     # Any entity can be placed here, so load the models of all of them.
-    BatchLoader.preload_batch(EntityModels.of_entities(EntityFactory._entity_cache.values()))
+    BatchLoader.preload_batch(EntityModels.of_entities(EntityFactory.get_entities().values()))
 
 
 func _exit_tree() -> void:

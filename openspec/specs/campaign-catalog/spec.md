@@ -2,7 +2,9 @@
 
 ## Purpose
 Defines the per-game campaign and mission content registry: the Campaign and Mission resource shapes and CampaignCatalog discovery, layering, lookup, and reset.
+
 ## Requirements
+
 ### Requirement: Campaign resource
 The system SHALL provide a `Campaign` resource class (`scripts/data/Campaign.gd`) describing a
 linear campaign: `id: String`, `display_name: String`, `faction_id: String`, and
@@ -22,7 +24,8 @@ The system SHALL provide a `Mission` resource class (`scripts/data/Mission.gd`) 
 single-player mission overlaid on a map JSON: `id: String`, `display_name: String`,
 `map_path: String`, `briefing: String`, `show_briefing: bool` (default `true`),
 `player_house: String`, `starting_credits: int` (default `-1`), `home_cell: String`,
-and `next_mission_id: String`. Inherit semantics SHALL follow the `MapConfig` convention:
+`next_mission_id: String` and `triggers: Array[Dictionary]` (changes to the triggers of the map, see
+`trigger-engine`). Inherit semantics SHALL follow the `MapConfig` convention:
 `starting_credits < 0` means inherit, and an empty `player_house` / `home_cell` means inherit.
 
 #### Scenario: Defaults inherit
@@ -36,14 +39,14 @@ and `next_mission_id: String`. Inherit semantics SHALL follow the `MapConfig` co
 
 ### Requirement: Per-game campaign and mission catalog
 The system SHALL provide a `CampaignCatalog` autoload that discovers campaigns from
-`<data_set>/campaigns/` and missions from `<data_set>/missions/` for the active game, recursing
-into subdirectories and caching each by id (later layer roots win). It SHALL reset and re-register
-on `game_changed`, and SHALL tolerate missing directories and failed loads with a warning instead
-of crashing.
+the `.toml` files in `<data_set>/campaigns/` and missions from those in `<data_set>/missions/` for the
+active game, recursing into subdirectories and caching each by id (later layer roots win). It SHALL
+reset and re-register on `game_changed`, and SHALL tolerate missing directories with a warning instead
+of crashing. An exported game SHALL contain the files and find them.
 
 #### Scenario: Campaigns and missions registered from layer roots
-- **WHEN** the active game's data set contains `campaigns/gdi.tres` and `missions/gdi01.tres`
-- **THEN** `get_campaign("gdi")` and `get_mission("gdi01")` return those resources
+- **WHEN** the active game's data set contains `campaigns/gdi.toml` and `missions/gdi01.toml`
+- **THEN** `get_campaign("gdi")` and `get_mission("gdi01")` return them
 
 #### Scenario: Later data set wins on id collision
 - **WHEN** two layer roots both define a campaign with the same id
@@ -71,3 +74,21 @@ or no content is loaded.
 - **WHEN** no game is selected
 - **THEN** `list_campaigns()` returns an empty array
 
+### Requirement: Campaign and mission files are data
+A campaign or mission SHALL be one TOML file whose keys are the exported fields of `Campaign` or `Mission`. The file SHALL be read as text and SHALL NOT go through the resource loader, whatever lies in the folder. Every problem SHALL give one warning that names the file, and the line for a syntax error or the field and the expected type for a value. An unknown field or a value of the wrong type SHALL be skipped and the rest of the file used. A file that is no valid TOML or has no id SHALL be skipped. So SHALL one that is too large, nested too deeply or has a too long text, without a long wait. The other files SHALL load in every case.
+
+#### Scenario: Wrong value
+- **WHEN** a mission file says `starting_credits = "many"` and `show_briefing = false`
+- **THEN** one warning names the file, `starting_credits` and the expected whole number, and the mission exists with the default credits and without a briefing
+
+#### Scenario: Misspelled field
+- **WHEN** a mission file has the key `display_nam`
+- **THEN** one warning names it and suggests `display_name`
+
+#### Scenario: Broken file
+- **WHEN** a text in a mission file is never closed
+- **THEN** one warning names the file and the line, this mission does not exist, and all others do
+
+#### Scenario: Resource among the missions
+- **WHEN** a `.tres` file lies in the missions folder
+- **THEN** it is not loaded

@@ -63,6 +63,12 @@ This project includes derivative works created to resemble assets from *Command 
 
 ---
 
+## Third-Party Code
+
+- `addons/toml/` — [godot-toml](https://github.com/DarthPapalo/godot-toml) by Pablo (DarthPapalo) Vidal, MIT License, see `addons/toml/LICENSE`.
+
+---
+
 ## Summary
 
 - **Code** is under the MIT License.

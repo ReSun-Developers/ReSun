@@ -7,7 +7,6 @@ extends Node
 
 const MISSION_MAP_SCENE: PackedScene = preload("res://scenes/maps/MissionMap.tscn")
 const MISSION_BOOT_SCRIPT: GDScript = preload("res://scripts/maps/MissionBoot.gd")
-const GDI01_MISSION_PATH: String = "res://games/ts/missions/gdi01.tres"
 const GDI01_MAP_PATH: String = "res://games/ts/maps/gdi01.json"
 const MISSING_MAP_PATH: String = "res://games/ts/maps/does_not_exist.json"
 const CREDITS_MAP_PATH: String = "res://test/fixtures/maps/mission_map_credits.json"
@@ -76,7 +75,7 @@ func _teardown(ctx: Dictionary) -> void:
 
 
 func _gdi01() -> Mission:
-    var base := load(GDI01_MISSION_PATH) as Mission
+    var base := CampaignCatalog.get_mission("gdi01")
     return base.duplicate() as Mission if base else null
 
 
@@ -560,13 +559,7 @@ func test_mission_map_terrain_tiles_rendered() -> void:
     var map := _add_mission_map(ctx, mission)
     var renderer := map.get_node_or_null("TerrainRenderer")
     TestHelper.assert_true(renderer != null, "MissionMap has a TerrainRenderer")
-    var tiles := 0
     if renderer != null:
-        var terrain_parent := renderer.get_node_or_null("Terrain")
-        if terrain_parent != null:
-            for child in terrain_parent.get_children():
-                var mesh_instance := child as MultiMeshInstance3D
-                if mesh_instance and mesh_instance.multimesh:
-                    tiles += mesh_instance.multimesh.visible_instance_count
-    TestHelper.assert_true(tiles > 0, "the mission map renders terrain tiles")
+        renderer.draw_changes()
+        TestHelper.assert_eq(DrawnTiles.count(renderer), 5000, "one tile per cell of the 50x50 map")
     _teardown(ctx)

@@ -35,6 +35,8 @@ const BIG_LASER_HALF_WIDTH: float = 44.0 / 128.0
 const RAIL_HALF_WIDTH: float = 24.0 / 128.0
 const RAIL_CORE_TICKS: int = 10
 
+const FIRE_COLOR := Color(1.0, 0.45, 0.07)
+
 ## Live effects: each entry is
 ## {node: Node3D, time_left: float, age: float, frozen: bool, ignore_fog: bool}.
 var _active: Array[Dictionary] = []
@@ -156,7 +158,7 @@ func play_rail(weapon: WeaponData, from: Vector3, to: Vector3) -> void:
     beams.add(from, to, core, core, Color.BLACK, RAIL_HALF_WIDTH, RAIL_CORE_TICKS)
 
 
-## Starts the picture of a sonic wave (see `BeamRenderer.add_wave`). Null without a place
+## Starts the picture of a sonic wave (see `BeamRenderer.add_lasting`). Null without a place
 ## to draw it.
 func start_wave(from: Vector3, to: Vector3, half_width: float) -> BeamRenderer.Beam:
     var host := _effect_parent()
@@ -166,7 +168,15 @@ func start_wave(from: Vector3, to: Vector3, half_width: float) -> BeamRenderer.B
         _waves = BeamRenderer.new(BeamRenderer.WAVE_SHADER)
         _waves.name = "Waves"
         host.add_child(_waves)
-    return _waves.add_wave(from, to, half_width)
+    return _waves.add_lasting(BeamRenderer.Style.WAVE, from, to, Color.WHITE, half_width)
+
+
+## The same for the fire of a flame weapon.
+func start_fire(from: Vector3, to: Vector3, half_width: float) -> BeamRenderer.Beam:
+    var beams := _beam_renderer()
+    if beams == null:
+        return null
+    return beams.add_lasting(BeamRenderer.Style.FIRE, from, to, FIRE_COLOR, half_width)
 
 
 ## The renderer of the running match, or null when there is nothing to draw in.

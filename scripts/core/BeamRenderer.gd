@@ -1,6 +1,6 @@
 class_name BeamRenderer extends MultiMeshInstance3D
 
-## Draws straight beams: the shots of laser weapons, railguns and sonic weapons. All beams
+## Draws the shots of laser weapons, railguns, sonic and flame weapons as beams. All beams
 ## of a renderer are one draw call. Beams age with MatchClock, so they stop when the game is
 ## paused. FxSystem owns the two renderers of a match: one for beams that glow, and one for
 ## waves, which change the picture behind them.
@@ -19,12 +19,16 @@ enum Style {
     SPIRAL,
     ## Flat rectangle with ripples that run along it. Only for a renderer with WAVE_SHADER.
     WAVE,
+    ## Fire that gets wider, darker and more ragged on its way.
+    FIRE,
 }
 
 ## How far a spiral has spread when it is gone: 0.35 leptons per tick for 80 ticks.
 const SPIRAL_SPREAD: float = 28.0 / 128.0
 ## World units the ripples of a wave run per tick.
 const WAVE_SPEED: float = 0.07
+## Logic ticks after which the sway of a fire repeats.
+const FIRE_PERIOD: float = TAU / FlameStream.SWAY_TURN
 
 var _live: Array[Beam] = []
 var _free: Array[Beam] = []
@@ -45,9 +49,11 @@ class Beam:
     var radius: float
     var turn: float
     var phase: float
-    ## Of a wave: the part of the way that it covers, from 0 to 1.
+    ## Of a wave or fire: the part of the way that it covers, from 0 to 1.
     var tail: float
     var head: float
+    ## Of a fire: how far it sways to the side per world unit of its way.
+    var sway: float
     ## Stays until its owner clears this, and may be moved by it.
     var lasting: bool = false
     var ticks: int
@@ -130,18 +136,22 @@ func add_spiral(
     _show(beam)
 
 
-## Shows a wave that stays until its `lasting` is cleared. The caller moves it by its
-## `from`, `to`, `tail` and `head`.
-func add_wave(from: Vector3, to: Vector3, half_width: float) -> Beam:
+## Shows a wave or a fire that stays until its `lasting` is cleared. The caller moves it by
+## its `from`, `to`, `tail` and `head`.
+func add_lasting(style: Style, from: Vector3, to: Vector3, color: Color, half_width: float) -> Beam:
     var beam := _new_beam(from, to, 1)
     if beam == null:
         return null
-    beam.style = Style.WAVE
-    beam.core = Color.WHITE
+    beam.style = style
+    beam.core = color
+    beam.glow = color
+    beam.spread = Color.BLACK
     beam.half_width = half_width
     beam.tail = 0.0
     beam.head = 0.0
-    beam.phase = 0.0
+    beam.sway = 0.0
+    # The flames of a fire sway with the logic clock.
+    beam.phase = fmod(MatchClock.frame, FIRE_PERIOD) if style == Style.FIRE else 0.0
     beam.lasting = true
     _show(beam)
     return beam
@@ -179,7 +189,7 @@ func _on_tick(_frame: int) -> void:
     for i in range(_live.size() - 1, -1, -1):
         var beam := _live[i]
         if beam.lasting:
-            beam.phase += WAVE_SPEED
+            beam.phase += WAVE_SPEED if beam.style == Style.WAVE else 1.0
             continue
         beam.ticks_left -= 1
         if beam.ticks_left <= 0:
@@ -221,9 +231,13 @@ static func strip_pose(beam: Beam) -> Transform3D:
     if beam.style == Style.WAVE:
         return sheet_pose(beam)
     var numbers := Vector3.ZERO
-    if beam.style == Style.SPIRAL:
-        numbers = Vector3(beam.radius, beam.turn, beam.phase)
-    var basis := Basis(Vector3(beam.style, 0, 0), numbers, beam.to - beam.from)
+    match beam.style:
+        Style.SPIRAL:
+            numbers = Vector3(beam.radius, beam.turn, beam.phase)
+        Style.FIRE:
+            numbers = Vector3(beam.tail, beam.head, beam.phase)
+    var sway := beam.sway if beam.style == Style.FIRE else 0.0
+    var basis := Basis(Vector3(beam.style, sway, 0), numbers, beam.to - beam.from)
     return Transform3D(basis, beam.from)
 
 

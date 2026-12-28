@@ -14,6 +14,7 @@ exhaustive web-only deep pass with adversarial verification).
 | [`gap-analysis.md`](gap-analysis.md) | Prioritized gaps: doc fixes, P0 milestone blockers, P1 multi-title systems, P2. |
 | [`architecture/unified-engine.md`](architecture/unified-engine.md) | Target layering, generic vs per-title data, required subsystems, migration path. |
 | [`model-authoring-contract.md`](model-authoring-contract.md) | Rules for unit and structure GLBs: scale, axes, material, texture packing, team mask, export and import. |
+| [`modding.md`](modding.md) | Files that change or add game content without the editor, with an example of each format. |
 | [`model-lights.md`](model-lights.md) | Authoring contract for lights and emissive surfaces in structure models. |
 
 ## Per-title references

@@ -1,0 +1,4 @@
+id = "alpha"
+display_name = "Alpha Campaign Override"
+faction_id = "Nod"
+missions = ["alpha01"]

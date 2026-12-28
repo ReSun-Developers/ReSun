@@ -11,18 +11,18 @@ class_name WeaponData extends Resource
 ## Negative damage makes this a repair weapon: a hit adds that much health.
 @export var damage: int = 0
 ## Rate of fire — TS ROF= rearm-delay frames (logic 30 fps); seconds_between_shots = ROF / 30.
-@export var rate_of_fire: float = 1.0
+@export_range(0, 1_000_000) var rate_of_fire: float = 1.0
 ## Maximum engagement range in cells.
-@export var attack_range: float = 1.0
+@export_range(0.1, 100) var attack_range: float = 1.0
 ## Minimum range — unit cannot fire closer than this (e.g., artillery).
-@export var minimum_range: float = 0.0
+@export_range(0, 100) var minimum_range: float = 0.0
 
 ## Warhead ID reference (e.g., "SA", "HE", "AP").
 @export var warhead: String = "HE"
 ## Projectile ID reference (e.g., "Invisible", "Cannon", "AAHeatSeeker2").
 @export var projectile: String = ""
 ## Projectile flight speed in world units per second (0 = use GlobalRules default).
-@export var speed: float = 0.0
+@export_range(0, 10_000) var speed: float = 0.0
 
 ## Targeting flags
 ## ponytail: anti_air / anti_ground are data-only today — CombatComponent has a
@@ -35,17 +35,17 @@ class_name WeaponData extends Resource
 ## Firing Behavior
 @export_group("Firing Behavior")
 ## Burst count — number of shots per attack cycle (e.g., Burst=2 fires two rounds then pauses).
-@export var burst: int = 1
+@export_range(0, 100) var burst: int = 1
 ## Lobber — projectile arcs upward then drops (artillery-style trajectory).
 @export var is_lobber: bool = false
 ## Charges — weapon must charge before every shot (e.g., Obelisk of Light).
 @export var requires_charge: bool = false
 ## Logic ticks from the start of the charge to the shot. Comes on top of `rate_of_fire`.
-@export var charge_ticks: int = 0
+@export_range(0, 100_000) var charge_ticks: int = 0
 ## Splash radius in cells (0 = no splash damage).
-@export var splash_radius: float = 0.0
+@export_range(0, 100) var splash_radius: float = 0.0
 ## Ammo count (-1 = unlimited).
-@export var ammo: int = -1
+@export_range(-1, 1_000_000_000) var ammo: int = -1
 ## Animation name played when this weapon fires (e.g., "GUNFIRE", "MGUN-N").
 @export var fire_animation: String = ""
 ## Sound report(s) played when firing — comma-separated IDs (e.g., "INFGUN3,GOSTGUN1").
@@ -54,7 +54,7 @@ class_name WeaponData extends Resource
 @export var charge_sound: String = ""
 ## Damage along the way of the shot. A railgun does it once to everybody on the line, and
 ## its `damage` is not used. Sonic and flame weapons do it again and again.
-@export var ambient_damage: int = 0
+@export_range(0, 1_000_000_000) var ambient_damage: int = 0
 
 ## Visual effects
 @export_group("Visual Effects")
@@ -74,7 +74,7 @@ class_name WeaponData extends Resource
 ## Flicker of the outer colour: largest random change of each part, in every tick.
 @export var laser_outer_spread: Color = Color.BLACK
 ## Logic ticks until the beam has faded out.
-@export var laser_duration: int = 10
+@export_range(0, 3000) var laser_duration: int = 10
 
 ## Railgun
 @export_group("Railgun")
@@ -86,21 +86,21 @@ class_name WeaponData extends Resource
 @export var rail_spiral_color: Color = Color.WHITE
 @export var rail_spiral_fade_color: Color = Color.GRAY
 ## Radius of the new spiral, in world units.
-@export var rail_spiral_radius: float = 0.1
+@export_range(0, 10) var rail_spiral_radius: float = 0.1
 ## Radians the spiral turns per world unit.
-@export var rail_spiral_turn: float = 4.0
+@export_range(0, 1000) var rail_spiral_turn: float = 4.0
 ## Logic ticks until the spiral is gone. The weapon cannot fire again before that.
-@export var rail_ticks: int = 80
+@export_range(0, 3000) var rail_ticks: int = 80
 
 ## Special weapon types
 @export_group("Special Weapon Types")
 ## Fires a continuous sonic wave (area damage in a line).
 @export var is_sonic: bool = false
 ## Speed boost applied to the unit while this weapon is active.
-@export var turbo_boost: float = 0.0
+@export_range(0, 1000) var turbo_boost: float = 0.0
 ## Attached particle system that plays while the weapon fires (e.g., flame trail).
 @export var attached_particle_system: String = ""
-## Uses fire-colored particles for muzzle/trail effects.
+## A shot is a stream of flames that do the `ambient_damage` in the cells they fly through.
 @export var use_fire_particles: bool = false
 ## Uses spark-colored particles for muzzle/trail effects.
 @export var use_spark_particles: bool = false

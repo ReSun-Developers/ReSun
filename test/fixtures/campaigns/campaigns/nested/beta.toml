@@ -1,0 +1,4 @@
+id = "beta"
+display_name = "Beta Campaign"
+faction_id = "GDI"
+missions = ["beta01"]

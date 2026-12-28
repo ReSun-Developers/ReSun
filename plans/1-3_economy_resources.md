@@ -323,12 +323,12 @@ The map editor provides tools to paint resource pods, place resource trees, and 
 - Serialization on save
 This is editor-local — not using SpatialHash (runtime system).
 
-### Map Persistence (JSON v3)
+### Map Persistence (JSON v5)
 ```
 {
-  "version": 3,
+  "version": 5,
   "grid_cells": [50, 50],
-  "vertices": { "10,46": 1, ... },
+  "vertices": { "10,46": "1 2*2 1*2", ... },
   "entities": [
     { "id": "TIB", "cell": "12,5", "resource_amount": 300, "resource_max_amount": 300, "resource_type_id": "tiberium_green" },
     { "id": "TIBTRE01", "cell": "8,3" }

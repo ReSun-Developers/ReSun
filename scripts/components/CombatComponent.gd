@@ -4,7 +4,6 @@ class_name CombatComponent extends Node3D
 # TODO: Combat system is incomplete. When implemented, this component needs to:
 # - Resolve WeaponData.projectile → ProjectileData for trajectory/visuals
 # - Resolve WeaponData.warhead → WarheadData for damage type, armor multipliers, effects
-# - Apply WeaponData.ambient_damage for flame weapons
 # - Check ProjectileData.targets_air / targets_ground for valid targets
 # - Use ProjectileData.homing_turn_rate, arm_delay, sub_projectile_count
 # - Use WarheadData.armor_damage_multipliers for per-armor damage calculation
@@ -702,22 +701,28 @@ func _logic_fps() -> float:
 
 
 func _rof_seconds(weapon: WeaponData) -> float:
-    var rules := GlobalRules.get_current()
     var base := maxf(weapon.rate_of_fire, 0.001) / _logic_fps()
     # As in the original: the last shot has to be gone first, and a rank shortens neither.
-    if weapon.is_railgun:
-        return maxf(base, weapon.rail_ticks / _logic_fps())
-    if weapon.is_sonic:
-        return maxf(base, SonicWave.TICKS / _logic_fps())
-    if not rules:
-        return base
+    var shot_ticks := _shot_ticks(weapon)
+    if shot_ticks > 0:
+        return maxf(base, shot_ticks / _logic_fps())
+    var rules := GlobalRules.get_current()
     var parent := get_parent()
-    if parent == null:
+    if rules == null or parent == null:
         return base
     var stats := parent.get_node_or_null("StatsComponent") as StatsComponent
     if stats == null or stats.veteran_level <= 0:
         return base
     return base / rules.get_veteran_rof_multiplier(stats.veteran_level)
+
+
+## How long a shot lasts that hurts everybody on its way, or 0 for any other.
+func _shot_ticks(weapon: WeaponData) -> int:
+    if weapon.is_railgun:
+        return weapon.rail_ticks
+    if weapon.is_sonic:
+        return SonicWave.TICKS
+    return FlameStream.TICKS if weapon.use_fire_particles else 0
 
 
 ## Body-facing gate for body-mounted / fixed-socket weapons. Returns true when
@@ -753,6 +758,8 @@ func _fire_weapon(weapon: WeaponData, target: Node3D, muzzle_now := Callable()) 
         _fire_railgun(weapon, target, muzzle.origin)
     elif weapon.is_sonic:
         SonicWave.fire(weapon, self, target, _engagement_pos(), muzzle_now)
+    elif weapon.use_fire_particles:
+        FlameStream.fire(weapon, get_parent() as Node3D, target, _engagement_pos(), muzzle_now)
     elif projectile_data:
         _spawn_projectile(projectile_data, weapon, target, muzzle.origin)
     else:

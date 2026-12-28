@@ -578,6 +578,11 @@ func _tick_temp_reveals() -> void:
 # ========================================
 
 
+## Starts the interval anew. What is left of one that the last match had set could be long.
+func reset_for_match() -> void:
+    _growth_timer = 0.0
+
+
 func _tick_growth(delta: float) -> void:
     var rules := GlobalRules.get_current()
     if not rules or not rules.shroud_grows:

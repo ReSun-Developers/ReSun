@@ -3,6 +3,33 @@ class_name TestHelper
 # Tests report through TestHelper only; the runner owns all output.
 # Assertions are silent on success; failures accumulate in _errors.
 
+
+## Collects the warnings whose text contains `needle`, between `OS.add_logger()` and
+## `OS.remove_logger()`.
+class WarningLog:
+    extends Logger
+
+    var texts: Array[String] = []
+    var _needle: String
+
+    func _init(needle: String = "") -> void:
+        _needle = needle
+
+    func _log_error(
+        _function: String,
+        _file: String,
+        _line: int,
+        code: String,
+        rationale: String,
+        _editor_notify: bool,
+        error_type: int,
+        _script_backtraces: Array[ScriptBacktrace]
+    ) -> void:
+        var text := rationale if rationale != "" else code
+        if error_type == ERROR_TYPE_WARNING and text.contains(_needle):
+            texts.append(text)
+
+
 static var _passed := 0
 static var _failed := 0
 static var _errors: Array[String] = []

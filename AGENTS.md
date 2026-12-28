@@ -64,7 +64,7 @@ Canonical terms live in [`GLOSSARY.md`](GLOSSARY.md) — read it before writing 
 | `scripts/components/` | 30 reusable entity behaviors (Health, Hitbox, Select, Combat, Movement, Art, Factory, Harvest, Transport, Deploy, StructureTransition, DockHost/Client/Unload, Passenger, Power, Projectile, Radar, RallyPoint, Resource, ResourceTree, FreeUnit, Ice, Turret, Vision, Voice, SpecialAbility, etc.) |
 | `scripts/combat/` | WeaponDetonation — the one weapon-impact path for hitscan and projectiles |
 | `scripts/core/` | Engine-level systems: SelectionManager, BoundsSystem, Pathfinder, SpatialHash, TerrainSystem, TerrainRenderer, CellUtil, CellSubPositions, ResourceGrowthSystem, PlayerManager, DebugVisualizer, EntityMaskManager, PixelArtManager, SplineUtil |
-| `scripts/data/` | Resource type definitions: EntityData, WeaponData, ArtData, AnimClipData, WarheadData, ProjectileData, ResourceType, GlobalRules, MapConfig, PlayerData, MapOverride |
+| `scripts/data/` | Resource type definitions: EntityData, WeaponData, ArtData, AnimClipData, WarheadData, ProjectileData, ResourceType, GlobalRules, MapConfig, PlayerData; RulesPatch (changes of a map or mission), DataFields, TomlFile |
 | `scripts/entities/` | EntityFactory autoload — creates entities from data resources |
 | `scripts/triggers/` | Mission scripting: TriggerCatalog, TriggerParser, TriggerEngine |
 | `scripts/buildings/` | BuildingManager — build mode, placement, preview system |
@@ -76,6 +76,7 @@ Canonical terms live in [`GLOSSARY.md`](GLOSSARY.md) — read it before writing 
 | `scenes/` | 46 packed scenes: entities, components, maps, UI, environment, editor |
 | `games/` | Per-game content trees: `games/<id>/` holds that game's `game.tres` definition, `global_rules.tres`, data dirs (entities, art, audio, …) and owned assets under `games/<id>/assets/` |
 | `assets/` | Shared shell assets only (fonts, HDRI, placeholder cursors) — per-game assets live under `games/<id>/assets/` |
+| `addons/` | Third-party code: `toml/`, the reader for `.toml` files (changes are listed in its README; not linted) |
 | `shaders/` | Single UI shader (`MainMenuItemBlur01.gdshader`) |
 | `plans/` | 27 design docs organized by gameplay category (1-1 through 13-0, plus roadmap) |
 | `docs/` | Unified multi-title research: capability matrix, gap analysis, target architecture, per-title references |

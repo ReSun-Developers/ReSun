@@ -246,10 +246,3 @@ Every building that enters the world — runtime-placed, map-loaded, or deployed
 #### Scenario: Get building at empty cell
 - **WHEN** no building is at cell (0, 0)
 - **THEN** `get_building_at_cell((0,0))` returns null
-
-### Requirement: Building type catalog
-On startup, BuildingManager SHALL load all buildable EntityData resources of type BUILDING into `building_types`. Only entities with `buildable == true` are included.
-
-#### Scenario: Load building types
-- **WHEN** `_ready()` runs
-- **THEN** `building_types` contains all EntityData with `entity_type == BUILDING` and `buildable == true`
