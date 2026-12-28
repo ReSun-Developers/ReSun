@@ -24,6 +24,6 @@ script = ExtResource("1_script")
 id = "GDI_WOLVERINE"
 model_path = "res://games/ts/assets/models/vehicles/gdi/gdi_wolverine.glb"
 is_remappable = true
-primary_fire_offset = Vector3(-0.375, 0.375, 0)
+primary_fire_offset = Vector3(-0.561, 0.851, -0.533)
 placeholder_size = Vector3(1.5, 1.0, 2.0)
 animations = Array[ExtResource("2_clip")]([SubResource("idle"), SubResource("move"), SubResource("fire"), SubResource("die")])

@@ -21,6 +21,7 @@ script = ExtResource("3_socket")
 id = "main"
 pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.545, 0.5)
 barrel_length = 0.42
+muzzle_offset = Vector3(-0.3, 0.4, 0)
 model_path = "res://games/ts/assets/models/vehicles/gdi/gdi_hover_mlrs_turret.glb"
 
 [resource]

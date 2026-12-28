@@ -16,7 +16,7 @@ PARTS = ["hull", "deck", "limb", "team", "steel", "dark", "gun", "lamp", "tail",
 
 RING = (0, -0.50, 0.545)
 MUZZLE = 0.42
-SOCKETS = [("main", "turret", RING, MUZZLE)]
+SOCKETS = [("main", "turret", RING, MUZZLE, True, (-0.3, 0, 0.4))]
 IN, OUT = 0.315, 0.630
 RAKE = 0.42
 # Pontoon from tail to nose: y, lower and upper edge.

@@ -20,6 +20,6 @@ script = ExtResource("1_script")
 id = "NOD_MOBILE_REPAIR_VEHICLE"
 model_path = "res://games/ts/assets/models/vehicles/nod/nod_mobile_repair_vehicle.glb"
 is_remappable = true
-primary_fire_offset = Vector3(0, 0.8203, -0.8594)
+primary_fire_offset = Vector3(0, 1.155, -0.425)
 placeholder_size = Vector3(1.5, 1.0, 2.0)
 animations = Array[ExtResource("2_clip")]([SubResource("idle"), SubResource("move"), SubResource("fire")])

@@ -21,6 +21,7 @@ script = ExtResource("3_socket")
 id = "main"
 pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.165, 0)
 barrel_length = 1.72
+muzzle_offset = Vector3(0.655, 0.165, 0)
 model_path = "res://games/ts/assets/models/vehicles/gdi/gdi_titan_turret.glb"
 
 [resource]

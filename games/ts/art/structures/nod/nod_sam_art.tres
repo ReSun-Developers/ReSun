@@ -14,7 +14,8 @@ loop = false
 script = ExtResource("3_socket")
 id = "main"
 pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.14, 0.36, -0.03)
-barrel_length = 0.72
+barrel_length = 0.48
+muzzle_offset = Vector3(-0.284, 0.54, 0)
 model_path = "res://games/ts/assets/models/structures/nod/nod_sam_turret.glb"
 
 [resource]

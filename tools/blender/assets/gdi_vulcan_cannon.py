@@ -11,7 +11,7 @@ SIZE = {"": 256, "turret": 512}
 VARIANTS = ("", "turret")
 PARTS = WEAPON_PARTS
 GUN_X, GUN_Z = 0.205, 0.275
-SOCKETS = [("main", "turret", (0.0, 0.0, RING), 1.12)]
+SOCKETS = [("main", "turret", (0.0, 0.0, RING), 1.12, True, (-0.205, 0, 0.275))]
 
 
 def hump(b, x, half, outline, part, top=None):

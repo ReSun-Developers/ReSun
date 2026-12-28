@@ -21,6 +21,7 @@ script = ExtResource("3_socket")
 id = "rocket_l"
 pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.915, 2.135, 1.27)
 barrel_length = 0.3
+muzzle_offset = Vector3(0, 0.18, 0)
 model_path = "res://games/ts/assets/models/vehicles/gdi/gdi_mammoth_mk2_rocket.glb"
 
 [sub_resource type="Resource" id="socket_rocket_r"]
@@ -28,6 +29,7 @@ script = ExtResource("3_socket")
 id = "rocket_r"
 pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.915, 2.135, 1.27)
 barrel_length = 0.3
+muzzle_offset = Vector3(0, 0.18, 0)
 model_path = "res://games/ts/assets/models/vehicles/gdi/gdi_mammoth_mk2_rocket.glb"
 
 [sub_resource type="Resource" id="socket_chaingun"]

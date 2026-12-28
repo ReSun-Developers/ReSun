@@ -11,7 +11,7 @@ FOLDER, ART = "structures/gdi", "structures/gdi/gdi_sam_upgrade_art.tres"
 SIZE = {"": 256, "turret": 512}
 VARIANTS = ("", "turret")
 PARTS = WEAPON_PARTS
-SOCKETS = [("main", "turret", (0.0, 0.0, RING), 0.62)]
+SOCKETS = [("main", "turret", (0.0, 0.0, RING), 0.52, True, (-0.1, 0, 0.49))]
 TILT, AXLE = 24.0, (0.0, -0.02, 0.36)
 
 

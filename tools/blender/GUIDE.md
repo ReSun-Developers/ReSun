@@ -110,6 +110,7 @@ end as it starts, and a stride or wheel turn must fit the unit's speed (`speed *
 `games/ts/entities`). Tracks: hull rocks a little, road wheels may turn. Up to about 12 bones. The gun kicks back in `fire`.
 A turret that turns separately is a variant with its origin on the turning ring and the barrel along +Y, and
 `SOCKETS = [("main", "turret", (x, y, z of the ring), barrel length)]`. With exactly one socket every weapon follows it.
+If the barrel does not start at the pivot, `True, (x, y, z)` follow: how far from it. Of a pair, give the left one.
 Sockets do not play clips. If the unit has no separate turret in the original, use no socket.
 
 **Structures.** Body plus `"damaged"` (same outer shape, own unwrapping). What moves in the sprite

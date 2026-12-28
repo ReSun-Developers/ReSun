@@ -15,7 +15,7 @@ PARTS = ["dome", "hull", "belly", "limb", "shin", "foot", "team", "disc", "steel
 
 RING = 1.165
 MUZZLE = 1.72
-SOCKETS = [("main", "turret", (0, 0, RING), MUZZLE)]
+SOCKETS = [("main", "turret", (0, 0, RING), MUZZLE, True, (0.655, 0, 0.165))]
 # Side view of the leg: hip, knee and ankle as (y, z). The knee is bent at rest.
 LEG_X = 0.365
 TOE = (0.215, 0.060)

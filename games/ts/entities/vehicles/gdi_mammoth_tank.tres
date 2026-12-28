@@ -1,11 +1,23 @@
-[gd_resource type="Resource" script_class="EntityData" load_steps=6 format=3]
+[gd_resource type="Resource" script_class="EntityData" load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/EntityData.gd" id="1_script"]
 [ext_resource type="Resource" path="res://games/ts/art/vehicles/gdi_mammoth_tank_art.tres" id="2_art"]
 [ext_resource type="Resource" path="res://games/ts/audio/gdi_vehicle_voice.tres" id="3_voice"]
+[ext_resource type="Script" path="res://scripts/data/WeaponMountGroupData.gd" id="4_group"]
 
 [ext_resource type="Resource" path="res://games/ts/weapons/120mmx.tres" id="120mmx_weapon"]
 [ext_resource type="Resource" path="res://games/ts/weapons/mammothtusk.tres" id="mammothtusk_weapon"]
+
+[sub_resource type="Resource" id="Mount_cannons"]
+script = ExtResource("4_group")
+weapon_index = 0
+socket_ids = PackedStringArray("main")
+
+[sub_resource type="Resource" id="Mount_tusks"]
+script = ExtResource("4_group")
+weapon_index = 1
+socket_ids = PackedStringArray("tusk")
+
 [resource]
 script = ExtResource("1_script")
 voice_data = ExtResource("3_voice")
@@ -15,6 +27,7 @@ display_name = "Mammoth Tank"
 legacy_id = "4TNK"
 sound_die = "EXPNEW09,EXPNEW11,EXPNEW12,EXPNEW14,EXPNEW15"
 weapons = [ExtResource("120mmx_weapon"), ExtResource("mammothtusk_weapon")]
+weapon_mount_groups = [SubResource("Mount_cannons"), SubResource("Mount_tusks")]
 entity_type = 1
 strength = 800
 armor = "heavy"

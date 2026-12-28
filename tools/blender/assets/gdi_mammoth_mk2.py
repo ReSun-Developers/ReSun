@@ -20,7 +20,8 @@ BEVEL = 0.010
 # The hull is written down LIFT lower than it stands on its legs.
 LIFT = 0.170
 RAIL, POD, NOSE_GUN = (0.955, -0.62, 1.720 + LIFT), (0.915, -1.27, 1.965 + LIFT), (0, 1.48, 1.020 + LIFT)
-SOCKETS = [("rocket_l", "rocket", (-POD[0], *POD[1:]), 0.30), ("rocket_r", "rocket", POD, 0.30), ("chaingun", "chaingun", NOSE_GUN, 0.52),
+SOCKETS = [("rocket_l", "rocket", (-POD[0], *POD[1:]), 0.30, True, (0, 0, 0.18)), ("rocket_r", "rocket", POD, 0.30, True, (0, 0, 0.18)),
+           ("chaingun", "chaingun", NOSE_GUN, 0.52),
            ("rail_l", "rail", (-RAIL[0], *RAIL[1:]), 1.26, False), ("rail_r", "rail", RAIL, 1.26, False)]
 
 LEG_X, HIP_Z, ANKLE_Z, UPPER, LOWER = 0.490, 1.395, 0.110, 0.648, 0.639

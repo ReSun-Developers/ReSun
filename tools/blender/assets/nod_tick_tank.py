@@ -14,7 +14,7 @@ VARIANTS = ("", "turret")
 PARTS = ["hull", "skirt", "team", "steel", "dark", "track", "drum", "lamp", "tail", "gun", "vent"]
 
 RING = (0, 0.40, 0.545)
-SOCKETS = [("main", "turret", RING, 0.94)]
+SOCKETS = [("main", "turret", RING, 0.94, True, (0, 0, 0.315))]
 DRUM_Y, DRUM_Z, DRUM_R = 0.855, 0.375, 0.130
 
 

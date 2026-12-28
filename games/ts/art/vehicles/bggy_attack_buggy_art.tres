@@ -22,4 +22,4 @@ model_path = "res://games/ts/assets/models/vehicles/nod/nod_attack_buggy.glb"
 is_voxel = false
 is_remappable = true
 animations = Array[ExtResource("2_clip")]([SubResource("idle"), SubResource("move"), SubResource("fire")])
-primary_fire_offset = Vector3(0, 0.7812, 0)
+primary_fire_offset = Vector3(0, 0.84, 0.245)

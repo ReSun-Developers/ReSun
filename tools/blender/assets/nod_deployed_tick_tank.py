@@ -21,7 +21,7 @@ C, S = math.cos(math.radians(TILT)), math.sin(math.radians(TILT))
 STAND = (-0.36, 0.0, -0.25)  # where the middle of the tank's belly ends up
 RING = (0.015, 0.0, 0.880)
 SPARE = (0.0, 0.0, -1.75)  # the turret for the buildup
-SOCKETS = [("main", "turret", RING, 0.94)]
+SOCKETS = [("main", "turret", RING, 0.94, True, (0, 0, 0.315))]
 
 
 def turned(y, z, tilt):

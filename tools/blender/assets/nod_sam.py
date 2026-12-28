@@ -16,7 +16,7 @@ PARTS = ["plate", "hazard", "team", "table", "steel", "dark", "pod", "frame", "h
 BEVEL = 0.01
 # Middle of the turntable, and the height the launcher stands on.
 AT, RING = (-0.14, 0.03), 0.36
-SOCKETS = [("main", "turret", (*AT, RING), 0.72)]
+SOCKETS = [("main", "turret", (*AT, RING), 0.48, True, (-0.284, 0, 0.54))]
 TILT, AXLE = 24.0, (0.0, -0.04, 0.40)
 # Mouths: distance between their middles, half their height, half the gap between them, place of the front; angle of the lids.
 PITCH, HALF, GAP, FACE, LIDS = 0.142, 0.140, 0.022, 0.545, 145.0

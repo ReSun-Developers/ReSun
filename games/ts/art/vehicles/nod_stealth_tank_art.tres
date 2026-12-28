@@ -20,6 +20,6 @@ script = ExtResource("1_script")
 id = "NOD_STEALTH_TANK"
 model_path = "res://games/ts/assets/models/vehicles/nod/nod_stealth_tank.glb"
 is_remappable = true
-primary_fire_offset = Vector3(0, 0.8125, -0.3125)
+primary_fire_offset = Vector3(-0.151, 0.62, -0.235)
 placeholder_size = Vector3(1.5, 1.0, 2.0)
 animations = Array[ExtResource("2_clip")]([SubResource("idle"), SubResource("move"), SubResource("fire")])

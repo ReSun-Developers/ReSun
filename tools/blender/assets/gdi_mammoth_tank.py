@@ -16,7 +16,8 @@ PARTS = ["hull", "limb", "team", "steel", "dark", "gun", "track", "wheel", "lamp
 
 RING = (0, -0.12, 0.655)
 MUZZLE = 1.86
-SOCKETS = [("main", "turret", RING, MUZZLE)]
+# The rocket pods turn with the cannons but have a muzzle of their own, so they are a socket without a model.
+SOCKETS = [("main", "turret", RING, MUZZLE, True, (-0.21, 0, 0.18)), ("tusk", None, RING, 0.0, True, (-0.665, 0, 0.275))]
 POD_X, POD_Y = 0.605, 0.615
 PODS = {"fr": (1, 1), "fl": (-1, 1), "rr": (1, -1), "rl": (-1, -1)}
 WHEEL_Y, WHEEL_Z, WHEEL_R = 0.345, 0.172, 0.135

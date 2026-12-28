@@ -468,10 +468,13 @@ func test_waiting_units_stay_when_their_factory_goes() -> void:
         if is_switched:
             _switch(first, true)
         elif loss == "sold":
-            var transition := StructureTransitionComponent.new()
-            transition.name = StructureTransitionComponent.COMPONENT_NAME
+            # A factory whose art has a buildup clip brings the component along.
+            var transition := StructureTransitionComponent.of(first)
+            if transition == null:
+                transition = StructureTransitionComponent.new()
+                transition.name = StructureTransitionComponent.COMPONENT_NAME
+                first.add_child(transition)
             transition.phase = StructureTransitionComponent.Phase.CLOSING
-            first.add_child(transition)
         else:
             first.free()
         _run(DT * 3)

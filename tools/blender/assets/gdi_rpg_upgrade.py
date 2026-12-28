@@ -9,7 +9,7 @@ FOLDER, ART = "structures/gdi", "structures/gdi/gdi_rpg_upgrade_art.tres"
 SIZE = {"": 256, "turret": 512}
 VARIANTS = ("", "turret")
 PARTS = WEAPON_PARTS
-SOCKETS = [("main", "turret", (0.0, 0.0, RING), 1.16)]
+SOCKETS = [("main", "turret", (0.0, 0.0, RING), 1.16, True, (-0.23, 0, 0.28))]
 
 
 def tunnel(b, x, z, y0, y1, r, wall, segs, part, deep=0.10):

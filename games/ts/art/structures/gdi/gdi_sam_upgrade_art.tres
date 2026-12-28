@@ -7,9 +7,9 @@
 script = ExtResource("3_socket")
 id = "main"
 pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.28, 0)
-barrel_length = 0.62
+barrel_length = 0.52
+muzzle_offset = Vector3(-0.1, 0.49, 0)
 model_path = "res://games/ts/assets/models/structures/gdi/gdi_sam_upgrade_turret.glb"
-muzzle_offset = Vector3(-0.3906, 0, 0)
 
 [resource]
 script = ExtResource("1_script")

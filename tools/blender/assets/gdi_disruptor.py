@@ -18,8 +18,8 @@ VARIANTS = ("", "turret")
 PARTS = ["hull", "limb", "team", "steel", "dark", "gun", "track", "lamp", "tail", "glass", "mouth", "dish", "cap", "stripe", "deck"]
 
 RING = (0, -0.50, 0.700)
-MUZZLE = 0.10
-SOCKETS = [("main", "turret", RING, MUZZLE)]
+MUZZLE = 0.46
+SOCKETS = [("main", "turret", RING, MUZZLE, True, (0, 0, 0.2))]
 POD_X, POD_Y = 0.600, 0.665
 PODS = {"fr": (1, 1), "fl": (-1, 1), "rr": (1, -1), "rl": (-1, -1)}
 

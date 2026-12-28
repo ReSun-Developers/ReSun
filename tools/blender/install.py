@@ -2,7 +2,8 @@
 
 The asset file needs FOLDER ("vehicles/gdi") and ART ("vehicles/gdi_wolverine_art.tres", or a tuple of files that
 share the model). Everything else in the art file stays as it is. What gets written there:
-CLIPS -> idle, move, fire, die. SOCKETS = [(id, variant, (x, y, z), barrel length[, yaw_free])], in Blender axes.
+CLIPS -> idle, move, fire, die. SOCKETS = [(id, variant, (x, y, z), barrel length[, yaw_free[, start of the barrel]])], in Blender
+axes. The barrel starts at the pivot, or this far from it: (x, y, z), the left one of a pair.
 LOOPS = {variant: (joints, clips[, role[, needs power]])} -> clips of a structure. lights(), charge() and buildup() as well.
 charge() is the glow of a weapon that charges: CHARGE = {"seconds": 1.2, parameter of ChargeGlow.gdshader: value}, and CHARGE_DAMAGED
 for what differs when damaged.
@@ -256,11 +257,14 @@ class Art:
         self.subs.append("\n".join(head + [f"role = {number}"] * bool(number) + list(lines)))
         self.clips.append(name)
 
-    def socket(self, name, model, at, barrel, yaw_free=True):
+    def socket(self, name, model, at, barrel, yaw_free=True, muzzle=None):
         x, y, z = at
         lines = [f'[sub_resource type="Resource" id="socket_{name}"]', 'script = ExtResource("3_socket")', f'id = "{name}"',
                  f"pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, {x:g}, {z:g}, {0.0 - y:g})"]
-        lines += ["yaw_free = false"] * (not yaw_free) + [f"barrel_length = {barrel:g}"] + [f'model_path = "{model}"'] * bool(model)
+        lines += ["yaw_free = false"] * (not yaw_free) + [f"barrel_length = {barrel:g}"]
+        if muzzle:
+            lines.append(f"muzzle_offset = Vector3({muzzle[0]:g}, {muzzle[2]:g}, {0.0 - muzzle[1]:g})")
+        lines += [f'model_path = "{model}"'] * bool(model)
         self.subs.append("\n".join(lines))
         self.sockets.append(f"socket_{name}")
 

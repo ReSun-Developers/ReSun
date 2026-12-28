@@ -22,4 +22,4 @@ model_path = "res://games/ts/assets/models/aircraft/nod/nod_harpy.glb"
 is_remappable = true
 placeholder_size = Vector3(1.2, 0.5, 1.8)
 animations = Array[ExtResource("2_clip")]([SubResource("idle"), SubResource("move"), SubResource("fire")])
-primary_fire_offset = Vector3(-0.25, 0, 0)
+primary_fire_offset = Vector3(0, 0.125, -1.195)
