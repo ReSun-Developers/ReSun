@@ -16,6 +16,8 @@ const HALF_WIDTH: float = 100.0 / 128.0
 ## The picture ends this much above the end of the way, so that the ground does not hide it:
 ## 50 leptons, as in the original.
 const LIFT := Vector3.UP * (50.0 / 128.0)
+## So the reach of `SpatialHash.get_cell_victims` is the same above and below the surface.
+const ABOVE_SURFACE: float = (SpatialHash.REACH_DOWN - SpatialHash.REACH_UP) / 2.0
 
 var _weapon: WeaponData = null
 var _shooter: Node3D = null
@@ -34,8 +36,8 @@ var _head: int = 0
 var _tail: int = 0
 var _following: bool = true
 var _strip: BeamRenderer.Beam = null
-## The cells below the whole way behind that of the muzzle, the height of the way there, and
-## the part of the way where each begins. Kept while the ends stay where they are.
+## The cells below the whole way behind that of the muzzle, the height of the surface there
+## that is hurt, and the part of the way where each begins. Kept while the ends stay where they are.
 var _cells: Array[Vector2i] = []
 var _heights: PackedFloat32Array = []
 var _starts: PackedFloat32Array = []
@@ -117,9 +119,22 @@ func _find_cells() -> void:
     _heights.clear()
     _starts.clear()
     for point in CellUtil.points_in_cells(_from, _to).slice(1):
-        _cells.append(CellUtil.world_to_cell(point))
-        _heights.append(point.y)
+        var cell := CellUtil.world_to_cell(point)
+        _cells.append(cell)
+        _heights.append(_surface_height(cell, point.y))
         _starts.append(_from.distance_to(point) / length)
+
+
+## The wave hurts who stands in a cell, whether the ground there rises above it or falls away
+## below it, as in the original. On a bridge it hurts who is on the deck when it passes over
+## that, and else who is below.
+static func _surface_height(cell: Vector2i, height: float) -> float:
+    var surface: float = TerrainSystem.get_cell_surface_height(cell)
+    for level: int in SpatialHash.instance.get_bridge_levels(cell):
+        var deck: float = TerrainSystem.get_cell_surface_height(cell, level)
+        if height > deck - SpatialHash.REACH_UP:
+            surface = deck
+    return surface
 
 
 ## A structure takes the damage once for each of its cells below the wave, as in the
@@ -136,7 +151,8 @@ func _damage() -> void:
             break
         if i + 1 < _cells.size() and _starts[i + 1] <= tail:
             continue
-        for victim in SpatialHash.instance.get_cell_victims(_cells[i], _heights[i], _shooter):
+        var height := _heights[i] + ABOVE_SURFACE
+        for victim in SpatialHash.instance.get_cell_victims(_cells[i], height, _shooter):
             # An earlier victim may have taken this one with it.
             if is_instance_valid(victim):
                 WeaponDetonation.scorch(_weapon, _shooter, victim)

@@ -17,7 +17,7 @@ A shot of a weapon with `is_sonic` SHALL be a wave on the straight line from the
 - **THEN** the target is still hurt and a unit in the first cell is not
 
 ### Requirement: Sonic damage
-In every logic tick the wave SHALL do `ambient_damage`, by armor and warhead, to every unit and structure in each cell below the part of the line it covers, whatever their player. The cell of the muzzle and the shooter SHALL be left out. A structure SHALL take it once for each of its cells. The shooter's rank SHALL NOT change the damage. Kills SHALL be credited to the shooter. The hits SHALL play no impact report.
+In every logic tick the wave SHALL do `ambient_damage`, by armor and warhead, to every unit and structure in each cell below the part of the line it covers, whatever their player. Ground that rises above the line or falls away below it SHALL spare nobody. On a bridge the wave SHALL hurt those on the deck when it passes over that, and else those below. Aircraft in flight, units below the ground, the cell of the muzzle and the shooter SHALL be left out. A structure SHALL take it once for each of its cells. The shooter's rank SHALL NOT change the damage. Kills SHALL be credited to the shooter. The hits SHALL play no impact report.
 
 #### Scenario: Target at full range
 - **WHEN** a Disruptor (3 per tick) fires at a target six cells away that does not move
@@ -26,6 +26,10 @@ In every logic tick the wave SHALL do `ambient_damage`, by armor and warhead, to
 #### Scenario: Own unit in the way
 - **WHEN** an own tank stands between the Disruptor and its target
 - **THEN** it is hurt as well
+
+#### Scenario: Slope
+- **WHEN** a Disruptor at the foot of a slope fires at a target at its top
+- **THEN** everybody who stands on the slope between them is hurt
 
 #### Scenario: Beside the wave
 - **WHEN** a unit stands one cell beside the line

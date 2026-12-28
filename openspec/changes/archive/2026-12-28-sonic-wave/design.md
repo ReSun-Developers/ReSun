@@ -14,7 +14,7 @@
 | Tiberium | Only kinds that explode are set off. | the same |
 | What does it look like? | A flat rectangle from the muzzle to the target, 200 leptons wide everywhere, with straight sides and square ends. Red stays as it is, green and blue get 43 to 80 % more. The picture behind is shifted by up to 3 pixels, which looks like grain. Ripples 25 pixels apart run away from the muzzle, 1 pixel per tick. | `wave.cpp`; screenshots in "TS: A Player's Guide" (forums.cncnet.org), pages with the Disruptor and the "1-shot": ground of 71/58/53 is 73/91/76 in the wave, and it is 13 pixels high where 200 leptons are 13.3 |
 | What hides it? | Ground and objects in front of it, such as the refinery it is fired through. It is drawn over what is below. | the same |
-| Slopes | It does not follow the ground. It is one plane from the muzzle to 50 leptons above the target. | `wave.cpp` |
+| Slopes | It does not follow the ground. It is one plane from the muzzle to 50 leptons above the target. It hurts who stands in the cells below or above it, whatever the height of the ground. Only on a bridge the height decides between the deck and what is below. | `wave.cpp`, `Sonic_Damage` |
 | Rank | Neither more damage nor a shorter reload. | OpenTS `Rearm_Delay`; `Sonic_Damage` reads the weapon |
 | Shooter dies | The wave fades and does no more damage. | `wave.cpp` |
 

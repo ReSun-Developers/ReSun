@@ -457,6 +457,65 @@ func test_drawn_rectangle_is_the_area_that_is_hurt() -> void:
         _teardown()
 
 
+## The wave is one plane, so the ground between its ends can hide it or lie far below it.
+## Everybody who stands there is hurt all the same.
+func test_height_of_the_ground_below_the_wave_spares_nobody() -> void:
+    # Height of the ground in steps for each column of cell corners from the shooter on.
+    var grounds := {
+        "slope": [0, 0, 1, 2, 3, 4, 4, 4],
+        "hill": [0, 0, 1, 2, 2, 1, 0, 0],
+        "valley": [4, 4, 3, 2, 1, 2, 4, 4],
+        "cliff": [4, 4, 0, 0, 0, 0, 0, 0],
+    }
+    for name: String in grounds:
+        _setup()
+        for x in 8:
+            for z in 3:
+                _ts._set_vertex_no_cascade(FROM.x + x, FROM.y - 1 + z, grounds[name][x])
+        _ts.invalidate_height_snapshot()
+        var combat := _disruptor()
+        _stand(combat.get_parent())
+        var units: Array[Node3D] = []
+        for x in range(1, 7):
+            units.append(_unit(FROM + Vector2i(x, 0), 1))
+            _stand(units[-1])
+        var flier := _unit(FROM + Vector2i(3, 0), 1)
+        _stand(flier)
+        flier.global_position.y += 4.0
+        _fire(combat, units[-1])
+        _ticks(40)
+        for i in units.size():
+            TestHelper.assert_true(_taken(units[i]) > 0, "%s: hurt in cell %d" % [name, i + 1])
+        TestHelper.assert_eq(_taken(flier), 0, "%s: but not in the air" % name)
+        _teardown()
+    _ts.init_grid(50, 50)
+
+
+func _stand(unit: Node3D) -> void:
+    unit.global_position.y = _ts.get_height_at_world_smooth(unit.global_position)
+
+
+func test_on_a_bridge_the_height_of_the_wave_decides() -> void:
+    const DECK := 3.26
+    var middle := FROM + Vector2i(2, 0)
+    for over: bool in [false, true]:
+        _setup()
+        var combat := _disruptor()
+        var target := _unit(FAR, 1)
+        var below := _unit(middle, 1)
+        var on_deck := _unit(middle, 1, "heavy", Vector3(0, DECK, 0))
+        if over:
+            combat.get_parent().global_position.y += DECK
+            target.global_position.y += DECK
+        _fire(combat, target)
+        _sh._bridge_cells[CellUtil.cell_level_key(middle, 1)] = {"surface_height": DECK, "level": 1}
+        _ticks(40)
+        var hurt := [_taken(on_deck) > 0, _taken(below) > 0]
+        TestHelper.assert_eq(hurt, [over, not over], "deck, below; wave over it: %s" % over)
+        _sh._bridge_cells.clear()
+        _teardown()
+
+
 static func _square(rect: Rect2) -> PackedVector2Array:
     return PackedVector2Array(
         [
