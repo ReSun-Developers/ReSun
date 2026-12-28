@@ -211,6 +211,28 @@ func test_fire_follows_the_target_with_new_flames() -> void:
     _teardown()
 
 
+## 48 leptons to both sides, a turn in 50 ticks: the flames of two shots go to both sides.
+func test_fire_sways() -> void:
+    _setup()
+    var combat := _tongue()
+    var target := _unit(TO, 1)
+    var way := target.global_position - (combat.get_parent() as Node3D).global_position
+    var aside: Array[float] = []
+    for shot in 2:
+        _fire(combat, target)
+        _ticks(29)
+        var stream := _streams()[-1] as FlameStream
+        TestHelper.assert_eq(stream._flames.size(), 8, "fixture: all flames fly")
+        for flame: FlameStream.Flame in stream._flames:
+            # Where it would pass the target.
+            aside.append(flame.step.z / flame.step.x * way.x)
+        _ticks(100)
+    TestHelper.assert_true(aside.max() > 0.2 and aside.min() < -0.2, "both sides: %s" % [aside])
+    var widest := 48.0 / 128.0 + 0.001
+    TestHelper.assert_true(aside.max() < widest and aside.min() > -widest, "not farther")
+    _teardown()
+
+
 func test_rising_ground_stops_the_flames() -> void:
     _setup()
     var combat := _tongue()
