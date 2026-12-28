@@ -7,7 +7,7 @@ const DEFAULT_UNLOAD_RATE: float = 2.0
 ## `refinery_unload_rate`; 0 = unload disabled (host evicts the docker).
 @export var unload_rate: float = -1.0
 ## Resource categories this dock accepts (e.g. ["tiberium"]). Empty = accepts all.
-@export var accepted_resource_categories: PackedStringArray = []
+@export var accepted_resource_categories: PackedStringArray = PackedStringArray()
 
 var _economy_manager: Node = null
 var _credit_accumulator: float = 0.0

@@ -20,7 +20,7 @@ class_name LandType extends Resource
 @export_range(0, 255) var lat_priority: int = 0
 ## Land type ids this one meets without an edge (e.g. pavement and paved road).
 ## Naming the other side once is enough.
-@export var joins: PackedStringArray = []
+@export var joins: PackedStringArray = PackedStringArray()
 
 @export_group("Rules")
 ## Whether resources (tiberium) can start to grow here (TS `AllowTiberium`).

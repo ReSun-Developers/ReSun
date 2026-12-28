@@ -7,7 +7,7 @@ enum State { IDLE, SEEK_NODE, HARVESTING, DELIVERING, HIBERNATE }
 ## Resource categories this harvester collects (e.g. ["tiberium"] for all tiberium types).
 ## Empty = every category. Configured from EntityData.harvestable_categories.
 @export_group("Harvest")
-@export var harvestable_types: PackedStringArray = []
+@export var harvestable_types: PackedStringArray = PackedStringArray()
 
 var _state: int = State.IDLE
 var _current_resource: Node3D = null

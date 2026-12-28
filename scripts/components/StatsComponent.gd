@@ -14,7 +14,7 @@ signal player_id_changed
 @export var cost: int = 0
 @export var tech_level: int = -1
 @export var sight: int = 1
-@export var owner_faction: PackedStringArray = []
+@export var owner_faction: PackedStringArray = PackedStringArray()
 @export var points: int = 0
 ## Veteran rank: 0 = rookie, 1 = veteran, 2 = elite. Derived from experience.
 @export var veteran_level: int = 0

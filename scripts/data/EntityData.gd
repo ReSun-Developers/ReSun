@@ -37,11 +37,11 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 ## Whether this entity can be selected by dragging a box over it.
 @export var is_drag_selectable: bool = true
 ## Player IDs that can own this entity (e.g., ["GDI", "Nod"]).
-@export var owner: PackedStringArray = []
+@export var owner: PackedStringArray = PackedStringArray()
 ## Score points awarded for killing this entity.
 @export var points: int = 0
 ## Entity IDs to spawn on death (e.g., ["GDI_BUILDING_RUBBLE"] for debris).
-@export var death_explosion_ids: PackedStringArray = []
+@export var death_explosion_ids: PackedStringArray = PackedStringArray()
 
 ## Combat
 @export_group("Combat")
@@ -149,7 +149,7 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 ## Whether this building repairs the vehicle or aircraft on its dock (service depot).
 @export var unit_repair: bool = false
 ## Resource categories this dock accepts (e.g. ["tiberium"]). Empty = accepts all.
-@export var accepted_resource_categories: PackedStringArray = []
+@export var accepted_resource_categories: PackedStringArray = PackedStringArray()
 
 ## Power
 @export_group("Power")
@@ -235,7 +235,7 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 ## `UnloadingHarvester`, RA2 `UnloadingClass`). Empty = it keeps its own.
 @export var unloading_class: String = ""
 ## Resource categories this harvester collects. Empty = every category.
-@export var harvestable_categories: PackedStringArray = []
+@export var harvestable_categories: PackedStringArray = PackedStringArray()
 ## Maximum resource bales this unit can carry (raw units, not credit value).
 @export var storage: int = 0
 ## Animation scale key for pip overlays on the sidebar.
@@ -365,9 +365,9 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 ## Prerequisites
 @export_group("Prerequisites")
 ## Entity IDs that must exist before this entity can be built (any-of).
-@export var prerequisite: PackedStringArray = []
+@export var prerequisite: PackedStringArray = PackedStringArray()
 ## Entity IDs that must ALL exist before this entity can be built (all-of).
-@export var prerequisite_necessary: PackedStringArray = []
+@export var prerequisite_necessary: PackedStringArray = PackedStringArray()
 
 ## Deploy — vehicle↔building transformation configuration.
 @export_group("Deploy")

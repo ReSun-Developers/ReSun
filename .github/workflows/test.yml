@@ -98,3 +98,14 @@ jobs:
       - name: Run tests
         run: |
           ~/redot/redot.linuxbsd.editor.x86_64 --headless -s test/run_tests.gd
+
+      - name: Compare the resources of an exported pack with the project (#706)
+        run: |
+          redot=~/redot/redot.linuxbsd.editor.x86_64
+          script="$PWD/test/export/print_resource_values.gd"
+          pack_dir=$(mktemp -d)
+          $redot --headless -s "$script" -- "$pack_dir/project.txt"
+          $redot --headless --export-pack Linux "$pack_dir/game.pck"
+          cd "$pack_dir"
+          $redot --headless --main-pack game.pck -s "$script" -- "$pack_dir/pack.txt"
+          diff project.txt pack.txt
