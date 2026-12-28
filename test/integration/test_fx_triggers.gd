@@ -9,6 +9,7 @@ var _rules: GlobalRules = null
 var _real_rules: GlobalRules = null
 
 const MUZZLE_ORIGIN := Vector3(3, 2, 1)
+const FIRE_OFFSET := Vector3(1, 1, 0)
 
 
 func _tree() -> SceneTree:
@@ -101,6 +102,8 @@ func _make_shooter() -> Node3D:
     var combat := CombatComponent.new()
     combat.name = "CombatComponent"
     entity.add_child(combat)
+    combat._art_data = ArtData.new()
+    combat._art_data.primary_fire_offset = FIRE_OFFSET
     return entity
 
 
@@ -112,7 +115,6 @@ func _make_weapon(projectile_id: String, muzzle_fx: FxData = null) -> WeaponData
     weapon.rate_of_fire = 6000.0
     weapon.warhead = "SA"
     weapon.projectile = projectile_id
-    weapon.fire_offset = Vector3(1, 1, 0)
     weapon.muzzle_fx = muzzle_fx
     return weapon
 
@@ -137,7 +139,7 @@ func test_muzzle_fx_body_mounted_at_fire_offset():
     (
         TestHelper
         . assert_true(
-            node.global_position.distance_to(shooter.global_transform * weapon.fire_offset) < 0.001,
+            node.global_position.distance_to(shooter.global_transform * FIRE_OFFSET) < 0.001,
             "muzzle effect sits at the body muzzle (entity transform * fire_offset)",
         )
     )
@@ -157,7 +159,7 @@ func test_muzzle_fx_body_mounted_follows_body_rotation():
     var combat := shooter.get_node("CombatComponent") as CombatComponent
     var muzzle := _sprite_fx("MuzzleRotated")
     var weapon := _make_weapon("", muzzle)
-    var expected := shooter.global_transform * weapon.fire_offset
+    var expected := shooter.global_transform * FIRE_OFFSET
     combat._fire_weapon(weapon, victim)
     var node := _last_fx_node()
     TestHelper.assert_true(node != null, "muzzle effect spawned")
@@ -171,7 +173,7 @@ func test_muzzle_fx_body_mounted_follows_body_rotation():
     (
         TestHelper
         . assert_true(
-            node.global_position.distance_to(shooter.global_position + weapon.fire_offset) > 0.01,
+            node.global_position.distance_to(shooter.global_position + FIRE_OFFSET) > 0.01,
             "muzzle is not the fixed world-space offset",
         )
     )
@@ -182,7 +184,7 @@ func test_muzzle_fx_body_mounted_follows_body_rotation():
 
 func test_muzzle_fx_explicit_muzzle_origin():
     # Covers the turret/socket path: CombatComponent calls _fire_weapon with the
-    # socket world muzzle transform (origin + basis) as explicit arguments.
+    # socket world muzzle transform as an explicit argument.
     _inject_rules()
     _reset_fx()
     var shooter := _make_shooter()
@@ -191,7 +193,7 @@ func test_muzzle_fx_explicit_muzzle_origin():
     var muzzle := _sprite_fx("MuzzleSocket")
     var weapon := _make_weapon("", muzzle)
     var muzzle_basis := Basis(Vector3.UP, deg_to_rad(90.0))
-    combat._fire_weapon(weapon, victim, MUZZLE_ORIGIN, muzzle_basis)
+    combat._fire_weapon(weapon, victim, Transform3D(muzzle_basis, MUZZLE_ORIGIN))
     var node := _last_fx_node()
     TestHelper.assert_true(node != null, "muzzle effect spawned")
     (

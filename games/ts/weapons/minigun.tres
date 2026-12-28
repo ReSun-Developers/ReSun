@@ -21,5 +21,4 @@ anti_air = false
 fire_animation = ""
 sound_report = "INFGUN3,GOSTGUN1,SLVKGUN1"
 ambient_damage = 0
-fire_offset = Vector3(0, 0.5, -0.35)
 muzzle_fx = ExtResource("2_muzzle")

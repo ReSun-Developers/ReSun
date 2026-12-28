@@ -24,11 +24,6 @@ class_name WeaponData extends Resource
 ## Projectile flight speed in world units per second (0 = use GlobalRules default).
 @export var speed: float = 0.0
 
-## Fire position offset (Front-Length-Height) in voxels relative to the unit.
-@export var fire_offset: Vector3 = Vector3.ZERO
-## Barrel length in voxels — affects muzzle flash position and line-of-sight origin.
-@export var barrel_length: float = 0.0
-
 ## Targeting flags
 ## ponytail: anti_air / anti_ground are data-only today — CombatComponent has a
 ## TODO to check them when choosing targets. JumpCannon sets both true so jumpjets

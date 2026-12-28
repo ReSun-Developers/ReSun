@@ -646,7 +646,7 @@ func test_turret_muzzle_offset_and_yaw():
     var data := _make_data(art, [_make_weapon()])
     var entity := _make_entity(data)
     var turret := entity.get_node("TurretComponent") as TurretComponent
-    var muzzle := turret.get_muzzle_world_transform("main")
+    var muzzle := WeaponMuzzle.resolve(entity, art, 0, turret, "main")
     (
         TestHelper
         . assert_true(
@@ -659,14 +659,14 @@ func test_turret_muzzle_offset_and_yaw():
 
 func test_body_muzzle_uses_entity_and_fire_offset():
     var art := _make_art([])
-    var weapon := _make_weapon()
-    weapon.fire_offset = Vector3(0.5, 0.25, -1.0)
-    var data := _make_data(art, [weapon])
+    art.primary_fire_offset = Vector3(0.5, 0.25, -1.0)
+    var data := _make_data(art, [_make_weapon()])
     var entity := _make_entity(data)
     entity.position = Vector3(3, 0, 4)
-    var combat := entity.get_node("CombatComponent") as CombatComponent
     TestHelper.assert_eq(
-        combat._body_muzzle_origin(weapon), Vector3(3.5, 0.25, 3.0), "body muzzle = entity + FLH"
+        WeaponMuzzle.resolve(entity, art, 0).origin,
+        Vector3(3.5, 0.25, 3.0),
+        "body muzzle = entity + FLH"
     )
     entity.free()
 

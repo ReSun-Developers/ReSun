@@ -94,7 +94,7 @@ func setup(
 
 
 ## Overrides the spawn position (e.g. a turret muzzle world position) before the
-## projectile enters the tree. Without it, _ready falls back to shooter + FLH.
+## projectile enters the tree. Without it, the shot starts at the shooter's origin.
 func set_spawn_origin(origin: Vector3) -> void:
     _spawn_origin = origin
     _has_spawn_origin = true
@@ -119,11 +119,23 @@ func _ready() -> void:
         _teleport_detonate()
         return
     _apply_tint()
-    global_position = (
-        _spawn_origin if _has_spawn_origin else _shooter.global_transform * _weapon.fire_offset
-    )
+    global_position = _start_position()
     _aim_heading_at_target()
     _max_range += _extra_way()
+
+
+## A long barrel can reach over an energy barrier beside the shooter. The barrier has to
+## stop the shot all the same, so that shot starts at the height of the muzzle above the
+## shooter.
+func _start_position() -> Vector3:
+    if not _has_spawn_origin:
+        return _shooter.global_position
+    if is_instance_valid(_shooter):
+        var above := _shooter.global_position
+        above.y = _spawn_origin.y
+        if _distance_to_barrier(above, _spawn_origin - above) != INF:
+            return above
+    return _spawn_origin
 
 
 ## Points the heading at the impact point from the spawn position. Without this
@@ -176,7 +188,7 @@ func _physics_process(delta: float) -> void:
         return
     # Sweep the segment about to be traveled BEFORE moving, so fast
     # projectiles cannot tunnel through thin hitboxes.
-    var barrier_distance := _distance_to_barrier(advance)
+    var barrier_distance := _distance_to_barrier(global_position, _heading * advance)
     advance = minf(advance, barrier_distance)
     var hit_victim := _cast_along_motion(_heading * advance)
     if hit_victim or barrier_distance <= advance:
@@ -278,18 +290,18 @@ func _cast_along_motion(motion: Vector3) -> Node3D:
     return best
 
 
-## Way to an energy barrier that stops this shot, or INF when none is that near.
-func _distance_to_barrier(advance: float) -> float:
+## Way to an energy barrier that stops this shot, or INF when `motion` meets none.
+func _distance_to_barrier(from: Vector3, motion: Vector3) -> float:
     var sh := SpatialHash.instance
     if sh == null or not sh.has_energy_barriers():
         return INF
+    var advance := motion.length()
     var steps := ceili(advance / BARRIER_PROBE_STEP)
     for i in range(1, steps + 1):
-        var distance := advance * i / steps
-        var point := global_position + _heading * distance
+        var point := from + motion * i / steps
         var barrier := sh.get_energy_barrier(CellUtil.world_to_cell(point))
         if barrier and barrier.stops_shot(_data, _shooter_player_id, point):
-            return distance
+            return advance * i / steps
     return INF
 
 

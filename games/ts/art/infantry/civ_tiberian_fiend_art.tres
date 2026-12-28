@@ -6,4 +6,5 @@
 script = ExtResource("1_script")
 id = "CIV_TIBERIAN_FIEND"
 is_remappable = true
+primary_fire_offset = Vector3(0, 0.7812, 0)
 placeholder_size = Vector3(0.4, 1.0, 0.4)

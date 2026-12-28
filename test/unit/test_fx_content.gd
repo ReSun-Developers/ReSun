@@ -10,6 +10,10 @@ var _minigun: WeaponData = null
 var _sa: WarheadData = null
 
 
+func _light_infantry_data() -> EntityData:
+    return load("res://games/ts/entities/infantry/gdi_light_infantry.tres") as EntityData
+
+
 func _minigun_data() -> WeaponData:
     if _minigun == null:
         _minigun = load("res://games/ts/weapons/minigun.tres") as WeaponData
@@ -71,7 +75,7 @@ func test_small_arms_warhead_has_impact_fx():
 
 
 func test_light_infantry_entity_weapon_is_equipped():
-    var entity := load("res://games/ts/entities/infantry/gdi_light_infantry.tres") as EntityData
+    var entity := _light_infantry_data()
     TestHelper.assert_true(entity != null, "GDI Light Infantry data loads")
     TestHelper.assert_true(entity.weapons.size() > 0, "Light Infantry has a weapon")
     TestHelper.assert_true(
@@ -80,13 +84,14 @@ func test_light_infantry_entity_weapon_is_equipped():
 
 
 func test_light_infantry_muzzle_is_at_gun_height():
-    # A body-mounted muzzle is entity origin + fire_offset; the entity origin is
+    # A body-mounted muzzle is entity origin + fire offset; the entity origin is
     # at the unit's feet, so a zero offset puts the flash on the ground. The
     # authored FLH must lift it and stay within the unit's ~1 unit footprint.
-    var weapon := _minigun_data()
-    TestHelper.assert_true(weapon.fire_offset.y > 0.2, "muzzle offset clears the feet")
-    TestHelper.assert_true(weapon.fire_offset.length() < 1.0, "muzzle offset stays near the unit")
-    TestHelper.assert_true(weapon.fire_offset.z < 0.0, "muzzle sits in front of the body (-Z)")
+    var entity := _light_infantry_data()
+    var offset := entity.art_data.primary_fire_offset
+    TestHelper.assert_true(offset.y > 0.2, "muzzle offset clears the feet")
+    TestHelper.assert_true(offset.length() < 1.0, "muzzle offset stays near the unit")
+    TestHelper.assert_true(offset.z < 0.0, "muzzle sits in front of the body (-Z)")
 
 
 func test_muzzle_particles_are_world_sized():

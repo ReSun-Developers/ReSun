@@ -933,8 +933,14 @@ func _projectile(id: String) -> ProjectileData:
 
 
 ## Fires over the fence and returns the health the target has lost, and where it went off.
-func _shoot(projectile: String, shooter_player: int, height: float = 0.5) -> Dictionary:
-    var shooter := _spawn(TANK, CENTRE + Vector2i(0, 3), shooter_player)
+func _shoot(
+    projectile: String,
+    shooter_player: int,
+    height: float = 0.5,
+    distance: int = 3,
+    barrel: float = 0.0
+) -> Dictionary:
+    var shooter := _spawn(TANK, CENTRE + Vector2i(0, distance), shooter_player)
     var target := _spawn(TANK, CENTRE + Vector2i(0, -3), 2)
     var weapon := WeaponData.new()
     weapon.id = "TEST_WEAPON"
@@ -944,7 +950,7 @@ func _shoot(projectile: String, shooter_player: int, height: float = 0.5) -> Dic
     weapon.warhead = "AP"
     var shot := (load("res://scenes/components/Projectile.tscn") as PackedScene).instantiate()
     shot.setup(_projectile(projectile), weapon, shooter, target)
-    shot.set_spawn_origin(shooter.global_position + Vector3(0, height, 0))
+    shot.set_spawn_origin(shooter.global_position + Vector3(0, height, -barrel))
     var hit: Array[Vector3] = []
     shot.impacted.connect(func(position: Vector3) -> void: hit.append(position))
     _root.add_child(shot)
@@ -979,6 +985,25 @@ func test_which_shots_a_fence_stops() -> void:
         TestHelper.assert_true(_shoot(id, 3)["damage"] > 0, "%s passes" % id)
     _set_online(west, false)
     TestHelper.assert_true(_shoot("Cannon", 3)["damage"] > 0, "a shell passes a fence that is off")
+    _teardown()
+
+
+func test_fence_stops_a_shot_whose_muzzle_reaches_over_it() -> void:
+    _setup()
+    var west := _post(WEST)
+    _post(EAST)
+    PlayerManager.get_player_data(2).team_id = 99
+    PlayerManager.get_player_data(3).team_id = 98
+    var stopped := _shoot("Cannon", 3, 0.5, 1, 2.5 * CellUtil.CELL_SIZE)
+    TestHelper.assert_eq(stopped["damage"], 0, "the shot does not start behind the fence")
+    TestHelper.assert_eq(stopped["cell"], CENTRE, "it explodes at the fence")
+    TestHelper.assert_true(
+        _shoot("Cannon", 0, 0.5, 1, 2.5 * CellUtil.CELL_SIZE)["damage"] > 0, "the owner's passes"
+    )
+    _set_online(west, false)
+    TestHelper.assert_true(
+        _shoot("Cannon", 3, 0.5, 1, 2.5 * CellUtil.CELL_SIZE)["damage"] > 0, "so does any when off"
+    )
     _teardown()
 
 

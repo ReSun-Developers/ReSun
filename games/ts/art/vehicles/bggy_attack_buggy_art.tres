@@ -8,3 +8,4 @@ id = "NOD_ATTACK_BUGGY"
 is_voxel = false
 is_remappable = true
 model_path = "res://games/ts/assets/models/nod_buggy01.glb"
+primary_fire_offset = Vector3(0, 0.7812, 0)

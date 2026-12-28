@@ -6,4 +6,5 @@
 script = ExtResource("1_script")
 id = "NOD_STEALTH_TANK"
 is_remappable = true
+primary_fire_offset = Vector3(0, 0.8125, -0.3125)
 placeholder_size = Vector3(1.5, 1.0, 2.0)

@@ -6,4 +6,5 @@
 script = ExtResource("1_script")
 id = "NOD_EMP_CANNON"
 is_remappable = true
+primary_fire_offset = Vector3(0, 0.625, 0)
 placeholder_size = Vector3(4.0, 2.5, 4.0)

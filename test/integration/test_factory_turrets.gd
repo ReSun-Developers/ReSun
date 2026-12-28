@@ -162,7 +162,13 @@ func test_spawned_structure_turret_aims_and_fires() -> void:
     # A quarter turn at 180 deg/s takes 0.5 s.
     for i in 30:
         _tick(tank)
-    TestHelper.assert_eq(_muzzles, [ORIGIN + Vector3(0, 0.7, 0)], "one shot, from the socket")
+    TestHelper.assert_eq(_muzzles.size(), 1, "one shot")
+    if _muzzles.size() == 1:
+        # The barrel of the shipped turret points to +x now.
+        var from_socket := _muzzles[0] - ORIGIN - Vector3(0, 0.7, 0)
+        TestHelper.assert_true(from_socket.x > 0.5, "from the end of the barrel: %s" % from_socket)
+        TestHelper.assert_true(absf(from_socket.y) < 0.001, "at the height of the socket")
+        TestHelper.assert_true(absf(from_socket.z) < 0.15, "straight in front of the socket")
     TestHelper.assert_true(_faces(mesh.global_transform, target), "drawn turret faces the target")
     TestHelper.assert_eq(tank.rotation, Vector3.ZERO, "the structure itself does not turn")
     _teardown()

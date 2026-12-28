@@ -6,4 +6,5 @@
 script = ExtResource("1_script")
 id = "NOD_OBELISK_OF_LIGHT"
 is_remappable = true
+primary_fire_offset = Vector3(0, 3.03, -0.92)
 placeholder_size = Vector3(4.0, 3.0, 4.0)

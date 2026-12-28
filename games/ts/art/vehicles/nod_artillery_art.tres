@@ -6,4 +6,6 @@
 script = ExtResource("1_script")
 id = "NOD_ARTILLERY"
 is_remappable = true
+primary_fire_offset = Vector3(0, 0.5, 0.4375)
+primary_barrel_length = 1.75
 placeholder_size = Vector3(1.5, 1.0, 2.0)

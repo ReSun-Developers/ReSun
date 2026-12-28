@@ -8,6 +8,7 @@ script = ExtResource("2_socket")
 id = "main"
 pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
 yaw_free = true
+barrel_length = 1.4375
 placeholder_size = Vector3(0.5, 0.3, 0.9)
 
 [resource]
