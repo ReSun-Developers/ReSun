@@ -125,3 +125,41 @@ func test_fixture_cascade_and_win() -> void:
     TriggerEngine.reset()
     boot.free()
     _cleanup()
+
+
+func test_mission_changes_a_trigger_of_its_map() -> void:
+    var shown: Array = []
+    var texts: Array[String] = []
+    var sink := func(text: String) -> void: texts.append(text)
+    var errors: Array[String] = []
+    var mission := Mission.new()
+    var toml := """
+    map_path = "res://test/fixtures/maps/overlay_map.json"
+
+    [[triggers]]
+    id = "t1"
+    actions = [{ id = 11, params = ["from the mission"] }]
+
+    [[triggers]]
+    id = "added"
+    tags = [{ id = "tag_added", persistence = 2, attach = "general" }]
+    events = [{ id = 7 }]
+    actions = [{ id = 11, params = ["added"] }]
+    """
+    DataFields.apply(mission, TOML.parse_string(toml, errors), errors)
+    TestHelper.assert_eq(errors, [] as Array[String], "the mission is valid")
+    TriggerEngine.text_requested.connect(sink)
+    for changes: Array[Dictionary] in [mission.triggers, [] as Array[Dictionary]]:
+        mission.triggers = changes
+        var boot: Node = MISSION_BOOT.new()
+        boot._arm_scripting(mission)
+        boot.free()
+        TriggerEngine.offer(7, {})
+        TriggerEngine._on_tick(1)
+        texts.sort()
+        shown.append(texts.duplicate())
+        texts.clear()
+    TriggerEngine.text_requested.disconnect(sink)
+    TriggerEngine.reset()
+    TestHelper.assert_eq(shown[0], ["added", "from the mission"], "one changed, one added")
+    TestHelper.assert_eq(shown[1], ["from the map"], "the next mission has its own triggers")

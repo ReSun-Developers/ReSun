@@ -2,9 +2,9 @@ class_name Campaign
 extends Resource
 
 ## Campaign — a linear, ordered set of missions won one by one.
-## One campaign per `.tres` under `<game>/campaigns/`, discovered by
-## CampaignCatalog. `missions` holds mission ids in win order; the first entry
-## is the campaign's starting mission.
+## One campaign per `.toml` file under `<game>/campaigns/`, discovered by
+## CampaignCatalog; its keys are the fields below. `missions` holds mission ids in
+## win order; the first entry is the campaign's starting mission.
 
 @export var id: String = ""
 @export var display_name: String = ""

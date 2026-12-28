@@ -1,0 +1,5 @@
+id = "alpha01"
+display_name = "Alpha Mission Override"
+map_path = ""
+show_briefing = false
+starting_credits = 99

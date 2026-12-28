@@ -3,8 +3,8 @@ extends Node
 ## CampaignCatalog autoload — the registry for a game's campaigns and missions,
 ## mirroring FactionCatalog/EntityFactory/TerrainCatalog data-set loading. Scans
 ## `<layer root>/campaigns/` and `<layer root>/missions/`, caches each by id
-## (later roots win), and resets on `game_changed`. Missing directories and
-## failed loads warn and continue — never crash gameplay.
+## (later roots win), and resets on `game_changed`. Missing directories, broken
+## files and wrong values warn and continue — never crash gameplay.
 
 var _campaigns: Dictionary = {}
 var _missions: Dictionary = {}
@@ -39,14 +39,14 @@ func reset_content() -> void:
 
 
 ## Registers a campaigns/missions directory pair, recursing into subdirectories
-## and caching each resource by id (later roots win). Idempotent per campaign
+## and caching each entry by id (later roots win). Idempotent per campaign
 ## path.
 func register_data_set(campaigns_path: String, missions_path: String) -> void:
     if _data_sets.has(campaigns_path):
         return
     _data_sets.append(campaigns_path)
-    _scan_directory(campaigns_path, _campaigns, "campaign", _is_campaign)
-    _scan_directory(missions_path, _missions, "mission", _is_mission)
+    _scan_directory(campaigns_path, _campaigns, Campaign)
+    _scan_directory(missions_path, _missions, Mission)
 
 
 ## The campaign registered under `campaign_id`, or null.
@@ -68,7 +68,7 @@ func list_campaigns() -> Array[Campaign]:
     return out
 
 
-func _scan_directory(path: String, cache: Dictionary, kind: String, is_valid: Callable) -> void:
+func _scan_directory(path: String, cache: Dictionary, type: GDScript) -> void:
     var dir := DirAccess.open(path)
     if not dir:
         push_warning("CampaignCatalog: cannot open directory: %s" % path)
@@ -76,24 +76,26 @@ func _scan_directory(path: String, cache: Dictionary, kind: String, is_valid: Ca
     dir.list_dir_begin()
     var file_name := dir.get_next()
     while file_name != "":
-        var resource_path := file_name.trim_suffix(".remap")
-        if resource_path.ends_with(".tres"):
-            var resource := load(path.path_join(resource_path))
-            if resource != null and is_valid.call(resource):
-                cache[(resource as Resource).get("id")] = resource
-            else:
-                push_warning(
-                    "CampaignCatalog: %s is not a %s" % [path.path_join(resource_path), kind]
-                )
+        if file_name.ends_with(".toml"):
+            _load_file(path.path_join(file_name), cache, type.new())
         elif dir.current_is_dir() and not file_name.begins_with("."):
-            _scan_directory(path.path_join(file_name), cache, kind, is_valid)
+            _scan_directory(path.path_join(file_name), cache, type)
         file_name = dir.get_next()
     dir.list_dir_end()
 
 
-static func _is_campaign(resource: Object) -> bool:
-    return resource is Campaign
-
-
-static func _is_mission(resource: Object) -> bool:
-    return resource is Mission
+## Fills `entry`, a new Campaign or Mission, from a file and caches it by its id.
+func _load_file(path: String, cache: Dictionary, entry: Resource) -> void:
+    var errors: Array[String] = []
+    var values := TomlFile.read(path, errors)
+    if errors.is_empty():
+        DataFields.apply(entry, values, errors)
+        for i in errors.size():
+            errors[i] = "%s: %s" % [path, errors[i]]
+        var id: String = entry.get("id")
+        if id.is_empty():
+            errors.append("%s: skipped, it has no id" % path)
+        else:
+            cache[id] = entry
+    for error in errors:
+        push_warning("CampaignCatalog: " + error)

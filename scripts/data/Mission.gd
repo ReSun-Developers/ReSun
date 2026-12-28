@@ -2,8 +2,8 @@ class_name Mission
 extends Resource
 
 ## Mission — a single-player mission: a map JSON plus campaign metadata and
-## per-mission overrides. One mission per `.tres` under `<game>/missions/`,
-## discovered by CampaignCatalog.
+## per-mission overrides. One mission per `.toml` file under
+## `<game>/missions/`, discovered by CampaignCatalog; its keys are the fields below.
 ##
 ## Override fields use inherit sentinels matching MapConfig.PlayerConfig:
 ## `starting_credits < 0` and empty `player_house` / `home_cell` defer to the
@@ -32,3 +32,7 @@ extends Resource
 ## Next mission id in the campaign chain. "" = none. Consumed by the later
 ## campaign-progression feature.
 @export var next_mission_id: String = ""
+
+## Changes to the triggers of the map, by trigger id: the keys an entry names replace those of
+## the map's trigger, an entry with a new id is added.
+@export var triggers: Array[Dictionary] = []
