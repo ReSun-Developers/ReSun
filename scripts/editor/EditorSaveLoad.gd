@@ -109,8 +109,9 @@ func _read_map(path: String) -> Dictionary:
         if not is_readable or not EntityFactory.get_entity_data(entity.get("id", "")):
             _other_entities.append({"node": null, "data": entity})
     # The editor writes the vertices and entities in any case, and they are nearly the whole
-    # file. The cells of an older map are never read and must not get into the saved one.
-    for key: String in ["cells", "vertices", "entities"]:
+    # file. The other two are in older maps only, are never read and must not get into the
+    # saved one.
+    for key: String in ["vertices", "entities", "cells", "map_size"]:
         parsed.erase(key)
     return parsed
 

@@ -1,6 +1,6 @@
 extends Node
 
-# Map dimension persistence — JSON v4 map_size / visible_bounds round-trip
+# Map dimension persistence — JSON grid_cells / visible_bounds round-trip
 
 var _ts: Node = null
 ## The map as this suite found it. Later suites search for free cells inside its bounds.
@@ -26,7 +26,7 @@ func _bounds() -> Node:
     return _ts.get_node_or_null("/root/BoundsSystem")
 
 
-func test_export_writes_v4_dimensions() -> void:
+func test_export_writes_dimensions() -> void:
     var bounds := _bounds()
     if _ts == null or bounds == null:
         TestHelper.fail("TerrainSystem/BoundsSystem not available")
@@ -48,13 +48,10 @@ func test_export_writes_v4_dimensions() -> void:
         file.close()
     DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
-    var map_size: Array = data.get("map_size", [])
+    var size: Array = data.get("grid_cells", [])
     var vb: Array = data.get("visible_bounds", [])
-    TestHelper.assert_eq(int(data.get("version", 0)), 4, "version is 4")
-    TestHelper.assert_eq(map_size.size(), 2, "map_size has 2 entries")
-    if map_size.size() == 2:
-        TestHelper.assert_eq(int(map_size[0]), 40, "map_size.x == grid_cells.x")
-        TestHelper.assert_eq(int(map_size[1]), 40, "map_size.y == grid_cells.y")
+    TestHelper.assert_eq(int(data.get("version", 0)), 5, "version is 5")
+    TestHelper.assert_eq(size, [40.0, 40.0], "grid_cells")
     TestHelper.assert_eq(vb.size(), 4, "visible_bounds has 4 entries")
     if vb.size() == 4:
         TestHelper.assert_eq(int(vb[0]), 5, "visible_bounds[0] == left_inset")

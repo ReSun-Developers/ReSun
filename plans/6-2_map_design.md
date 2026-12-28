@@ -9,7 +9,7 @@ The map design system provides tools for creating, editing, and loading custom m
 
 | Tool/Feature | Status | Notes |
 |--------------|--------|-------|
-| File menu (New/Load/Save) | ✅ | JSON v4 via `EditorSaveLoad.gd` + `TerrainSystem.export_to_json` |
+| File menu (New/Load/Save) | ✅ | JSON v5 via `EditorSaveLoad.gd` + `TerrainSystem.export_to_json` |
 | New Map dialog | ✅ | W/H + insets + visible-bounds preview; **Starting Height and Player Count captured but ignored** (params unused); dialog max 12 vs `TerrainSystem.MAX_HEIGHT`=10 |
 | Paint Height | ✅ | Single-cell drag (`HeightPainter`); no brush radius |
 | Paint Resource (Tiberium) | ✅ | Radius brush (`ResourcePainter`) |
@@ -104,7 +104,7 @@ func save_map(path):
 
 ### Map Editor Toolbar
 The MapEditor toolbar provides:
-- **Save/Load** — JSON map format (v4 with `map_size`/`visible_bounds`)
+- **Save/Load** — JSON map format (v5 with `grid_cells`/`visible_bounds`)
 - **New Map** — dialog to set map dimensions, reinitializes grid (default 128×128)
 - **Inset SpinBox fields** — Left/Right/Top/Bottom insets (cell units) for live editing of the visible bounds; each max is dynamically capped so the visible diamond never exceeds the map or becomes empty
 - **Tool buttons** — Paint Height, Paint Resource, Place Tree, Erase
