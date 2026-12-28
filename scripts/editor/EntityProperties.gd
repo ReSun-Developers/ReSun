@@ -3,6 +3,8 @@ extends PanelContainer
 ## Right sidebar panel for editing entity properties in the MapEditor.
 ## Dynamically shows fields based on which components the selected entity has.
 
+const EditorSaveLoad := preload("res://scripts/editor/EditorSaveLoad.gd")
+
 const ROTATION_NAMES: Array[String] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 const ROTATION_VALUES: Array[float] = [0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0]
 
@@ -55,8 +57,19 @@ func _clear_children() -> void:
         child.queue_free()
 
 
+## What the map file holds of the selected entity. Only what is written here gets saved.
+func _data() -> Dictionary:
+    return _current_entry.get("data", {})
+
+
+## The selected entity's player as the map is saved, or -1 without an owner.
+func _get_player_id() -> int:
+    var saved := EditorSaveLoad.build_entity_entry(_data())
+    return int(saved.get("player_id", -1))
+
+
 func _get_entity_id() -> String:
-    var entity_id: String = _current_entry.get("id", "")
+    var entity_id: String = _data().get("id", "")
     if not entity_id.is_empty():
         return entity_id
     var node: Node3D = _current_entry.get("node") as Node3D
@@ -126,11 +139,11 @@ func _build_rotation_field() -> void:
 
     var dropdown := OptionButton.new()
     dropdown.name = "RotationDropdown"
-    var current_rot: float = _current_entry.get("rotation_y", 0.0)
-    for i in ROTATION_VALUES.size():
-        dropdown.add_item(ROTATION_NAMES[i], i)
-        if absf(ROTATION_VALUES[i] - current_rot) < 0.1:
-            dropdown.select(i)
+    for facing in ROTATION_NAMES:
+        dropdown.add_item(facing)
+    # A map can hold any angle. One that has no name here shows as empty.
+    var current_rot := fposmod(_data().get("rotation_y", 0.0), 360.0)
+    dropdown.select(ROTATION_VALUES.find(snappedf(current_rot, 0.1)))
     dropdown.item_selected.connect(_on_rotation_changed.bind(dropdown))
     row.add_child(dropdown)
 
@@ -152,10 +165,10 @@ func _build_player_field() -> void:
 
     var dropdown := OptionButton.new()
     dropdown.name = "PlayerDropdown"
-    var current_player: int = _current_entry.get("player_id", 0)
     for i in 8:
         dropdown.add_item("Player %d" % i, i)
-    dropdown.select(current_player)
+    var current_player := _get_player_id()
+    dropdown.select(current_player if current_player < dropdown.item_count else -1)
     dropdown.item_selected.connect(_on_player_changed.bind(dropdown))
     row.add_child(dropdown)
 
@@ -197,23 +210,15 @@ func _build_health_fields(node: Node3D, entity_data: EntityData) -> void:
         lbl.text = "HP:"
         row.add_child(lbl)
         var spin := SpinBox.new()
-        spin.min_value = 0
+        spin.name = "HealthSpinBox"
+        # A map entry with 0 loads with full health.
+        spin.min_value = 1
         spin.max_value = hp.max_health
         spin.value = hp.current_health
         spin.value_changed.connect(_on_health_changed.bind(spin))
         row.add_child(spin)
 
-        var max_row := HBoxContainer.new()
-        _vbox.add_child(max_row)
-        var max_lbl := Label.new()
-        max_lbl.text = "Max:"
-        max_row.add_child(max_lbl)
-        var max_spin := SpinBox.new()
-        max_spin.min_value = 1
-        max_spin.max_value = 65535
-        max_spin.value = hp.max_health
-        max_spin.value_changed.connect(_on_max_health_changed.bind(max_spin))
-        max_row.add_child(max_spin)
+        _add_read_only_row("Max", str(hp.max_health))
 
     _add_separator()
 
@@ -230,26 +235,9 @@ func _build_power_fields(node: Node3D) -> void:
     _vbox.add_child(section)
 
     if power.power != 0:
-        var row := HBoxContainer.new()
-        _vbox.add_child(row)
-        var lbl := Label.new()
-        lbl.text = "Output:"
-        row.add_child(lbl)
-        var spin := SpinBox.new()
-        spin.min_value = -9999
-        spin.max_value = 9999
-        spin.value = power.power
-        spin.value_changed.connect(_on_power_changed.bind(spin))
-        row.add_child(spin)
-
+        _add_read_only_row("Output", str(power.power))
     if power.powered:
-        var row2 := HBoxContainer.new()
-        _vbox.add_child(row2)
-        var cb := CheckBox.new()
-        cb.text = "Powered"
-        cb.button_pressed = power.is_powered()
-        cb.toggled.connect(_on_powered_toggled)
-        row2.add_child(cb)
+        _add_read_only_row("Needs power", "Yes")
 
     _add_separator()
 
@@ -268,30 +256,9 @@ func _build_stats_fields(node: Node3D, entity_data: EntityData) -> void:
     _add_read_only_row("Sight", str(stats.sight))
 
     if stats.cost > 0:
-        var row := HBoxContainer.new()
-        _vbox.add_child(row)
-        var lbl := Label.new()
-        lbl.text = "Cost:"
-        row.add_child(lbl)
-        var spin := SpinBox.new()
-        spin.min_value = 0
-        spin.max_value = 999999
-        spin.value = stats.cost
-        spin.value_changed.connect(_on_cost_changed.bind(spin))
-        row.add_child(spin)
-
+        _add_read_only_row("Cost", str(stats.cost))
     if stats.tech_level >= 0:
-        var row2 := HBoxContainer.new()
-        _vbox.add_child(row2)
-        var lbl2 := Label.new()
-        lbl2.text = "Tech Lvl:"
-        row2.add_child(lbl2)
-        var spin2 := SpinBox.new()
-        spin2.min_value = 0
-        spin2.max_value = 99
-        spin2.value = stats.tech_level
-        spin2.value_changed.connect(_on_tech_level_changed.bind(spin2))
-        row2.add_child(spin2)
+        _add_read_only_row("Tech Lvl", str(stats.tech_level))
 
     _add_separator()
 
@@ -395,7 +362,7 @@ func _on_rotation_changed(index: int, _dropdown: OptionButton) -> void:
     if _current_entry.is_empty():
         return
     var new_rot: float = ROTATION_VALUES[index]
-    _current_entry["rotation_y"] = new_rot
+    _data()["rotation_y"] = new_rot
     var node: Node3D = _current_entry.get("node") as Node3D
     if is_instance_valid(node) and _entity_selector:
         _entity_selector._apply_rotation_with_slope(node, new_rot)
@@ -404,7 +371,13 @@ func _on_rotation_changed(index: int, _dropdown: OptionButton) -> void:
 func _on_player_changed(index: int, _dropdown: OptionButton) -> void:
     if _current_entry.is_empty():
         return
-    _current_entry["player_id"] = index
+    var data := _data()
+    data["player_id"] = index
+    # The house is the owner too, and it wins when the map is loaded.
+    if data.has("house_id"):
+        data["house_id"] = Houses.id_for(index)
+        if data["house_id"].is_empty():
+            data.erase("house_id")
 
 
 func _on_health_changed(value: float, _spin: SpinBox) -> void:
@@ -414,51 +387,7 @@ func _on_health_changed(value: float, _spin: SpinBox) -> void:
     var hp := node.get_node_or_null("HealthComponent") as HealthComponent
     if hp:
         hp.current_health = int(value)
-
-
-func _on_max_health_changed(value: float, _spin: SpinBox) -> void:
-    var node: Node3D = _current_entry.get("node") as Node3D
-    if not is_instance_valid(node):
-        return
-    var hp := node.get_node_or_null("HealthComponent") as HealthComponent
-    if hp:
-        hp.max_health = int(value)
-
-
-func _on_power_changed(value: float, _spin: SpinBox) -> void:
-    var node: Node3D = _current_entry.get("node") as Node3D
-    if not is_instance_valid(node):
-        return
-    var power := node.get_node_or_null("PowerComponent") as PowerComponent
-    if power:
-        power.power = int(value)
-
-
-func _on_powered_toggled(pressed: bool) -> void:
-    var node: Node3D = _current_entry.get("node") as Node3D
-    if not is_instance_valid(node):
-        return
-    var power := node.get_node_or_null("PowerComponent") as PowerComponent
-    if power:
-        power.powered = pressed
-
-
-func _on_cost_changed(value: float, _spin: SpinBox) -> void:
-    var node: Node3D = _current_entry.get("node") as Node3D
-    if not is_instance_valid(node):
-        return
-    var stats := node.get_node_or_null("StatsComponent") as StatsComponent
-    if stats:
-        stats.cost = int(value)
-
-
-func _on_tech_level_changed(value: float, _spin: SpinBox) -> void:
-    var node: Node3D = _current_entry.get("node") as Node3D
-    if not is_instance_valid(node):
-        return
-    var stats := node.get_node_or_null("StatsComponent") as StatsComponent
-    if stats:
-        stats.tech_level = int(value)
+        _data()["current_health"] = hp.current_health
 
 
 func _on_delete_pressed() -> void:
