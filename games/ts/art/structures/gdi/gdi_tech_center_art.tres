@@ -27,3 +27,4 @@ damaged_model_path = "res://games/ts/assets/models/structures/gdi/gdi_tech_cente
 is_remappable = true
 placeholder_size = Vector3(6.0, 2.0, 4.0)
 animations = Array[ExtResource("2_clip")]([SubResource("arc"), SubResource("lights"), SubResource("buildup")])
+cameo_path = "res://games/ts/assets/cameos/gdi_tech_center_cameo.webp"

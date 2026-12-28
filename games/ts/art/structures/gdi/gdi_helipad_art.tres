@@ -22,3 +22,4 @@ damaged_model_path = "res://games/ts/assets/models/structures/gdi/gdi_helipad_da
 is_remappable = true
 placeholder_size = Vector3(4.0, 1.5, 4.0)
 animations = Array[ExtResource("2_clip")]([SubResource("lights"), SubResource("buildup")])
+cameo_path = "res://games/ts/assets/cameos/gdi_helipad_cameo.webp"

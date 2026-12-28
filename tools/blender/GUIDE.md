@@ -170,3 +170,11 @@ Rules of the shared folder: write only your own files `tools/blender/assets/<you
 other assets, `games/`, `scripts/` or references; no git; do not run Redot, `install.py` or imports. Temporary files go into
 `<work folder>/<your id>/tmp`. Something missing in the libraries: write the helper in
 your asset file and mention it in your report. Stop only programs that you started.
+
+## Sidebar icons
+
+`cameos.py` lists what stands in which icon, `cameo.py` renders one (1000 x 720), `cameo_finish.py` draws the arrow and writes the 250 x 180 WebP.
+Then set `cameo_path` in the art data. The camera is orthographic at the angle of the game; camera, light and background never change, only the
+model is scaled and moved. Four backgrounds, as in the original: ground for buildings and vehicles, clouds for aircraft, concrete for infantry,
+a green grid for superweapons. Addons float above their slot with an arrow, the building behind them is darker. No text in the picture: the
+sidebar writes name and cost. A tall building loses 2 of the 90 pixels at the top and the bottom. Render the icon again when its model changes.

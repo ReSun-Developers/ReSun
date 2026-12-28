@@ -32,3 +32,4 @@ model_path = "res://games/ts/assets/models/structures/gdi/gdi_construction_yard.
 damaged_model_path = "res://games/ts/assets/models/structures/gdi/gdi_construction_yard_damaged.glb"
 is_remappable = true
 animations = Array[ExtResource("2_clip")]([SubResource("fans"), SubResource("claw"), SubResource("lights"), SubResource("buildup")])
+cameo_path = "res://games/ts/assets/cameos/gdi_construction_yard_cameo.webp"

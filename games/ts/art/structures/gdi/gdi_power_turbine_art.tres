@@ -14,3 +14,4 @@ id = "GDI_POWER_TURBINE"
 model_path = "res://games/ts/assets/models/structures/gdi/gdi_power_plant_turbine.glb"
 placeholder_size = Vector3(2.0, 1.0, 2.0)
 animations = Array[ExtResource("2_clip")]([SubResource("idle")])
+cameo_path = "res://games/ts/assets/cameos/gdi_power_turbine_cameo.webp"

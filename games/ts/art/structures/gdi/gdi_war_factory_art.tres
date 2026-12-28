@@ -29,3 +29,4 @@ is_remappable = true
 placeholder_size = Vector3(8.0, 2.5, 6.0)
 exit_edge = Vector2(-0.84, 1.46)
 animations = Array[ExtResource("2_clip")]([SubResource("door"), SubResource("lights"), SubResource("buildup")])
+cameo_path = "res://games/ts/assets/cameos/gdi_war_factory_cameo.webp"

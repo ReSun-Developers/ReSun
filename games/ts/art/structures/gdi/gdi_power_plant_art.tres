@@ -30,3 +30,4 @@ animations = Array[ExtResource("2_clip")]([SubResource("turbine"), SubResource("
 power_up1_loc = Vector3(1.05, 0.4, 1.05)
 power_up2_loc = Vector3(-1.05, 0.4, 1.05)
 placeholder_size = Vector3(4.0, 2.0, 4.0)
+cameo_path = "res://games/ts/assets/cameos/gdi_power_plant_cameo.webp"

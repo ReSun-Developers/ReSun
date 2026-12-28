@@ -9,3 +9,4 @@ model_path = "res://games/ts/assets/models/structures/gdi/gdi_pavement.glb"
 damaged_model_path = "res://games/ts/assets/models/structures/gdi/gdi_pavement_damaged.glb"
 connects_to = PackedStringArray("GDI_PAVEMENT")
 placeholder_size = Vector3(8.0, 0.1, 8.0)
+cameo_path = "res://games/ts/assets/cameos/gdi_pavement_cameo.webp"

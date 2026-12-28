@@ -23,3 +23,4 @@ is_remappable = true
 power_up1_loc = Vector3(0, 0, 0)
 placeholder_size = Vector3(2.0, 3.0, 2.0)
 animations = Array[ExtResource("2_clip")]([SubResource("lights"), SubResource("buildup")])
+cameo_path = "res://games/ts/assets/cameos/gdi_component_tower_cameo.webp"
