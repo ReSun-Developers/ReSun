@@ -230,7 +230,11 @@ func test_broken_files_are_skipped_with_one_message_each() -> void:
         SCRATCH + "a_syntax.toml, line 2, column 25: ",
         SCRATCH + "b_no_id.toml: skipped, it has no id",
         SCRATCH + 'c_fields.toml: display_nam: unknown field, did you mean "display_name"?',
-        SCRATCH + 'c_fields.toml: starting_credits: expected a whole number, got "many"',
+        (
+            SCRATCH
+            + "c_fields.toml: starting_credits: expected a whole number from -1000000000 to "
+            + '1000000000, got "many"'
+        ),
         SCRATCH + 'c_fields.toml: triggers: expected a list of tables, got ["none"]',
         SCRATCH + "e_latin.toml: the text is not encoded as UTF-8",
     ]:
