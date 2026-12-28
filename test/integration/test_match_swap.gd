@@ -582,3 +582,84 @@ func test_cheats_stay_on_and_visible_over_match_swap() -> void:
     TestHelper.assert_true(not BoundsSystem.show_bounds, "and its overlay")
     DirAccess.remove_absolute(map_path)
     _teardown(scene)
+
+
+## Names of the lines that show where units are going.
+func _path_lines() -> Array[String]:
+    var lines: Array[String] = []
+    for child in DebugVisualizer.get_children():
+        if String(child.name).begins_with("DebugPath_") and not child.is_queued_for_deletion():
+            lines.append(String(child.name))
+    return lines
+
+
+func _moving_unit(from: Vector2i) -> Node3D:
+    var data := EntityFactory.get_entity_data("GDI_LIGHT_INFANTRY")
+    var unit := EntityPlacer.place_entity(data, CellUtil.cell_to_world(from), 0)
+    var movement := unit.get_node("MovementController") as MovementController
+    movement.move_to(CellUtil.cell_to_world(from + Vector2i(5, 0)))
+    TestHelper.assert_true(movement.is_moving(), "fixture: the unit is on its way")
+    return unit
+
+
+## The box said on while no line was drawn, and the lines of the old match stayed.
+func test_path_lines_follow_their_box_over_match_swap() -> void:
+    var scene := _start_first_match()
+    if scene == null:
+        return
+    var box := _hud(scene, "DebugMenu").get("cb_pathfinding") as CheckBox
+    TestHelper.assert_true(not box.button_pressed, "nobody switched the lines on")
+    var unit := _moving_unit(Vector2i(45, 50))
+    TestHelper.assert_eq(_path_lines().size(), 0, "so there are none")
+    box.button_pressed = true
+    var later := _moving_unit(Vector2i(45, 52))
+    TestHelper.assert_eq(_path_lines().size(), 1, "a unit that comes later has a line")
+    (unit.get_node("MovementController") as MovementController).move_to(
+        CellUtil.cell_to_world(Vector2i(45, 55))
+    )
+    TestHelper.assert_eq(_path_lines().size(), 2, "one that was there has it with its next move")
+
+    _gc.start_mission(MISSION_ID)
+
+    TestHelper.assert_eq(_path_lines().size(), 0, "the lines of the old match are gone")
+    box = _hud(scene, "DebugMenu").get("cb_pathfinding") as CheckBox
+    TestHelper.assert_true(box.button_pressed, "the new menu shows the box as checked")
+    unit = _moving_unit(Vector2i(45, 50))
+    later = _moving_unit(Vector2i(45, 52))
+    TestHelper.assert_eq(_path_lines().size(), 2, "and the new units have lines")
+    later.free()
+    TestHelper.assert_eq(_path_lines().size(), 1, "a line goes with its unit")
+    box.button_pressed = false
+    TestHelper.assert_eq(_path_lines().size(), 0, "and all of them with the box")
+    unit.free()
+    _teardown(scene)
+
+
+func test_fog_switches_stay_and_show_over_match_swap() -> void:
+    var scene := _start_first_match()
+    if scene == null:
+        return
+    var menu := _hud(scene, "DebugMenu")
+    TestHelper.assert_true(ShroudSystem.is_shroud_enabled(), "fixture: shroud is on")
+    TestHelper.assert_true(not ShroudSystem.is_fog_enabled(), "fixture: fog is off")
+    (menu.get("cb_shroud") as CheckBox).button_pressed = false
+    (menu.get("cb_fog") as CheckBox).button_pressed = true
+    (menu.get("cb_health_bars") as CheckBox).button_pressed = false
+
+    _gc.start_mission(MISSION_ID)
+
+    menu = _hud(scene, "DebugMenu")
+    TestHelper.assert_true(not ShroudSystem.is_shroud_enabled(), "shroud stays off")
+    TestHelper.assert_true(not (menu.get("cb_shroud") as CheckBox).button_pressed, "and shows so")
+    TestHelper.assert_true(ShroudSystem.is_fog_enabled(), "fog stays on")
+    TestHelper.assert_true((menu.get("cb_fog") as CheckBox).button_pressed, "and shows so")
+    TestHelper.assert_true(not SelectionOverlay.visible, "health bars stay off")
+    TestHelper.assert_true(
+        not (menu.get("cb_health_bars") as CheckBox).button_pressed, "and show so"
+    )
+    (menu.get("cb_shroud") as CheckBox).button_pressed = true
+    (menu.get("cb_fog") as CheckBox).button_pressed = false
+    (menu.get("cb_health_bars") as CheckBox).button_pressed = true
+    TestHelper.assert_true(ShroudSystem.is_shroud_enabled(), "each box works in the new match")
+    TestHelper.assert_true(SelectionOverlay.visible, "the health bars too")
+    _teardown(scene)

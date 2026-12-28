@@ -195,6 +195,8 @@ func _on_pathfinding_toggled(pressed: bool) -> void:
         var mc := entity.get_node_or_null("MovementController")
         if mc:
             mc.debug_show_path = pressed
+            if not pressed:
+                DebugVisualizer.clear_path(mc.get_path())
 
 
 func _on_spatial_hash_toggled(pressed: bool) -> void:

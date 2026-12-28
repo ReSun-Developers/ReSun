@@ -2,7 +2,7 @@ extends Node
 
 ## Pathfinding overlay
 @export_group("Debug")
-@export var enabled: bool = OS.is_debug_build()
+@export var enabled: bool = false
 
 ## Overlay toggles
 @export var show_spatial_hash: bool = false
