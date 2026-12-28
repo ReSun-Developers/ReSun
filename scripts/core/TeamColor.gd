@@ -8,6 +8,7 @@ class_name TeamColor
 
 const SHADER: Shader = preload("res://shaders/entities/TeamColor.gdshader")
 const ANIMATED_SHADER: Shader = preload("res://shaders/entities/AnimatedTeamColor.gdshader")
+const BUILDUP_SHADER: Shader = preload("res://shaders/entities/Buildup.gdshader")
 
 ## Encoded value that leaves a model untinted.
 const NONE: float = 0.0
@@ -78,6 +79,25 @@ static func animated_material(material: Material) -> ShaderMaterial:
     return animated
 
 
+## Team colour has already been applied to masked surfaces. Give the player its
+## own material while sharing the original textures. Leave custom shaders and
+## transparent surfaces alone.
+static func buildup_material(material: Material) -> ShaderMaterial:
+    var result: ShaderMaterial
+    if material is ShaderMaterial and material.shader == SHADER:
+        result = material.duplicate() as ShaderMaterial
+    elif material is BaseMaterial3D or material == null:
+        var source: BaseMaterial3D = material if material else StandardMaterial3D.new()
+        if source.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+            return null
+        result = _convert(source)
+        result.set_shader_parameter("base_color", Color(source.albedo_color, 1.0))
+    else:
+        return null
+    result.shader = BUILDUP_SHADER
+    return result
+
+
 ## Plain white, fully masked: a placeholder box shows the owner colour itself.
 static func placeholder_material() -> ShaderMaterial:
     if _placeholder == null:
@@ -105,7 +125,7 @@ static func _apply_to_mesh(instance: MeshInstance3D, value: float) -> void:
         if current == null:
             current = instance.mesh.surface_get_material(surface)
         var shared := shared_material(current) as ShaderMaterial
-        if shared == null or shared.shader != SHADER:
+        if shared == null or shared.shader not in [SHADER, BUILDUP_SHADER]:
             continue
         masked = true
         if shared != current:

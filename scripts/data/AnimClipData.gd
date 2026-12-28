@@ -94,6 +94,10 @@ const DOOR_ROLES: Array[Role] = [Role.DOOR, Role.UNDER_DOOR]
 ## as the beams of a laser fence. Needs `requires_power`.
 @export var hidden_offline: bool = false
 
+@export_group("Buildup")
+## Assign a resource to fade from grainy grey to full colour. Only used for BUILDUP.
+@export var buildup_shading: BuildupShading = null
+
 
 func is_body_clip() -> bool:
     return role in BODY_ROLES
