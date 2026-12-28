@@ -41,7 +41,7 @@ A pinned cell SHALL reject direct height mutations: `raise_cell` and `lower_cell
 - **THEN** the locked cliff corners keep their height and neighbors stay at or below the cliff top
 
 ### Requirement: Pin persistence in map JSON
-`TerrainSystem.export_to_json` SHALL write the `_cell_pins` overlay as a `"cell_pins"` object, omitting the key when the overlay is empty. `import_from_json` SHALL restore pins for cells inside the diamond. A map without a `"cell_pins"` key SHALL load with no pins. The corner heights that a stamp gave its pinned cells SHALL be written as a `"pin_corners"` object (cell -> `[nw, ne, se, sw]`), because the vertex grid has one height for both sides of a cliff face. A malformed entry, or one for a cell without a pin, SHALL be skipped.
+`TerrainSystem.export_to_json` SHALL write the `_cell_pins` overlay as a `"cell_pins"` object, omitting the key when the overlay is empty. `import_from_json` SHALL restore pins for cells inside the diamond. A map without a `"cell_pins"` key SHALL load with no pins. The corner heights that a stamp gave its pinned cells SHALL be written as a `"pin_corners"` object (cell -> nw, ne, se, sw), because the vertex grid has one height for both sides of a cliff face. A malformed entry, or one for a cell without a pin, SHALL be skipped.
 
 #### Scenario: Round-trip
 - **WHEN** a map with two pinned cells is exported and re-imported

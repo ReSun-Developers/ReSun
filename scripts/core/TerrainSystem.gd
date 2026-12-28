@@ -1384,6 +1384,10 @@ func _edge_to_dir(a: int, b: int) -> String:
 const MAP_LAYERS: Array[String] = [
     "vertices", "cell_pins", "pin_corners", "land_types", "land_layers", "cell_tags"
 ]
+## From this version on, a text in one of them covers a run of cells, see CellRuns. Before,
+## it was one id, which may look like a run.
+const RUNS_VERSION: int = 5
+const HEX_DIGITS: String = "0123456789abcdef"
 
 
 ## Writes the map file: the terrain, and the top-level keys of `extra_data` on top.
@@ -1393,53 +1397,51 @@ const MAP_LAYERS: Array[String] = [
 func export_to_json(
     path: String, extra_data: Dictionary = {}, loaded_data: Dictionary = {}
 ) -> void:
-    var vertices: Dictionary = {}
-    var extent: Vector2i = CellUtil.get_diamond_extent(grid_cells)
-    var v_count_x := extent.x + 1
-    var v_count_z := extent.y + 1
-    for vx in v_count_x:
-        for vz in v_count_z:
-            var h: int = _vertex_grid[vx][vz]
-            if h != 0:
-                vertices[CellUtil.cell_key_str(Vector2i(vx, vz))] = h
+    var vertices: Dictionary[Vector2i, String] = {}
+    var pins: Dictionary[Vector2i, String] = {}
+    var corners: Dictionary[Vector2i, String] = {}
+    var land: Dictionary[Vector2i, String] = {}
+    var layers: Dictionary[Vector2i, String] = {}
+    var tags: Dictionary[Vector2i, String] = {}
+    for vx in _vertex_grid.size():
+        for vz in _vertex_grid[vx].size():
+            if _vertex_grid[vx][vz] != 0:
+                vertices[Vector2i(vx, vz)] = str(_vertex_grid[vx][vz])
+    for key: String in _cell_pins:
+        if not _cell_pins[key].is_empty():
+            pins[_json_cell(key)] = _cell_pins[key]
+    for cell: Vector2i in _stamped_corners:
+        corners[cell] = ""
+        for height: int in _stamped_corners[cell]:
+            corners[cell] += "%x" % clampi(height, 0, MAX_HEIGHT)
+    # A map that was made smaller still knows the land types around it.
+    for key: int in _land_types:
+        if CellUtil.is_in_diamond(CellUtil.cell_from_key(key), grid_cells):
+            land[CellUtil.cell_from_key(key)] = _land_types[key]
+    for key: int in _land_layers:
+        if CellUtil.is_in_diamond(CellUtil.cell_from_key(key), grid_cells):
+            layers[CellUtil.cell_from_key(key)] = str(_land_layers[key])
+    for key: String in _cell_tags:
+        tags[_json_cell(key)] = _cell_tags[key]
 
     var data: Dictionary = {
-        "version": 4,
+        "version": RUNS_VERSION,
         "grid_cells": [grid_cells.x, grid_cells.y],
-        # map_size is write-only, self-describing metadata; on load the dimensions are
-        # restored from the authoritative grid_cells, so this key is never read back.
-        "map_size": [grid_cells.x, grid_cells.y],
-        "vertices": vertices,
+        "vertices": CellRuns.pack(vertices),
+        "visible_bounds":
+        [
+            int(BoundsSystem.left_inset),
+            int(BoundsSystem.right_inset),
+            int(BoundsSystem.top_inset),
+            int(BoundsSystem.bottom_inset),
+        ],
     }
-    var corners_out: Dictionary = {}
-    for cell in _stamped_corners:
-        corners_out[CellUtil.cell_key_str(cell)] = _stamped_corners[cell]
-    var land_out: Dictionary = {}
-    var layers_out: Dictionary = {}
-    for cx in extent.x:
-        for cz in extent.y:
-            var land_cell := Vector2i(cx, cz)
-            # A map that was made smaller still knows the land types around it.
-            if not CellUtil.is_in_diamond(land_cell, grid_cells):
-                continue
-            var land_id := get_painted_land_type(land_cell)
-            if not land_id.is_empty():
-                land_out[CellUtil.cell_key_str(land_cell)] = land_id
-            var land_key := CellUtil.cell_key(land_cell)
-            if _land_layers.has(land_key):
-                layers_out[CellUtil.cell_key_str(land_cell)] = _land_layers[land_key]
-    data["visible_bounds"] = [
-        int(BoundsSystem.left_inset),
-        int(BoundsSystem.right_inset),
-        int(BoundsSystem.top_inset),
-        int(BoundsSystem.bottom_inset),
-    ]
     var overlays: Dictionary = {
-        "cell_pins": _cell_pins,
-        "pin_corners": corners_out,
-        "cell_tags": _cell_tags,
-        "land_types": land_out,
-        "land_layers": layers_out,
+        "cell_pins": CellRuns.pack(pins),
+        "pin_corners": CellRuns.pack(corners),
+        "land_types": CellRuns.pack(land),
+        "land_layers": CellRuns.pack(layers),
+        "cell_tags": CellRuns.pack(tags),
     }
     data.merge(overlays)
     data.merge(extra_data, true)
@@ -1529,6 +1531,8 @@ func read_grid_cells(data: Dictionary) -> Vector2i:
 ## Reads what a map file says about single cells. Entries that make no sense are skipped,
 ## with one message for all of them.
 func _import_layers(path: String, data: Dictionary) -> void:
+    var version: Variant = data.get("version")
+    var has_runs: bool = version is float and version >= RUNS_VERSION
     var skipped := 0
     var first := ""
     for layer in MAP_LAYERS:
@@ -1537,18 +1541,59 @@ func _import_layers(path: String, data: Dictionary) -> void:
             skipped += 1
             first = layer if first.is_empty() else first
             continue
+        var taken: Dictionary[Vector2i, bool] = {}
         for key: String in entries:
-            if not _import_value(layer, _json_cell(key), entries[key]):
+            var entry: Variant = entries[key]
+            var runs: Array[Array] = [[entry, 1]]
+            if has_runs and entry is String:
+                runs = CellRuns.unpack(entry)
+                for run in runs:
+                    run[0] = _run_value(layer, run[0])
+            if not _import_runs(layer, _json_cell(key), runs, taken):
                 skipped += 1
                 first = "%s %s" % [layer, key.left(40)] if first.is_empty() else first
     if skipped > 0:
-        push_warning("TerrainSystem: skipped %d entries of %s, first: %s" % [skipped, path, first])
+        push_warning(
+            (
+                "TerrainSystem: skipped %d entries of %s in full or from an error on, first: %s"
+                % [skipped, path, first]
+            )
+        )
 
 
-## Sets one cell of a map layer. False when the value or the cell does not fit the layer.
+## Sets the cells from `cell` on. Stops with false at the first one that does not fit the
+## layer, also at one that an entry has set before: overlapping runs would take forever.
+func _import_runs(
+    layer: String, cell: Vector2i, runs: Array[Array], taken: Dictionary[Vector2i, bool]
+) -> bool:
+    for run in runs:
+        for i: int in run[1]:
+            if not _is_in_layer(layer, cell) or taken.has(cell):
+                return false
+            if not _import_value(layer, cell, run[0]):
+                return false
+            taken[cell] = true
+            cell.y += 1
+    return true
+
+
+## A value of a run as it is written for a single cell, or null.
+func _run_value(layer: String, text: Variant) -> Variant:
+    if text == null:
+        return null
+    match layer:
+        "vertices", "land_layers":
+            return text.to_float() if text.is_valid_int() else null
+        "pin_corners":
+            var digits := Array(text.split(""))
+            if digits.size() != 4 or not digits.all(HEX_DIGITS.contains):
+                return null
+            return digits.map(func(digit: String) -> float: return digit.hex_to_int())
+    return text
+
+
+## Sets one cell of a map layer. False when the value does not fit the layer.
 func _import_value(layer: String, cell: Vector2i, value: Variant) -> bool:
-    if not _is_in_layer(layer, cell):
-        return false
     match layer:
         "vertices" when value is float:
             _vertex_grid[cell.x][cell.y] = int(clampf(value, 0.0, MAX_HEIGHT))
