@@ -30,3 +30,4 @@ weight = 3.0
 
 buildable_queue = "VehicleType"
 crusher = true
+type_immune = true

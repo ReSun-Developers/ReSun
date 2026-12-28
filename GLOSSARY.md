@@ -212,7 +212,8 @@ are 45°-rotated rectangles, i.e. diamonds.
 | weapon mount group | Per-unit binding of one weapon to one or more sockets plus its firing discipline. A weapon absent from every group is body-mounted. | [turret-system change](openspec/specs/turrets/spec.md) · scripts/data/WeaponMountGroupData.gd |
 | salvo | Fire discipline: every socket in a mount group fires on the same tick. | [turret-system change](openspec/specs/turrets/spec.md) |
 | alternate | Fire discipline: one socket per attack, the next one with the next attack. | [turrets](openspec/specs/turrets/spec.md) |
-| ambient damage | Damage that a weapon does along its way instead of at one point (`WeaponData.ambient_damage`): a railgun once to everybody on its line. | [railgun-weapon](openspec/specs/railgun-weapon/spec.md) |
+| ambient damage | Damage that a weapon does along its way instead of at one point (`WeaponData.ambient_damage`): a railgun once to everybody on its line, a sonic wave in every tick. | [railgun-weapon](openspec/specs/railgun-weapon/spec.md) |
+| type immune | Takes no damage from its own kind of the same player (`EntityData.type_immune`, TS `TypeImmune`). | [weapon-detonation](openspec/specs/weapon-detonation/spec.md) |
 | stagger | Fire discipline: sockets fire in order, each `fire_delay` seconds after the previous. | [turret-system change](openspec/specs/turrets/spec.md) |
 | turret | A `yaw_free` socket that yaws to the target while the body holds course; a fixed socket keeps the whole-body facing gate. | [turret-system change](openspec/specs/turrets/spec.md) · scripts/components/TurretComponent.gd |
 | flight model | Per-projectile behavior chosen by `ProjectileData` flags: teleport-detonate (`is_invisible`) vs real flight (straight + optional homing). One branch set inside ProjectileController — mirrors the locomotor pattern, not component nodes. | [projectile-system change](openspec/changes/archive/2026-08-27-projectile-system/specs/projectile-runtime/spec.md) · scripts/components/ProjectileController.gd |
@@ -306,6 +307,7 @@ are 45°-rotated rectangles, i.e. diamonds.
 | muzzle flash | One-shot effect played at a weapon's muzzle on each shot (`WeaponData.muzzle_fx`). | [combat-firing](openspec/specs/combat-firing/spec.md) |
 | beam | Straight glowing line from the muzzle to the point of impact that fades out over some logic ticks. Drawn by `BeamRenderer`; laser weapons use it (`WeaponData.is_laser`). Not the beams of a laser fence, which are part of its model. | [laser-beam](openspec/specs/laser-beam/spec.md) · scripts/core/BeamRenderer.gd |
 | railgun trail | The spiral that stays around the line of a railgun shot. The weapon fires again when it is gone (`WeaponData.rail_ticks`). | [railgun-weapon](openspec/specs/railgun-weapon/spec.md) |
+| sonic wave | The shot of a sonic weapon (Disruptor): a flat rectangle from the muzzle to the target that ripples the picture behind it and makes it greener and bluer. It hurts everybody below it in every logic tick. | [sonic-weapon](openspec/specs/sonic-weapon/spec.md) · scripts/combat/SonicWave.gd |
 | impact FX | One-shot effect played at the resolved impact point on each weapon detonation (`WarheadData.impact_fx`), played by `FxSystem.play_impact` behind the detonation module so it covers both projectile arrival and hitscan. | [fx-system](openspec/specs/fx-system/spec.md) |
 
 ## Data Fields (high-drift picks)

@@ -107,6 +107,7 @@ func _setup_entity_dots() -> void:
     _entity_dots_material = ORMMaterial3D.new()
     _entity_dots_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
     _entity_dots_material.vertex_color_use_as_albedo = true
+    _entity_dots_material.vertex_color_is_srgb = true
     _sub_viewport.add_child(_entity_dots_mesh)
     _update_entity_dots()
 
@@ -154,6 +155,8 @@ func _minimap_entities() -> Array:
                 var data: Variant = entry.get("data")
                 if data is Dictionary:
                     pid = int(data.get("player_id", -1))
+                    if pid < 0 and data.has("house_id"):
+                        pid = Houses.index_for(str(data["house_id"]))
                 out.append({"node": node, "player_id": pid})
             return out
         ancestor = ancestor.get_parent()
@@ -196,7 +199,7 @@ func _add_dot(mesh: ImmediateMesh, center: Vector3, half: float, color: Variant)
         Vector3(x1, center.y, z1),
         Vector3(x0, center.y, z1),
     ]:
-        mesh.surface_add_color(c)
+        mesh.surface_set_color(c)
         mesh.surface_add_vertex(corner)
 
 

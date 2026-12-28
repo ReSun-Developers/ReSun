@@ -38,8 +38,9 @@ const RAIL_CORE_TICKS: int = 10
 ## Live effects: each entry is
 ## {node: Node3D, time_left: float, age: float, frozen: bool, ignore_fog: bool}.
 var _active: Array[Dictionary] = []
-## Draws the beams of the running match and goes away with it.
+## Draw the beams and the sonic waves of the running match and go away with it.
 var _beams: BeamRenderer = null
+var _waves: BeamRenderer = null
 
 
 func _ready() -> void:
@@ -153,6 +154,19 @@ func play_rail(weapon: WeaponData, from: Vector3, to: Vector3) -> void:
     )
     var core := weapon.rail_core_color
     beams.add(from, to, core, core, Color.BLACK, RAIL_HALF_WIDTH, RAIL_CORE_TICKS)
+
+
+## Starts the picture of a sonic wave (see `BeamRenderer.add_wave`). Null without a place
+## to draw it.
+func start_wave(from: Vector3, to: Vector3, half_width: float) -> BeamRenderer.Beam:
+    var host := _effect_parent()
+    if host == null:
+        return null
+    if not is_instance_valid(_waves) or _waves.get_parent() != host:
+        _waves = BeamRenderer.new(BeamRenderer.WAVE_SHADER)
+        _waves.name = "Waves"
+        host.add_child(_waves)
+    return _waves.add_wave(from, to, half_width)
 
 
 ## The renderer of the running match, or null when there is nothing to draw in.

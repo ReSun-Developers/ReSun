@@ -42,6 +42,7 @@ func handle_input(event: InputEvent) -> void:
     if event is InputEventMouseButton and event.pressed:
         match event.button_index:
             MOUSE_BUTTON_LEFT:
+                get_viewport().gui_release_focus()
                 _dragging = true
                 _drag_start = event.position
                 _drag_rect = Rect2()
@@ -70,6 +71,10 @@ func handle_input(event: InputEvent) -> void:
             _selection_rect.position = _drag_rect.position
             _selection_rect.size = _drag_rect.size
 
+    # A key belongs to the text field that somebody types into, e.g. the search bar.
+    var field := get_viewport().gui_get_focus_owner() as LineEdit
+    if field and field.is_editing():
+        return
     if event is InputEventKey and event.pressed and not event.echo:
         if event.keycode == KEY_BACKSPACE:
             delete_selected()
@@ -130,26 +135,36 @@ func delete_selected() -> void:
     selection_changed.emit(0)
 
 
+## Structures and overlay (resources, walls, bridges, tracks) are aligned to the grid.
+static func can_turn(entity_data: EntityData) -> bool:
+    return (
+        entity_data.entity_type
+        not in [EntityData.EntityType.BUILDING, EntityData.EntityType.OVERLAY]
+    )
+
+
 func rotate_selected(degrees: float) -> void:
     if _selected_components.is_empty():
         return
     for comp in _selected_components:
         if not is_instance_valid(comp):
             continue
-        var entry: Dictionary = comp.get_entry_data()
+        var data: Dictionary = comp.get_entry_data()["data"]
         var node: Node3D = comp.get_parent() as Node3D
         if not is_instance_valid(node):
             continue
-        var entity_id: String = entry.get("id", "")
+        var entity_id: String = data.get("id", "")
         var entity_data := EntityFactory.get_entity_data(entity_id)
         if not entity_data:
             continue
-        if entity_data.entity_type == EntityData.EntityType.BUILDING:
+        if not can_turn(entity_data):
             continue
-        var current_rot: float = entry.get("rotation_y", 0.0)
-        var new_rot: float = fmod(current_rot + degrees, 360.0)
-        entry["rotation_y"] = new_rot
+        var current_rot: float = data.get("rotation_y", 0.0)
+        var new_rot: float = fposmod(current_rot + degrees, 360.0)
+        data["rotation_y"] = new_rot
         _apply_rotation_with_slope(node, new_rot)
+    # The panel shows the new facing.
+    selection_changed.emit(_selected_components.size())
 
 
 func _click_select(mouse_pos: Vector2) -> void:
@@ -264,9 +279,12 @@ func refresh_slope_tilt() -> void:
     for comp in _selected_components:
         if not is_instance_valid(comp):
             continue
-        var entry: Dictionary = comp.get_entry_data()
+        var data: Dictionary = comp.get_entry_data()["data"]
         var node: Node3D = comp.get_parent() as Node3D
         if not is_instance_valid(node):
             continue
-        var rot_y: float = entry.get("rotation_y", 0.0)
+        var entity_data := EntityFactory.get_entity_data(data.get("id", ""))
+        if entity_data and not can_turn(entity_data):
+            continue
+        var rot_y: float = data.get("rotation_y", 0.0)
         _apply_rotation_with_slope(node, rot_y)

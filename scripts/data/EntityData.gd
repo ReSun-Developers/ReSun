@@ -105,6 +105,8 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 @export_group("Foundation")
 ## Footprint in cells (width × depth) — determines placement grid and collision.
 @export_custom(PROPERTY_HINT_RANGE, "1,16") var foundation: Vector2i = Vector2i(1, 1)
+## Takes no damage from its own kind of the same player (TS `TypeImmune`).
+@export var type_immune: bool = false
 ## A wall (TS `Wall=yes`). Railguns shoot over it.
 @export var is_wall: bool = false
 ## Whether this building's foundation cells are solid (block placement and pathing).

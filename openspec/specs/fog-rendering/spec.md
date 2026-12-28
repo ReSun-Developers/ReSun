@@ -253,8 +253,12 @@ The debug menu SHALL provide a dedicated section with a shroud checkbox (checked
 - **THEN** cells in C's radius remain explored, and previously explored cells outside any active revealer revert to unexplored
 
 #### Scenario: Checkbox initial state
-- **WHEN** the debug menu opens on a fresh scene
+- **WHEN** the debug menu opens in the first match and nobody changed the switches
 - **THEN** the shroud checkbox is checked and the fog-of-war checkbox is unchecked
+
+#### Scenario: Switches stay in the next match
+- **WHEN** a match replaces another one after shroud was switched off or fog of war on
+- **THEN** both stay as they are, and the checkboxes of the new debug menu show them so
 
 ### Requirement: Structure ghosts keep their last seen look
 

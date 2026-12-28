@@ -184,7 +184,7 @@ func test_muzzle_fx_body_mounted_follows_body_rotation():
 
 func test_muzzle_fx_explicit_muzzle_origin():
     # Covers the turret/socket path: CombatComponent calls _fire_weapon with the
-    # socket world muzzle transform as an explicit argument.
+    # socket world muzzle as an explicit argument.
     _inject_rules()
     _reset_fx()
     var shooter := _make_shooter()
@@ -193,7 +193,8 @@ func test_muzzle_fx_explicit_muzzle_origin():
     var muzzle := _sprite_fx("MuzzleSocket")
     var weapon := _make_weapon("", muzzle)
     var muzzle_basis := Basis(Vector3.UP, deg_to_rad(90.0))
-    combat._fire_weapon(weapon, victim, Transform3D(muzzle_basis, MUZZLE_ORIGIN))
+    var socket_muzzle := Transform3D(muzzle_basis, MUZZLE_ORIGIN)
+    combat._fire_weapon(weapon, victim, func() -> Transform3D: return socket_muzzle)
     var node := _last_fx_node()
     TestHelper.assert_true(node != null, "muzzle effect spawned")
     (

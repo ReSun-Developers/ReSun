@@ -29,6 +29,8 @@ signal player_id_changed
 @export var crusher: bool = false
 ## Whether this entity can be crushed by larger units.
 @export var crushable: bool = false
+## Takes no damage from its own kind of the same player.
+@export var type_immune: bool = false
 ## Walls are structures here, but some weapons treat them otherwise.
 @export var is_wall: bool = false
 ## Mass — drives breakable-surface (ice) damage. Does not affect speed.
@@ -56,6 +58,7 @@ func configure(data: EntityData) -> void:
     points = data.points
     crusher = data.crusher
     crushable = data.crushable
+    type_immune = data.type_immune
     is_wall = data.is_wall
     weight = data.weight
     # Units earn experience by default; buildings opt in (OpenTS Trainable default).
