@@ -321,6 +321,7 @@ func _setup_ui() -> void:
     add_child(_entity_selector)
     _entity_selector.setup(_camera, ui)
     _entity_selector.selection_changed.connect(_on_editor_selection_changed)
+    _save_load.map_closing.connect(_entity_selector.deselect_all)
 
     _entity_properties = preload("res://scripts/editor/EntityProperties.gd").new()
     _entity_properties.name = "EntityProperties"
@@ -527,6 +528,7 @@ func _apply_new_map(
     top: int = 4,
     bottom: int = 4
 ) -> void:
+    _save_load.clear_map()
     _clear_terrain_renderer()
     TerrainSystem.clear()
     TerrainSystem.init_grid(width, height)

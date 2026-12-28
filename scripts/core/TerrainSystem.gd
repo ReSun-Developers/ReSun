@@ -1373,7 +1373,12 @@ func _edge_to_dir(a: int, b: int) -> String:
 # ========================================
 
 
-func export_to_json(path: String, extra_data: Dictionary = {}) -> void:
+## Writes the map file: the terrain, and the top-level keys of `extra_data` on top.
+## `loaded_data` holds the keys of the file the map came from; only those that are
+## not written here are kept, because the others are out of date.
+func export_to_json(
+    path: String, extra_data: Dictionary = {}, loaded_data: Dictionary = {}
+) -> void:
     var vertices: Dictionary = {}
     var extent: Vector2i = CellUtil.get_diamond_extent(grid_cells)
     var v_count_x := extent.x + 1
@@ -1393,15 +1398,9 @@ func export_to_json(path: String, extra_data: Dictionary = {}) -> void:
         "vertices": vertices,
         "cells": _cells.duplicate(),
     }
-    if not _cell_pins.is_empty():
-        data["cell_pins"] = _cell_pins.duplicate()
-    if not _stamped_corners.is_empty():
-        var corners_out: Dictionary = {}
-        for cell in _stamped_corners:
-            corners_out[CellUtil.cell_key_str(cell)] = _stamped_corners[cell]
-        data["pin_corners"] = corners_out
-    if not _cell_tags.is_empty():
-        data["cell_tags"] = _cell_tags.duplicate()
+    var corners_out: Dictionary = {}
+    for cell in _stamped_corners:
+        corners_out[CellUtil.cell_key_str(cell)] = _stamped_corners[cell]
     var land_out: Dictionary = {}
     var layers_out: Dictionary = {}
     for cx in extent.x:
@@ -1413,18 +1412,27 @@ func export_to_json(path: String, extra_data: Dictionary = {}) -> void:
             var land_key := CellUtil.cell_key(land_cell)
             if _land_layers.has(land_key):
                 layers_out[CellUtil.cell_key_str(land_cell)] = _land_layers[land_key]
-    if not land_out.is_empty():
-        data["land_types"] = land_out
-    if not layers_out.is_empty():
-        data["land_layers"] = layers_out
     data["visible_bounds"] = [
         int(BoundsSystem.left_inset),
         int(BoundsSystem.right_inset),
         int(BoundsSystem.top_inset),
         int(BoundsSystem.bottom_inset),
     ]
-    for key in extra_data:
-        data[key] = extra_data[key]
+    var overlays: Dictionary = {
+        "cell_pins": _cell_pins,
+        "pin_corners": corners_out,
+        "cell_tags": _cell_tags,
+        "land_types": land_out,
+        "land_layers": layers_out,
+    }
+    data.merge(overlays)
+    data.merge(extra_data, true)
+    data.merge(loaded_data)
+    # Left out only now, so that an overlay the user has emptied does not come back
+    # from the loaded file.
+    for key: String in overlays:
+        if data[key].is_empty():
+            data.erase(key)
     var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
     if file:
         file.store_string(JSON.stringify(data, "\t"))
