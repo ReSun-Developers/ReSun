@@ -15,9 +15,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "assets")]
 
 
-def oversample(size):
-    """Small textures are painted at double size, for smooth outlines."""
-    return 2 if size <= 1024 else 1
+def oversample(size, asset):
+    """Textures are painted at double size, for smooth outlines; the large ones only with DOUBLE = True. FAST=1 for tries: never."""
+    return 1 if os.environ.get("FAST") else 2 if size <= 1024 or getattr(asset, "DOUBLE", False) else 1
 
 
 def size_of(asset, variant):
@@ -96,7 +96,7 @@ def in_blender(asset, work, step, variant):
             bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, "shape.blend"))
             return
         lib.unwrap(obj, size)
-        size *= oversample(size)
+        size *= oversample(size, asset)
         bpy.ops.wm.save_as_mainfile(filepath=blend)
         lib.bake_maps(obj, size, os.path.join(folder, "maps.npz"), bevel=getattr(asset, "BEVEL", 0.008),
                       ground=getattr(asset, "GROUND", True) and variant != "turret")
@@ -143,7 +143,7 @@ def main():
                 asset.paint(t, variant)
                 if hasattr(asset, "GRADE"):
                     paint_lib.grade(t, *asset.GRADE)
-                t.save(size_of(asset, variant))
+                t.save(size_of(asset, variant), getattr(asset, "AO_IN_COLOUR", 0.45))
         elif inside:
             for variant in variants if step in ("shape", "bake", "export") else ("",):
                 in_blender(asset, work, step, variant)

@@ -1,7 +1,10 @@
 # Texturing guideline
 
-> **Draft.** The layout rules are measured; the exact colours, the amount of wear, "shadow only once" and grey steel as non-metal are still being tested in
-> the game, first on the GDI War Factory. Do not repaint other models by it yet.
+> **Draft, tested on one building.** The GDI War Factory was repainted by these rules and compared in the game on 2026-12-29. Values that the test
+> changed are marked **[G]**. Nod, vehicles and night are not tested yet. Do not repaint other models by it before the War Factory is approved.
+>
+> The rules are code: `materials.py` holds the palette, one function per material and the presets for seams, holes, stripes and wear.
+> `assets/gdi_war_factory.py` is the example to copy: it contains plate layouts and places of dirt, no colours and no noise of its own.
 
 How every ReSun model is textured, so that all of them look as if one art team had made them. It replaces the paint rules of `GUIDE.md`.
 Shapes, sizes, rigs and export stay in `GUIDE.md`; channels and file formats in `docs/model-authoring-contract.md`.
@@ -17,7 +20,8 @@ L, C, h are lightness (0 to 100), colourfulness and hue in CIE Lab. "Lit" is a f
 
 1. **Same material, same recipe, everywhere.** An asset chooses materials and places plates; it never invents a colour, a noise or a seam.
 2. The set is held together by **one palette, one contrast range, one line width and one detail size**, not by equal shares of each paint. [M]
-3. **Calm base paint.** Contrast comes from form, dark gaps, steel, team colour and the light slab, not from noise in the paint. [M]
+3. **Realistic paint, wear in the right places.** Every surface has grain, patches of older paint and scuffs, as in Westwood's renders. The big contrast still comes from
+   form, dark gaps, steel, team colour and the slab, not from noise. A first test with calm paint looked like a toy. **[G]**
 4. GDI is **blocks of ochre plates in three close tones** beside grey steel and near-black machinery.
 5. Nod is **one dark skin** whose lines and streaks follow the form, with red as separate parts and edge lines.
 6. Plates have **clearly different sizes and follow the structure**. Never a grid, never bricks, never boards.
@@ -25,6 +29,40 @@ L, C, h are lightness (0 to 100), colourfulness and hue in CIE Lab. "Lit" is a f
 8. **Dirt has a cause and a place**: foot, corner, rim, below a vent, contact edge. Two thirds of every surface stay quiet.
 9. **No light in the paint.** The game's sun moves around our units; shadows belong to the engine.
 10. An asset is finished when it **stands beside four others of its faction without standing out**, at the game camera.
+
+## The world behind the paint
+
+Every mark on a model must be explained by the world it stands in. If you cannot say what made it, leave it out. The setting is our reading of the
+original game; the consequences for the paint are proposals **[D]** and not tested yet.
+
+**The planet.** Around 2030 Tiberium has poisoned much of the Earth: dry ground, dust, ion storms, little that is new. Nothing has been washed for a long time.
+So dust lies on top of things and at their feet, metal is dull, and repairs are made with what was at hand.
+
+| | GDI | Nod |
+|---|---|---|
+| Who | a regular army with factories and supply lines, far from home | a secret brotherhood, half army and half cult, short of supplies but with strange technology |
+| A base is | delivered in modules by the MCV, set down on a slab, used hard | grown out of the ground, hidden, meant to frighten |
+| So the paint shows | standard ochre from many batches; replaced plates in another tone; grey primer below | one dark skin, no batches and no colourful repairs; bare metal where it is worn |
+| Marks | serial numbers, warning stripes, work lamps: safety rules of an army | the emblem as a holy sign, red light from inside; no numbers, no safety stripes |
+| Wear comes from | vehicles, tools, boots, loading, weather | earth, digging, heat of lasers and exhausts |
+| Looks after things | yes: broken parts are replaced | only weapons and signs are kept clean |
+
+**Tiberium leaves traces only where it is handled.** Refinery, silo, harvester, waste facility and weed eater: green dust in corners and below hoppers, bleached paint
+where it has eaten the surface, a faint glow only in the crystals themselves. Never on a barracks or a tank.
+
+**The job of the asset decides its dirt:**
+
+| Job | Traces |
+|---|---|
+| Factory, depot | prints of tracks out of the door, oil, scuffed door frames, soot at the vents |
+| Power plant | heat and soot at the chimney, clean pads for the turbines |
+| Refinery, silo, harvester | Tiberium dust, spills, the heaviest wear of the set |
+| Barracks | boot dirt at the door, otherwise tidy |
+| Radar, tech and upgrade center | clean and cared for, only dust and rain marks |
+| Hand, temple, obelisk | the emblem and red parts clean, dirt only at the foot |
+| Tank, walker | mud from below, scratches in front, soot at muzzle and exhaust |
+| Digging vehicles | earth up to the middle of the hull, nose worn to bare metal |
+| Aircraft | dust at the belly, soot behind the engines, flakes along the direction of flight |
 
 ## 2. Where the original decides, and where we differ
 
@@ -43,36 +81,44 @@ References are private and only looked at. Style and method may be taken over, p
 
 ## 3. Palette
 
-Base colour, sRGB. These are the only colours for these materials. Tolerance for the median of a finished material on open surface: 3 L, 4 C, 3 degrees of hue.
+Base colour, sRGB, written by `palette.py` from `materials.py`. These are the only colours for these materials. Tolerance for the median of a finished material on open surface: 3 L, 4 C, 3 degrees of hue.
 
 | Name | sRGB | L, C, h | Use |
 |---|---|---|---|
-| `gdi_main` | 151,126,66 | 54, 36, 87 | half of all GDI paint |
-| `gdi_light` | 169,141,77 | 60, 38, 87 | a quarter |
-| `gdi_dark` | 134,111,59 | 48, 32, 86 | a quarter |
-| `gdi_pale` | 183,158,99 | 66, 34, 88 | trims, emblem, at most 5 % |
-| `gdi_shade` | 107,86,49 | 38, 25, 82 | second paint: undersides, recessed walls, bared primer |
-| `nod_main` | 78,78,76 | 33, 1, 90 | half of all Nod plating |
-| `nod_light` | 90,89,88 | 38, 1, 90 | a quarter |
-| `nod_dark` | 67,66,65 | 28, 1, 90 | a quarter |
-| `nod_panel` | 110,109,106 | 46, 1.5, 90 | stone-grey parts (radar mound, domes, gate wings), at most a quarter |
-| `steel_light` | 151,150,148 | 62, 1, 90 | trims, caps, doors |
-| `steel` | 120,119,117 | 50, 1, 90 | steel of **both** factions |
-| `steel_dark` | 85,85,83 | 36, 1, 90 | frames, bare metal in chips |
-| `machinery` | 45,44,42 | 18, 1.5, 90 | frames, joints, fans, open machinery |
-| `gap` | 28,27,26 | 10, 1, 90 | gaps, slots, openings; the darkest value there is |
-| `concrete` | 148,145,129 | 60, 9, 100 | all slabs, walls and pavement, both factions |
-| `concrete_light`, `concrete_rim` | 164,161,146 / 130,124,104 | 66 / 52 | clouds in the middle / towards the rim |
-| `stain` | 141,115,74 | 50, 27, 80 | ochre stains, the typical dirt of the original |
-| `mud` | 101,82,53 | 36, 20, 80 | wheels, tracks, soles, lowest part |
+| `gdi_main` | 136,104,38 | 46, 41, 82 | half of all GDI paint |
+| `gdi_light` | 160,124,50 | 54, 45, 82 | a quarter |
+| `gdi_dark` | 103,81,41 | 36, 27, 82 | a quarter |
+| `gdi_pale` | 163,136,74 | 58, 37, 86 | trims, emblem, at most 5 % |
+| `gdi_shade` | 87,67,39 | 30, 21, 77 | second paint: undersides, recessed walls |
+| `gdi_sand` | 158,131,82 | 56, 30, 83 | patches of bleached paint inside a plate |
+| `gdi_olive` | 109,95,62 | 41, 21, 89 | patches of old, dull paint |
+| `gdi_brown` | 108,79,47 | 36, 25, 71 | patches of an older coat |
+| `nod_main` | 78,78,76 | 33, 1, 110 | half of all Nod plating |
+| `nod_light` | 90,89,88 | 38, 1, 75 | a quarter |
+| `nod_dark` | 67,66,65 | 28, 1, 75 | a quarter |
+| `nod_panel` | 110,109,106 | 46, 2, 97 | stone-grey parts (radar mound, domes, gate wings), at most a quarter |
+| `steel_light` | 136,134,130 | 56, 2, 91 | trims, caps, doors |
+| `steel` | 108,106,102 | 45, 3, 90 | steel of **both** factions |
+| `steel_dark` | 74,73,70 | 31, 2, 97 | frames |
+| `primer` | 58,58,59 | 24, 1, 290 | bared metal where paint has flaked |
+| `machinery` | 41,40,37 | 16, 2, 96 | frames, joints, fans, open machinery |
+| `gap` | 25,23,22 | 8, 1, 54 | gaps, slots, openings; the darkest value there is |
+| `concrete` | 135,129,109 | 54, 12, 96 | all slabs, walls and pavement, both factions |
+| `concrete_light`, `concrete_rim` | 146,139,119 / 115,106,82 | 58 / 45 | clouds in the middle / towards the rim |
+| `stain` | 136,110,57 | 48, 33, 84 | ochre stains, the typical dirt of the original |
+| `mud` | 83,65,40 | 29, 19, 77 | wheels, tracks, soles, lowest part |
 | `rust` | 111,63,43 | 32, 28, 48 | next to machinery only |
-| `soot` | 43,39,36 | 16, 3, 75 | below vents, round wounds |
-| `team` | 187,187,187 | 76, 0 | under the team mask |
-| `warning` | 214,171,41 | 72, 67, 87 | with `gap` as its black |
-| `rubber` | 47,43,40 | 18, 3, 75 | tyres, tracks, hoses |
-| `glass` | 31,39,44 | 15, 5, 250 | all windows and canopies |
+| `soot` | 43,39,36 | 16, 3, 66 | below vents, round wounds |
+| `team` | 149,148,145 | 61, 2, 97 | under the team mask |
+| `warning` | 187,143,33 | 62, 60, 84 | with `gap` as its black |
+| `polished` | 184,182,177 | 74, 3, 94 | bare metal that shines: factory door, pistons |
+| `rubber` | 47,43,40 | 18, 3, 66 | tyres, tracks, hoses |
+| `glass` | 31,39,44 | 15, 5, 245 | all windows and canopies |
 
-- **Why these values.** GDI: ochre of the voxel models L 49 to 63, C 36 to 51, h 81 to 85; Rewire L 49 and 58, h 88; hue 87 is the version the user preferred
+- **These are colours of the texture, not of the picture.** The sun of the game lifts sunlit paint by about 20 L. The first palette, taken straight from the colours of the
+  original's voxel models (GDI main L 54, team 76, concrete 60), looked like pastel plastic with white concrete. It is now 8 to 10 L darker. **[G]**
+- **Steel and concrete are slightly warm** (C 2 to 11), because the sky of the game colours neutral grey blue. **[G]**
+- **Where the hues come from.** GDI: ochre of the voxel models L 49 to 63, C 36 to 51, h 81 to 85; Rewire L 49 and 58, h 88; hue 87 is the version the user preferred
   ("less red"). Nod: voxel steel L 29 to 33, Rewire L 36 and 41. Steel in the original is neutral grey on both sides (C 0), Nod uses more and darker
   steel. Concrete: Rewire L 60, original slabs 26 to 35 L lighter than the building. [M] The exact choice inside those ranges is ours [D][T].
 - **GDI shows two yellows**: the fixed paint, browner and darker, and team colour, which is clean and lighter. Never paint a bright gold yourself: that is
@@ -96,8 +142,10 @@ Base colour, sRGB. These are the only colours for these materials. Tolerance for
 
 - **Every asset needs all three**: real dark (`gap`, `machinery`), its middle paint, and something light (trim, slab, team colour).
 - The missing contrast sits at **12 to 50 cm**: plates, hatches, trims, slots, dark gaps, bands. More fine noise does not help.
-- Neighbouring materials differ by at least 10 L; neighbouring plates of one paint by 4 to 8 L, never more than 10. (Sprites 3 to 8, Rewire 3 to 10. The strong
-  patchwork of Westwood's barracks render, 16 L, is the exception and not our model.)
+- Neighbouring materials differ by at least 10 L; neighbouring plates of one paint by 7 to 11 L. (Sprites 3 to 8, Rewire 3 to 10; Westwood's
+  barracks render, 16 L, is the exception.) With steps of 6 L the plates could not be told apart in the game. **[G]**
+- **Patches inside a plate**: faded and dull paint, 0.3 to 0.8 m, ragged border, +-7 L on GDI paint, +-6 on team paint, +-4 on Nod. **A patch ends at the seam of its plate**; every plate has its own.
+  That is what makes it worn paint and not camouflage. Without them the building looked like clay. **[G]**
 - No gradient over a whole wall. The original has none. [M]
 - Buildings may be lighter or darker as a whole. They may not be made of different stuff.
 
@@ -118,9 +166,10 @@ Base colour, sRGB. These are the only colours for these materials. Tolerance for
 | Kind | Width | Strength | How |
 |---|---|---|---|
 | Gap between two volumes | 6 to 12 cm | `gap` | modelled, or painted where it is flat |
-| Seam in a plate, building | 5 cm walls, 6 cm roofs | 9 L darker than its plate | texture and normal map, 4 mm deep |
+| Seam in a plate, building | 5 cm walls, 6 cm roofs | 9 L darker on average: a core of 2 to 3 cm with 20 L in a soft shadow of 5 L **[G]** | texture and normal map, 5 mm deep |
 | Seam in a plate, vehicle or aircraft | 3 to 4 cm | 14 L darker | texture and normal map, 3 mm deep |
 
+- An evenly soft line looks engraved in clay close up; an evenly thin one vanishes when zoomed out. The core with its shadow works for both. **[G]**
 - Never a black line inside a plate. No painted light edge beside a seam: the normal map does it and turns with the light.
 - Nothing narrower than 3 cm. A 1 cm seam, our usual one today, keeps about a fifth (roofs) to a third (walls) of its contrast at medium zoom and vanishes. [calculated]
 - Vents: 3 to 6 slots in `gap`, 5 cm slot, 4 cm bar, in a frame of the darker tone.
@@ -135,17 +184,22 @@ Roughness and metallic are fixed per material. Mottling is a soft change of tone
 
 | Material | Mottling, grain | Roughness | Metallic | Belongs to it |
 |---|---|---|---|---|
-| GDI paint | +-3 L, +-0.5 L | 0.70 | 0 | plates in three tones, seams, stains at the foot |
-| Nod plating | +-3 L, +-1 L, fine streaks along the form +-2 L | 0.62 | 0 | bands, few long lines |
-| Team paint | +-2 L, none | 0.62 | 0 | whole parts, cleanest paint of the asset |
-| Steel | +-3 L, none | 0.50 | 0 | trims, frames, caps; no plates |
-| Polished metal | clouds +-6 L | 0.30 | 1, base above sRGB 180 | few parts: factory door, pistons, Stealth Generator's ball |
-| Machinery | +-1 L, none | 0.65 | 0 | quiet; it is the dark outline |
-| Concrete | clouds +-5 L, +-1.5 L | 0.92 | 0 | see section 8 |
+| GDI paint | +-3.5 L, +-3.6 L; patches of sand, olive and brown | 0.36 | 0 | plates in three tones, seams, flakes at edges, stains at the foot |
+| Nod plating | +-3 L, +-3 L | 0.32 | 0 | bands, few long lines [T] |
+| Team paint | +-3.5 L, +-4 L; no other colours | 0.34 | 0 | whole parts, dust and flakes at edges |
+| Steel | +-3.5 L, +-3 L | 0.28 | 0.5 | trims, frames, caps; no plates |
+| Polished metal | clouds +-16 L | 0.20 | 0.35 | few parts: factory door, pistons, Stealth Generator's ball |
+| Machinery | +-2.5 L, +-3 L | 0.38 | 0.4 | quiet; it is the dark outline |
+| Bare spots, primer | two dark greys | 0.30 | 0.6 | where paint has flaked |
+| Concrete | clouds +-6 L, speckle +-4.5 L | 0.92 | 0 | see section 8 |
 | Rubber | +-2 L | 0.85 | 0 | mud on the outer face |
 | Glass | flat | 0.12 | 0 | lighter frame; no dirt, no noise |
+| Dirt of any kind | | 0.88 | 0 | lies on all of them |
 
-Metallic is 0 or 1. Grey "steel" is painted or dull metal and gets 0. Full metal needs something to reflect and turns dark without it: check polished parts in the game first. [T]
+**Clean metal is glossy, dirt on it is matt.** That difference makes painted metal look like painted metal. The first test had 0.62 to 0.70 for all paint and was called dull and matt. Roughness
+changes by +-0.15 in soft clouds, and every sheet is dented by up to 1 cm over about 30 cm (`DENT`), so that light breaks up on it instead of lighting it evenly. **[G]**
+
+The door stays at metallic 0.35: with more it mirrors the sky and turns blue. **[G]**
 
 ## 7. Wear and dirt
 
@@ -155,30 +209,32 @@ An asset picks one step for the whole body. **`used` is the normal case.** The n
 |---|---|---|---|
 | For | Banshee, Stealth Tank, lab-like buildings, team paint | nearly everything | Harvester, refinery, Tick Tank skirt, Devil's Tongue |
 | Stains and mud, share of the body | 2 % | 6 % | 12 % |
-| Chips, share of the paint | 0 | 1 % | 3 % |
+| Flakes, share of the paint | 0 | about 4 % | about 8 % |
 | Streaks per wall | 0 | below vents only | below vents and at two or three seams |
 
-- **Stains**: soft, 0.2 to 0.5 m, 5 to 8 L, colour `stain`; at the foot, in corners, at the rim of slabs. The most typical dirt of the original. [M]
-- **Chips**: 6 cm or larger, `gdi_shade` or `steel_dark`; only at outer corners, door edges and where something rubs. Never spread over a face, never a line along every edge.
-- **Streaks**: 8 to 15 cm wide, 0.2 to 0.6 m long, straight down; they start at a vent, bolt or seam and fade out. Never over the full height.
+- **Stains**: soft, 0.2 to 0.5 m; at the foot, in corners, at the rim of slabs. On concrete and Nod `stain`; on GDI paint `mud`, since `stain` is almost the colour of the paint. **[G]** The most typical dirt of the original. [M]
+- **Flakes**: ragged bites of 3 to 25 cm down to dark `primer`, in clusters at edges, corners and seams, with a paler rim; on an open face only where a cluster runs out. Never evenly scattered. **[G]**
+- **Runs**: 5 to 15 cm wide, 0.2 to 0.6 m long, straight down; they start under a seam, an edge or a vent and fade out. Never over the full height.
+- **Settled dirt**: ragged, up to 0.3 m wide, along about half of the seams, and where volumes meet. It ties the seams to the surface. **[G]**
 - **Mud**: wheels, tracks, soles up to the knee, lowest 15 % of a hull, ragged border. **Soot**: below exhausts and vents, one or two places.
 - **Rust**: at most 2 % of the visible surface, always at machinery, feet or pipes.
 - Dirt lies **over** team colour, numbers and stripes, at half strength on team colour.
-- "Too clean" is answered with stains at the foot, darker gaps and one more plate tone. Not with noise over everything.
+- "Too clean" is answered with stains at the foot, darker gaps, one more plate tone and flaked paint at edges and seams. Not with noise over everything.
 
 ## 8. Ground slabs, walls, pavement
 
-- One concrete for both factions, L 60, the lightest large surface and the calmest: contrast about a third of the building's. [M]
-- Ochre stains within 0.5 m of the rim, ragged; the middle stays clean. 4 to 6 thin cracks or joints that spread from the door, 4 cm, 7 L darker. **No tiles.**
+- One concrete for both factions, L 54 in the texture and about 70 in the game, the lightest large surface and the calmest: contrast about a third of the building's. [M]
+- Ochre stains within 0.5 m of the rim, ragged; the middle stays clean. **No tiles, no joints and no drawn cracks**: thin lines over the slab
+  look like pen strokes. Its life comes from fine speckle, soft weathered fields and traffic. **[G]**
 - Straight edges with cut corners, or a clean ellipse. The outline is never wavy.
-- Used areas only where used: tyre marks and the warning field in front of a door.
+- Used areas only where used: in front of a vehicle door the warning field, prints of tracks to the rim of the slab (`tracks`), a smear of rubber, at most two oil stains. **[G]**
 - Walls, gate posts and pavement use the same concrete, so that wall, gate and tower join without a change of colour. Pavement gets clouds and stains too; blank is wrong.
 
 ## 9. Team colour
 
 - Whole parts: caps, rings, ribs, domes, doors, one roof panel. On Nod also lines of 12 to 18 cm along an edge, which draw the outline. No scattered small patches.
 - Share of the visible surface: GDI 12 to 25 %, Nod 10 to 25 %; signature buildings up to 45 % (Construction Yard, Hand of Nod). Originals: 22 % and 15 % in the median. [M]
-- `team` under the mask, 70 to 82 L; no plate tones, hardly any dirt; a dark seam where it ends.
+- `team` under the mask, 60 to 72 L; no plate tones, hardly any dirt; a dark seam where it ends.
 - Everything the player owns shows some, addons too. Walls and sandbags do not, as in the original.
 
 ## 10. Lamps, windows, numbers, stripes
@@ -202,19 +258,19 @@ An asset picks one step for the whole body. **`used` is the normal case.** The n
 | Leading paint | ochre, three tones per wall | dark grey, nearly one tone |
 | Lines | plates, hatches, frames | few, long, along the form |
 | Steel, share | about 25 % | about 50 %, darker |
-| Wear | stains, chips at corners | faint streaks, stains at the foot |
+| Wear | stains, flakes at corners | faint streaks, stains at the foot |
 | Never | speckles, wooden boards, orange | ochre paint, brown clouds, bark |
 
 - Vehicles take the **same paint** as the buildings of their side. They have fewer tones (one per part, 6 to 9 L apart), stronger seams and more dark parts.
-- Aircraft are the cleanest. Chips lie along the direction of flight.
+- Aircraft are the cleanest. Flakes lie along the direction of flight.
 - Camouflage: Westwood's renders have it on GDI vehicles and aircraft, never on buildings; the sprites have none. We leave it out. [D]
 
 ## 13. Technical rules
 
 - **Texel density**: 140 per metre, allowed 100 to 185. The size of the texture follows from the surface, not from taste. Parts of one asset within 10 %.
-- Paint at double size and shrink, also for 2048.
-- **Shadow only once.** Today it is applied up to three times: in the recipe, in `Painter.save()` and by the shader. Rule: occlusion goes into the ORM texture; the base
-  colour gets only contact dirt within 0.15 m of a crease, at most a quarter darker. Nothing in the paint depends on the direction of a face. [T]
+- Paint at double size and shrink, also for 2048 (`DOUBLE = True`).
+- **Shadow only once** (`AO_IN_COLOUR = 0.0` in the asset file; works well in the game **[G]**). In all other models it is applied up to three times: in the recipe, in `Painter.save()` and by the shader. Rule: occlusion goes into the ORM texture; the base
+  colour gets only contact dirt within 0.15 m of a crease, at most a quarter darker. Nothing in the paint depends on the direction of a face.
 - No value darker than `gap` or lighter than sRGB 240.
 - Hue and brightness are set in the palette. `GRADE` is a repair for old assets and disappears with the library.
 - In the game (checked in the code, effect to be tested [T]): `TeamColor.gdshaderinc` samples without the anisotropic filter that the ground has, so roofs are softer than they need to be; the
@@ -226,7 +282,7 @@ An asset picks one step for the whole body. **`used` is the normal case.** The n
 2. Plate layout by hand: list of plates with tone. Then seams from the preset.
 3. Team parts.
 4. Vents, hatches, windows, stripes, number or emblem; one centre of interest per side, two thirds quiet.
-5. Wear step: stains, mud, streaks, chips, in this order, each at its cause.
+5. Wear step: stains, mud, streaks, flakes, in this order, each at its cause.
 6. Occlusion, normal map and roughness come from the same data, not by hand.
 7. Damaged version: a copy plus wounds.
 
@@ -235,6 +291,8 @@ An asset picks one step for the whole body. **`used` is the normal case.** The n
 ![Wrong](texturing/02_wrong.png)
 
 - Speckles all over; even grids; brick patterns; long streaks that read as wood or bark; soft clouds of 1 m that read as camouflage.
+- One roughness for everything, no metal: dull and matt. Paint in one even tone: a toy.
+- Drawn lines on a slab.
 - Seams of 1 cm; rivet rows; noise as "texture"; a bright line along every edge.
 - Copying the nearest finished asset file and changing its numbers. Our six different styles come from exactly that.
 - Correcting one asset after a remark such as "too dark". **Change the palette or the material and repaint the whole group**, or say why this asset is an exception.
