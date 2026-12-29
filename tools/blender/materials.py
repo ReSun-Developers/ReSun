@@ -7,24 +7,24 @@ import numpy as np
 from paint_lib import mix, noise, rgb, step
 
 P = {name: rgb(*c) for name, c in dict(
-    gdi_pale=(163, 136, 74), gdi_light=(160, 124, 50), gdi_main=(136, 104, 38), gdi_dark=(103, 81, 41), gdi_shade=(87, 67, 39),
-    gdi_sand=(158, 131, 82), gdi_olive=(109, 95, 62), gdi_brown=(108, 79, 47), primer=(58, 58, 59),
+    gdi_pale=(129, 112, 63), gdi_light=(123, 104, 50), gdi_main=(102, 86, 42), gdi_dark=(71, 61, 36), gdi_shade=(56, 48, 31),
+    gdi_sand=(128, 108, 68), gdi_olive=(88, 78, 50), gdi_brown=(86, 65, 40), gdi_red=(84, 40, 31), primer=(58, 58, 59),
     nod_panel=(110, 109, 106), nod_light=(90, 89, 88), nod_main=(78, 78, 76), nod_dark=(67, 66, 65),
-    steel_light=(136, 134, 130), steel=(108, 106, 102), steel_dark=(74, 73, 70), machinery=(41, 40, 37), gap=(25, 23, 22),
-    concrete_light=(146, 139, 119), concrete=(135, 129, 109), concrete_rim=(115, 106, 82),
+    steel_light=(168, 167, 161), steel=(150, 149, 143), steel_dark=(116, 114, 110), machinery=(52, 51, 49), gap=(25, 23, 22),
+    concrete_light=(149, 148, 124), concrete=(138, 137, 114), concrete_rim=(115, 111, 84),
     stain=(136, 110, 57), mud=(83, 65, 40), rust=(111, 63, 43), soot=(43, 39, 36),
-    team=(149, 148, 145), warning=(187, 143, 33), rubber=(47, 43, 40), glass=(31, 39, 44), polished=(184, 182, 177)).items()}
+    team=(156, 155, 152), warning=(187, 143, 33), rubber=(47, 43, 40), glass=(31, 39, 44), polished=(177, 177, 173)).items()}
 
 # Mottling (+- L over about 0.6 m), grain (+- L: rolled metal and small scuffs, 1 to 4 cm; averages out when zoomed out), roughness, metallic.
-KIND = dict(gdi=(3.5, 3.6, 0.36, 0), nod=(3.0, 3.0, 0.32, 0), team=(3.5, 4.2, 0.34, 0), steel=(3.5, 3.2, 0.28, 0.5), polished=(16.0, 2.0, 0.20, 0.35),
-            machinery=(2.5, 3.0, 0.38, 0.4), gap=(0.0, 0.0, 0.90, 0), concrete=(6.0, 4.5, 0.92, 0), rubber=(2.0, 2.0, 0.85, 0), glass=(0.0, 0.0, 0.12, 0))
+KIND = dict(gdi=(2.8, 3.4, 0.40, 0), nod=(3.0, 3.0, 0.32, 0), team=(2.8, 3.6, 0.33, 0), steel=(3.5, 3.2, 0.36, 1), polished=(12.0, 2.0, 0.20, 0.75),
+            machinery=(2.5, 2.5, 0.42, 0), gap=(0.0, 0.0, 0.90, 0), concrete=(6.0, 4.5, 0.92, 0), rubber=(2.0, 2.0, 0.85, 0), glass=(0.0, 0.0, 0.07, 0))
 # Sheet metal: glossy where clean, dirt on it is matt; faintly dented, so that the light breaks up on every plate.
 METAL = ("gdi", "nod", "team", "steel", "polished", "machinery")
-DENT = 0.014  # metres
+DENT = 0.009  # metres
 # Patches inside one plate, with hard ragged borders: L up or down, and what share of a colour of their own they take. They end at its seams.
-PATCH = dict(gdi=(4.0, 0.70), nod=(4.5, 0.0), team=(8.0, 0.0), steel=(6.0, 0.0), machinery=(5.0, 0.0))
+PATCH = dict(gdi=(2.6, 0.42), nod=(4.5, 0.0), team=(4.0, 0.0), steel=(4.0, 0.0), machinery=(4.0, 0.0))
 # Width in metres, darker by L (on average; a thin core is darker, the rest softer), depth in the normal map.
-SEAM = dict(wall=(0.050, 9.0, 0.005), roof=(0.060, 9.0, 0.005), vehicle=(0.035, 14.0, 0.003), slab=(0.040, 7.0, 0.004))
+SEAM = dict(wall=(0.050, 11.0, 0.006), roof=(0.060, 11.0, 0.006), vehicle=(0.035, 14.0, 0.003), slab=(0.040, 7.0, 0.004))
 # Share of the area that dirt covers, and how strong chips are.
 WEAR = dict(clean=(0.4, 0.0), used=(1.0, 0.85), heavy=(1.6, 1.1))
 
@@ -98,6 +98,7 @@ def seam(t, sel, d, kind="wall"):
     enough to survive at the normal zoom."""
     width, by, deep = SEAM[kind]
     d = np.abs(d)
+    darken(t, sel, -7 * step(width * 0.45, width * 0.60, d) * step(width * 1.15, width * 0.80, d))  # a light lip beside it
     darken(t, sel, by * (0.6 * step(width * 0.75, width * 0.25, d) + 2.0 * step(width * 0.30, width * 0.16, d)))
     t.h[sel] -= deep * step(width * 0.45, width * 0.15, d)
 
@@ -120,7 +121,7 @@ def plates(t, sel, u, v, layout, seams="wall"):
     seam(t, sel, near, seams)
 
 
-def runs(t, sel, u, v, under, k=0.62):
+def runs(t, sel, u, v, under, k=0.50):
     """Short streaks that start under a seam or an edge and fade out; under: metres below it. For walls only."""
     q = np.stack([u, v * 0, under * 0.5], 1).astype(np.float32)
     lane = noise(q, (6.5, 1, 1.0), 3, 30)
@@ -128,7 +129,7 @@ def runs(t, sel, u, v, under, k=0.62):
     smudge(t, sel, "mud", k * step(0.50, 0.60, lane) * step(long, long * 0.25, under) * step(-0.005, 0.01, under))
 
 
-def settled(t, sel, near, k=0.65):
+def settled(t, sel, near, k=0.49):
     """Dirt that has settled along seams: ragged, up to 0.3 m wide, along about half of them. near: distance to the seam."""
     p = t.p[sel]
     w = step(0.30, 0.0, near + 0.34 * (noise(p, 5.0, 4, 26) - 0.36)) * step(0.42, 0.62, noise(p, 1.3, 2, 27))
@@ -198,6 +199,7 @@ def smudge(t, sel, name, weight):
     """Dirt over everything; at half strength over team colour, which keeps its mask."""
     t.col[sel] = mix(t.col[sel], P[name], weight * (1 - 0.5 * t.team[sel]))
     t.rough[sel] = mix(t.rough[sel], np.float32(0.88), weight)
+    t.metal[sel] *= 1 - np.clip(weight * 1.3, 0, 1)
 
 
 def foot(t, sel, ground=0.0, high=0.50, name="mud", wear="used", k=0.78):
@@ -226,22 +228,25 @@ def edge_distance(t):
     return t._edge_distance
 
 
-def chips(t, sel, wear="used", under="steel_dark"):
-    """Outer edges: the paint is rubbed pale in places, and in fewer places gone, with bites of 3 to 8 cm into the face."""
+def bared(t, sel, w):
+    """Paint gone down to bright steel: full metal, no team colour."""
+    t.col[sel] = mix(t.col[sel], P["steel"], w)
+    t.metal[sel] = mix(t.metal[sel], np.float32(1), w)
+    t.rough[sel] = mix(t.rough[sel], np.float32(0.34), w)
+    t.team[sel] *= 1 - w
+
+
+def chips(t, sel, wear="used"):
+    """Outer edges: a dark line of old paint, and in places bites of 3 to 8 cm down to the metal."""
     amount = WEAR[wear][1]
     if not amount or not sel.any():
         return
     p, d = t.p[sel], edge_distance(t)[sel]
-    place = step(0.40, 0.58, noise(p, 1.5, 3, 19))
     rag = noise(p, 13, 4, 20)
-    rubbed = step(0.055, 0.015, d + 0.07 * (rag - 0.5)) * step(0.30, 0.50, noise(p, 2.2, 2, 32))
-    darken(t, sel, -7.0 * amount * rubbed)
-    bite = 0.085 * amount * place * (rag - 0.30) / 0.4
-    bare = step(0.0, 0.008, bite - d)
-    t.col[sel] = mix(t.col[sel], P[under], 0.9 * bare)
-    t.team[sel] *= 1 - bare
-    t.metal[sel] = np.where(bare > 0.5, 0.0, t.metal[sel])
-    t.h[sel] -= 0.002 * bare
+    line = step(0.026, 0.008, d + 0.022 * (rag - 0.5)) * (0.55 + 0.45 * step(0.35, 0.55, noise(p, 2.2, 2, 32)))
+    darken(t, sel, -15 * line)
+    bite = 0.071 * amount * step(0.46, 0.60, noise(p, 1.5, 3, 19)) * (rag - 0.32) / 0.4
+    bared(t, sel, step(0.0, 0.008, bite - d))
 
 
 def grime(t, sel, k=0.68):
@@ -257,6 +262,13 @@ def flakes(t, sel, wear="used", near=None, k=1.0):
     amount = WEAR[wear][1] * k
     if not amount or not sel.any():
         return
+    keep = np.flatnonzero(sel)
+    keep = keep[edge_distance(t)[sel] < 0.16 * step(0.36, 0.62, noise(t.p[sel], 1.6, 3, 95))]
+    if not len(keep):
+        return
+    sel = np.zeros(len(sel), bool)
+    sel[keep] = True
+    near = None
     p = t.p[sel]
     close = edge_distance(t)[sel] if near is None else np.minimum(edge_distance(t)[sel], near)
     u, v = flat(t, sel)
@@ -269,12 +281,13 @@ def flakes(t, sel, wear="used", near=None, k=1.0):
     c = mix(P["primer"], shade(np.broadcast_to(P["primer"], (len(p), 3)), -14.0), step(0.70, 0.78, f))
     t.col[sel] = mix(mix(t.col[sel], shade(t.col[sel], 7.0), rim), c, 0.92 * bare)
     t.team[sel] *= 1 - 0.95 * bare
-    t.rough[sel] = mix(t.rough[sel], np.float32(0.30), bare)
-    t.metal[sel] = mix(t.metal[sel], np.float32(0.6), bare)
+    t.rough[sel] = mix(t.rough[sel], np.float32(0.62), bare)
+    t.metal[sel] *= 1 - bare
     t.h[sel] -= 0.0025 * bare
+    bared(t, sel, bare * step(0.52, 0.60, noise(p, 11, 3, 96)))
 
 
-def weathered(t, sel, k=0.34):
+def weathered(t, sel, k=0.10):
     """Dust and rain on team paint: broad, soft fields that dull the colour without hiding whose it is."""
     p = t.p[sel]
     w = step(0.40, 0.68, noise(p * np.array((1, 1, 0.45), np.float32), 2.6, 5, 66))
@@ -282,18 +295,56 @@ def weathered(t, sel, k=0.34):
     darken(t, sel, 5.0 * step(0.54, 0.60, noise(p, (24, 24, 9), 3, 67)) * step(0.42, 0.62, noise(p, 1.6, 2, 68)))
 
 
-def rubbed(t, sel, k=0.75):
-    """Dark frames and machinery: bare grey metal where hands, wind and vehicles pass, at the edges and in brushed strokes."""
+def rubbed(t, sel):
+    """Dark frames and machinery: bare metal along the edges, where hands, wind and vehicles pass."""
     p, d = t.p[sel], edge_distance(t)[sel]
-    w = step(0.05, 0.0, d + 0.06 * (noise(p, 12, 4, 56) - 0.5)) * step(0.36, 0.58, noise(p, 2.4, 3, 57))
-    w = np.maximum(w, 0.45 * step(0.56, 0.72, noise(p, (26, 26, 5), 4, 58)) * step(0.42, 0.60, noise(p, 1.6, 2, 59)))
-    t.col[sel] = mix(t.col[sel], P["steel"], k * w)
-    t.rough[sel] -= 0.12 * w
+    w = step(0.030, 0.006, d + 0.030 * (noise(p, 12, 4, 56) - 0.5)) * step(0.34, 0.50, noise(p, 2.4, 3, 57))
+    darken(t, sel, -12 * step(0.034, 0.010, d))
+    bared(t, sel, w)
 
 
-def contact(t, sel, most=0.25):
+def contact(t, sel, most=0.45):
     """Dirt in creases, the only shadow in the colour; everything else is the occlusion map's work."""
     t.col[sel] *= 1 - most * step(0.55, 0.20, t.ao[sel])[:, None]
+
+
+def retint(t, sel, turn=0.0, strong=1.0, to=None, w=1.0):
+    """Turns the hue by some degrees and scales the colour strength, or goes to = (hue, C); the lightness stays. w: weight."""
+    c = t.col[sel]
+    c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    m = np.array(((0.4124, 0.3576, 0.1805), (0.2126, 0.7152, 0.0722), (0.0193, 0.1192, 0.9505)), np.float32)
+    white = np.array((0.9505, 1.0, 1.089), np.float32)
+    x = c @ m.T / white
+    f = np.where(x > 0.008856, np.cbrt(x), 7.787 * x + 16 / 116)
+    a, b = 500 * (f[:, 0] - f[:, 1]), 200 * (f[:, 1] - f[:, 2])
+    hue, much = (np.radians(to[0]), to[1]) if to else (np.arctan2(b, a) + np.radians(turn), strong * np.hypot(a, b))
+    a, b = mix(a, much * np.cos(hue), w), mix(b, much * np.sin(hue), w)
+    g = np.stack([f[:, 1] + a / 500, f[:, 1], f[:, 1] - b / 200], -1)
+    c = np.clip(np.where(g > 0.2069, g**3, (g - 16 / 116) / 7.787) * white @ np.linalg.inv(m).T, 0, 1)
+    t.col[sel] = np.where(c <= 0.0031308, 12.92 * c, 1.055 * c ** (1 / 2.4) - 0.055)
+
+
+def finish(t, sel):
+    """Last step for everything but slabs, lamps and torn metal. What makes a building stand out on the ground: a thin light line on
+    outer edges, ink in inner corners, panels lighter towards their edges, sides darker than tops, the lowest metre darker. Nothing
+    stays between paint and metal, apart from thin borders."""
+    from scipy.spatial import cKDTree
+
+    p, d, up = t.p[sel], edge_distance(t)[sel], t.n[sel, 2]
+    darken(t, sel, 9 * step(1.2, 0.1, p[:, 2]) - 6.4 + 10 * (noise(p, 1.1, 3, 97) - 0.5) + 5 * step(0.7, -0.1, up))
+    t.metal[sel] = step(0.30, 0.62, t.metal[sel])
+    t.col[sel] *= 1 - 0.45 * step(0.75, 0.25, t.ao[sel])[:, None]
+    crease = (t.bend > 0.35) & (t.ao < 0.55) & (t.ao > 0.02)
+    c = np.full(len(p), 0.14)
+    if crease.any():
+        c = np.minimum(cKDTree(t.p[crease][::6]).query(p, distance_upper_bound=0.14, workers=8)[0], 0.14)
+    darken(t, sel, -6 * step(0.12, 0.02, d) * step(0.03, 0.10, c))
+    darken(t, sel, 13 * step(0.13, 0.02, c) + 26 * step(0.034, 0.012, c))
+    w = step(0.024, 0.012, d) * step(0.02, 0.05, c)
+    darken(t, sel, -19 * w)
+    t.rough[sel] = mix(t.rough[sel], np.float32(0.32), 0.6 * w)
+    grey = (t.col[sel] @ np.array((0.3, 0.59, 0.11), np.float32))[:, None]
+    t.col[sel] = np.clip(grey + 1.12 * (t.col[sel] - grey), 0, 1)
 
 
 def concrete(t, sel, rim=None, stains=1.0):
@@ -308,8 +359,19 @@ def concrete(t, sel, rim=None, stains=1.0):
     fleck = noise(p, (21, 26, 21), 3, 65)
     t.col[sel] = shade(t.col[sel], 7 * step(0.56, 0.68, fleck) - 7 * step(0.42, 0.30, fleck))
     # Weathered: darker, washed-out fields with ragged borders, and small pits.
-    darken(t, sel, 5.0 * step(0.46, 0.64, noise(p, 1.2, 5, 62)) + 12.0 * step(0.70, 0.76, noise(p, 19, 3, 63)) * step(0.45, 0.60, noise(p, 1.1, 2, 64)))
+    darken(t, sel, 2.5 * step(0.46, 0.64, noise(p, 1.2, 5, 62)) + 8.0 * step(0.70, 0.76, noise(p, 19, 3, 63)) * step(0.45, 0.60, noise(p, 1.1, 2, 64)))
     t.h[sel] += 0.002 * noise(p, 20, 3, 24)
+
+
+def curve(u, v, start, radius, turn):
+    """Path that runs along u, and after `start` metres turns towards positive v by `turn` degrees: distance along it, and from it."""
+    turn, x, y = np.radians(turn), u - start, radius - v
+    a = np.arctan2(x, y)
+    end = (x - radius * np.sin(turn)) * np.cos(turn) + (v - radius * (1 - np.cos(turn))) * np.sin(turn)
+    off = -(x - radius * np.sin(turn)) * np.sin(turn) + (v - radius * (1 - np.cos(turn))) * np.cos(turn)
+    first, last = x < 0, end > 0
+    along = np.where(first, u, np.where(last, start + radius * turn + end, start + radius * a))
+    return along, np.where(first, v, np.where(last, off, radius - np.hypot(x, y)))
 
 
 def tracks(t, sel, along, across, k, seed=0, wide=0.25):

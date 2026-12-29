@@ -267,7 +267,8 @@ class Painter:
         rounded = m["obj"][self.on] * 2 - 1
         bend = 1 - np.sum(rounded * self.n, axis=1) / np.maximum(np.linalg.norm(rounded, axis=1), 1e-6)
         # Outer edges, where paint wears off.
-        self.edge = np.clip(bend * 6, 0, 1) * step(0.35, 0.7, self.ao)
+        self.bend = np.clip(bend * 6, 0, 1)
+        self.edge = self.bend * step(0.35, 0.7, self.ao)
         k = len(self.p)
         self.col = np.zeros((k, 3), np.float32)
         self.rough = np.full(k, 0.8, np.float32)

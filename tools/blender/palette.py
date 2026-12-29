@@ -10,7 +10,7 @@ import materials as m
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROWS = (
-    ("GDI", "gdi_pale gdi_light gdi_main gdi_dark gdi_shade gdi_sand gdi_olive gdi_brown"),
+    ("GDI", "gdi_pale gdi_light gdi_main gdi_dark gdi_shade gdi_sand gdi_olive gdi_brown gdi_red"),
     ("Nod", "nod_panel nod_light nod_main nod_dark"),
     ("Metal", "polished steel_light steel steel_dark primer machinery gap"),
     ("Ground, dirt", "concrete_light concrete concrete_rim stain mud rust soot"),
@@ -44,7 +44,7 @@ def main():
     open(path, "w").write(text)
     font = ImageFont.truetype("DejaVuSans.ttf", 15)
     w, h = 150, 92
-    im = Image.new("RGB", (130 + 8 * w, len(ROWS) * h), (24, 24, 26))
+    im = Image.new("RGB", (130 + 9 * w, len(ROWS) * h), (24, 24, 26))
     d = ImageDraw.Draw(im)
     for r, (title, names) in enumerate(ROWS):
         d.text((10, r * h + 34), title, fill=(230, 230, 230), font=font)

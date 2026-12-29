@@ -461,7 +461,7 @@ def paint_roofs(t):
         a, q = np.arctan2(y[k] - cy, x[k] - cx), d[k] / r
         turn_ = ((a + 1.25 * q) / (math.tau / 6)) % 1
         blade = np.maximum(step(0.12, 0.18, turn_) * step(0.80, 0.70, turn_) * step(0.96, 0.90, q), step(0.32, 0.28, q))
-        t.col[k] = mix(t.col[k], m.P["steel"], blade)
+        t.col[k] = mix(t.col[k], m.shade(m.P["steel_dark"][None], -12), blade)
         t.h[k] += 0.030 * turn_ * blade
         t.ao[k] = np.maximum(t.ao[k], 0.75)
     # One line over all the faces that the pipe crosses.
@@ -498,7 +498,7 @@ def paint_rear(t):
     from paint_lib import mix, step
 
     x, y, z = t.p.T
-    m.coat(t, t["block"], "gdi_dark")
+    m.coat(t, t["block"], "gdi_dark", -5)
     s = t["block"] & (t.n[:, 1] < -0.5)
     u, v = x[s], z[s]
     m.plates(t, s, u, v, [(-9, -3.48, -9, 0.56, "gdi_dark"), (-9, -3.48, 0.56, 0.98, "gdi_main"), (-3.48, 9, 0.68, 0.98, "gdi_dark"),
@@ -678,7 +678,7 @@ def paint_walls(t):
     along = np.where(np.abs(n[s, 0]) > 0.9, y[s], x[s] * 1.41)
     m.seam(t, s, down - 0.075)
     slots = step(0.0, 0.05, np.abs((along / 0.13) % 1 - 0.5) - 0.26) * step(0.150, 0.158, down) * step(0.232, 0.224, down) * (z[s] < 0.7)
-    t.col[s] = mix(t.col[s], m.P["gap"], slots)
+    t.col[s] = mix(t.col[s], m.shade(m.P["gdi_red"][None], -9), slots)
     t.team[s] *= 1 - slots
     s = t["crate"]
     m.plates(t, s, x[s], y[s], [(-9, -1.90, -9, 9, "gdi_light"), (-1.90, -1.36, -9, 9, "gdi_main"), (-1.36, 9, -9, 9, "gdi_dark")])
@@ -736,14 +736,42 @@ def paint_pad(t):
     m.stripes(t, s, (v - u) * 0.707, step(-0.005, 0.010, bound), 0.52, 0.75)
     # One vehicle left straight, one turned a little to each side: centre at the door, slope, distance between the tracks, strength.
     out = step(0.06, 0.14, u)
-    for i, (at, turn, apart, k) in enumerate(((0.02, 0.02, 1.02, 1.0), (-0.16, -0.15, 0.94, 0.6), (0.20, 0.17, 1.10, 0.5))):
+    for i, (at, turn, apart, k) in enumerate(((0.02, 0.02, 1.02, 1.0), (-0.16, -0.15, 0.94, 0.35), (0.20, 0.17, 1.10, 0.25))):
         for side in (-0.5, 0.5):
             m.tracks(t, s, u, v - at - turn * np.maximum(u, 0) ** 1.4 / 1.6 - side * apart, k * out, 5 * i + side)
+    # Others turned off to both sides, as the tracks of the original fan out: side, start, radius, angle, distance between the tracks, strength.
+    for i, (to, at, start, radius, turn, apart, k) in enumerate(((-1, 0.05, 0.75, 1.75, 62, 1.02, 0.8), (-1, 0.00, 0.35, 1.30, 84, 0.94, 0.3),
+                                                                 (1, 0.05, 0.85, 1.70, 58, 1.02, 0.75), (1, 0.00, 0.40, 1.25, 82, 0.94, 0.25))):
+        along, across = m.curve(u, to * v - at, start, radius, turn)
+        for side in (-0.5, 0.5):
+            m.tracks(t, s, along, across - side * apart, k * out, 20 + 5 * i + side)
     for a, b, size in ((1.45, -0.28, 0.14), (2.55, 0.10, 0.12)):  # oil
         d = np.hypot((u - a) * 0.8, v - b) + 0.42 * (noise(p, 5, 5, 77) - 0.5)
         m.smudge(t, s, "soot", 0.60 * step(size, size * 0.4, d))
     near = np.maximum(u - 0.19, 0) + np.maximum(np.abs(v) - 1.5, 0)
     m.smudge(t, s, "mud", 0.35 * step(0.40, 0.05, near + 0.5 * (noise(p, 3, 3, 76) - 0.5)))
+
+
+def red_parts(t):
+    """Worn red primer, as in the original: the wall with the sockets of the pipes, and the roof between the boxes and the lamps."""
+    import materials as m
+    import numpy as np
+    from paint_lib import mix, noise, step
+
+    s = t["block"] & (t.n[:, 1] < -0.5)
+    p, c = t.p[s], t.col[s]
+    painted = step(0.12, 0.25, (c.max(1) - c.min(1)) / np.maximum(c.max(1), 0.01))
+    m.retint(t, s, to=(39, 25), w=painted * (0.45 + 0.55 * step(0.40, 0.55, noise(p, 2.4, 4, 140))))
+    m.darken(t, s, 9 * painted)
+    s = t["deck"]
+    p = t.p[s]
+    k = 0.9 * step(-1.62, -1.40, p[:, 0] + 0.35 * (noise(p, 2.2, 4, 141) - 0.5)) * step(0.36, 0.50, noise(p, 3.2, 4, 142))
+    k *= 1 - 0.8 * step(0.52, 0.60, noise(p, 9, 4, 143))  # worn through to the sheet
+    grey = t.col[s] @ np.array((0.3, 0.59, 0.11), np.float32)
+    grey = np.clip(grey / np.maximum(np.median(grey), 0.01), 0.35, 1.2)
+    t.col[s] = mix(t.col[s], 0.80 * m.P["gdi_red"] * grey[:, None], k)
+    t.metal[s] *= 1 - k
+    t.rough[s] = mix(t.rough[s], np.float32(0.6), k)
 
 
 def paint_door(t):
@@ -790,6 +818,11 @@ def paint(t, variant):
     if variant == "door":
         paint_door(t)
         m.contact(t, t["door slat"])
+        m.retint(t, t["door slat"], strong=0.35)
+        m.darken(t, t["slat"], 3)
+        t.metal[t["slat"]] = step(0.30, 0.62, t.metal[t["slat"]])
+        s = t["door"]
+        t.metal[s] = np.where(t.rough[s] > 0.7, 0, m.KIND["polished"][3])
         return
     for part in (paint_roofs, paint_slats, paint_rear, paint_annex, paint_cheeks, paint_frame, paint_deck, paint_walls, paint_hall, paint_pad):
         part(t)
@@ -800,10 +833,15 @@ def paint(t, variant):
     m.weathered(t, t["roof annex slope hopper"])
     m.rubbed(t, t["frame header pipe ring lampbody deck"])
     m.chips(t, t["cheek crate fanroof block mouth board"])
-    m.chips(t, t["roof annex slope hopper"], under="primer")
+    m.chips(t, t["roof annex slope hopper"])
     m.foot(t, body, 0.05)
     m.grime(t, t["cheek crate fanroof block wall mouth board roof annex slope hopper"])
     m.contact(t, t["slope annex hopper cheek block wall mouth fanroof roof crate board deck floor foot"])
+    m.finish(t, ~t["floor foot torn lamp red"])
+    # The pieces beside the door are more olive than the boxes on the roof.
+    m.retint(t, t["cheek"] & (t.team < 0.3), 8, 0.80)
+    m.retint(t, t["wall mouth board"] & (t.team < 0.3), 6, 0.92)
+    red_parts(t)
     s = t["torn"]
     m.coat(t, s, "machinery")
     m.smudge(t, s, "rust", 0.45 * step(0.52, 0.66, noise(t.p[s], 3.5, 4, 9)))
