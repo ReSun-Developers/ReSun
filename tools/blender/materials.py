@@ -24,7 +24,7 @@ DENT = 0.009  # metres
 # Patches inside one plate, with hard ragged borders: L up or down, and what share of a colour of their own they take. They end at its seams.
 PATCH = dict(gdi=(2.6, 0.42), nod=(4.5, 0.0), team=(4.0, 0.0), steel=(4.0, 0.0), machinery=(4.0, 0.0))
 # Width in metres, darker by L (on average; a thin core is darker, the rest softer), depth in the normal map.
-SEAM = dict(wall=(0.050, 11.0, 0.006), roof=(0.060, 11.0, 0.006), vehicle=(0.035, 14.0, 0.003), slab=(0.040, 7.0, 0.004))
+SEAM = dict(wall=(0.050, 11.0, 0.006), roof=(0.060, 11.0, 0.006), vehicle=(0.030, 12.0, 0.003), flap=(0.020, 11.0, 0.002), slab=(0.040, 7.0, 0.004))
 # Share of the area that dirt covers, and how strong chips are.
 WEAR = dict(clean=(0.4, 0.0), used=(1.0, 0.85), heavy=(1.6, 1.1))
 
@@ -135,8 +135,9 @@ def settled(t, sel, near, k=0.49):
     smudge(t, sel, "mud", k * w)
 
 
-def raised(t, sel, u, v, rect, tone=5.0, lift=0.012, cut=0.05, name=None):
-    """A plate that lies on the surface: the light on its edges comes from the normal map, only its seam is painted."""
+def raised(t, sel, u, v, rect, tone=5.0, lift=0.012, cut=0.05, name=None, rim=0.045):
+    """A plate that lies on the surface: the light on its edges comes from the normal map, only its seam is painted. rim: width of
+    the dirt round it, about 0.02 on vehicles."""
     d = box(u, v, *rect, cut)
     inside = step(-0.004, 0.004, d)
     if name:
@@ -145,15 +146,15 @@ def raised(t, sel, u, v, rect, tone=5.0, lift=0.012, cut=0.05, name=None):
         coat(t, one, name, tone)
     else:
         darken(t, sel, -tone * inside)
-    darken(t, sel, 10 * step(-0.045, -0.008, d) * (1 - inside))
+    darken(t, sel, 10 * step(-rim, -0.18 * rim, d) * (1 - inside))
     t.h[sel] += lift * step(-0.010, 0.014, d)
 
 
-def hatch(t, sel, u, v, rect, tone=4.0, cut=0.04):
+def hatch(t, sel, u, v, rect, tone=4.0, cut=0.04, seams="wall"):
     """Closed flap in a plate: a seam all round, with its own tone."""
     d = box(u, v, *rect, cut)
     darken(t, sel, -tone * step(0.0, 0.01, d))
-    seam(t, sel, d, "wall")
+    seam(t, sel, d, seams)
 
 
 def hole(t, sel, u, v, rect, name="gap", cut=0.0, frame=0.05, frame_tone=-7.0, deep=0.03):
@@ -235,12 +236,13 @@ def bared(t, sel, w):
     t.team[sel] *= 1 - w
 
 
-def chips(t, sel, wear="used"):
-    """Outer edges: in places rubbed a little paler, and bites of 3 to 8 cm down to the metal. Never a line along the whole edge."""
+def chips(t, sel, wear="used", size=1.0):
+    """Outer edges: in places rubbed a little paler, and bites of 3 to 8 cm down to the metal. Never a line along the whole edge.
+    size: about 0.45 on vehicles, whose wear is finer than that of buildings."""
     amount = WEAR[wear][1]
     if not amount or not sel.any():
         return
-    p, d = t.p[sel], edge_distance(t)[sel]
+    p, d = t.p[sel] / np.float32(size), edge_distance(t)[sel] / size
     rag = noise(p, 13, 4, 20)
     darken(t, sel, -5 * step(0.060, 0.010, d + 0.07 * (rag - 0.5)) * step(0.46, 0.62, noise(p, 2.2, 2, 32)))
     bite = 0.071 * amount * step(0.46, 0.60, noise(p, 1.5, 3, 19)) * (rag - 0.32) / 0.4
@@ -254,22 +256,21 @@ def grime(t, sel, k=0.68):
     smudge(t, sel, "mud", k * w)
 
 
-def flakes(t, sel, wear="used", near=None, k=1.0):
-    """k: 1 for GDI paint, about 0.6 for team paint, 0.4 for Nod plating. Paint that has flaked down to the primer: ragged, drawn out, in clusters. They sit at edges, corners and seams (near: distance to
+def flakes(t, sel, wear="used", near=None, k=1.0, size=1.0):
+    """k: 1 for GDI paint, about 0.6 for team paint, 0.4 for Nod plating. size: about 0.45 on vehicles. Paint that has flaked down to the primer: ragged, drawn out, in clusters. They sit at edges, corners and seams (near: distance to
     the next seam); on the open face only where a cluster runs out."""
     amount = WEAR[wear][1] * k
     if not amount or not sel.any():
         return
     keep = np.flatnonzero(sel)
-    keep = keep[edge_distance(t)[sel] < 0.16 * step(0.36, 0.62, noise(t.p[sel], 1.6, 3, 95))]
+    keep = keep[edge_distance(t)[sel] < 0.16 * size * step(0.36, 0.62, noise(t.p[sel] / np.float32(size), 1.6, 3, 95))]
     if not len(keep):
         return
     sel = np.zeros(len(sel), bool)
     sel[keep] = True
-    near = None
-    p = t.p[sel]
-    close = edge_distance(t)[sel] if near is None else np.minimum(edge_distance(t)[sel], near)
-    u, v = flat(t, sel)
+    p = t.p[sel] / np.float32(size)
+    close = edge_distance(t)[sel] / size
+    u, v = (c / np.float32(size) for c in flat(t, sel))
     q = np.stack([u, v, p.sum(1) * 0.0], 1).astype(np.float32) + 0.04 * np.stack([noise(p, 7, 3, 50 + i) - 0.5 for i in range(3)], 1).astype(np.float32)
     crowd = step(0.46, 0.66, noise(p, 1.4, 3, 53))
     f = 0.72 * noise(q, (9, 19, 1), 5, 54) + 0.28 * noise(q, (34, 52, 1), 2, 55) + 0.115 * crowd + 0.07 * step(0.10, 0.0, close)
@@ -321,20 +322,21 @@ def retint(t, sel, turn=0.0, strong=1.0, to=None, w=1.0):
     t.col[sel] = np.where(c <= 0.0031308, 12.92 * c, 1.055 * c ** (1 / 2.4) - 0.055)
 
 
-def finish(t, sel):
-    """Last step for everything but slabs, lamps and torn metal. What makes a building stand out on the ground: ink in inner corners,
+def finish(t, sel, size=1.0):
+    """size: about 0.4 on vehicles, for the reach of the ink and the height of the dark foot. Last step for everything but slabs, lamps and torn metal. What makes a building stand out on the ground: ink in inner corners,
     sides darker than tops, the lowest metre darker. No light line along outer edges: it looks drawn. Nothing stays between paint and
     metal, apart from thin borders."""
     from scipy.spatial import cKDTree
 
     p, up = t.p[sel], t.n[sel, 2]
-    darken(t, sel, 9 * step(1.2, 0.1, p[:, 2]) - 6.4 + 10 * (noise(p, 1.1, 3, 97) - 0.5) + 5 * step(0.7, -0.1, up))
+    darken(t, sel, (9 * step(1.2, 0.1, p[:, 2]) if size == 1 else 5 * step(1.2 * size, 0.0, p[:, 2]) + 2) - 6.4 + 10 * (noise(p, 1.1, 3, 97) - 0.5) + 5 * step(0.7, -0.1, up))
     t.metal[sel] = step(0.30, 0.62, t.metal[sel])
     t.col[sel] *= 1 - 0.45 * step(0.75, 0.25, t.ao[sel])[:, None]
     crease = (t.bend > 0.35) & (t.ao < 0.55) & (t.ao > 0.02)
     c = np.full(len(p), 0.14)
     if crease.any():
-        c = np.minimum(cKDTree(t.p[crease][::6]).query(p, distance_upper_bound=0.14, workers=8)[0], 0.14)
+        c = np.minimum(cKDTree(t.p[crease][::2]).query(p, distance_upper_bound=0.14, workers=8)[0], 0.14)
+    c = c / size
     darken(t, sel, 13 * step(0.13, 0.02, c) + 26 * step(0.034, 0.012, c))
     grey = (t.col[sel] @ np.array((0.3, 0.59, 0.11), np.float32))[:, None]
     t.col[sel] = np.clip(grey + 1.12 * (t.col[sel] - grey), 0, 1)

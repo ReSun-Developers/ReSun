@@ -18,7 +18,7 @@ import sys
 
 from buildup_poses import Bone, late, mix, ramp
 from gdi_component_tower import dirt, grooves, plaster, prune, solid, torn, wounds
-from gdi_construction_yard import bevelled
+from kit import bevelled
 
 NAME = "gdi_silo"
 FOLDER, ART = "structures/gdi", "structures/gdi/gdi_silo_art.tres"

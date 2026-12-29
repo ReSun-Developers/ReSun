@@ -231,6 +231,15 @@ class Builder:
         for loop, (x, y) in zip(f.loops, corners):
             loop[uv].uv = ((x + 1) / 2, row + 0.5 + 0.48 * y)
 
+    def beams(self, center, radius):
+        """Upright square that faces the front (-Y) around a turning light, for the four beams that ChaseLights.gdshader turns in it,
+        clockwise as seen from the front."""
+        uv = self.bm.loops.layers.uv.get("UVMap") or self.bm.loops.layers.uv.new("UVMap")
+        corners = ((-1, -1), (1, -1), (1, 1), (-1, 1))
+        f = self.face([self.bm.verts.new((center[0] + x * radius, center[1], center[2] + y * radius)) for x, y in corners], "light")
+        for loop, (x, y) in zip(f.loops, corners):
+            loop[uv].uv = (4.5 + x / 2, 0.5 + y / 2)
+
     def finish(self, name, sharp_angle=38.0):
         self.bm.normal_update()  # else concave outlines are cut wrongly
         bmesh.ops.triangulate(self.bm, faces=self.bm.faces[:])

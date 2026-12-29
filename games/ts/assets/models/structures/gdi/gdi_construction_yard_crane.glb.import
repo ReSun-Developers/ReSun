@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://drfkljk2va6sd"
-path="res://.godot/imported/gdi_construction_yard_claw.glb-c8d4384b84644231224e03f2adda19c7.scn"
+uid="uid://by6stuc838ij3"
+path="res://.godot/imported/gdi_construction_yard_crane.glb-82386c0f6c53f112ec2a4617dc0f901f.scn"
 
 [deps]
 
-source_file="res://games/ts/assets/models/structures/gdi/gdi_construction_yard_claw.glb"
-dest_files=["res://.godot/imported/gdi_construction_yard_claw.glb-c8d4384b84644231224e03f2adda19c7.scn"]
+source_file="res://games/ts/assets/models/structures/gdi/gdi_construction_yard_crane.glb"
+dest_files=["res://.godot/imported/gdi_construction_yard_crane.glb-82386c0f6c53f112ec2a4617dc0f901f.scn"]
 
 [params]
 

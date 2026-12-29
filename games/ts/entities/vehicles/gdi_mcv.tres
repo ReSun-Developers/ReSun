@@ -28,6 +28,7 @@ threat_posed = 0
 buildable = true
 prerequisite_necessary = PackedStringArray("GDI_WAR_FACTORY", "GDI_TECH_CENTER")
 deploys_into = "GDI_CONSTRUCTION_YARD"
+deploy_rotation = 180.0
 weight = 3.0
 
 buildable_queue = "VehicleType"

@@ -6,7 +6,7 @@ picture for its abandoned Threat Rating Node (GAPLUG1). Origin, mounting and the
 import math
 
 from gdi_component_tower import grooves, prune, solid, wounds
-from gdi_construction_yard import bevelled
+from kit import bevelled
 from gdi_seeker_control import FOOT, STEP, Hidden, burst, chunks, common, pictures, turntable
 
 NAME = "gdi_drop_pod_node"

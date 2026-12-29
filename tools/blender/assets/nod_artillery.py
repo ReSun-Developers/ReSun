@@ -6,7 +6,7 @@ pale muzzle brake beyond the front, a spade arm sticking up at the back. nod_dep
 file: hull(), stabilisers(), mount(), gun() and their paint."""
 import math
 
-from gdi_mcv import ring
+from kit import ring
 from nod_tick_tank import darken, sign
 
 NAME = "nod_artillery"
@@ -255,7 +255,7 @@ def paint_parts(t, on):
 def paint_hull(t, on):
     """Details of hull() and stabilisers()."""
     import numpy as np
-    from gdi_mcv import outline
+    from kit import outline
     from paint_lib import line, metal, mix, noise, rgb, step
 
     p, n = t.p, t.n
@@ -310,7 +310,7 @@ def paint_hull(t, on):
 def paint_gun(t, on, at, pitch=0.0):
     """Details of mount() and gun(); the trunnion is at `at` and the barrel is raised by pitch degrees."""
     import numpy as np
-    from gdi_mcv import outline
+    from kit import outline
     from paint_lib import line, step
 
     c, sn = math.cos(math.radians(pitch)), math.sin(math.radians(pitch))

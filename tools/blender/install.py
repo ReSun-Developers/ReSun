@@ -13,6 +13,8 @@ WAITS_FOR = {variant: property} -> the clip looks wrong without this property, s
 NEXT_ROLE = {variant: role} -> the role of the clip as soon as ArtComponent.gd handles it. Until then it has the one in LOOPS.
 HIGH_QUALITY = (variants) -> their textures get the better compression (BC7) in the game. Twice the video memory of the normal one
 where a texture has no alpha, so only for surfaces that show the difference, such as glossy metal.
+LAMPS_ON = {name: (role, seconds, (x, y, z), reach, colour, [(second, energy)], width of the glow)} -> lights that burn while a clip of that role plays.
+SOURCES -> the buildup file holds several clips; each goes to the role of its name (buildup, sell).
 NO_SHADOW = (variants) -> models of light, which cast no shadow. Glass casts none either.
 Every variant is copied; one without a place in the art file (the "ruined" walls, until the game has a third stage) waits there.
 Without an art file only the models are copied.
@@ -56,14 +58,90 @@ type="PackedScene"
 
 [params]
 
-_subresources={{
-"materials": {{
-"{name}_buildup": {{
+{links}
+"""
+LINK = """"{name}": {{
 "use_external/enabled": true,
-"use_external/fallback_path": "{material}",
-"use_external/path": "{material}"
+"use_external/fallback_path": "{path}",
+"use_external/path": "{path}"
+}}"""
+LAMP = """[gd_scene load_steps=7 format=3]
+
+[sub_resource type="Gradient" id="fall"]
+offsets = PackedFloat32Array(0, 0.35, 0.62, 1)
+colors = PackedColorArray(1, 1, 1, 1, 0.8, 0.8, 0.8, 1, 0.22, 0.22, 0.22, 1, 0, 0, 0, 1)
+
+[sub_resource type="GradientTexture2D" id="disc"]
+gradient = SubResource("fall")
+width = 128
+height = 128
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[sub_resource type="StandardMaterial3D" id="shine"]
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+albedo_color = Color({r:g}, {g:g}, {b:g}, 1)
+albedo_texture = SubResource("disc")
+billboard_mode = 1
+
+[sub_resource type="QuadMesh" id="quad"]
+material = SubResource("shine")
+size = Vector2({width:g}, {width:g})
+
+[sub_resource type="Animation" id="burn"]
+resource_name = "burn"
+length = {seconds}
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("light:light_energy")
+tracks/0/interp = 1
+tracks/0/loop_wrap = false
+tracks/0/keys = {{
+"times": PackedFloat32Array({times}),
+"transitions": PackedFloat32Array({ones}),
+"update": 0,
+"values": [{values}]
 }}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("glow:transparency")
+tracks/1/interp = 1
+tracks/1/loop_wrap = false
+tracks/1/keys = {{
+"times": PackedFloat32Array({times}),
+"transitions": PackedFloat32Array({ones}),
+"update": 0,
+"values": [{clear}]
 }}
+
+[sub_resource type="AnimationLibrary" id="library"]
+_data = {{
+&"burn": SubResource("burn")
+}}
+
+[node name="{name}" type="Node3D"]
+
+[node name="light" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, {x:g}, {z:g}, {y:g})
+light_color = Color({r:g}, {g:g}, {b:g}, 1)
+light_energy = 0.0
+omni_range = {reach:g}
+shadow_enabled = true
+
+[node name="glow" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, {x:g}, {z:g}, {y:g})
+transparency = 1.0
+cast_shadow = 0
+mesh = SubResource("quad")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries = {{
+&"": SubResource("library")
 }}
 """
 # A see-through model (glass) casts no shadow: the engine would draw the shadow of a solid one.
@@ -156,10 +234,13 @@ def has_property(name):
     return re.search(rf"@export var {name}\b", clip_script()) is not None
 
 
-def role_number(name):
+def role_names():
     text = clip_script()
-    names = [re.sub(r"\W.*", "", x.strip()) for x in re.sub(r"#.*", "", re.search(r"enum Role \{(.*?)\}", text, re.S)[1]).split(",")]
-    return names.index(name)
+    return [re.sub(r"\W.*", "", x.strip()) for x in re.sub(r"#.*", "", re.search(r"enum Role \{(.*?)\}", text, re.S)[1]).split(",")]
+
+
+def role_number(name):
+    return role_names().index(name)
 
 
 def write(path, text):
@@ -373,14 +454,41 @@ def main():
                                     node=node, value=value, loop=int(node == "lights")))
                 lines.append(f'{key} = "{there}{name}{suffix}.tscn"')
         art.clip(node, role, *lines, *more)
+    for lamp, (role, seconds, (x, y, z), reach, (r, g, b), keys, width) in getattr(asset, "LAMPS_ON", {}).items():
+        most = max(v for _, v in keys)
+        write(os.path.join(models, f"{name}_{lamp}.tscn"), LAMP.format(
+            name=f"{name}_{lamp}", seconds=seconds, x=x, y=0.0 - y, z=z, reach=reach, r=r, g=g, b=b, ones=", ".join("1" for _ in keys),
+            times=", ".join(f"{at:g}" for at, _ in keys), values=", ".join(str(float(v)) for _, v in keys), clear=", ".join(str(1.0 - v / most) for _, v in keys), width=width))
+        art.clip(lamp, role, f'model_path = "{there}{name}_{lamp}.tscn"', "loop = false", "requires_power = false")
     if hasattr(asset, "buildup"):
-        glb, material = f"{name}_buildup.glb", f"{there}{name}_material.tres"
+        glb = f"{name}_buildup.glb"
         shutil.copy(os.path.join(body, glb), models)
-        write(os.path.join(models, f"{name}_material.tres"), MATERIAL.format(
-            path=there + name, name=name, steps=4 + glows[""], glow_file=GLOW_FILE.format(path=there + name) if glows[""] else "", glow=GLOW if glows[""] else ""))
-        if not os.path.exists(os.path.join(models, glb + ".import")):
-            write(os.path.join(models, glb + ".import"), BUILDUP.format(name=name, material=material))
-        art.clip("buildup", "BUILDUP", f'model_path = "{there}{glb}"', "loop = false")
+        links = []
+        for owner, variant, *_ in getattr(asset, "SOURCES", [(name, "")]):
+            other = importlib.import_module(owner)
+            model = f"{owner}_{variant}" if variant else owner
+            at = f"res://games/ts/assets/models/{other.FOLDER}/{model}"
+            glow = os.path.exists(os.path.join(GAME, "assets", "models", other.FOLDER, f"{model}_emission.webp"))
+            write(os.path.join(GAME, "assets", "models", other.FOLDER, f"{model}_material.tres"), MATERIAL.format(
+                path=at, name=model, steps=4 + glow, glow_file=GLOW_FILE.format(path=at) if glow else "", glow=GLOW if glow else ""))
+            links.append(LINK.format(name=f"{name}_buildup" if model == name else model, path=f"{at}_material.tres"))
+        links = '_subresources={\n"materials": {\n' + ",\n".join(links) + "\n}\n}"
+        settings = os.path.join(models, glb + ".import")
+        if os.path.exists(settings):
+            old = open(settings).read()
+            new = re.sub(r"_subresources=.*?(?=\ngltf/|\Z)", lambda _: links, old, count=1, flags=re.S)
+            if new != old:
+                write(settings, new)
+        else:
+            write(settings, BUILDUP.format(links=links))
+        if not hasattr(asset, "SOURCES"):
+            art.clip("buildup", "BUILDUP", f'model_path = "{there}{glb}"', "loop = false")
+        else:
+            for clip in asset.buildup():
+                if clip.upper() in role_names():
+                    art.clip(clip, clip.upper(), f'model_path = "{there}{glb}"', f'clip_name = "{clip}"', "loop = false")
+                else:
+                    print("clip left out until AnimClipData.gd has the role:", clip)
     if hasattr(asset, "CONNECTS"):
         art.lines.append("connects_to = PackedStringArray(" + ", ".join(f'"{x}"' for x in asset.CONNECTS) + ")")
     for name_, variant, at, barrel, *free in getattr(asset, "SOCKETS", ()):

@@ -7,7 +7,7 @@ the Rewire model by gangster (2014)."""
 import math
 
 from buildup_poses import Bone, late, mix, ramp
-from gdi_construction_yard import solid
+from kit import solid
 from gdi_component_tower import prune, torn
 
 NAME = "nod_obelisk_of_light"

@@ -9,7 +9,7 @@ import random
 
 from buildup_poses import Bone, disc, late, mix, ramp
 from gdi_component_tower import dirt, grooves, prune, solid, torn, wounds
-from gdi_construction_yard import bevelled, holed, ragged
+from kit import bevelled, holed, ragged
 from gdi_plates import inset, raised
 
 NAME = "gdi_firestorm_generator"

@@ -9,7 +9,7 @@ import math
 
 import numpy as np
 
-from gdi_construction_yard import solid
+from kit import solid
 from gdi_dropship import visible
 from nod_hand_of_nod import rubble, soot, torn, wound
 

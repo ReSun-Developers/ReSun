@@ -13,7 +13,7 @@ import gdi_harvester as harvester
 import grabber
 from buildup_poses import Bone, disc, late, mix, ramp
 from gdi_component_tower import arc
-from gdi_construction_yard import coat, groove, holed, prune, ragged, solid
+from kit import coat, groove, holed, prune, ragged, solid
 
 SAND = {"sand1": (184, 151, 78), "sand2": (163, 132, 69), "sand3": (140, 112, 59), "sand4": (88, 79, 62), "brown": (76, 60, 40)}
 SANDS = ["sand1", "sand2", "sand3", "sand4"]

@@ -136,6 +136,20 @@ open hall may be fine. Where neither helps, `buildup()` may return two more valu
 `(bone, number of the part, [polygons])`: faces that only the buildup mesh gets (`insides()` of the Component Tower). Row 2 of
 the contact sheet shows the buildup without backs, as the game does.
 
+**Clips from several models** (example: the Construction Yard, which unfolds out of the MCV). The asset lists
+`SOURCES = [(asset, variant, matrix, cuts, piece)]`: each model with its own textures, where it stands, planes that cut it into
+pieces, and `piece(bone, part, centre)`, which names the bone of every face or returns None to leave it out. What two models
+share comes from one of them only. `buildup()` then returns `{clip: (seconds, last frame, frames held at the end, pose)}`; the
+pose gives a matrix per piece. Hold no frames when the last pose is reached at the end, else the building stands still before it
+is ready. `"sell"` is the clip of the sale (role SELL); without it the game plays the buildup backwards.
+
+**Lamps that burn during a clip:** `LAMPS_ON = {name: (role, seconds, place, reach, colour, [(second, energy)], width of the
+glow)}`. `install.py` writes a scene with the light, its shadows and the glow. Measure the flicker on the sprite; do not invent it.
+
+**A yard at work:** a clip with the role PRODUCTION on a building that makes buildings plays once whenever one is placed, and
+shows its first frame at rest. So everything it brings (crate, cart) must be out of sight in the first and the last frame.
+Sections that slide out of each other overlap by at least the way they slide (`SPARE`).
+
 Emission goes dark when the building has no power. That is right for almost everything.
 
 ## Working

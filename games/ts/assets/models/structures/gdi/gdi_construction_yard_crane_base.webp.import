@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bhs2tipssux4k"
-path.s3tc="res://.godot/imported/gdi_construction_yard_claw_orm.webp-a523e49660ef61fc6f1796c755d2acb0.s3tc.ctex"
+uid="uid://cv4ypjxcvk2bo"
+path.s3tc="res://.godot/imported/gdi_construction_yard_crane_base.webp-d1aedb4887efd41e1673141d71f2ec71.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://games/ts/assets/models/structures/gdi/gdi_construction_yard_claw_orm.webp"
-dest_files=["res://.godot/imported/gdi_construction_yard_claw_orm.webp-a523e49660ef61fc6f1796c755d2acb0.s3tc.ctex"]
+source_file="res://games/ts/assets/models/structures/gdi/gdi_construction_yard_crane_base.webp"
+dest_files=["res://.godot/imported/gdi_construction_yard_crane_base.webp-d1aedb4887efd41e1673141d71f2ec71.s3tc.ctex"]
 
 [params]
 

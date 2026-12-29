@@ -2,7 +2,8 @@
 
 An asset file has NAME, SIZE (texture), PARTS, shape(b, variant) and paint(t, variant). Optional: VARIANTS
 (names of extra models such as "turret" or "damaged"; "" is the body), GROUND (False: nothing under it),
-JOINTS and CLIPS (units, see rig_lib.rig), LOOPS, lights(), charge() and buildup() (structures), GRADE (hue shift in degrees,
+JOINTS and CLIPS (units, see rig_lib.rig), LOOPS, lights(), charge() and buildup() (structures; with SOURCES, buildup() gives several clips
+made of the parts of several models, see buildup_lib.make_clips), GRADE (hue shift in degrees,
 saturation and brightness factor for the ochre paint, parts to leave out: see paint_lib.grade). GUIDE.md explains them.
 Without a list of steps all of them run. Needs BLENDER in the environment.
 """
@@ -26,6 +27,11 @@ def size_of(asset, variant):
 
 def folder_of(work, asset, variant):
     return os.path.join(work, asset.NAME, variant or "body")
+
+
+def material_of(asset, owner, variant):
+    """Name of a material in the buildup clip; install.py links it to the textures of that model."""
+    return f"{asset.NAME}_buildup" if owner == asset.NAME and not variant else f"{owner}_{variant}" if variant else owner
 
 
 def pieces(obj, order, table):
@@ -70,7 +76,14 @@ def in_blender(asset, work, step, variant):
     if step == "buildup":
         import buildup_lib
 
-        buildup_lib.make(name, folder, *asset.buildup())
+        if hasattr(asset, "SOURCES"):
+            sources = []
+            for owner, part_of, matrix, cuts, piece in asset.SOURCES:
+                other = importlib.import_module(owner)
+                sources.append((material_of(asset, owner, part_of), folder_of(work, other, part_of), matrix, other.PARTS, cuts, piece))
+            buildup_lib.make_clips(name, folder, sources, asset.buildup())
+        else:
+            buildup_lib.make(name, folder, *asset.buildup())
         return
     if step in ("lights", "charge"):
         for damaged in (False, True):

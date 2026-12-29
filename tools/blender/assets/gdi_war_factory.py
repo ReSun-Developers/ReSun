@@ -11,7 +11,7 @@ import math
 import os
 
 from buildup_poses import Bone, late, mix, ramp
-from gdi_construction_yard import holed, prune, ragged, solid, unroll
+from kit import holed, prune, ragged, solid, unroll
 
 NAME = "gdi_war_factory"
 FOLDER, ART = "structures/gdi", "structures/gdi/gdi_war_factory_art.tres"

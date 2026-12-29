@@ -5,6 +5,8 @@
 // the row number plus the height within the strip.
 // Faces with UV.x from 2 to 3 are a shell that darkens what is behind it once per cycle,
 // not at all at 2 and by `dim` at 3.
+// Faces with UV.x from 4 to 5 are a square around a turning light: four beams in a cross go
+// round in it, clockwise, half a turn per cycle.
 // An AnimationPlayer drives `cycle` from 0 to 1, so the lights pause like any other clip.
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, shadows_disabled;
@@ -22,6 +24,7 @@ uniform vec3 warm : source_color = vec3(1.0, 0.906, 0.529);
 uniform vec3 flash : source_color = vec3(1.0, 1.0, 1.0);
 uniform vec3 pale : source_color = vec3(0.812, 0.812, 1.0);
 uniform vec3 flare : source_color = vec3(0.604, 0.604, 1.0);
+uniform vec3 beam : source_color = vec3(1.0, 0.99, 0.85);
 uniform vec3 deep : source_color = vec3(0.396, 0.396, 1.0);
 
 void fragment() {
@@ -43,7 +46,17 @@ void fragment() {
     float burst = smoothstep(-1.0, 0.0, t) * smoothstep(1.0, 0.0, t);
     ALBEDO = (light * (lamp + 0.25 * halo * halo) + flare * burst * halo) * energy * power;
     ALPHA = 0.0;
-    if (UV.x > 1.5) {
+    if (UV.x > 3.5) {
+        vec2 from = vec2(UV.x - 4.5, 0.5 - fract(UV.y)) * 2.0;
+        float away = length(from);
+        vec2 ahead = vec2(cos(cycle * PI), -sin(cycle * PI));
+        // Distance from the nearest axis of the cross, in widths of a beam at that place.
+        float side = min(abs(from.x * ahead.y - from.y * ahead.x), abs(dot(from, ahead)));
+        float off = side / (0.03 + 0.15 * away);
+        float reach = smoothstep(1.0, 0.15, away);
+        float core = exp(-away * away * 220.0);
+        ALBEDO = beam * (exp(-off * off * 2.0) * reach * reach * 0.45 + core * 0.8) * power;
+    } else if (UV.x > 1.5) {
         ALBEDO = vec3(0.0);
         ALPHA = (UV.x - 2.0) * dim * (0.5 - 0.5 * cos(cycle * TAU)) * power;
     }

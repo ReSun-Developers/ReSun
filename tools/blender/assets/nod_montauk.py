@@ -9,7 +9,7 @@ import math
 import numpy as np
 
 from buildup_poses import mix
-from gdi_construction_yard import solid
+from kit import solid
 from nod_hand_of_nod import rubble, soot, strip, torn, unit, wound
 from nod_pyramid import grimy
 

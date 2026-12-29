@@ -9,7 +9,7 @@ import random
 
 from buildup_poses import Bone, disc, late, mix, ramp
 from gdi_component_tower import arc, concrete, dirt, grooves, lid, plaster, prune, solid, torn, wounds
-from gdi_construction_yard import bevelled, coat, holed, ragged
+from kit import bevelled, coat, holed, ragged
 
 NAME = "gdi_upgrade_center"
 FOLDER, ART = "structures/gdi", "structures/gdi/gdi_upgrade_center_art.tres"

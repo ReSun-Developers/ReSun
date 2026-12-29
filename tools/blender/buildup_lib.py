@@ -171,3 +171,103 @@ def make(name, folder, sprite_frames, table, seconds=2.0, closing=()):
     bpy.context.scene.frame_set(0)
     lib.export([arm, body], os.path.join(folder, f"{name}_buildup.glb"), animated=True, images=False)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, "buildup.blend"))
+
+
+def gather(source, matrix, cuts, piece, order, parts):
+    """One model of the clip as a mesh whose faces know their new bone. cuts: (which faces, point, normal); piece(bone, part, middle)
+    names the bone of a face or gives None for a face the clip does not need."""
+    mesh, bones = source.data, source["bones"].split(",")
+    keep = mesh.attributes.new("normal0", "FLOAT_VECTOR", "CORNER")
+    keep.data.foreach_set("vector", np.array([n.vector for n in mesh.corner_normals], np.float32).ravel())
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    ids, part = bm.faces.layers.int["bone"], bm.faces.layers.int["part"]
+    normal = bm.loops.layers.float_vector["normal0"]
+    m = Matrix([list(row) for row in matrix])
+    bm.transform(m)
+    for f in bm.faces:
+        for loop in f.loops:
+            loop[normal] = m.to_3x3() @ loop[normal]
+    for which, at, direction in cuts:
+        faces = [f for f in bm.faces if which(bones[f[ids]], parts[f[part] - 1], f.calc_center_median())]
+        geom = {x for f in faces for x in (*f.verts, *f.edges)} | set(faces)
+        bmesh.ops.bisect_plane(bm, geom=list(geom), plane_co=at, plane_no=direction)
+    gone = []
+    for f in bm.faces:
+        name = piece(bones[f[ids]], parts[f[part] - 1], f.calc_center_median())
+        if name is None:
+            gone.append(f)
+        else:
+            f[ids] = order.setdefault(name, len(order))
+    bmesh.ops.delete(bm, geom=gone, context="FACES")
+    bmesh.ops.split_edges(bm, edges=[e for e in bm.edges if len({f[ids] for f in e.link_faces}) > 1])
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+    bm.to_mesh(mesh)
+    bm.free()
+
+
+def make_clips(name, folder, sources, clips):
+    """Clips that take a building apart, put together from several models with their own textures.
+    sources: (material, folder of the model, matrix, names of its parts, cuts, piece). clips: {name: (seconds, sprite frames, frames of
+    rest at the end, pose)}; pose(sprite frame) gives {bone: 4x4}, see buildup_poses. Bones that are left out stay where they are."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    order, objs = {}, []
+    for material, where, matrix, parts, cuts, piece in sources:
+        obj = load(os.path.join(where, "unwrapped.blend"))
+        gather(obj, matrix, cuts, piece, order, parts)
+        obj.data.materials.clear()
+        obj.data.materials.append(lib.final_material(material, where, 2.0))
+        objs.append(obj)
+    lib.activate(objs[0])
+    for o in objs:
+        o.select_set(True)
+    bpy.ops.object.join()
+    mesh = objs[0].data
+    mesh.name = f"{name}_buildup"
+    body = finish(mesh, list(order))
+    for o in list(bpy.data.objects):
+        if o is not body:
+            bpy.data.objects.remove(o)
+    data = bpy.data.armatures.new("rig")
+    arm = bpy.data.objects.new("rig", data)
+    bpy.context.collection.objects.link(arm)
+    lib.activate(arm)
+    bpy.ops.object.mode_set(mode="EDIT")
+    for bone in order:
+        e = data.edit_bones.new(bone)
+        e.head, e.tail = (0, 0, 0), (0, 0.3, 0)  # along +Y without roll: the axes of the bone are those of the world
+    bpy.ops.object.mode_set(mode="POSE")
+    scene = bpy.context.scene
+    scene.render.fps = 30
+    arm.animation_data_create()
+    for clip, (seconds, last, hold, pose) in clips.items():
+        action = bpy.data.actions.new(clip)
+        arm.animation_data.action = action
+        end = round(30 * seconds)
+        unknown = set()
+        for frame in range(end + 1):
+            now = pose(1 + (last - 1) * min(1.0, frame / (end - hold)))
+            unknown |= set(now) - set(order)
+            for bone in order:
+                p = arm.pose.bones[bone]
+                p.rotation_mode = "QUATERNION"
+                loc, rot, scale = Matrix([list(row) for row in now[bone]]).decompose() if bone in now else (Vector(), Matrix().to_quaternion(), Vector((1, 1, 1)))
+                if frame and rot.dot(p.rotation_quaternion) < 0:
+                    rot.negate()
+                p.location, p.rotation_quaternion, p.scale = loc, rot, scale
+                for path in ("location", "rotation_quaternion", "scale"):
+                    p.keyframe_insert(path, frame=frame)
+        if unknown:
+            raise SystemExit(f"{clip}: no such bones {sorted(unknown)}; there are {sorted(order)}")
+        slot = arm.animation_data.action_slot
+        arm.animation_data.action = None
+        track = arm.animation_data.nla_tracks.new()
+        track.name = clip
+        strip = track.strips.new(clip, 0, action)
+        strip.action_slot = slot
+    bpy.ops.object.mode_set(mode="OBJECT")
+    body.parent = arm
+    body.modifiers.new("rig", "ARMATURE").object = arm
+    print("MODEL", body.name, "triangles", len(body.data.polygons), "bones", len(order), "clips", ", ".join(clips))
+    lib.export([arm, body], os.path.join(folder, f"{name}_buildup.glb"), animated=True, images=False, mode="NLA_TRACKS")
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, "buildup.blend"))

@@ -6,7 +6,7 @@ sides, a flat dark deck with a small hatch, at the back a raised console from wh
 forward and ends in a pair of jaws above the front deck."""
 import math
 
-from gdi_mcv import ring
+from kit import ring
 from nod_artillery import plate
 from nod_tick_tank import darken, sign
 
@@ -198,7 +198,7 @@ CLIPS = {"idle": (4.0, idle), "move": (0.9, move), "fire": (1.4, fire)}
 
 def paint(t, variant):
     import numpy as np
-    from gdi_mcv import outline
+    from kit import outline
     from paint_lib import armour, line, metal, mix, noise, rgb, step, team_paint
 
     p, n = t.p, t.n

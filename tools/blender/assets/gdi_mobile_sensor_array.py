@@ -6,7 +6,7 @@ grey guards. gdi_deployed_sensor_array.py builds the same vehicle anchored, with
 import math
 
 from gdi_harvester import clean
-from gdi_mcv import guard, outline, paint_tracks, pod
+from kit import guard, outline, paint_tracks, pod
 
 NAME = "gdi_mobile_sensor_array"
 FOLDER = "vehicles/gdi"

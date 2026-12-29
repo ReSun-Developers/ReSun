@@ -447,7 +447,7 @@ def paint(t, variant):
     if variant == "burst":
         paint_burst(t)
         return
-    from gdi_construction_yard import sandy
+    from kit import sandy
 
     p, at = walls.local(t.p, 6)
     x, y, z = p.T

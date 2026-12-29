@@ -8,7 +8,7 @@ an upgrade that way (UpgradeVisual.gd). The two other plug-ins import the helper
 import math
 
 from gdi_component_tower import grooves, prune, solid, torn, wounds
-from gdi_construction_yard import bevelled
+from kit import bevelled
 
 NAME = "gdi_seeker_control"
 FOLDER, ART = "structures/gdi", "structures/gdi/gdi_seeker_control_art.tres"

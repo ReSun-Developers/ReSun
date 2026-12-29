@@ -6,7 +6,7 @@ ribbed drum of the sprite. Origin, mounting and the clip "idle" as in gdi_seeker
 import math
 
 from gdi_component_tower import grooves, prune, solid, wounds
-from gdi_construction_yard import bevelled
+from kit import bevelled
 from gdi_seeker_control import FOOT, STEP, Hidden, burst, chunks, common, plates, smooth
 
 NAME = "gdi_ion_cannon_uplink"
