@@ -152,7 +152,8 @@ Base colour, sRGB, written by `palette.py` from `materials.py`. These are the on
 - **Patches inside a plate**: faded and dull paint, 0.3 to 0.8 m, ragged border, +-7 L on GDI paint, +-6 on team paint, +-4 on Nod. **A patch ends at the seam of its plate**; every plate has its own.
   That is what makes it worn paint and not camouflage. Without them the building looked like clay. **[G]**
 - **What makes a building pop**, all in `finish()`: ink in inner corners, sides 5 L darker than tops, the lowest metre up to 9 L darker.
-  **No light line along outer edges and none beside seams**: we tried both and they look drawn. An edge is light only where it is worn, in short ragged places. The ground does the rest: it is darker and duller than every building. **[S]**
+  **No light line along outer edges and none beside seams**: we tried both and they look drawn. Dark painted edges were tried too: burnt dashes when thin, soot when
+  soft. An edge is light only where it is worn, in short ragged places. The ground does the rest: it is darker and duller than every building. **[S]**
 - No other gradient over a whole wall. The original has none. [M]
 - Buildings may be lighter or darker as a whole. They may not be made of different stuff.
 
