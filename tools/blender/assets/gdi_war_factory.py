@@ -735,7 +735,7 @@ def paint_pad(t):
     bound = np.minimum(bound, (2.04 - u - np.abs(v - 0.55) * 0.9) * 0.7)
     m.stripes(t, s, (v - u) * 0.707, step(-0.005, 0.010, bound), 0.52, 0.75)
     # One vehicle left straight, one turned a little to each side: centre at the door, slope, distance between the tracks, strength.
-    out = step(0.06, 0.14, u)
+    out = 0.6 * step(0.06, 0.14, u)
     for i, (at, turn, apart, k) in enumerate(((0.02, 0.02, 1.02, 1.0), (-0.16, -0.15, 0.94, 0.35), (0.20, 0.17, 1.10, 0.25))):
         for side in (-0.5, 0.5):
             m.tracks(t, s, u, v - at - turn * np.maximum(u, 0) ** 1.4 / 1.6 - side * apart, k * out, 5 * i + side)

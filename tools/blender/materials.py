@@ -98,7 +98,6 @@ def seam(t, sel, d, kind="wall"):
     enough to survive at the normal zoom."""
     width, by, deep = SEAM[kind]
     d = np.abs(d)
-    darken(t, sel, -7 * step(width * 0.45, width * 0.60, d) * step(width * 1.15, width * 0.80, d))  # a light lip beside it
     darken(t, sel, by * (0.6 * step(width * 0.75, width * 0.25, d) + 2.0 * step(width * 0.30, width * 0.16, d)))
     t.h[sel] -= deep * step(width * 0.45, width * 0.15, d)
 
@@ -237,14 +236,13 @@ def bared(t, sel, w):
 
 
 def chips(t, sel, wear="used"):
-    """Outer edges: a dark line of old paint, and in places bites of 3 to 8 cm down to the metal."""
+    """Outer edges: in places rubbed a little paler, and bites of 3 to 8 cm down to the metal. Never a line along the whole edge."""
     amount = WEAR[wear][1]
     if not amount or not sel.any():
         return
     p, d = t.p[sel], edge_distance(t)[sel]
     rag = noise(p, 13, 4, 20)
-    line = step(0.026, 0.008, d + 0.022 * (rag - 0.5)) * (0.55 + 0.45 * step(0.35, 0.55, noise(p, 2.2, 2, 32)))
-    darken(t, sel, -15 * line)
+    darken(t, sel, -5 * step(0.060, 0.010, d + 0.07 * (rag - 0.5)) * step(0.46, 0.62, noise(p, 2.2, 2, 32)))
     bite = 0.071 * amount * step(0.46, 0.60, noise(p, 1.5, 3, 19)) * (rag - 0.32) / 0.4
     bared(t, sel, step(0.0, 0.008, bite - d))
 
@@ -296,11 +294,10 @@ def weathered(t, sel, k=0.10):
 
 
 def rubbed(t, sel):
-    """Dark frames and machinery: bare metal along the edges, where hands, wind and vehicles pass."""
+    """Dark frames and machinery: bare metal in short worn places at the edges, where hands, wind and vehicles pass."""
     p, d = t.p[sel], edge_distance(t)[sel]
-    w = step(0.030, 0.006, d + 0.030 * (noise(p, 12, 4, 56) - 0.5)) * step(0.34, 0.50, noise(p, 2.4, 3, 57))
-    darken(t, sel, -12 * step(0.034, 0.010, d))
-    bared(t, sel, w)
+    w = step(0.040, 0.004, d + 0.055 * (noise(p, 12, 4, 56) - 0.42)) * step(0.54, 0.66, noise(p, 2.4, 3, 57))
+    bared(t, sel, 0.7 * w)
 
 
 def contact(t, sel, most=0.45):
@@ -325,12 +322,12 @@ def retint(t, sel, turn=0.0, strong=1.0, to=None, w=1.0):
 
 
 def finish(t, sel):
-    """Last step for everything but slabs, lamps and torn metal. What makes a building stand out on the ground: a thin light line on
-    outer edges, ink in inner corners, panels lighter towards their edges, sides darker than tops, the lowest metre darker. Nothing
-    stays between paint and metal, apart from thin borders."""
+    """Last step for everything but slabs, lamps and torn metal. What makes a building stand out on the ground: ink in inner corners,
+    sides darker than tops, the lowest metre darker. No light line along outer edges: it looks drawn. Nothing stays between paint and
+    metal, apart from thin borders."""
     from scipy.spatial import cKDTree
 
-    p, d, up = t.p[sel], edge_distance(t)[sel], t.n[sel, 2]
+    p, up = t.p[sel], t.n[sel, 2]
     darken(t, sel, 9 * step(1.2, 0.1, p[:, 2]) - 6.4 + 10 * (noise(p, 1.1, 3, 97) - 0.5) + 5 * step(0.7, -0.1, up))
     t.metal[sel] = step(0.30, 0.62, t.metal[sel])
     t.col[sel] *= 1 - 0.45 * step(0.75, 0.25, t.ao[sel])[:, None]
@@ -338,11 +335,7 @@ def finish(t, sel):
     c = np.full(len(p), 0.14)
     if crease.any():
         c = np.minimum(cKDTree(t.p[crease][::6]).query(p, distance_upper_bound=0.14, workers=8)[0], 0.14)
-    darken(t, sel, -6 * step(0.12, 0.02, d) * step(0.03, 0.10, c))
     darken(t, sel, 13 * step(0.13, 0.02, c) + 26 * step(0.034, 0.012, c))
-    w = step(0.024, 0.012, d) * step(0.02, 0.05, c)
-    darken(t, sel, -19 * w)
-    t.rough[sel] = mix(t.rough[sel], np.float32(0.32), 0.6 * w)
     grey = (t.col[sel] @ np.array((0.3, 0.59, 0.11), np.float32))[:, None]
     t.col[sel] = np.clip(grey + 1.12 * (t.col[sel] - grey), 0, 1)
 

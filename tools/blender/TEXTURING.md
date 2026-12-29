@@ -1,8 +1,8 @@
 # Texturing guideline
 
-> **Draft, tested on one building.** The GDI War Factory was repainted by these rules and compared in the game on 2026-12-29. Values that the test
-> changed are marked **[G]**. The look of the War Factory is approved; values from that
-> second round are marked **[S]**: they were set beside the original sprite, on the same ground and at the same scale. Nod, vehicles and night are not tested yet.
+> **Approved on 2026-12-29 with the GDI War Factory as the reference.** Values that its tests changed are marked **[G]**; values marked **[S]** come from the second
+> round, where it was set beside the original sprite, on the same ground and at the same scale. Nod, vehicles, aircraft and night are not tested yet: paint one of each
+> first and show it before a whole group is repainted.
 >
 > The rules are code: `materials.py` holds the palette, one function per material and the presets for seams, holes, stripes and wear.
 > `assets/gdi_war_factory.py` is the example to copy: it contains plate layouts and places of dirt, no colours and no noise of its own.
@@ -151,8 +151,8 @@ Base colour, sRGB, written by `palette.py` from `materials.py`. These are the on
   barracks render, 16 L, is the exception.) With steps of 6 L the plates could not be told apart in the game. **[G]**
 - **Patches inside a plate**: faded and dull paint, 0.3 to 0.8 m, ragged border, +-7 L on GDI paint, +-6 on team paint, +-4 on Nod. **A patch ends at the seam of its plate**; every plate has its own.
   That is what makes it worn paint and not camouflage. Without them the building looked like clay. **[G]**
-- **What makes a building pop**, all in `finish()`: a thin unbroken light line on outer edges, ink in inner corners, panels a little lighter towards their edges, sides 5 L darker than
-  tops, the lowest metre up to 9 L darker. No outline. The ground does the rest: it is darker and duller than every building. **[S]**
+- **What makes a building pop**, all in `finish()`: ink in inner corners, sides 5 L darker than tops, the lowest metre up to 9 L darker.
+  **No light line along outer edges and none beside seams**: we tried both and they look drawn. An edge is light only where it is worn, in short ragged places. The ground does the rest: it is darker and duller than every building. **[S]**
 - No other gradient over a whole wall. The original has none. [M]
 - Buildings may be lighter or darker as a whole. They may not be made of different stuff.
 
@@ -173,7 +173,7 @@ Base colour, sRGB, written by `palette.py` from `materials.py`. These are the on
 | Kind | Width | Strength | How |
 |---|---|---|---|
 | Gap between two volumes | 6 to 12 cm | `gap` | modelled, or painted where it is flat |
-| Seam in a plate, building | 5 cm walls, 6 cm roofs | 11 L darker on average: a core of 2 to 3 cm in a soft shadow, with a light lip of 7 L beside it **[S]** | texture and normal map, 6 mm deep |
+| Seam in a plate, building | 5 cm walls, 6 cm roofs | 11 L darker on average: a core of 2 to 3 cm in a soft shadow **[S]** | texture and normal map, 6 mm deep |
 | Seam in a plate, vehicle or aircraft | 3 to 4 cm | 14 L darker | texture and normal map, 3 mm deep |
 
 - An evenly soft line looks engraved in clay close up; an evenly thin one vanishes when zoomed out. The core with its shadow works for both. **[G]**
@@ -222,6 +222,7 @@ An asset picks one step for the whole body. **`used` is the normal case.** The n
 
 - **Stains**: soft, 0.2 to 0.5 m; at the foot, in corners, at the rim of slabs. On concrete and Nod `stain`; on GDI paint `mud`, since `stain` is almost the colour of the paint. **[G]** The most typical dirt of the original. [M]
 - **Flakes**: ragged bites of 3 to 25 cm down to dark `primer`, in clusters at edges, corners and seams, with a paler rim; on an open face only where a cluster runs out. Never evenly scattered. **[G]**
+- **Worn edges, in moderation**: short ragged chips on some edges and corners, most of every edge plain. Never along a whole edge, never on all edges of a part. **[S]**
 - **Runs**: 5 to 15 cm wide, 0.2 to 0.6 m long, straight down; they start under a seam, an edge or a vent and fade out. Never over the full height.
 - **Settled dirt**: ragged, up to 0.3 m wide, along about half of the seams, and where volumes meet. It ties the seams to the surface. **[G]**
 - **Mud**: wheels, tracks, soles up to the knee, lowest 15 % of a hull, ragged border. **Soot**: below exhausts and vents, one or two places.
@@ -235,7 +236,7 @@ An asset picks one step for the whole body. **`used` is the normal case.** The n
 - Ochre stains within 0.5 m of the rim, ragged; the middle stays clean. **No tiles, no joints and no drawn cracks**: thin lines over the slab
   look like pen strokes. Its life comes from fine speckle, soft weathered fields and traffic. **[G]**
 - Straight edges with cut corners, or a clean ellipse. The outline is never wavy.
-- Used areas only where used: in front of a vehicle door the warning field, prints of tracks (`tracks`) that fan out from the door to the front **and to both sides**, up to the rim of the slab (`curve`), a smear of rubber, at most two oil stains. **[G]**
+- Used areas only where used: in front of a vehicle door the warning field, prints of tracks (`tracks`) that fan out from the door to the front **and to both sides**, up to the rim of the slab (`curve`), faded: they are seen on the second look, not the first **[S]**, a smear of rubber, at most two oil stains. **[G]**
 - Walls, gate posts and pavement use the same concrete, so that wall, gate and tower join without a change of colour. Pavement gets clouds and stains too; blank is wrong.
 
 ## 9. Team colour
