@@ -766,6 +766,28 @@ func test_buildup_shading_follows_each_player_in_both_directions() -> void:
     BatchLoader._cache.erase(path)
 
 
+## A SELL clip takes the structure apart, so it starts with the full colours.
+func test_buildup_shading_runs_backward_on_a_sell_clip() -> void:
+    var path: String = "res://__art_shading_sell__.tscn"
+    BatchLoader._cache[path] = _make_animated_scene("demolish", 2.0, StandardMaterial3D.new())
+    var entry: AnimClipData = _make_clip(AnimClipData.Role.SELL, path)
+    entry.buildup_shading = BuildupShading.new()
+    var comp: ArtComponent = _running_clip(entry)
+    var player: AnimationPlayer = comp.get_node("ClipModel/AnimationPlayer")
+    var surface: MeshInstance3D = comp.get_node("ClipModel/Surface")
+    var material: ShaderMaterial = surface.get_active_material(0) as ShaderMaterial
+    TestHelper.assert_true(material != null, "an opted-in SELL clip renders with the shader")
+    if material:
+        player.play("demolish")
+        for pose: Array in [[0.0, 1.0], [0.5, 0.75], [1.5, 0.25], [2.0, 0.0]]:
+            player.seek(pose[0], true)
+            TestHelper.assert_eq(
+                material.get_shader_parameter("buildup_progress"), pose[1], "at %s s" % pose[0]
+            )
+    comp.get_parent().free()
+    BatchLoader._cache.erase(path)
+
+
 # --- Review-fix regressions --------------------------------------------------
 
 

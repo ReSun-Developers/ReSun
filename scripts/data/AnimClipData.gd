@@ -11,6 +11,10 @@ class_name AnimClipData extends Resource
 ## length of the clip, divided by `speed_scale`, is the time the action takes.
 ## Structures without one (walls, pavement) just appear. DEPLOY is not used.
 ##
+## A SELL clip shows the structure being taken apart, from complete to gone. A sale plays
+## it forward in place of the reversed BUILDUP clip, and takes as long as it lasts. An
+## undeploy never uses it. One GLB can hold both animations: `clip_name` tells them apart.
+##
 ## SPECIAL is a moving part that is always there, such as the arm of a service depot.
 ## At rest it shows the first frame of its animation `clip_name`. The structure plays
 ## the animations of the GLB by name (ArtComponent.play_clip), so one entry is enough
@@ -42,6 +46,7 @@ class_name AnimClipData extends Resource
 ## played on the GPU by UnitMeshRenderer. They use only `role`, `clip_name` and
 ## `speed_scale`; IDLE and MOVE loop, FIRE and DIE play once.
 
+## The .tres files store the numbers: append new roles at the end.
 enum Role {
     ACTIVE,
     DOOR,
@@ -59,6 +64,7 @@ enum Role {
     FIRE,
     DIE,
     FILL,
+    SELL,
 }
 
 const BODY_ROLES: Array[Role] = [Role.IDLE, Role.MOVE, Role.FIRE, Role.DIE]
@@ -66,6 +72,8 @@ const BODY_ROLES: Array[Role] = [Role.IDLE, Role.MOVE, Role.FIRE, Role.DIE]
 const STATE_ROLES: Array[Role] = [Role.GATE, Role.PRE_PRODUCTION, Role.CHARGE, Role.FILL]
 ## Roles of a door, whose damaged model runs along unseen, so that a swap keeps the pose.
 const DOOR_ROLES: Array[Role] = [Role.DOOR, Role.UNDER_DOOR]
+## Roles that honour `buildup_shading`.
+const SHADED_ROLES: Array[Role] = [Role.BUILDUP, Role.SELL]
 
 @export_group("Identity")
 ## How this clip is driven by the animation engine.
@@ -95,7 +103,8 @@ const DOOR_ROLES: Array[Role] = [Role.DOOR, Role.UNDER_DOOR]
 @export var hidden_offline: bool = false
 
 @export_group("Buildup")
-## Assign a resource to fade from grainy grey to full colour. Only used for BUILDUP.
+## Assign a resource to fade from grainy grey to full colour. Only used for BUILDUP and,
+## in reverse, for SELL.
 @export var buildup_shading: BuildupShading = null
 
 

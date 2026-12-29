@@ -105,7 +105,7 @@ deploy SHALL end and the entity SHALL stay a vehicle.
 - **THEN** the unit does not transform, and the run stays
 
 ### Requirement: Structure transition
-A structure SHALL unfold after a deploy, and a structure with a usable `BUILDUP` clip SHALL fold up before an undeploy or a sale commits. The transition SHALL last as long as the `BUILDUP` clip: the length of its animation divided by its `speed_scale`. A deploy of a structure without a usable clip SHALL take `GlobalRules.clipless_deploy_time` seconds (default 0.5), and its undeploy and sale SHALL commit at once. A structure that is placed or loaded with a map SHALL start complete, except a placed fence post, which unfolds first (see `laser-fence`).
+A structure SHALL unfold after a deploy, and a structure with a usable `BUILDUP` clip SHALL fold up before an undeploy or a sale commits. A sale SHALL use the `SELL` clip instead when the structure has a usable one, also without a `BUILDUP` clip; an undeploy and a deploy SHALL never use it. The transition SHALL last as long as the clip it uses: the length of its animation divided by its `speed_scale`. A deploy of a structure without a usable clip SHALL take `GlobalRules.clipless_deploy_time` seconds (default 0.5), and its undeploy and sale SHALL commit at once. A structure that is placed or loaded with a map SHALL start complete, except a placed fence post, which unfolds first (see `laser-fence`).
 
 The length SHALL be read from the clip resource before the transition starts and rounded to whole `MatchClock` ticks, at least one. It SHALL depend on neither the frame rate nor the loading state of the models. A listed clip that cannot play (missing file, no such animation, `speed_scale` of 0 or less) SHALL count as no clip.
 
@@ -158,6 +158,19 @@ In both directions the structure SHALL hold its fire, SHALL release no produced 
 #### Scenario: Clip that cannot play
 - **WHEN** the file of a listed `BUILDUP` clip is missing
 - **THEN** the structure deploys, undeploys and sells like one without a clip
+
+#### Scenario: Sale with its own clip
+- **WHEN** a structure with a 2 s `BUILDUP` clip and a 3 s `SELL` clip is sold
+- **THEN** the sale commits after 90 ticks
+- **AND** an undeploy of the same structure takes 60 ticks
+
+#### Scenario: Only a SELL clip
+- **WHEN** a structure with a `SELL` clip and no `BUILDUP` clip is undeployed or deployed
+- **THEN** the undeploy takes effect at once, and the deploy takes `GlobalRules.clipless_deploy_time`
+
+#### Scenario: SELL clip that cannot play
+- **WHEN** the animation of a listed `SELL` clip is missing
+- **THEN** the sale uses the `BUILDUP` clip, or commits at once without one
 
 ### Requirement: Deploy carries the selection to a selectable result
 

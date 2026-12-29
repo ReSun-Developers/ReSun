@@ -101,7 +101,7 @@ PowerGrid SHALL emit `grid_state_changed(player_id: int)` whenever a player's co
 - **THEN** it stays offline until its owner switches it on
 
 ### Requirement: Powered-down structures stop functioning
-When a structure is offline (`is_online == false`), its gameplay subsystems SHALL stop: `CombatComponent` SHALL NOT acquire targets or fire; `RadarComponent.has_radar()` SHALL return `false`; `ArtComponent` SHALL pause every animation clip whose entry has `requires_power = true` regardless of role except `BUILDUP`, and SHALL leave clips with `requires_power = false` playing, and SHALL turn off the model's gated lights and emission. When the structure returns online, paused `ACTIVE` clips SHALL resume; paused event-driven one-shot clips SHALL NOT auto-resume and wait for their next trigger. Structures that are online SHALL behave exactly as before this change.
+When a structure is offline (`is_online == false`), its gameplay subsystems SHALL stop: `CombatComponent` SHALL NOT acquire targets or fire; `RadarComponent.has_radar()` SHALL return `false`; `ArtComponent` SHALL pause every animation clip whose entry has `requires_power = true` regardless of role except `BUILDUP` and `SELL`, and SHALL leave clips with `requires_power = false` playing, and SHALL turn off the model's gated lights and emission. When the structure returns online, paused `ACTIVE` clips SHALL resume; paused event-driven one-shot clips SHALL NOT auto-resume and wait for their next trigger. Structures that are online SHALL behave exactly as before this change.
 
 #### Scenario: Offline turret stops firing
 - **WHEN** a `powered = true` defense structure goes offline while engaged
