@@ -1,5 +1,8 @@
 # Texturing guideline
 
+> **Draft.** The layout rules are measured; the exact colours, the amount of wear, "shadow only once" and grey steel as non-metal are still being tested in
+> the game, first on the GDI War Factory. Do not repaint other models by it yet.
+
 How every ReSun model is textured, so that all of them look as if one art team had made them. It replaces the paint rules of `GUIDE.md`.
 Shapes, sizes, rigs and export stay in `GUIDE.md`; channels and file formats in `docs/model-authoring-contract.md`.
 
