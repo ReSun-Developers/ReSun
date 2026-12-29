@@ -1,7 +1,9 @@
 # Making a ReSun model from code
 
 One Python file per asset: `tools/blender/assets/<id>.py`. `make.py` builds it in Blender, bakes, paints and exports;
-`install.py` puts it into the game. Read first, in this order:
+`install.py` puts it into the game. **How textures are painted is in `TEXTURING.md`. Where this file says something else about paint, colour or wear, `TEXTURING.md` wins.**
+
+Read first, in this order:
 
 1. this file, and `docs/model-authoring-contract.md` for the background;
 2. a finished example: `assets/gdi_wolverine.py` (walker), `assets/nod_attack_buggy.py` (wheels, gun),
@@ -17,13 +19,12 @@ One Python file per asset: `tools/blender/assets/<id>.py`. `make.py` builds it i
 - New shapes from scratch. Never copy geometry or pictures from the references; they are private.
 - **Bulky, layered shapes**: separate armour plates over dark, visible joints and gaps; bevelled or tapered blocks
   (`loft` with cut corners) instead of plain boxes; no thin "chicken legs"; real depth at doors, intakes, windows.
-- **Clean paint**: a base colour with soft variation, a few worn edges, dirt low down only. No blotches like
-  camouflage, no noise that reads as dirt on glass, few nicks.
+- **Paint, colours, seams, wear, slabs, team colour**: `TEXTURING.md`.
 - **No crossing painted panel lines ("grid") on flat surfaces.** A seam follows a real part or is one closed outline.
 - Small detail (rivets, vents, seams, stripes, numbers) is painted; what changes the silhouette is modelled.
 - Units have lamps: headlights at the front (`glow` warm white), small red tail lights where they fit.
 - Numbers are big stencils like "01"; Nod carries its emblem (`nod_emblem`), never a number.
-- GDI: mustard/gold paint (about rgb 196,140,52), grey steel, dark joints, some black-yellow warning stripes. Nod: near
+- GDI: ochre paint (palette in `TEXTURING.md`), grey steel, dark joints, some black-yellow warning stripes. Nod: near
   black and dark grey steel, bare bluish metal, red only as team colour and glow, rounded and claw-like forms. Buildings
   in both sets stand on worn concrete or metal plates, as in the sprites.
 - **Team colour** (`team_paint`): light neutral grey that the game tints with the owner's colour. Put it where the
@@ -48,11 +49,7 @@ wrong emblems. So:
    side by side at the same scale. Aim for overlap above 0.90, width and height within 3 %, top within 2 px. Units: measure the ratios in
    `03_*front_side_back_top.png` and in the renders (length : width : height, size of cabin, engines, legs against the body).
    Wings, legs, arms and necks carry the body: when in doubt thicker, never thinner than in the picture.
-3. **Surfaces have life.** The renders show worn, layered metal: neighbouring plates in clearly different tones of the same
-   colour (light sand, mustard, brown), dark gaps and machinery between them, streaks running down, grime in corners and under edges,
-   chipped edges, stained concrete with tyre marks. GDI is a deep, dirty mustard to olive brown, not a pale or bright
-   orange plastic. Give each plate its own tone by its part or position. Still no crossing grid lines, no evenly spread noise, and no
-   large soft camouflage blotches on small units.
+3. **Surfaces have life, in fixed places.** Plates in close tones, dark gaps, stains at the foot: see `TEXTURING.md`, sections 5 to 7.
 4. **Emblems only from `paint_lib`**: `gdi_disc()` + `gdi_emblem()`, `nod_shield()` + `nod_emblem()` (read their docstrings; both
    are square masks, the Nod sign is wider than high inside its square). Never draw your own. Upright, not mirrored on either side,
    large enough to be read from the game camera where the original shows one.
@@ -73,8 +70,7 @@ hard on yourself: would somebody who knows the original recognise it at once and
   lower left). Voxel models: 1 voxel is about 0.059 m.
 - Recommended triangles: vehicle or aircraft with its turrets 2,500; 1x1 and small structures 4,000; larger structures
   8,000. Up to 1.3 times that is fine, more is not; the damaged body counts on its own. Leave out faces nobody can see.
-- Textures (`SIZE`): vehicles 1024 (small or simple ones 512), turrets 512, structures 1x1 512, up to 2x2 cells 1024,
-  larger 2048, moving parts 256 or 512. Aim for 100 to 200 texels per metre.
+- Textures (`SIZE`): the size that gives 140 texels per metre (allowed 100 to 185); the painter prints the value.
 - Everything opaque. One mesh and one material per file; `Builder` and `make.py` see to that.
 
 ## The asset file
