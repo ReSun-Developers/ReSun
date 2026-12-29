@@ -211,6 +211,26 @@ optional and needs the same clip. Transparent glass is another GLB with the role
 The structure's `EntityData.storage_capacity` says how much it adds to the owner's storage, and its first category
 is the one on display. Any structure with a `FILL` clip works this way, not only a silo.
 
+## Construction yard crane
+
+The crane is a GLB of its own, with one clip for one job: from rest, through the work, back to rest. The first
+and the last frame should show the same pose, or the crane jumps at the end. Leave the crane out of the body
+and out of its damaged model.
+
+In the yard's `ArtData`, add one `AnimClipData`: `role = PRODUCTION`, `model_path`, `clip_name` (such as
+`"produce"`) and `loop = false`. The crane is always visible, at rest on the first frame. It plays the clip once
+when its owner places a finished building from the sidebar. `speed_scale` sets the pace. `damaged_model_path`
+has no effect, so the same crane stands on the damaged body. The `BUILDUP` clip replaces the whole structure
+while it plays, so it needs a crane of its own, which ends in the rest pose.
+
+A yard can have several `PRODUCTION` entries, such as a light in the hall next to the crane. They start together,
+each with its own length, and the next building only starts them when all are at rest. A light needs no mesh: a
+`.tscn` with a `Node3D` as root, an `OmniLight3D` and an `AnimationPlayer` for its `light_energy` will do. Give it
+energy 0 in the first and last frame. The engine caps its range at 8 world units. A glow on a mesh next to it must
+be invisible in both frames as well, because the scene stays in view at rest.
+
+On other factories a `PRODUCTION` clip is hidden, except while a unit leaves.
+
 ## Charging weapons
 
 The glow of a weapon that charges, such as the crystal of the Obelisk, is a scene of its own: a thin shell just

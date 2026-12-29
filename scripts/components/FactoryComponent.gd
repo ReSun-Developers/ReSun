@@ -23,10 +23,14 @@ var is_busy: bool = false
 signal exit_in_progress
 ## Emitted when the unit is out and the next one may leave.
 signal became_free
+## Emitted when a finished building of this factory's queue has been placed on the map.
+signal building_delivered
 
+## Queue type of the structures: the factory that serves it is a construction yard.
+const BUILDING_QUEUE: String = "BuildingType"
 ## Known production queue types the `factory` field may reference.
 const KNOWN_FACTORY_TYPES: PackedStringArray = [
-    "BuildingType",
+    BUILDING_QUEUE,
     "InfantryType",
     "VehicleType",
     "AircraftType",
@@ -130,6 +134,11 @@ func on_unit_produced(entity_data: EntityData, owner_player_id: int) -> void:
         )
 
     exit_in_progress.emit()
+
+
+## Called by ProductionManager for the one factory that a placed building comes from.
+func on_building_placed() -> void:
+    building_delivered.emit()
 
 
 func _on_exit_completed() -> void:

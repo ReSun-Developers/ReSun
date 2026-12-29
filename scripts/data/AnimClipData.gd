@@ -18,7 +18,12 @@ class_name AnimClipData extends Resource
 ## SPECIAL is a moving part that is always there, such as the arm of a service depot.
 ## At rest it shows the first frame of its animation `clip_name`. The structure plays
 ## the animations of the GLB by name (ArtComponent.play_clip), so one entry is enough
-## for all of them. PRODUCTION and CHARGE are hidden at rest.
+## for all of them. CHARGE is hidden at rest.
+##
+## PRODUCTION shows a factory at work: while a unit leaves it, or while a service depot
+## repairs. It is hidden otherwise. On a construction yard (`EntityData.factory` is
+## "BuildingType") it is the crane: always there, at rest on its first frame, and it plays
+## once when a finished building from the sidebar is placed.
 ##
 ## A GATE clip shows the barrier of a gate, from closed to open. It plays forward to
 ## open and backward to close, and its length is fitted to

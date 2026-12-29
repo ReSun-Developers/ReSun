@@ -25,6 +25,8 @@ var _waiting_for: Array[String] = []
 var _resolved_model_path: String = ""
 var _entity_type: int = -1
 var _is_remappable: bool = false
+## True for a construction yard: its PRODUCTION clip is a part that is always there.
+var _makes_buildings: bool = false
 ## Harvesters only: the art shown while a refinery has the container, or null.
 var _unloading_art: ArtData = null
 var _registered: bool = false
@@ -108,6 +110,7 @@ func configure(data: EntityData) -> void:
     _entity_type = data.entity_type
     _entity_root = get_parent() as Node3D
     _is_remappable = data.art_data.is_remappable if data.art_data else false
+    _makes_buildings = data.factory == FactoryComponent.BUILDING_QUEUE
     var unloading := EntityFactory.get_entity_data(data.unloading_class)
     _unloading_art = unloading.art_data if unloading else null
     _configured = true
@@ -139,6 +142,7 @@ func _connect_siblings() -> void:
     var factory := parent.get_node_or_null("FactoryComponent") as FactoryComponent
     if factory and not factory.exit_in_progress.is_connected(_on_exit_in_progress):
         factory.exit_in_progress.connect(_on_exit_in_progress)
+        factory.building_delivered.connect(_on_building_delivered)
     var power := parent.get_node_or_null("PowerComponent") as PowerComponent
     if power:
         if not power.power_state_changed.is_connected(_on_power_state_changed):
@@ -735,7 +739,7 @@ func _build_clips() -> void:
             node.visible = _role_starts_visible(entry.role)
         _clips.append(record)
         _apply_clip_state(record)
-        if entry.role == AnimClipData.Role.DOOR or entry.role == AnimClipData.Role.SPECIAL:
+        if _is_fixed_part(entry.role):
             _rest_at_first_frame(record.get("player"), record.get("anim_name", ""))
             _sync_damaged_door(record)
         elif entry.role in [AnimClipData.Role.PRE_PRODUCTION, AnimClipData.Role.FILL]:
@@ -860,19 +864,28 @@ static func _resolve_clip_name(player: AnimationPlayer, clip_name: String) -> St
     return String(list[0]) if not list.is_empty() else ""
 
 
-## ACTIVE, DOOR, SPECIAL, GATE, PRE_PRODUCTION and FILL clips are visible from the start
-## (all but ACTIVE rest on their first frame); other one-shots stay hidden until triggered.
+## Whether a clip is a part that is always there and rests on its first frame between two
+## runs: a door, an arm, or the crane of a construction yard.
+func _is_fixed_part(role: AnimClipData.Role) -> bool:
+    if role == AnimClipData.Role.PRODUCTION:
+        return _makes_buildings
+    return role == AnimClipData.Role.DOOR or role == AnimClipData.Role.SPECIAL
+
+
+## Fixed parts, ACTIVE, GATE, PRE_PRODUCTION and FILL clips are visible from the start (all
+## but ACTIVE rest on their first frame); other one-shots stay hidden until triggered.
 func _role_starts_visible(role: AnimClipData.Role) -> bool:
     return (
-        role
-        in [
-            AnimClipData.Role.ACTIVE,
-            AnimClipData.Role.DOOR,
-            AnimClipData.Role.SPECIAL,
-            AnimClipData.Role.GATE,
-            AnimClipData.Role.PRE_PRODUCTION,
-            AnimClipData.Role.FILL,
-        ]
+        _is_fixed_part(role)
+        or (
+            role
+            in [
+                AnimClipData.Role.ACTIVE,
+                AnimClipData.Role.GATE,
+                AnimClipData.Role.PRE_PRODUCTION,
+                AnimClipData.Role.FILL,
+            ]
+        )
     )
 
 
@@ -997,6 +1010,18 @@ func _on_exit_in_progress() -> void:
 func _on_exit_completed() -> void:
     _set_door_open(false)
     _set_production(false)
+
+
+## The crane of a construction yard works once. It finishes that first when the next building
+## is placed meanwhile. A yard that still unfolds leaves it at rest, or it would appear in
+## the middle of its work.
+func _on_building_delivered() -> void:
+    if is_building_up():
+        return
+    for record in _clips:
+        if record["entry"].role == AnimClipData.Role.PRODUCTION and record.has("playing"):
+            return
+    play_clip(AnimClipData.Role.PRODUCTION)
 
 
 func _on_exit_unit_spawned(unit: Node3D) -> void:
@@ -1198,23 +1223,26 @@ func play_clip(role: AnimClipData.Role, clip_name: String = "", loop: bool = fal
     return plays
 
 
-## Ends what play_clip() started: a SPECIAL clip goes back to its first frame, any
-## other is hidden.
+## Ends what play_clip() started: a fixed part goes back to its first frame, any other
+## clip is hidden.
 func rest_clip(role: AnimClipData.Role) -> void:
     if role in AnimClipData.STATE_ROLES:
         return
     for record in _clips:
-        if record["entry"].role != role:
-            continue
-        record.erase("playing")
-        record["shown"] = false
-        if record["player"]:
-            record["player"].stop()
-        if _role_starts_visible(role):
-            _rest_at_first_frame(record["player"], record["anim_name"])
-            _sync_damaged_door(record)
-        else:
-            _hide_clip(record)
+        if record["entry"].role == role:
+            _rest(record)
+
+
+func _rest(record: Dictionary) -> void:
+    record.erase("playing")
+    record["shown"] = false
+    if record["player"]:
+        record["player"].stop()
+    if _role_starts_visible(record["entry"].role):
+        _rest_at_first_frame(record["player"], record["anim_name"])
+        _sync_damaged_door(record)
+    else:
+        _hide_clip(record)
 
 
 func _on_named_clip_finished(anim_name: StringName, record: Dictionary) -> void:
@@ -1222,6 +1250,8 @@ func _on_named_clip_finished(anim_name: StringName, record: Dictionary) -> void:
     if record.get("playing", "") != String(anim_name):
         return
     record.erase("playing")
+    if _makes_buildings and record["entry"].role == AnimClipData.Role.PRODUCTION:
+        _rest(record)
     clip_finished.emit(record["entry"].role, record["requested"])
 
 
