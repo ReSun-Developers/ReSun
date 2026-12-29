@@ -234,7 +234,7 @@ On `HealthComponent.health_zero`, EntityFactory SHALL free the entity. If the en
 
 ### Requirement: Opening spawn
 
-`EntityFactory.spawn` SHALL accept `placement.opening`. When it is true, the structure SHALL start to unfold before it enters the scene tree, so that no system counts it as complete. The factory SHALL attach a `StructureTransitionComponent` to a building whose art lists a `BUILDUP` clip, and to any other entity only when it is spawned with `opening`. Walls and other structures without a clip SHALL carry none.
+`EntityFactory.spawn` SHALL accept `placement.opening`. When it is true, the structure SHALL start to unfold before it enters the scene tree, so that no system counts it as complete. The factory SHALL attach a `StructureTransitionComponent` to a building whose art lists a `BUILDUP` or `SELL` clip, and to any other entity only when it is spawned with `opening`. Walls and other structures without a clip SHALL carry none.
 
 #### Scenario: Structure with a clip
 - **WHEN** a building with a `BUILDUP` clip is spawned with `opening` true

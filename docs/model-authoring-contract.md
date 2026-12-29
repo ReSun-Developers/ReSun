@@ -117,14 +117,32 @@ than the role, and `speed_scale` changes the speed.
 Animated units always use the team-colour shader, also without a mask, so their material must be opaque and
 follow the rules below. Each clip change blends over about 0.13 seconds.
 
+## Buildup and sell clips
+
+Both are optional entries in **Animations** of the structure's `ArtData`. While one plays, it replaces the
+whole structure, so its model needs every part.
+
+| Role | Shows | Plays |
+| --- | --- | --- |
+| `BUILDUP` | packed to complete | Forward when placed or deployed, backward when undeployed. Also backward when sold, without a `SELL` clip. |
+| `SELL` | complete to gone | Forward when sold. An undeploy never uses it. |
+
+- The first frame of `SELL` and the last frame of `BUILDUP` must match the body.
+- The sale lasts as long as its clip, divided by `speed_scale`. The refund is paid at the end.
+- One GLB can hold both animations. Point `model_path` of both entries at it and set `clip_name` to the
+  name of each animation. An empty `clip_name` plays the first animation of the file, which may be the
+  wrong one.
+- Damaged models are not used for these roles.
+
 ## Buildup shading
 
-In the structure's `ArtData`, select the `BUILDUP` entry in **Animations**. Assign **New BuildupShading**
+In the structure's `ArtData`, select the `BUILDUP` or `SELL` entry in **Animations**. Assign **New BuildupShading**
 to **Buildup Shading**. Clear the field to turn the effect off for this clip. Other roles ignore it.
 
 The default grain stays fixed on the moving parts. Surface detail appears while the structure is grey.
-Colour then fades in linearly from halfway through the clip to 90% complete. Selling or undeploying
-runs the same effect backwards.
+Colour then fades in linearly from halfway through the clip to 90% complete. Undeploying runs the same
+effect backwards, and so does selling, with or without a `SELL` clip: the structure starts in full colour
+and ends grey. For a `SELL` clip the fractions below count from the end of the clip.
 
 | Setting | Default | Effect |
 | --- | --- | --- |

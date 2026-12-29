@@ -3,9 +3,9 @@ class_name StructureTransitionComponent extends Node
 ## The time a structure needs to unfold after a deploy, or to fold up before a
 ## sale or undeploy. Both last as long as the BUILDUP clip of its art. Without a
 ## usable clip a deploy takes `GlobalRules.clipless_deploy_time`, and a sale or
-## undeploy completes at once.
+## undeploy completes at once. A sale prefers the SELL clip and its length.
 ##
-## Attached to structures whose art lists a BUILDUP clip, and to any other
+## Attached to structures whose art lists a BUILDUP or SELL clip, and to any other
 ## structure only when it is deployed. The length is measured from the resource
 ## and counted in logic ticks, so it depends on neither the frame rate nor on
 ## which models have finished loading.
@@ -21,6 +21,8 @@ enum Phase { IDLE, OPENING, CLOSING }
 const COMPONENT_NAME: String = "StructureTransitionComponent"
 
 var phase: Phase = Phase.IDLE
+## The clip that stands in for the structure while `shows_clip()`: SELL or BUILDUP.
+var clip_role: AnimClipData.Role = AnimClipData.Role.BUILDUP
 
 var _art_data: ArtData = null
 var _shows_clip: bool = false
@@ -52,16 +54,25 @@ static func opening_of(entity: Node) -> StructureTransitionComponent:
 
 
 ## Folds `entity` up, then calls `on_closed`: at once when it has no usable clip,
-## else when the clip has played backward. Returns false, and never calls it,
-## while another transition runs.
-static func fold_up(entity: Node, on_closed: Callable) -> bool:
+## else when the clip has played. That is the BUILDUP clip backward or, for a sale
+## of a structure that has a usable one, the SELL clip forward. Returns false, and
+## never calls `on_closed`, while another transition runs.
+static func fold_up(entity: Node, on_closed: Callable, for_sale: bool = false) -> bool:
     if is_active_on(entity):
         return false
     var transition := of(entity)
-    var ticks := transition._clip_ticks() if transition else 0
+    var role := AnimClipData.Role.BUILDUP
+    var ticks := 0
+    if transition and for_sale:
+        role = AnimClipData.Role.SELL
+        ticks = transition._clip_ticks(role)
+    if transition and ticks == 0:
+        role = AnimClipData.Role.BUILDUP
+        ticks = transition._clip_ticks(role)
     if ticks == 0:
         on_closed.call()
         return true
+    transition.clip_role = role
     transition._shows_clip = true
     transition.closed.connect(on_closed, CONNECT_ONE_SHOT)
     transition._begin(Phase.CLOSING, ticks)
@@ -75,7 +86,7 @@ func configure(data: EntityData) -> void:
 ## Must run before the entity enters the tree, so that no system counts it as
 ## complete. `EntityFactory.spawn` does this for the `opening` placement key.
 func begin_opening() -> void:
-    var ticks := _clip_ticks()
+    var ticks := _clip_ticks(AnimClipData.Role.BUILDUP)
     _shows_clip = ticks > 0
     _begin(
         Phase.OPENING,
@@ -83,10 +94,15 @@ func begin_opening() -> void:
     )
 
 
-## True while the BUILDUP clip stands in for the structure. A deploy without a
+## True while a clip stands in for the structure. A deploy without a
 ## clip shows the structure itself.
 func shows_clip() -> bool:
     return phase != Phase.IDLE and _shows_clip
+
+
+## Only the BUILDUP clip is reversed to fold up; a SELL clip shows the sale as it is.
+func plays_backward() -> bool:
+    return phase == Phase.CLOSING and clip_role == AnimClipData.Role.BUILDUP
 
 
 ## Share of the transition that has passed, 0 to 1.
@@ -94,11 +110,11 @@ func progress() -> float:
     return float(_elapsed) / float(_duration)
 
 
-## Length of the BUILDUP clip in whole ticks, or 0 without a usable one.
-func _clip_ticks() -> int:
+## Length of the clip of `role` in whole ticks, or 0 without a usable one.
+func _clip_ticks(role: AnimClipData.Role) -> int:
     if _art_data == null:
         return 0
-    var clip := _art_data.first_clip(AnimClipData.Role.BUILDUP)
+    var clip := _art_data.first_clip(role)
     var seconds := ArtComponent.clip_seconds(_art_data, clip) if clip else 0.0
     return _to_ticks(seconds) if seconds > 0.0 else 0
 

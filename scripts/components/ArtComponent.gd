@@ -63,7 +63,7 @@ var _stats: StatsComponent = null
 var _is_damaged: bool = false
 var _power_online: bool = true
 var _buildup_requested: bool = false
-## Record of the BUILDUP clip while it is shown in place of the whole structure,
+## Record of the BUILDUP or SELL clip while it is shown in place of the whole structure,
 ## or {} while the structure shows itself.
 var _cover: Dictionary = {}
 var _transition: StructureTransitionComponent = null
@@ -717,11 +717,12 @@ func _build_clips() -> void:
             continue
         record["anim_name"] = _configure_player(record.get("player"), entry)
         if (
-            entry.role == AnimClipData.Role.BUILDUP
+            entry.role in AnimClipData.SHADED_ROLES
             and entry.buildup_shading != null
             and not record["anim_name"].is_empty()
         ):
-            entry.buildup_shading.apply(record["node"], record["player"])
+            var is_sale := entry.role == AnimClipData.Role.SELL
+            entry.buildup_shading.apply(record["node"], record["player"], is_sale)
         if entry.has_damaged_model():
             var damaged := _instantiate_clip(entry, entry.damaged_model_path)
             if not damaged.is_empty():
@@ -1141,7 +1142,7 @@ func _finish_buildup() -> void:
     buildup_finished.emit()
 
 
-## True while the BUILDUP clip stands in for the structure.
+## True while the BUILDUP or SELL clip stands in for the structure.
 func is_building_up() -> bool:
     return not _cover.is_empty()
 
@@ -1334,8 +1335,9 @@ func _is_closing() -> bool:
     return _transition != null and _transition.phase == StructureTransitionComponent.Phase.CLOSING
 
 
-## Shows the BUILDUP clip while the structure unfolds or folds up. Starts at the
-## elapsed share of the transition, because the models may finish loading late.
+## Shows the clip of the transition while the structure unfolds or folds up: BUILDUP,
+## or SELL for a sale. Starts at the elapsed share of the transition, because the
+## models may finish loading late.
 func _sync_transition() -> void:
     if _transition == null or not _clips_built:
         return
@@ -1344,21 +1346,23 @@ func _sync_transition() -> void:
         if not _buildup_requested and not _cover.is_empty():
             _cover_with({})
         return
-    var record := _first_role(AnimClipData.Role.BUILDUP)
+    var record := _first_role(_transition.clip_role)
     var player: AnimationPlayer = record.get("player")
     if player == null:
         return
-    # A sale can interrupt the placement buildup, which plays the same clip. Its
-    # end must not show the structure again.
+    # A sale can interrupt the placement buildup. Its end must not show the
+    # structure again.
     _buildup_requested = false
-    if player.animation_finished.is_connected(_on_buildup_finished):
-        player.animation_finished.disconnect(_on_buildup_finished)
+    var buildup: AnimationPlayer = _first_role(AnimClipData.Role.BUILDUP).get("player")
+    if buildup and buildup.animation_finished.is_connected(_on_buildup_finished):
+        buildup.animation_finished.disconnect(_on_buildup_finished)
+        buildup.stop()
     player.stop()
     _cover_with(record)
     var anim_name: String = record.get("anim_name", "")
     var length := player.get_animation(anim_name).length
     var position := _transition.progress() * length
-    if _is_closing():
+    if _transition.plays_backward():
         player.play_backwards(anim_name)
         position = length - position
     else:

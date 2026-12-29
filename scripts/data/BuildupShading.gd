@@ -1,24 +1,26 @@
 class_name BuildupShading extends Resource
 
-## Optional surface treatment for one BUILDUP clip. The same settings can be
+## Optional surface treatment for one BUILDUP or SELL clip. The same settings can be
 ## shared by many clips. Each player drives only its own materials.
 
 ## Strength of the grey grain. Zero gives a smooth surface.
 @export_range(0.0, 1.0) var noise_strength: float = 0.28
 ## Grain width in texture space. Doubling this doubles the width of each fleck.
 @export_range(0.1, 16.0, 0.1) var grain_size: float = 2.0
-## Fraction of the clip where colour starts to appear.
+## Fraction of the clip where colour starts to appear. A SELL clip runs the effect
+## backward, so there both fractions count from its end.
 @export_range(0.0, 1.0) var color_start: float = 0.5
 ## Fraction where the original material is fully visible.
 @export_range(0.0, 1.0) var color_end: float = 0.9
 
 
 ## Update only when the mixer applies a pose, including a seek after a late load.
-func apply(root: Node3D, player: AnimationPlayer) -> void:
+## With `reversed` the clip starts in full colour and ends grey.
+func apply(root: Node3D, player: AnimationPlayer, reversed: bool = false) -> void:
     var materials: Dictionary[Material, ShaderMaterial] = {}
     _apply_to_tree(root, materials)
     if not materials.is_empty():
-        player.mixer_applied.connect(_sync_progress.bind(player, materials.values()))
+        player.mixer_applied.connect(_sync_progress.bind(player, materials.values(), reversed))
 
 
 func _apply_to_tree(root: Node, materials: Dictionary[Material, ShaderMaterial]) -> void:
@@ -39,9 +41,13 @@ func _apply_to_tree(root: Node, materials: Dictionary[Material, ShaderMaterial])
         _apply_to_tree(child, materials)
 
 
-func _sync_progress(player: AnimationPlayer, materials: Array[ShaderMaterial]) -> void:
+func _sync_progress(
+    player: AnimationPlayer, materials: Array[ShaderMaterial], reversed: bool
+) -> void:
     if player.assigned_animation.is_empty() or player.current_animation_length <= 0.0:
         return
     var progress: float = player.current_animation_position / player.current_animation_length
+    if reversed:
+        progress = 1.0 - progress
     for material: ShaderMaterial in materials:
         material.set_shader_parameter("buildup_progress", clampf(progress, 0.0, 1.0))

@@ -764,7 +764,7 @@ func _get_camera_3d() -> Camera3D:
     return root.find_child("Camera3D", true, false) as Camera3D
 
 
-## Sells a building. One with a BUILDUP clip folds up first and stays a normal,
+## Sells a building. One with a SELL or BUILDUP clip folds up first and stays a normal,
 ## destructible structure until then; the sale commits when it is folded up. As long
 ## as it has upgrades, each sale takes out and refunds the newest one instead.
 ## Returns false when the sale is refused.
@@ -788,7 +788,9 @@ func sell_building(building_node: Node3D) -> bool:
             return false
         _refund(owner_id, host.remove_last())
         return true
-    return StructureTransitionComponent.fold_up(building_node, _commit_sale.bind(building_node))
+    return StructureTransitionComponent.fold_up(
+        building_node, _commit_sale.bind(building_node), true
+    )
 
 
 ## Pays the rules-configurable share of the cost back to `owner_id`.

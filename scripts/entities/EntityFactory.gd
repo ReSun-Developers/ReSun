@@ -829,7 +829,10 @@ func _add_deploy_component(entity: Node3D, data: EntityData) -> void:
 func _add_structure_transition_component(entity: Node3D, data: EntityData) -> void:
     if data.entity_type != EntityData.EntityType.BUILDING or data.art_data == null:
         return
-    if data.art_data.first_clip(AnimClipData.Role.BUILDUP):
+    if (
+        data.art_data.first_clip(AnimClipData.Role.BUILDUP)
+        or data.art_data.first_clip(AnimClipData.Role.SELL)
+    ):
         _attach_structure_transition(entity)
 
 

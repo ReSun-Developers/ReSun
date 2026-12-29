@@ -176,7 +176,7 @@ A dock host SHALL be closed from the moment its building starts to fold up for a
 - **THEN** it does not go there, and its delivery retry picks the nearest open refinery
 
 #### Scenario: Sold without a clip
-- **WHEN** a refinery without a `BUILDUP` clip is sold
+- **WHEN** a refinery without a `BUILDUP` or `SELL` clip is sold
 - **THEN** its host is open until the sale, which commits at once, and its harvester is released when the building is gone
 
 #### Scenario: Switched off in power mode

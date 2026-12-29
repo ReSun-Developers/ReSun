@@ -63,7 +63,7 @@ When `ArtData.new_theater` is true and the active theater id is non-empty, every
 
 ### Requirement: Per-animation power gating
 
-On `PowerComponent.power_state_changed(false)`, `ArtComponent` SHALL pause every clip whose entry has `requires_power = true`, regardless of role except a playing `BUILDUP` clip and the `GATE`, `PRE_PRODUCTION`, `CHARGE` and `FILL` clips, and SHALL leave clips with `requires_power = false` playing. On `power_state_changed(true)`, paused `ACTIVE` clips SHALL resume from their preserved playhead; paused one-shot clips SHALL NOT auto-resume and SHALL wait for their next trigger. A `BUILDUP` clip SHALL keep playing, because it stands in for the hidden structure. Clips whose entity has no `PowerComponent` SHALL play unaffected.
+On `PowerComponent.power_state_changed(false)`, `ArtComponent` SHALL pause every clip whose entry has `requires_power = true`, regardless of role except a playing `BUILDUP` or `SELL` clip and the `GATE`, `PRE_PRODUCTION`, `CHARGE` and `FILL` clips, and SHALL leave clips with `requires_power = false` playing. On `power_state_changed(true)`, paused `ACTIVE` clips SHALL resume from their preserved playhead; paused one-shot clips SHALL NOT auto-resume and SHALL wait for their next trigger. A `BUILDUP` or `SELL` clip SHALL keep playing, because it stands in for the hidden structure. Clips whose entity has no `PowerComponent` SHALL play unaffected.
 
 #### Scenario: Power-required clip pauses
 - **WHEN** a structure whose `ActiveAnimData` has `requires_power = true` goes offline
@@ -115,7 +115,7 @@ On `PowerComponent.power_state_changed(false)`, `ArtComponent` SHALL pause every
 
 ### Requirement: One-shot lifecycle clips
 
-`ArtComponent` SHALL play role-tagged one-shot clips from sibling signals: a `DOOR` clip plays forward on the factory exit-started trigger and backward on the exit-completed trigger, holding its first frame while idle; a `PRODUCTION` clip plays while a factory is producing/exiting; a `BUILDUP` clip plays once when a building is placed, with the base model, its turrets and all other clips hidden until it finishes and revealed when it completes. A health or power change during buildup SHALL NOT show the base model or another clip early. On placement the clip SHALL be only a visual: the building is usable from the moment it is placed. A building without a `BUILDUP` clip SHALL just appear, without a warning. A clip whose `speed_scale` is 0 or less SHALL NOT hide the building, because it would never finish. Buildup SHALL NOT play for map-load starting bases. A deploy, undeploy or sale plays the same clip as a structure transition.
+`ArtComponent` SHALL play role-tagged one-shot clips from sibling signals: a `DOOR` clip plays forward on the factory exit-started trigger and backward on the exit-completed trigger, holding its first frame while idle; a `PRODUCTION` clip plays while a factory is producing/exiting; a `BUILDUP` clip plays once when a building is placed, with the base model, its turrets and all other clips hidden until it finishes and revealed when it completes. A health or power change during buildup SHALL NOT show the base model or another clip early. On placement the clip SHALL be only a visual: the building is usable from the moment it is placed. A building without a `BUILDUP` clip SHALL just appear, without a warning. A clip whose `speed_scale` is 0 or less SHALL NOT hide the building, because it would never finish. Buildup SHALL NOT play for map-load starting bases. A deploy, undeploy or sale plays its clip as a structure transition. A `SELL` clip SHALL be hidden at all other times.
 
 #### Scenario: Door opens then closes
 - **WHEN** a factory begins a unit exit and later reports the exit completed
@@ -191,14 +191,14 @@ While a structure is offline, `ArtComponent` SHALL turn off every `Light3D` and 
 
 ### Requirement: Structure transition clip
 
-`ArtComponent` SHALL show the `BUILDUP` clip in place of the base model, its turrets and all other clips during a structure transition: forward while the structure unfolds, backward while it folds up. The clip SHALL play at its own `speed_scale`, because the transition lasts as long as the clip. A model that finishes loading during the transition SHALL start the clip at the elapsed share. When the structure is unfolded, the base model and the other clips SHALL appear. When it is folded up, the base model SHALL NOT appear again. If the structure has no usable `BUILDUP` clip, the base model, its turrets and the other clips SHALL stay visible while it unfolds.
+`ArtComponent` SHALL show the `BUILDUP` clip in place of the base model, its turrets and all other clips during a structure transition: forward while the structure unfolds, backward while it folds up. A sale of a structure with a usable `SELL` clip SHALL show that clip instead, forward. The clip SHALL play at its own `speed_scale`, because the transition lasts as long as the clip. A model that finishes loading during the transition SHALL start the clip at the elapsed share. When the structure is unfolded, the base model and the other clips SHALL appear. When it is folded up, the base model SHALL NOT appear again. If the structure has no usable `BUILDUP` clip, the base model, its turrets and the other clips SHALL stay visible while it unfolds.
 
 #### Scenario: Unfold
 - **WHEN** a structure with a 2 s `BUILDUP` clip is deployed
 - **THEN** the clip is at its middle after 1 s, and the base model appears after 2 s
 
 #### Scenario: Fold up
-- **WHEN** the structure is sold
+- **WHEN** the structure is undeployed, or sold without a `SELL` clip
 - **THEN** the clip plays from its last frame to its first, and the base model does not appear again
 
 #### Scenario: Late model
@@ -206,12 +206,20 @@ While a structure is offline, `ArtComponent` SHALL turn off every `Light3D` and 
 - **THEN** the clip starts at three quarters
 
 #### Scenario: Sale during the buildup
-- **WHEN** a structure is sold while its `BUILDUP` clip plays
+- **WHEN** a structure without a `SELL` clip is sold while its `BUILDUP` clip plays
 - **THEN** the clip plays backward from its last frame for its full length, and the base model does not appear when it ends
 
 #### Scenario: Deploy without a clip
 - **WHEN** a structure without a `BUILDUP` clip is deployed
 - **THEN** it shows its normal look from the first frame
+
+#### Scenario: Sale with a SELL clip
+- **WHEN** a structure with a `BUILDUP` and a `SELL` clip is sold, at rest or while its buildup plays
+- **THEN** the `SELL` clip plays from its first frame to its last, and the base model does not appear again
+
+#### Scenario: Both animations in one model
+- **WHEN** a `BUILDUP` and a `SELL` entry name the same model and different animations
+- **THEN** each entry plays its own animation
 
 ### Requirement: Clips played by name
 
@@ -294,7 +302,7 @@ The damaged model of a `DOOR` or `UNDER_DOOR` clip SHALL always be at the same s
 
 ### Requirement: Optional buildup shading
 
-`ArtComponent` SHALL apply `AnimClipData.buildup_shading` only to a `BUILDUP` clip with that resource assigned. On supported opaque surfaces, the effect SHALL use the player's normalized animation position to reveal surface detail over grey grain and blend in the authored material, including the current team colour and power state. The settings SHALL control grain size, noise strength and the start and end of the colour blend. Each player SHALL control its own progress.
+`ArtComponent` SHALL apply `AnimClipData.buildup_shading` only to a `BUILDUP` or `SELL` clip with that resource assigned. On a `SELL` clip the effect SHALL run in reverse, from full colour to grey. On supported opaque surfaces, the effect SHALL use the player's normalized animation position to reveal surface detail over grey grain and blend in the authored material, including the current team colour and power state. The settings SHALL control grain size, noise strength and the start and end of the colour blend. Each player SHALL control its own progress.
 
 #### Scenario: Default settings on an enabled clip
 - **WHEN** a buildup with a new `BuildupShading` resource plays forward
@@ -307,3 +315,7 @@ The damaged model of a `DOOR` or `UNDER_DOOR` clip SHALL always be at the same s
 #### Scenario: Unconfigured buildup or another role
 - **WHEN** a buildup has no shading resource or the clip has another role
 - **THEN** the clip retains its normal materials
+
+#### Scenario: Shaded SELL clip
+- **WHEN** a `SELL` clip with a new `BuildupShading` resource plays
+- **THEN** its first tenth shows the full material, colour fades out from 10% to 50%, and it ends grey

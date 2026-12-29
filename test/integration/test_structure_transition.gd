@@ -13,6 +13,8 @@ const BODY := "res://__transition_body__.tscn"
 const CLIP := "res://__transition_clip__.tscn"
 const CLIP_SECONDS := 2.0
 const TICKS := 60
+const SELL_SECONDS := 3.0
+const SELL_TICKS := 90
 const CLIPLESS_TICKS := 15
 const ORIGIN := Vector2i(40, 40)
 const COST := 2500
@@ -1134,4 +1136,273 @@ func _check_folding_up_under_fog(eye: Vector2i, radius: int) -> void:
     BoundsSystem.right_inset = saved[3]
     BoundsSystem.top_inset = saved[4]
     BoundsSystem.bottom_inset = saved[5]
+    _teardown()
+
+
+# --- Own clip for the sale ---------------------------------------------------
+
+
+## Gives the art a SELL clip in the same model file as the BUILDUP clip. It lasts 3 s
+## and moves the mesh from 20 to 29, so the height also tells which clip runs.
+func _setup_sell_clip(with_buildup := true) -> void:
+    _setup()
+    var root := (BatchLoader._cache[CLIP] as PackedScene).instantiate()
+    var animation := Animation.new()
+    animation.length = SELL_SECONDS
+    var track := animation.add_track(Animation.TYPE_POSITION_3D)
+    animation.track_set_path(track, NodePath("Unfolding"))
+    animation.position_track_insert_key(track, 0.0, Vector3(0, 20, 0))
+    animation.position_track_insert_key(track, SELL_SECONDS, Vector3(0, 29, 0))
+    _clip_player(root).get_animation_library("").add_animation("demolish", animation)
+    var scene := PackedScene.new()
+    scene.pack(root)
+    root.free()
+    BatchLoader._cache[CLIP] = scene
+    var art: ArtData = _ef.get_entity_data(YARD).art_data
+    art.animations[0].clip_name = "unfold"
+    var sell := AnimClipData.new()
+    sell.role = AnimClipData.Role.SELL
+    sell.model_path = CLIP
+    sell.clip_name = "demolish"
+    if with_buildup:
+        art.animations.append(sell)
+    else:
+        art.animations = [sell]
+
+
+func _sell_entry() -> AnimClipData:
+    return _ef.get_entity_data(YARD).art_data.first_clip(AnimClipData.Role.SELL)
+
+
+## The player of the one clip on display, or null when there is none.
+func _cover_player(yard: Node3D) -> AnimationPlayer:
+    var found: Array[AnimationPlayer] = []
+    for player: AnimationPlayer in yard.find_children("*", "AnimationPlayer", true, false):
+        if (player.get_parent() as Node3D).is_visible_in_tree():
+            found.append(player)
+    TestHelper.assert_true(found.size() <= 1, "at most one clip shows at a time")
+    return found[0] if found.size() == 1 else null
+
+
+func _assert_cover(yard: Node3D, height: float, msg: String) -> void:
+    var player := _cover_player(yard)
+    TestHelper.assert_true(player != null, "%s: a clip shows" % msg)
+    if player:
+        var got := (player.get_node("../Unfolding") as Node3D).position.y
+        TestHelper.assert_true(absf(got - height) < 0.01, "%s: at %s, not %s" % [msg, height, got])
+    TestHelper.assert_true(not _shown(yard, "Body"), "%s: in place of the body" % msg)
+
+
+## Checks that a running sale commits on tick `ticks` and not before.
+func _assert_sale_takes(ticks: int, msg: String) -> void:
+    _tick(ticks - 1)
+    TestHelper.assert_eq(_balance(), 0, "%s: no refund before the end" % msg)
+    TestHelper.assert_eq(_tech(), 1, "%s: it still counts" % msg)
+    _tick(1)
+    TestHelper.assert_eq(_balance(), REFUND, "%s: then the refund" % msg)
+    TestHelper.assert_eq(_tech(), 0, "%s: and the tech goes" % msg)
+
+
+func test_sale_plays_its_own_clip_forward() -> void:
+    _setup_sell_clip()
+    var yard := _spawn_yard()
+    TestHelper.assert_true(_cover_player(yard) == null, "no clip shows at rest")
+    TestHelper.assert_true(_shown(yard, "Body"), "but the body")
+    TestHelper.assert_true(_bm.sell_building(yard), "the sale is accepted")
+    _assert_cover(yard, 20.0, "from the first frame")
+    var player := _cover_player(yard)
+    if player:
+        player.advance(1.0)
+        _assert_cover(yard, 23.0, "after 1 s")
+        player.advance(10.0)
+        _assert_cover(yard, 29.0, "until the commit")
+    TestHelper.assert_true(not _bm.sell_building(yard), "a second sale is refused")
+    TestHelper.assert_true(not _deploy(yard).execute_undeploy(yard), "so is an undeploy")
+    _assert_sale_takes(SELL_TICKS, "sale")
+    TestHelper.assert_true(yard.is_queued_for_deletion(), "the yard leaves the world")
+    TestHelper.assert_true(not _shown(yard, "Body"), "without a flash of the body")
+    _teardown()
+
+
+## The lights and fans of a yard are ACTIVE clips, its crane is a PRODUCTION clip.
+func test_nothing_else_shows_through_the_sell_clip() -> void:
+    _setup_sell_clip()
+    var paths := _add_clips(
+        _ef.get_entity_data(YARD).art_data,
+        {"Fans": AnimClipData.Role.ACTIVE, "Crane": AnimClipData.Role.PRODUCTION}
+    )
+    var yard := _spawn_yard()
+    var art := yard.get_node("ArtComponent") as ArtComponent
+    TestHelper.assert_true(art.play_clip(AnimClipData.Role.PRODUCTION, "", true), "the crane works")
+    TestHelper.assert_true(_shown(yard, "Fans"), "the fans show before the sale")
+    TestHelper.assert_true(_shown(yard, "Crane"), "and so does the crane")
+    _bm.sell_building(yard)
+    var power := yard.get_node("PowerComponent") as PowerComponent
+    var changes: Dictionary[String, Callable] = {
+        "at the start": func() -> void: pass,
+        "when damaged": func() -> void: _health(yard).take_damage(_health(yard).max_health * 3 / 4),
+        "in a blackout": power.set_online.bind(false),
+        "with power again": power.set_online.bind(true),
+    }
+    for moment: String in changes:
+        changes[moment].call()
+        # Also checks that no second clip shows.
+        var player := _cover_player(yard)
+        TestHelper.assert_true(player != null and player.is_playing(), "%s: it plays" % moment)
+        TestHelper.assert_true(not _shown(yard, "Fans"), "%s: no fans" % moment)
+        TestHelper.assert_true(not _shown(yard, "Crane"), "%s: no crane" % moment)
+        TestHelper.assert_true(not _shown(yard, "Body"), "%s: no body" % moment)
+    _assert_sale_takes(SELL_TICKS, "after all that")
+    for path: String in paths:
+        BatchLoader._cache.erase(path)
+    _teardown()
+
+
+func test_destroyed_during_the_sell_clip_pays_nothing() -> void:
+    _setup_sell_clip()
+    var yard := _spawn_yard()
+    _bm.sell_building(yard)
+    _tick(SELL_TICKS - 1)
+    _health(yard).take_damage(5000)
+    TestHelper.assert_true(yard.is_queued_for_deletion(), "it can be destroyed until the end")
+    _tick(SELL_TICKS)
+    TestHelper.assert_eq(_balance(), 0, "and pays no refund then")
+    _teardown()
+
+
+func test_undeploy_ignores_the_sell_clip() -> void:
+    _setup_sell_clip()
+    var yard := _spawn_yard()
+    var closed: Array[bool] = []
+    StructureTransitionComponent.of(yard).closed.connect(func() -> void: closed.append(true))
+    TestHelper.assert_true(_deploy(yard).execute_undeploy(yard), "it packs up")
+    _assert_cover(yard, 10.0, "from the complete pose")
+    var player := _cover_player(yard)
+    if player:
+        player.advance(1.5)
+        _assert_cover(yard, 2.5, "backward")
+    _tick(TICKS - 1)
+    TestHelper.assert_eq(closed.size(), 0, "not folded up yet")
+    _tick(1)
+    TestHelper.assert_eq(closed.size(), 1, "after the length of the BUILDUP clip")
+    _swap_yard(yard)
+    TestHelper.assert_eq(_spawned(MCV).size(), 1, "an MCV takes its place")
+    _teardown()
+
+
+func test_deployed_yard_with_a_sell_clip() -> void:
+    _setup_sell_clip()
+    var yard := _deploy_yard()
+    _assert_cover(yard, 0.0, "it unfolds with the BUILDUP clip")
+    _tick(TICKS - 1)
+    TestHelper.assert_eq(_tech(), 0, "for its length")
+    _tick(1)
+    TestHelper.assert_eq(_tech(), 1, "then it is usable")
+    TestHelper.assert_true(_shown(yard, "Body"), "and shows its body")
+    _bm.sell_building(yard)
+    _assert_cover(yard, 20.0, "the sale uses the SELL clip")
+    _assert_sale_takes(SELL_TICKS, "deployed yard")
+    _teardown()
+
+
+func test_sell_clip_takes_over_from_the_placement_buildup() -> void:
+    _setup_sell_clip()
+    var yard := _place_yard()
+    var buildup := _cover_player(yard)
+    TestHelper.assert_true(buildup != null, "the buildup plays")
+    if buildup:
+        buildup.advance(0.5)
+        _assert_cover(yard, 2.5, "the buildup")
+        TestHelper.assert_true(_bm.sell_building(yard), "it can be sold meanwhile")
+        _assert_cover(yard, 20.0, "the sale")
+        buildup.advance(CLIP_SECONDS + 0.5)
+        _assert_cover(yard, 20.0, "past the end of the buildup")
+        _assert_sale_takes(SELL_TICKS, "interrupted buildup")
+    _teardown()
+
+
+func test_structure_with_only_a_sell_clip() -> void:
+    _setup_sell_clip(false)
+    var yard := _place_yard()
+    TestHelper.assert_true(_shown(yard, "Body"), "a placed yard just appears")
+    _bm.sell_building(yard)
+    _assert_cover(yard, 20.0, "its sale has the clip")
+    _assert_sale_takes(SELL_TICKS, "only a SELL clip")
+    _teardown()
+
+    _setup_sell_clip(false)
+    yard = _spawn_yard()
+    TestHelper.assert_true(_deploy(yard).execute_undeploy(yard), "it packs up")
+    TestHelper.assert_true(_cover_player(yard) == null, "without a clip")
+    _swap_yard(yard)
+    TestHelper.assert_eq(_spawned(MCV).size(), 1, "and at once")
+    _teardown()
+
+    _setup_sell_clip(false)
+    yard = _deploy_yard()
+    TestHelper.assert_true(_shown(yard, "Body"), "a deployed yard stands there at once")
+    _tick(CLIPLESS_TICKS - 1)
+    TestHelper.assert_eq(_tech(), 0, "but takes the time of one without a clip")
+    _tick(1)
+    TestHelper.assert_eq(_tech(), 1, "to be usable")
+    _teardown()
+
+
+func test_unusable_sell_clip_counts_as_none() -> void:
+    for problem: String in ["missing file", "no such animation", "speed 0"]:
+        for with_buildup: bool in [true, false]:
+            var msg := "%s, BUILDUP clip %s" % [problem, with_buildup]
+            _setup_sell_clip(with_buildup)
+            match problem:
+                "missing file":
+                    _sell_entry().model_path = "res://__no_such_sell_clip__.tscn"
+                "no such animation":
+                    _sell_entry().clip_name = "typo"
+                "speed 0":
+                    _sell_entry().speed_scale = 0.0
+            var yard := _spawn_yard()
+            TestHelper.assert_true(_bm.sell_building(yard), "%s: it is sold" % msg)
+            if with_buildup:
+                _assert_cover(yard, 10.0, msg)
+                _assert_sale_takes(TICKS, msg)
+            else:
+                TestHelper.assert_eq(_balance(), REFUND, "%s: at once" % msg)
+            _teardown()
+
+
+func test_sell_clip_has_its_own_speed() -> void:
+    _setup_sell_clip()
+    _sell_entry().speed_scale = 2.0
+    var yard := _spawn_yard()
+    _bm.sell_building(yard)
+    _assert_sale_takes(45, "3 s at double speed")
+    _teardown()
+
+
+func test_model_that_loads_late_joins_the_sell_clip() -> void:
+    _setup_sell_clip()
+    var body: PackedScene = BatchLoader._cache[BODY]
+    BatchLoader._cache.erase(BODY)
+    BatchLoader._in_flight[BODY] = true
+    var yard := _spawn_yard()
+    TestHelper.assert_true(_bm.sell_building(yard), "it is sold before its model is there")
+    TestHelper.assert_true(_cover_player(yard) == null, "nothing is loaded yet")
+    _tick(30)
+    BatchLoader._in_flight.erase(BODY)
+    BatchLoader._cache[BODY] = body
+    (yard.get_node("ArtComponent") as ArtComponent)._on_batch_model_loaded(BODY)
+    _assert_cover(yard, 23.0, "at 30 of 90 ticks")
+    _assert_sale_takes(SELL_TICKS - 30, "late model")
+    _teardown()
+
+
+func test_model_of_the_sell_clip_is_loaded_ahead() -> void:
+    _setup_sell_clip()
+    _sell_entry().model_path = "res://__sell_model__.tscn"
+    var art: ArtData = _ef.get_entity_data(YARD).art_data
+    TestHelper.assert_eq(
+        EntityModels.of_art(art, EntityData.EntityType.BUILDING),
+        [BODY, CLIP, "res://__sell_model__.tscn"] as Array[String],
+        "the list of models has it"
+    )
     _teardown()
