@@ -507,6 +507,25 @@ func test_crane_hides_while_the_yard_unfolds_and_folds_up() -> void:
     _teardown()
 
 
+## A yard placed with build mode counts as a factory while its buildup still plays.
+func test_crane_stays_at_rest_while_a_placed_yard_unfolds() -> void:
+    _setup()
+    _data(YARD).art_data.animations.append(_clip(AnimClipData.Role.BUILDUP, UNFOLD))
+    var yard := _spawn_yard()
+    _art(yard).play_buildup()
+    var unfolding := yard.find_child("Unfolding", true, false).get_parent()
+    var buildup: AnimationPlayer = unfolding.find_children("*", "AnimationPlayer", true, false)[0]
+    buildup.advance(SECONDS / 2.0)
+    TestHelper.assert_true(_art(yard).is_building_up(), "the yard still unfolds")
+    _place()
+    TestHelper.assert_true(not _crane(yard).is_visible_in_tree(), "no crane in the buildup")
+    buildup.advance(SECONDS)
+    _assert_rests(yard, "complete")
+    _place()
+    TestHelper.assert_true(_works(yard), "the next building moves it")
+    _teardown()
+
+
 func test_crane_that_loads_late() -> void:
     _setup()
     var crane: PackedScene = BatchLoader._cache[CRANE]

@@ -1012,8 +1012,11 @@ func _on_exit_completed() -> void:
 
 
 ## The crane of a construction yard works once. It finishes that first when the next building
-## is placed meanwhile.
+## is placed meanwhile. A yard that still unfolds leaves it at rest, or it would appear in
+## the middle of its work.
 func _on_building_delivered() -> void:
+    if is_building_up():
+        return
     for record in _clips:
         if record["entry"].role == AnimClipData.Role.PRODUCTION and record.has("playing"):
             return

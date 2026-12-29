@@ -208,7 +208,8 @@ while it plays, so it needs a crane of its own, which ends in the rest pose.
 A yard can have several `PRODUCTION` entries, such as a light in the hall next to the crane. They start together,
 each with its own length, and the next building only starts them when all are at rest. A light needs no mesh: a
 `.tscn` with a `Node3D` as root, an `OmniLight3D` and an `AnimationPlayer` for its `light_energy` will do. Give it
-energy 0 in the first and last frame. The engine caps its range at 8 world units.
+energy 0 in the first and last frame. The engine caps its range at 8 world units. A glow on a mesh next to it must
+be invisible in both frames as well, because the scene stays in view at rest.
 
 On other factories a `PRODUCTION` clip is hidden, except while a unit leaves.
 
