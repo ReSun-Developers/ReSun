@@ -63,7 +63,7 @@ var _stats: StatsComponent = null
 var _is_damaged: bool = false
 var _power_online: bool = true
 var _buildup_requested: bool = false
-## Record of the BUILDUP clip while it is shown in place of the whole structure,
+## Record of the BUILDUP or SELL clip while it is shown in place of the whole structure,
 ## or {} while the structure shows itself.
 var _cover: Dictionary = {}
 var _transition: StructureTransitionComponent = null

@@ -1224,6 +1224,40 @@ func test_sale_plays_its_own_clip_forward() -> void:
     _teardown()
 
 
+## The lights and fans of a yard are ACTIVE clips, its crane is a PRODUCTION clip.
+func test_nothing_else_shows_through_the_sell_clip() -> void:
+    _setup_sell_clip()
+    var paths := _add_clips(
+        _ef.get_entity_data(YARD).art_data,
+        {"Fans": AnimClipData.Role.ACTIVE, "Crane": AnimClipData.Role.PRODUCTION}
+    )
+    var yard := _spawn_yard()
+    var art := yard.get_node("ArtComponent") as ArtComponent
+    TestHelper.assert_true(art.play_clip(AnimClipData.Role.PRODUCTION, "", true), "the crane works")
+    TestHelper.assert_true(_shown(yard, "Fans"), "the fans show before the sale")
+    TestHelper.assert_true(_shown(yard, "Crane"), "and so does the crane")
+    _bm.sell_building(yard)
+    var power := yard.get_node("PowerComponent") as PowerComponent
+    var changes: Dictionary[String, Callable] = {
+        "at the start": func() -> void: pass,
+        "when damaged": func() -> void: _health(yard).take_damage(_health(yard).max_health * 3 / 4),
+        "in a blackout": power.set_online.bind(false),
+        "with power again": power.set_online.bind(true),
+    }
+    for moment: String in changes:
+        changes[moment].call()
+        # Also checks that no second clip shows.
+        var player := _cover_player(yard)
+        TestHelper.assert_true(player != null and player.is_playing(), "%s: it plays" % moment)
+        TestHelper.assert_true(not _shown(yard, "Fans"), "%s: no fans" % moment)
+        TestHelper.assert_true(not _shown(yard, "Crane"), "%s: no crane" % moment)
+        TestHelper.assert_true(not _shown(yard, "Body"), "%s: no body" % moment)
+    _assert_sale_takes(SELL_TICKS, "after all that")
+    for path: String in paths:
+        BatchLoader._cache.erase(path)
+    _teardown()
+
+
 func test_destroyed_during_the_sell_clip_pays_nothing() -> void:
     _setup_sell_clip()
     var yard := _spawn_yard()

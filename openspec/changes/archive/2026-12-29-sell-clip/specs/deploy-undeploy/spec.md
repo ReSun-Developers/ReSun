@@ -48,7 +48,7 @@ In both directions the structure SHALL hold its fire, SHALL release no produced 
 - **THEN** the yard stands there in its normal look, and gives tech, power, radar and production after 15 ticks
 
 #### Scenario: Undeploy and sale without a clip
-- **WHEN** a structure without a `BUILDUP` clip is undeployed or sold
+- **WHEN** a structure without a `BUILDUP` clip is undeployed, or one that has no `SELL` clip either is sold
 - **THEN** the action takes effect at once
 
 #### Scenario: Clip that cannot play

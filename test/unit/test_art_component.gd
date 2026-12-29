@@ -766,6 +766,13 @@ func test_buildup_shading_follows_each_player_in_both_directions() -> void:
     BatchLoader._cache.erase(path)
 
 
+## Art files store the number of a role, so a known one must never get another.
+func test_role_numbers_in_art_files_keep_their_meaning() -> void:
+    var numbers := {"ACTIVE": 0, "PRODUCTION": 3, "BUILDUP": 5, "GATE": 10, "FILL": 15, "SELL": 16}
+    for role: String in numbers:
+        TestHelper.assert_eq(AnimClipData.Role.get(role), numbers[role], role)
+
+
 ## A SELL clip takes the structure apart, so it starts with the full colours.
 func test_buildup_shading_runs_backward_on_a_sell_clip() -> void:
     var path: String = "res://__art_shading_sell__.tscn"
