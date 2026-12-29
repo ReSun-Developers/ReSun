@@ -293,7 +293,7 @@ Use `searxng_searxng_web_search` for general web searches, tutorials, third-part
 
 ## 3D Models
 
-Models are built and painted from code in `tools/blender/`. Read `GUIDE.md` (shapes, rigs, export) and `TEXTURING.md` (palette, materials, wear) there before you make or change one.
+Models are built and painted from code in `tools/blender/`. Read `GUIDE.md` (scripts, rigs, export), `MODELLING.md` (shapes, sizes, edges) and `TEXTURING.md` (palette, materials, wear) there before you make or change one.
 
 ## Full Skill Reference
 

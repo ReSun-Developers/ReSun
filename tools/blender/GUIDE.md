@@ -1,7 +1,7 @@
 # Making a ReSun model from code
 
 One Python file per asset: `tools/blender/assets/<id>.py`. `make.py` builds it in Blender, bakes, paints and exports;
-`install.py` puts it into the game. **How textures are painted is in `TEXTURING.md`. Where this file says something else about paint, colour or wear, `TEXTURING.md` wins.**
+`install.py` puts it into the game. **How textures are painted is in `TEXTURING.md`. Where this file says something else about paint, colour or wear, `TEXTURING.md` wins. The same holds for `MODELLING.md` and shapes, sizes and edges.**
 
 Read first, in this order:
 
