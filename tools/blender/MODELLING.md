@@ -273,13 +273,32 @@ limits, not aims: Rewire's buildings need only about 2,000 to 2,300 visible tria
 ## 16. Order of work
 
 1. Look at all references at full size. Write down the volumes: large, medium, small, the hero part, the angles, the openings.
-2. Measure the sprite or voxel model: footprint, heights, widths.
-3. Build only the large and medium volumes. Look at them **grey and black** at 54 and 22 pixels per metre beside two finished models of the same
+2. **Draw the wireframe on the sprite** (`trace.py`, below), or on the flat views of the voxel model for a vehicle. The numbers of the
+   first shape come from it, not from a guess.
+3. Build only the large and medium volumes. Lay the model's edges over the sprite (`trace.py model`), correct, repeat. Look at them **grey and black** at 54 and 22 pixels per metre beside two finished models of the same
    side. Do not go on before the shape is right.
 4. Add openings, overhangs and feet, then the small groups.
 5. Chamfer the edges that matter, thicken what is too thin, remove hidden faces, check the triangles.
 6. Separate what moves; damaged version by cutting the finished model.
 7. Only now paint (`TEXTURING.md`).
+
+### The wireframe
+
+The sprite is enlarged ten times and the edges of every large and medium volume are drawn on it **in metres**, so the drawing is a measurement.
+
+1. `trace.py grid <id>`: the ground in metres and height rulers on the sprite. Look at the render next to it: it tells what the pixels are.
+2. Start with what stands on the ground: a point there has z = 0, so one pixel gives x and y (`trace.py at <id> <px> <py> z=0`). Then go up:
+   an edge straight above a known corner has its x and y, the pixel gives z. A slope is known by its two ends.
+3. Write `trace.json`: one entry per volume (hall, tower, block, slot, ramp, chimney, slab), with the outline that is pushed through the
+   building where there is one. Six to fifteen volumes; also openings and the ends of ribs, not rivets.
+4. `trace.py lines <id> trace.json`: every line must lie on the edge it means, within a pixel. Correct until it does. Check with a second
+   feature (does the far end fit as well?): a wrong depth fits at one end only.
+5. Build with these numbers. `trace.py model <id> <work> trace.json` draws the model's edges over the sprite and prints the overlap, the four
+   outer ends and the distance of every volume. Aim: overlap above 0.93 (0.90 with thin masts or soft Nod shapes), ends within 1.5 px,
+   volumes within 1 px in the middle and 2 px for 90 %. `--sprite 02_damaged` does the same for the wounds.
+
+Where the player asked for something else than the sprite, the player's word counts; say so in the asset file. The wireframe gives size and
+place only: bevels, thickness, depth of openings and materials come from the render and from this guide.
 
 ## 17. Mistakes to avoid
 
@@ -300,7 +319,7 @@ limits, not aims: Rewire's buildings need only about 2,000 to 2,300 visible tria
 
 - [ ] Recognisable as a black shape at 22 pixels per metre, next to the other models of its side.
 - [ ] One hero part; 1 to 3 large, 2 to 6 medium volumes; small ones in one or two groups.
-- [ ] Width, height and layout within 3 % of the sprite or voxel model.
+- [ ] Edges laid over the sprite with `trace.py model`: overlap, ends and volumes inside the limits of section 16.
 - [ ] Angles, base and ends fit the side (section 5).
 - [ ] Nothing free-standing under 5 cm, carrying parts and legs by the tables.
 - [ ] Chamfers on the main upper edges, none at the ground.

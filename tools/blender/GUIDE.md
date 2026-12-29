@@ -45,7 +45,7 @@ wrong emblems. So:
    is, where, how big against the whole, which colour. Build that list. Tick it off against your sheet at the end. The sprite or voxel
    model decides size on the ground, height and team areas; where a render and the game model differ in layout, keep the
    game's layout and take shapes, parts and surfaces from the render.
-2. **Proportions are measured, not guessed.** Buildings: `$M match <id>` lays the original sprite (with its ground plate) and your model
+2. **Proportions are measured, not guessed.** First draw the wireframe on the sprite (`trace.py`, `MODELLING.md` section 16). Buildings: `$M match <id>` lays the original sprite (with its ground plate) and your model
    side by side at the same scale. Aim for overlap above 0.90, width and height within 3 %, top within 2 px. Units: measure the ratios in
    `03_*front_side_back_top.png` and in the renders (length : width : height, size of cabin, engines, legs against the body).
    Wings, legs, arms and necks carry the body: when in doubt thicker, never thinner than in the picture.

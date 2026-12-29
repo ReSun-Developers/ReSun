@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="ArtData" load_steps=8 format=3]
+[gd_resource type="Resource" script_class="ArtData" load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/ArtData.gd" id="1_script"]
 [ext_resource type="Script" path="res://scripts/data/AnimClipData.gd" id="2_clip"]
@@ -48,5 +48,5 @@ id = "GDI_CONSTRUCTION_YARD"
 model_path = "res://games/ts/assets/models/structures/gdi/gdi_construction_yard.glb"
 damaged_model_path = "res://games/ts/assets/models/structures/gdi/gdi_construction_yard_damaged.glb"
 is_remappable = true
-animations = Array[ExtResource("2_clip")]([SubResource("fans"), SubResource("crane"), SubResource("lights"), SubResource("hall"), SubResource("buildup"), SubResource("sell")])
 cameo_path = "res://games/ts/assets/cameos/gdi_construction_yard_cameo.webp"
+animations = Array[ExtResource("2_clip")]([SubResource("fans"), SubResource("crane"), SubResource("lights"), SubResource("hall"), SubResource("buildup"), SubResource("sell")])
