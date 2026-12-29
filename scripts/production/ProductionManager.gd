@@ -610,7 +610,8 @@ func place_ready_building(player_id: int, entity_id: String) -> bool:
     return false
 
 
-## Consume a ready-to-place entry once the building physically landed (#339).
+## Consume a ready-to-place entry once the building physically landed (#339), and tell the
+## factory it comes from. That one may be gone by now.
 func consume_ready_building(player_id: int, entity_id: String) -> void:
     if not _ready_to_place.has(player_id):
         return
@@ -619,9 +620,19 @@ func consume_ready_building(player_id: int, entity_id: String) -> void:
         var data: EntityData = (list[i] as Dictionary)["data"] as EntityData
         if data.id == entity_id:
             list.remove_at(i)
+            _notify_factory_of_placement(player_id, data)
             break
     if list.is_empty():
         _ready_to_place.erase(player_id)
+
+
+func _notify_factory_of_placement(player_id: int, data: EntityData) -> void:
+    var building := _find_factories(player_id, data.buildable_queue).factory as Node3D
+    if building == null:
+        return
+    var factory := building.get_node_or_null("FactoryComponent") as FactoryComponent
+    if factory:
+        factory.on_building_placed()
 
 
 func cancel_ready_building(player_id: int, entity_id: String) -> bool:

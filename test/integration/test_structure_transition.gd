@@ -1020,6 +1020,8 @@ func test_placed_structure_does_not_wait_for_a_clip_that_never_ends() -> void:
 
 func test_production_clip_waits_for_the_buildup() -> void:
     _setup()
+    # Only a factory of units shows this clip while one leaves; a yard's is its crane (#729).
+    _ef.get_entity_data(YARD).factory = "VehicleType"
     var paths := _add_clips(
         _ef.get_entity_data(YARD).art_data, {"Smoke": AnimClipData.Role.PRODUCTION}
     )
