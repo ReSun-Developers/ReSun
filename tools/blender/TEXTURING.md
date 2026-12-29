@@ -175,7 +175,7 @@ Base colour, sRGB, written by `palette.py` from `materials.py`. These are the on
 |---|---|---|---|
 | Gap between two volumes | 6 to 12 cm | `gap` | modelled, or painted where it is flat |
 | Seam in a plate, building | 5 cm walls, 6 cm roofs | 11 L darker on average: a core of 2 to 3 cm in a soft shadow **[S]** | texture and normal map, 6 mm deep |
-| Seam in a plate, vehicle or aircraft | 3 to 4 cm | 14 L darker | texture and normal map, 3 mm deep |
+| Seam in a plate, vehicle or aircraft | 3 cm, hatches 2 cm | 12 L darker | texture and normal map, 3 mm deep |
 
 - An evenly soft line looks engraved in clay close up; an evenly thin one vanishes when zoomed out. The core with its shadow works for both. **[G]**
 - Never a black line inside a plate.
@@ -227,6 +227,7 @@ An asset picks one step for the whole body. **`used` is the normal case.** The n
 - **Runs**: 5 to 15 cm wide, 0.2 to 0.6 m long, straight down; they start under a seam, an edge or a vent and fade out. Never over the full height.
 - **Settled dirt**: ragged, up to 0.3 m wide, along about half of the seams, and where volumes meet. It ties the seams to the surface. **[G]**
 - **Mud**: wheels, tracks, soles up to the knee, lowest 15 % of a hull, ragged border. **Soot**: below exhausts and vents, one or two places.
+- **Dust on grey metal**: `gdi_olive`, `stain` and `soot` in thin streaks along the slope. `rust` in blotches on grey turns pink under our sky. **[T]**
 - **Rust**: at most 2 % of the visible surface, always at machinery, feet or pipes.
 - Dirt lies **over** team colour, numbers and stripes, at half strength on team colour.
 - "Too clean" is answered with stains at the foot, darker gaps, one more plate tone and flaked paint at edges and seams. Not with noise over everything.
@@ -272,6 +273,10 @@ An asset picks one step for the whole body. **`used` is the normal case.** The n
 | Never | speckles, wooden boards, orange | ochre paint, brown clouds, bark |
 
 - Vehicles take the **same paint** as the buildings of their side. They have fewer tones (one per part, 6 to 9 L apart), stronger seams and more dark parts.
+- **Vehicles need finer wear than buildings.** The first MCV had the marks of a building: bare patches of 20 cm and dirt that filled every corner. Use `size=0.45`
+  for `flakes` and `chips`, `finish(..., 0.4)`, `contact(..., 0.3)`, `grime(..., 0.5)`, `seams="flap"` for hatches and `rim=0.020` for raised plates. **[T]**
+- Lamps are a dark housing with a lens painted in its face, bright in the middle; a whole box in one light colour looks like a toy block. **[T]**
+- A vehicle that is part of a building (the MCV in the Construction Yard) is painted by the same functions as the vehicle, in its own coordinates (`turned`). **[T]**
 - Aircraft are the cleanest. Flakes lie along the direction of flight.
 - Camouflage: Westwood's renders have it on GDI vehicles and aircraft, never on buildings; the sprites have none. We leave it out. [D]
 

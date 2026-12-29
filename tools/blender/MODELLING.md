@@ -4,7 +4,8 @@ How the shapes of ReSun's buildings, vehicles and aircraft are built, so that al
 `TEXTURING.md` does the same for paint, `GUIDE.md` explains the scripts, `docs/model-authoring-contract.md` the files and
 budgets. Where `GUIDE.md` says something else about shapes, this file wins.
 
-**Status: draft.** No model has been built by these rules yet. How the present models measure up is in `modelling/WORKLIST.md`.
+**Status: in use.** The GDI Construction Yard and the MCV were built by these rules and accepted in December 2026. How the other models
+measure up is in `modelling/WORKLIST.md`.
 
 Every rule carries its source, so that you know how much to trust it:
 
@@ -101,6 +102,8 @@ A has no leading volume. B and C read at once, also at game size. D is C with 70
 - Refinery, silo and construction yard are one design for both sides in the original. Our variants differ in paint and base. [S]
 - Vehicles: GDI is one long block with a wedge nose that fills 91 % of its rectangle from above. Nod is a narrower core between
   pods, wheels or tracks (76 %), about 20 % shorter. [S]
+- For a unit the render wins over the voxel model as soon as they differ in form; the voxel model only gives the size. The first MCV followed the
+  voxels and was rejected. [U]
 - Aircraft: GDI is a fat body with separate ducts on short thick wings. Nod is one flowing body whose wings grow out of it. [S] [R]
 
 ## 6. Proportions
@@ -169,6 +172,9 @@ Above: modelled. Below: only baked into the normal map.
 - **The baked rounding (`BEVEL`) of 0.8 to 1.5 cm is invisible** at 30 to 60 pixels per metre; 4.5 to 6 cm would show, and still weaker than a
   modelled 2 cm. Leave it for close views and do not count on it. [T] (Tested in Blender with matte paint, not in the game.)
 
+- Keep sloped ends in one plane, and bends either clearly sharper than `SHARP` or not there at all: a small bend is shaded smooth, and the part looks
+  like a pillow. [U]
+
 ## 9. Depth
 
 Three depths are enough [W]: **5 cm** a line, **8 to 17 cm** a step, **23 to 39 cm** a storey.
@@ -201,6 +207,10 @@ Three depths are enough [W]: **5 cm** a line, **8 to 17 cm** a step, **23 to 39 
 - What moves has a round part on its axis and a gap of 4 to 5 cm around it. [R] [T]
 - After building, remove what is hidden: faces inside other parts and under the slab. `prune` does most of it.
 
+- A part that belongs to another asset (the MCV in the Construction Yard) is built and painted by that asset's own functions, so both stay the same.
+  Leave out what the building hides, such as the belly between the tracks. [U]
+- Ask of every small shape in a render what it **does**. The bar at the tip of the MCV's crane was its folded hook. [U]
+
 ## 12. The kit
 
 Shared parts have **fixed sizes** in all assets. That is what makes different buildings share one scale. [W]
@@ -219,8 +229,9 @@ Shared parts have **fixed sizes** in all assets. That is what makes different bu
 Sizes come from the sprites and renders; keep the sprite's size where it is clearly another one. Kit parts are small volumes only. Large and
 medium ones are designed for each building, otherwise all buildings look alike.
 
-**Today every asset draws its own**: lamps in 46 assets from about 60 functions, six different wheels, floors from 2 to 19 cm high. [O] Until there is a shared
-`kit.py`, take the part from a finished model with the right size; do not draw a new one. New floors: top at 5 cm.
+**Today every asset draws its own**: lamps in 46 assets from about 60 functions, six different wheels, floors from 2 to 19 cm high. [O] Helpers for the
+shapes are in `assets/kit.py`; for a part it does not have, take the one from a finished model with the right size, do not draw a new one. New
+floors: top at 5 cm.
 
 ## 13. Triangles
 
