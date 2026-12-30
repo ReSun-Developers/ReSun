@@ -20,6 +20,7 @@ PARTS = ["hull", "skirt", "team", "steel", "dark", "track", "ridge", "lamp", "ta
 
 TRUNNION = (0.0, -0.42, 0.600)  # the gun turns up and down here
 BORE = 0.165  # height of the barrel over the trunnion
+MUZZLE = 1.900  # its end in front of the trunnion
 X0, X1 = 0.270, 0.598  # tracks of the right pod; the side armour overlaps their outer edge
 # Track of the front unit seen from the side, (y, z); the rear one is its mirror image.
 RUN = [(0.205, 0.0), (0.900, 0.0), (0.985, 0.040), (1.055, 0.130), (1.062, 0.235), (1.000, 0.315), (0.110, 0.315), (0.095, 0.180), (0.130, 0.050)]
@@ -179,25 +180,25 @@ def gun(b):
     # Pale sled that the gun slides on.
     b.loft([sect(-0.560, 0.100, -0.010, 0.115, 0.02), sect(-0.440, 0.118, -0.055, 0.115, 0.02), sect(0.250, 0.118, -0.060, 0.115, 0.02), sect(0.330, 0.100, -0.010, 0.115, 0.02)], "sled")
     # Recoil housing on top, lower at the back.
-    b.loft([sect(-0.330, 0.140, 0.100, 0.250, 0.035), sect(-0.290, 0.150, 0.100, 0.287, 0.040), sect(0.245, 0.150, 0.100, 0.287, 0.040), sect(0.280, 0.140, 0.100, 0.262, 0.035)], "breech")
+    b.loft([sect(-0.330, 0.140, 0.100, 0.255, 0.050), sect(-0.290, 0.150, 0.100, 0.290, 0.060), sect(0.245, 0.150, 0.100, 0.290, 0.060), sect(0.280, 0.140, 0.100, 0.265, 0.050)], "breech")
     b.loft([sect(-0.610, 0.116, 0.050, 0.205, 0.035), sect(-0.560, 0.132, 0.060, 0.232, 0.035), sect(-0.320, 0.132, 0.060, 0.232, 0.035)], "breech", cap=False)
     b.loft([sect(-0.740, 0.095, 0.020, 0.195, 0.03), sect(-0.600, 0.108, 0.020, 0.215, 0.03)], "gdark", cap=False)
-    for x in (-0.075, 0.075):
-        b.box((x, -0.02, 0.290), (0.080, 0.40, 0.022), "breech", taper=0.010)
+    b.box((0, -0.02, 0.292), (0.140, 0.40, 0.024), "breech", taper=0.010)
     # Collar with the two recoil cylinders in front of it.
-    b.loft([sect(0.262, 0.152, 0.005, 0.238, 0.035), sect(0.380, 0.152, 0.005, 0.238, 0.035), sect(0.398, 0.138, 0.020, 0.224, 0.035)], "sled")
-    for x in (-0.112, 0.112):
-        b.tube([(x, 0.38, 0.150), (x, 0.600, 0.150), (x, 0.625, 0.150)], [0.044, 0.044, 0.030], 7, "gdark", cap=True)
-    b.tube([(0, v, BORE) for v in (0.38, 0.640, 0.655, 1.020, 1.035, 1.180)], [0.082, 0.082, 0.070, 0.066, 0.058, 0.058], 10, "barrel")
-    b.box((0, 0.920, 0.092), (0.080, 0.120, 0.050), "gdark", floor=True)
-    b.box((0, 1.050, 0.232), (0.040, 0.060, 0.040), "gdark", taper=0.006)
-    # Muzzle brake: a square sleeve, then a taller head with an open slot on both sides.
-    b.loft([sect(1.150, 0.075, 0.095, 0.232, 0.018), sect(1.170, 0.092, 0.080, 0.250, 0.022), sect(1.440, 0.092, 0.080, 0.250, 0.022), sect(1.470, 0.080, 0.085, 0.245, 0.018)], "muzzle")
-    b.loft([sect(1.440, 0.052, 0.100, 0.240, 0.012), sect(1.672, 0.052, 0.100, 0.240, 0.012)], "gdark", floor=False, cap=False)
-    for z0, z1 in ((0.066, 0.122), (0.224, 0.310)):
-        back = 1.465 if z0 < 0.1 else 1.500
-        b.slab([(back, z0 + 0.012), (back + 0.03, z0), (1.670, z0), (1.670, z1), (back + 0.03, z1), (back, z1 - 0.030 * (z0 > 0.1))], "x", -0.092, 0.092, "muzzle")
-    b.loft([sect(1.670, 0.092, 0.066, 0.310, 0.012), sect(1.790, 0.092, 0.066, 0.310, 0.022), sect(1.810, 0.078, 0.080, 0.296, 0.022)], "muzzle")
+    b.loft([sect(0.262, 0.146, 0.012, 0.262, 0.050), sect(0.360, 0.146, 0.012, 0.262, 0.050), sect(0.378, 0.130, 0.028, 0.248, 0.045)], "sled")
+    for x in (-0.108, 0.108):
+        b.tube([(x, 0.36, 0.090), (x, 0.590, 0.090), (x, 0.612, 0.090)], [0.036, 0.036, 0.024], 7, "gdark", cap=True)
+    # Long round barrel in steps: a thick jacket with rings, a sleeve, a pale collar, then the slim tube.
+    line = [(0.370, 0.108), (0.520, 0.106), (0.528, 0.114), (0.552, 0.114), (0.560, 0.105), (0.690, 0.103), (0.712, 0.084), (0.990, 0.079), (0.990, 0.090), (1.052, 0.090), (1.052, 0.062), (1.480, 0.055)]
+    with b.at(loc=(0, 0, BORE), rot=(-90, 0, 0)):
+        b.lathe((0, 0, 0), [(r, v, "sled" if 0.98 < v < 1.05 else "barrel") for v, r in line], 12)
+    # Muzzle brake: square and flared, only a little thicker than the jacket, an open slot through both sides.
+    m = MUZZLE - 1.0
+    b.loft([sect(m + 0.540, 0.058, BORE - 0.058, BORE + 0.058, 0.018), sect(m + 0.580, 0.082, BORE - 0.080, BORE + 0.086, 0.020), sect(m + 0.690, 0.085, BORE - 0.084, BORE + 0.092, 0.020)], "muzzle")
+    b.loft([sect(m + 0.680, 0.050, BORE - 0.060, BORE + 0.060, 0.012), sect(m + 0.880, 0.050, BORE - 0.060, BORE + 0.060, 0.012)], "gdark", floor=False, cap=False)
+    for z0, z1 in ((BORE - 0.086, BORE - 0.040), (BORE + 0.040, BORE + 0.095)):
+        b.box((0, m + 0.780, (z0 + z1) / 2), (0.172, 0.200, z1 - z0), "muzzle", floor=True)
+    b.loft([sect(m + 0.870, 0.086, BORE - 0.086, BORE + 0.095, 0.014), sect(m + 0.980, 0.090, BORE - 0.090, BORE + 0.100, 0.022), sect(m + 1.000, 0.076, BORE - 0.076, BORE + 0.086, 0.022)], "muzzle")
     # Shovel at the back, bent like a claw.
     shovel = [(-0.612, -0.122), (-0.612, 0.040), (-0.680, 0.070), (-0.722, 0.120), (-0.728, 0.232), (-0.775, 0.232), (-0.840, 0.165), (-0.852, 0.040), (-0.800, -0.060), (-0.715, -0.122)]
     b.slab(shovel, "x", -0.142, 0.142, "gteam")
@@ -342,11 +343,15 @@ def paint_gun(t, on, at, pitch=0.0):
     tank.skin(t, on & t["breech"], "nod_main", -1, 32, rust=0.35)
     tank.skin(t, on & t["gdark mdark"], "machinery", 0, 33, rust=0.25)
     tank.skin(t, on & t["msteel"], "steel_dark", 23, 34)
-    tank.skin(t, on & t["barrel"], "machinery", -2, 35, wear=0.7)
+    tank.skin(t, on & t["barrel"], "machinery", -5, 35, wear=0.7, black=True)
+    s = on & t["barrel"]
+    m.darken(t, s, -10 * step(0.700, 0.690, y[s]) + 12 * step(0.028, 0.0, np.abs(y[s] - 1.085)))  # the jacket is paler; a shadow in front of the collar
+    s = on & t["sled"] & (y > 0.95)
+    m.darken(t, s, -9)
     # Muzzle brake: the pale part of the original, clean, dark only inside its openings.
     s = on & t["muzzle"]
-    tank.skin(t, s, "polished", 8, 36, wear=0.0, rain=0.5)
-    m.darken(t, s, 14 * step(0.10, 0.0, np.abs(y[s] - 1.585) + 0.05 * (noise(p[s], 14, 3, 58) - 0.5)) * (np.abs(z[s] - 0.17) < 0.075) + 10 * step(1.78, 1.82, y[s]))
+    tank.skin(t, s, "polished", -2, 36, wear=0.3, rain=0.6)
+    m.darken(t, s, 12 * step(0.13, 0.03, np.abs(y[s] - MUZZLE + 0.220) + 0.05 * (noise(p[s], 14, 3, 58) - 0.5)) + 12 * step(MUZZLE - 0.05, MUZZLE, y[s] + 0.03 * (noise(p[s], 20, 3, 59) - 0.5)))
 
     # Joints: lid at the back of the housing, plate behind the collar.
     s = on & t["breech"]
@@ -354,8 +359,8 @@ def paint_gun(t, on, at, pitch=0.0):
     m.hatch(t, f, x[f], y[f], (-0.085, 0.085, -0.530, -0.360), 3, 0.02, seams="flap")
     f = s & flank & (y > -0.30)
     m.seam(t, f, np.abs(y[f] - 0.190), "flap")
-    s = on & t["sled"] & (y > 0.25)
-    m.seam(t, s, np.abs(y[s] - 0.322), "flap")
+    s = on & t["sled"] & (y > 0.25) & (y < 0.9)
+    m.seam(t, s, np.abs(y[s] - 0.312), "flap")
     dark = on & t["sled breech gdark mdark msteel barrel"]
     m.finish(t, dark, 0.35)
 
@@ -366,11 +371,11 @@ def paint_gun(t, on, at, pitch=0.0):
 
     # Black: louvres of the housing, slot that the gun slides in, bore.
     s = on & t["breech"] & flank & (y > -0.30)
-    nod.nod_slot(t, s, (((y[s] + 0.02) / 0.048 + 0.5) % 1 - 0.5) * 0.048, np.minimum(0.045 - np.abs(z[s] - 0.180), 0.165 - np.abs(y[s] + 0.02)), 0.017, 0.010)
+    nod.nod_slot(t, s, (((y[s] + 0.02) / 0.048 + 0.5) % 1 - 0.5) * 0.048, np.minimum(0.034 - np.abs(z[s] - 0.193), 0.165 - np.abs(y[s] + 0.02)), 0.017, 0.010)
     s = on & t["sled"] & flank & (y < 0.24)
     nod.nod_slot(t, s, z[s] - 0.030, 0.350 - np.abs(y[s] + 0.13), 0.022, 0.012)
-    s = on & t["muzzle"] & (n[:, 1] > 0.8) & (y > 1.75)
-    nod.nod_black(t, s, step(0.050, 0.044, np.hypot(x[s], (z[s] - 0.188) * 0.85)))
+    s = on & t["muzzle"] & (n[:, 1] > 0.8) & (y > MUZZLE - 0.05)
+    nod.nod_black(t, s, step(0.050, 0.044, np.hypot(x[s], z[s] - BORE)))
     t.p[on], t.n[on] = old, turned
     t.p[~on] -= 100
 

@@ -27,8 +27,8 @@ C, S = math.cos(math.radians(PITCH)), math.sin(math.radians(PITCH))
 TRUNNION = (0.0, art.TRUNNION[1], art.TRUNNION[2] + LIFT)
 BACK = 0.15  # the hull ends up so far behind the middle of the cell, like the original; until shape() moves it all is in the vehicle's axes
 # The game puts the muzzle straight in front of the socket, so the socket is as high as the raised muzzle.
-RING = (0.0, round(art.TRUNNION[1] - BACK, 3), round(TRUNNION[2] + 1.81 * S + 0.18 * C, 3))
-SOCKETS = [("main", "turret", RING, round(1.81 * C - 0.18 * S, 2))]
+RING = (0.0, round(art.TRUNNION[1] - BACK, 3), round(TRUNNION[2] + art.MUZZLE * S + art.BORE * C, 3))
+SOCKETS = [("main", "turret", RING, round(art.MUZZLE * C - art.BORE * S, 2))]
 
 
 def raised(b, bones=None):
