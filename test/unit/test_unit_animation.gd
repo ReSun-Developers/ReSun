@@ -874,6 +874,128 @@ func test_turning_part_that_blends_into_its_neighbour_keeps_its_poses():
     _finish()
 
 
+## A model of boxes that move as told: path -> func(share of the move clip) -> place in the
+## parent. Parents come first. The idle clip holds share 0.
+func _bake_movers(parts: Dictionary[String, Callable]) -> Dictionary:
+    var root := Node3D.new()
+    var player := AnimationPlayer.new()
+    player.name = "Player"
+    var library := AnimationLibrary.new()
+    var idle := Animation.new()
+    var move := Animation.new()
+    idle.length = 0.5
+    move.length = LENGTHS["move"]
+    for path in parts:
+        var parent := root.get_node(path.get_base_dir()) if "/" in path else root
+        var part := _mesh_node(path.get_file(), _box(Vector3.ONE * 0.2), parent, root)
+        part.transform = parts[path].call(0.0)
+        for animation: Animation in [idle, move]:
+            var places := animation.add_track(Animation.TYPE_POSITION_3D)
+            var turns := animation.add_track(Animation.TYPE_ROTATION_3D)
+            animation.track_set_path(places, path)
+            animation.track_set_path(turns, path)
+            for i in TICKS["move"] + 1 if animation == move else 1:
+                var place: Transform3D = parts[path].call(float(i) / TICKS["move"])
+                animation.position_track_insert_key(places, i / 30.0, place.origin)
+                animation.rotation_track_insert_key(turns, i / 30.0, place.basis)
+    library.add_animation("idle", idle)
+    library.add_animation("move", move)
+    player.add_animation_library("", library)
+    root.add_child(player)
+    var bake := ModelBaker.bake_merged_mesh(root, false, _clips(["idle", "move"]))
+    root.free()
+    return bake
+
+
+## The vertices after a stop `ticks` ticks into the move clip, past the blend.
+func _stopped(bake: Dictionary, ticks: int) -> PackedVector3Array:
+    var clip_set: UnitClipSet = bake["clip_set"]
+    var custom := clip_set.start_settled(Color(), MOVE, 0.0, UnitClipSet.BLEND_TICKS)
+    custom = clip_set.start(custom, IDLE, ticks)
+    return _posed(bake["mesh"], custom, ticks + UnitClipSet.BLEND_TICKS)
+
+
+## Swings up and down once per turn of the wheel that it carries.
+func _swing_arm(share: float) -> Transform3D:
+    var swing := deg_to_rad(20.0) * (1.0 - cos(TAU * share))
+    return Transform3D(Basis(Vector3.RIGHT, swing), Vector3.UP)
+
+
+func _wheel_on_arm(share: float) -> Transform3D:
+    return Transform3D(Basis(Vector3.RIGHT, TAU * share), Vector3(0.5, 0.0, 1.0))
+
+
+## Hangs off the wheel, so that its own origin circles.
+func _rim_on_wheel(_share: float) -> Transform3D:
+    return Transform3D(Basis.IDENTITY, Vector3(0.0, 0.5, 0.0))
+
+
+## Its position keys carry its origin around the axle.
+func _wheel_beside_axle(share: float) -> Transform3D:
+    var turn := Basis(Vector3.RIGHT, TAU * share)
+    return Transform3D(turn, Vector3(-0.5, 1.0, 1.0) + turn * Vector3(0.0, 0.3, 0.0))
+
+
+func test_wheel_stays_on_its_axle_when_the_axle_moves():
+    _setup()
+    var bake := _bake_movers(
+        {
+            "Arm": _swing_arm,
+            "Arm/Wheel": _wheel_on_arm,
+            "Arm/Wheel/Rim": _rim_on_wheel,
+            "Loose": _wheel_beside_axle,
+        }
+    )
+    var axle := Vector3(0.5, 1.0, 1.0)
+    for ticks in range(0, TICKS["move"], 3):
+        var points := _stopped(bake, ticks)
+        var off := _middle(points.slice(24, 48)).distance_to(axle)
+        TestHelper.assert_true(off < 0.01, "stop at %d: wheel is off by %.3f" % [ticks, off])
+        var rim := _middle(points.slice(48, 72)) - axle
+        var angle := rad_to_deg(Vector3.UP.signed_angle_to(rim, Vector3.RIGHT))
+        var gap := absf(angle_difference(deg_to_rad(angle), TAU * ticks / TICKS["move"]))
+        TestHelper.assert_true(absf(rim.length() - 0.5) < 0.01, "rim is %.3f out" % rim.length())
+        TestHelper.assert_true(gap < 0.02, "rim stands at %.0f degrees at %d" % [angle, ticks])
+        var place := _wheel_beside_axle(float(ticks) / TICKS["move"]).origin
+        off = _middle(points.slice(72, 96)).distance_to(place)
+        TestHelper.assert_true(off < 0.01, "stop at %d: loose wheel is off by %.3f" % [ticks, off])
+    _teardown()
+    _finish()
+
+
+## A link of a track belt around two rollers 2 apart, 0.3 in radius.
+func _belt_link(share: float) -> Transform3D:
+    var way := share * (4.0 + TAU * 0.3)
+    var half := 2.0 + PI * 0.3
+    var turn := clampf((fmod(way, half) - 2.0) / 0.3, 0.0, PI)
+    var place := Vector3(0.0, 0.0, minf(fmod(way, half), 2.0) - 1.0)
+    place += Vector3(0.0, -cos(turn), sin(turn)) * 0.3
+    return (
+        Transform3D(Basis(Vector3.RIGHT, PI * floorf(way / half)))
+        * Transform3D(Basis(Vector3.RIGHT, -turn), place)
+    )
+
+
+## A limb whose tip circles, but which does not turn about itself.
+func _circling_limb(share: float) -> Transform3D:
+    var around := Basis(Vector3.UP, TAU * share)
+    var tilt := Basis(Vector3.RIGHT, deg_to_rad(60.0))
+    return Transform3D(around * tilt * around.inverse(), Vector3.UP)
+
+
+func test_parts_without_an_axle_go_back_to_their_idle_pose():
+    _setup()
+    var bake := _bake_movers({"Link": _belt_link, "Limb": _circling_limb})
+    var clip_set: UnitClipSet = bake["clip_set"]
+    var idle := clip_set.start_settled(Color(), IDLE, 0.0, 0.0)
+    var authored := _posed(bake["mesh"], idle, 0.0)
+    for ticks in range(0, TICKS["move"], 3):
+        var off := _max_distance(_stopped(bake, ticks), authored)
+        TestHelper.assert_true(off < 0.01, "stop at %d: off by %.3f" % [ticks, off])
+    _teardown()
+    _finish()
+
+
 func test_wheel_of_a_fog_ghost_stands_still():
     _setup()
     _use_cart()

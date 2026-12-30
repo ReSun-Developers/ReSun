@@ -18,11 +18,15 @@ An instanced unit whose `ArtData` lists body clips SHALL play them on its MultiM
 ## ADDED Requirements
 
 ### Requirement: Turning parts keep their size and direction in a clip change
-A new clip SHALL blend over from the pose shown before. A part that turns on through a clip, such as a wheel, rotor, drill or barrel, SHALL keep its size and stay on its axle during the blend, and SHALL NOT turn backwards. In a clip that does not turn it, it SHALL stand at the angle at which the move clip stopped, and the next move clip SHALL go on from there. If a new clip has the part at another angle, the part SHALL catch up within the blend in the direction in which it turns. All other parts SHALL blend evenly from pose to pose, including parts that a clip scales to nothing.
+A new clip SHALL blend over from the pose shown before. A part that turns on through a clip, such as a wheel, rotor, drill or barrel, SHALL keep its size and stay on its axle during the blend, and SHALL NOT turn backwards. In a clip that does not turn it, it SHALL stand at the angle at which the move clip stopped, and the next move clip SHALL go on from there. If a new clip has the part at another angle, the part SHALL catch up within the blend in the direction in which it turns. A clip that starts while the blend before it still runs SHALL blend from whichever of its two poses weighs more. All other parts SHALL blend evenly from pose to pose, including parts that a clip scales to nothing, limbs that circle, and links of a track belt.
 
 #### Scenario: Vehicle stops
 - **WHEN** a vehicle stops with its wheels at any angle
 - **THEN** the wheels stand still at that angle and keep their size
+
+#### Scenario: Wheel on a moving axle
+- **WHEN** a vehicle stops whose wheel sits on an arm that swings in the move clip
+- **THEN** the wheel stands on its axle
 
 #### Scenario: Vehicle starts
 - **WHEN** a standing vehicle starts to move

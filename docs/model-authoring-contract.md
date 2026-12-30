@@ -100,10 +100,13 @@ In Blender:
   more if the strips follow each other.
 - A looping clip ends on the pose it starts with. The last key is part of the loop, so do not leave it out.
 - A turning part (wheel, rotor, drill, barrel) must complete whole turns in a loop or shot, with linear
-  interpolation, and turn less than 180 degrees per frame. Give it one bone or object of its own.
+  interpolation, and turn less than 180 degrees per frame. Give it one bone or object of its own, with the
+  origin on the axle.
 - The engine recognises such a part and keeps its size and angle when the clip changes. A wheel that turns
   only in `move` stops where it is, so do not count on its angle in `idle`. Only the turning counts, not the
   angle at which a clip starts. A part that turns in several clips needs its keys in each of them.
+- The links of a track belt are no turning parts, because they turn at the ends of the belt only. They go back
+  to their `idle` pose.
 - A part that a clip hides by scaling it to 0, such as a muzzle flash, needs its normal size in the scene when
   you export. The engine takes its shape from there.
 - At most 4 bones per vertex; the engine keeps the 4 strongest. For machines, give each part one bone, or
