@@ -17,7 +17,7 @@ FOLDER, ART = "structures/nod", "structures/nod/nod_refinery_art.tres"
 SIZE = {"": 2048, "damaged": 2048, "flame": 256, "container": 512, "container_damaged": 512}
 VARIANTS = ("", "damaged", "flame", "container", "container_damaged")
 AO_IN_COLOUR, DOUBLE = 0.0, True  # shadow only in the occlusion map; painted at double size
-PARTS = ["panel", "dark", "team", "roof", "drum", "copper", "steel", "pale", "black", "cap", "duct", "pad", "strip", "bay", "lamp", "inside", "torn", "snap", "inner", "flame"] + grabber.PARTS
+PARTS = ["panel", "dark", "team", "roof", "drum", "copper", "steel", "pale", "black", "cap", "duct", "pad", "strip", "bay", "lamp", "inside", "torn", "snap", "inner", "flame", "collar"] + grabber.PARTS
 PARTS += [name for name in harvester.PARTS if name not in PARTS]  # for the container
 BEVEL = 0.013
 SHARP = 32.0
@@ -33,6 +33,7 @@ TIP = 2.78  # radius of the toe of a fin
 # Takes the container off the harvester. Parked, it hangs half out of the bay under the front rim.
 GRAB = grabber.Grabber(rail=0.885, inner=-1.34, outer=0.0, ceiling=1.055, park=-0.12)  # at full reach the stages still overlap by 0.13 and 0.15 m
 TOWER, TANK, BALL = (-3.57, 0.89), (-0.90, 2.12), (0.63, 0.57)  # BALL: height of its middle, radius
+COLLAR = {"radius": 0.610, "thick": 0.095, "links": 14, "rot": (0, 20, 58), "up": 0.15}
 STACK = 3.50  # top of the flare tower
 COLUMNS = ((-1.69, 0.19), (-1.42, 0.67))
 DRUM = (-1.60, 0.55)
@@ -384,10 +385,42 @@ def pumps(b):
     b.tube(smooth([(-3.46, 0.18, 0.40), (-3.46, 0.18, 1.45), (-3.48, 0.28, 1.62), (-3.52, 0.62, 1.66)], 2), 0.045, 8, "duct")
 
 
+def links(b, which, closed=False):
+    """Links of the tank's collar around the origin, each a thick bead between two necks; numbers count around the ring."""
+    turn = math.tau / COLLAR["links"]
+    rows = []
+    for k in which:
+        for at, thick in ((0.0, 0.72), (0.10, 1.0), (0.50, 1.02), (0.90, 1.0), *(() if closed else ((1.0, 0.72),))):
+            a = (k + at) * turn
+            tube = COLLAR["thick"] * thick
+            ring = [(COLLAR["radius"] + tube * math.cos(c), tube * math.sin(c)) for c in (math.tau * i / 8 for i in range(8))]
+            rows.append([b.bm.verts.new((q * math.cos(a), q * math.sin(a), h)) for q, h in ring])
+    with solid(b):
+        for lo, hi in zip(rows, rows[1:] + ([rows[0]] if closed else [])):
+            for i in range(8):
+                j = (i + 1) % 8
+                b.face((lo[i], lo[j], hi[j], hi[i]), "collar")
+            b._seam(lo[4], hi[4])
+        if not closed:
+            for row in (rows[0], rows[-1]):
+                b.face(row, "snap")
+                for i in range(8):
+                    b._seam(row[i], row[(i + 1) % 8])
+
+
 def tank(b, damaged):
     x, y = TANK
     z, r = BALL
     b.bone = "tank"
+    # The collar of links leans outwards: high at the building, low outside.
+    with b.at(loc=(x, y, z + COLLAR["up"]), rot=COLLAR["rot"]):
+        links(b, range(12, 24) if damaged else range(14), closed=not damaged)
+    if damaged:
+        b.bone = "pad"
+        with b.at(loc=(-0.22, 2.42, 0.115), rot=(4, 0, 200)):
+            with b.at(loc=(-COLLAR["radius"], 0, 0)):
+                links(b, (0,))
+        b.bone = "tank"
     b.lathe((x, y, 0), [(0.46, 0.0, "steel"), (0.46, 0.20, "steel"), (0.41, 0.24, "steel")], 18)
     ball = [(r * math.cos(math.radians(a)), z + r * math.sin(math.radians(a)), "copper") for a in range(-48, 61, 12)]
     lid = [(0.285, 0.0, "steel"), (0.285, 0.045, "steel"), (0.260, 0.055, "cap"), (0.260, 0.205, "cap"), (0.235, 0.230, "cap"), (0.0, 0.240, "cap")]
@@ -742,6 +775,7 @@ def paint(t, variant):
 
     nod_steel(t, t["steel"], "machinery", 2)
     nod_steel(t, t["duct"], "nod_dark", 0)
+    collar(t, t["collar"])
     for name, tone in (("pale", PALE_TONE), ("cap", CAP_TONE)):
         s = t[name]
         nod_steel(t, s, "steel", tone, 1.2, 0.36)
@@ -770,11 +804,11 @@ def paint(t, variant):
     t.h[s] += 0.012 * bars
 
     m.chips(t, t["panel"] & ~(damaged & np.isin(index, list(HOLES))), size=0.8)  # the frayed plates have edges everywhere
-    m.finish(t, t["panel roof steel duct pale cap copper bay drum"])
+    m.finish(t, t["panel roof steel duct pale cap copper bay drum collar"])
     worn_team(t, t["team"], TEAM_TONE, WORN, 1, z[t["team"]])
     # The sides turned away from the light are nearly black in the sprite; the light of the game leaves them grey.
     away = (n[:, 0] + n[:, 1]) * math.sqrt(0.5)  # 1: faces the right edge of the screen
-    for s, much, lo, hi in ((t["copper"] & (x < -2.7), 22, -0.05, 0.65), (t["copper"] & (x > -2.7), 17, -0.05, 0.65), (t["panel"] & (index == 0), 21, 0.1, 0.4), (t["team"] & (np.abs(n[:, 2]) < 0.6), 26, 0.15, 0.6)):
+    for s, much, lo, hi in ((t["copper"] & (x < -2.7), 22, -0.05, 0.65), (t["copper"] & (x > -2.7), 17, -0.05, 0.65), (t["collar"], 11, 0.0, 0.8), (t["panel"] & (index == 0), 21, 0.1, 0.4), (t["team"] & (np.abs(n[:, 2]) < 0.6), 26, 0.15, 0.6)):
         w = step(lo, hi, away[s])
         m.darken(t, s, much * w)
         t.ao[s] *= 1 - 0.5 * w  # else the sky lifts them again
@@ -804,7 +838,26 @@ def paint(t, variant):
         ruined(t, r)
 
 
-PLATE_TONE, ROOF_TONE, PALE_TONE, CAP_TONE, COPPER_TONE, TEAM_TONE = -11.0, -33.0, -10.0, 9.0, (2.0, -13.0), 33.0
+PLATE_TONE, ROOF_TONE, PALE_TONE, CAP_TONE, COPPER_TONE, TEAM_TONE, COLLAR_TONE = -11.0, -33.0, -10.0, 9.0, (2.0, -13.0), 33.0, -14.0
+
+
+def collar(t, sel):
+    """Dull steel of the collar round the tank: every link its own shade, dark in the necks, rubbed on top."""
+    import materials as m
+    import numpy as np
+    from paint_lib import noise, step
+
+    nod_steel(t, sel, "steel", COLLAR_TONE, 1.2, 0.36)
+    lean, way = (math.radians(a) for a in COLLAR["rot"][1:])
+    turn = np.array([[math.cos(way), -math.sin(way), 0], [math.sin(way), math.cos(way), 0], [0, 0, 1]]) @ np.array([[math.cos(lean), 0, math.sin(lean)], [0, 1, 0], [-math.sin(lean), 0, math.cos(lean)]])
+    q = (t.p[sel] - np.array((*TANK, BALL[0] + COLLAR["up"]), np.float32)) @ turn
+    k = (np.arctan2(q[:, 1], q[:, 0]) / math.tau * COLLAR["links"]) % COLLAR["links"]
+    on = np.hypot(np.hypot(q[:, 0], q[:, 1]) - COLLAR["radius"], q[:, 2]) < 0.15  # not the link on the ground
+    neck = step(0.10, 0.045, np.minimum(k % 1, 1 - k % 1)) * on
+    m.darken(t, sel, 20 * neck + 7 * (((np.floor(k) * 0.618) % 1) - 0.5) * on)
+    m.smudge(t, sel, "gap", 0.35 * step(0.54, 0.70, noise(t.p[sel], 9, 4, 71)))
+    m.smudge(t, sel, "rust", 0.22 * step(0.60, 0.70, noise(t.p[sel], 7, 4, 72)))
+    t.h[sel] -= 0.006 * neck
 
 
 def emblem(t, sel, local, z):
@@ -898,7 +951,7 @@ def ruined(t, r):
     from scipy.spatial import cKDTree
 
     x, y, z = t.p.T
-    whole = t["panel roof pale team drum copper"]
+    whole = t["panel roof pale team drum copper collar"]
     d, _ = cKDTree(t.p[(t["torn"] | t["snap"]) & (z > 0.10)][::5]).query(t.p[whole], distance_upper_bound=0.8, workers=8)
     d = np.minimum(d, 9)
     m.wounds(t, whole, d * 1.3 + 0.045)  # never as near as its bare rim: that draws an outline
