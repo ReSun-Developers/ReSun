@@ -2,6 +2,7 @@
 import contextlib
 import math
 import os
+import zipfile
 
 import bmesh
 import bpy
@@ -355,10 +356,18 @@ def bake_maps(obj, size, path, bevel=0.012, ground=True):
     run("ao", 64, ao.outputs["AO"])
     if floor:
         bpy.data.objects.remove(floor)
-    np.savez(
+    save_packed(
         path, part=np.rint(maps["part"][..., 0]).astype(np.uint8), pos=maps["pos"], nrm=maps["nrm"],
         tan=maps["tan"], obj=maps["obj"], ao=maps["ao"][..., 0],
     )
+
+
+def save_packed(path, **arrays):
+    """Like np.savez_compressed, but with the fastest level: about a quarter of np.savez's size."""
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as f:
+        for name, data in arrays.items():
+            with f.open(name + ".npy", "w", force_zip64=True) as g:
+                np.lib.format.write_array(g, np.asanyarray(data))
 
 
 def final_material(name, folder, emission_strength):
