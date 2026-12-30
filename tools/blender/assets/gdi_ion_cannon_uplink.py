@@ -5,9 +5,7 @@ After Westwood's render of the early radar, where it stands on the left mount (g
 ribbed drum of the sprite. Origin, mounting and the clip "idle" as in gdi_seeker_control.py."""
 import math
 
-from gdi_component_tower import grooves, prune, solid, wounds
-from kit import bevelled
-from gdi_seeker_control import FOOT, STEP, Hidden, burst, chunks, common, plates, smooth
+from kit import FOOT, STEP, Hidden, bevelled, burst, chunks, prune, smooth, solid
 
 NAME = "gdi_ion_cannon_uplink"
 FOLDER, ART = "structures/gdi", "structures/gdi/gdi_ion_cannon_uplink_art.tres"
@@ -17,6 +15,7 @@ PARTS = ["sand", "gold", "brown", "olive", "steel", "dark", "mirror", "back", "t
 BEVEL = 0.010
 SHARP = 30.0
 GROUND = False
+AO_IN_COLOUR, DOUBLE = 0.0, True
 
 DRUM, GALLERY = 0.500, 0.655
 FLOOR = 0.955  # of the gallery
@@ -29,7 +28,7 @@ RAIL = 0.17
 
 
 def tower(b, damaged):
-    segs = 18
+    segs = 24
     back = 135 + 180 / segs
     b.bone = "tower"
     first = len(b.bm.faces)
@@ -52,14 +51,14 @@ def tower(b, damaged):
             continue
         b.ridge((0, 0, 0), a, 0.085, [(0.535, 0.545), (0.555, 0.590), (0.625, 0.830)], [(0.485, 0.545), (0.490, 0.590), (0.500, 0.830)], "sand")
     # Railing: thick enough to be seen from the game's height.
-    n = 16
-    spots = [(0.632 * math.cos(math.radians(360 / n * i + 11.25)), 0.632 * math.sin(math.radians(360 / n * i + 11.25))) for i in range(n)]
-    gone = {n - 1, n - 2, n - 3} if damaged else set()
+    n = 24
+    spots = [(0.632 * math.cos(math.radians(360 / n * i + 7.5)), 0.632 * math.sin(math.radians(360 / n * i + 7.5))) for i in range(n)]
+    gone = set(range(n - 5, n)) if damaged else set()
     for i, (x, y) in enumerate(spots):
-        if i not in gone and i % 2 == 0:
-            b.tube([(x, y, FLOOR), (x, y, FLOOR + RAIL)], 0.017, 3, "steel")
-    line = [i for i in range(n + 1)] if not damaged else [i for i in range(n - 3)]
-    b.tube([(*spots[i % n], FLOOR + RAIL) for i in line], 0.021, 4, "steel", cap=damaged)
+        if i not in gone and i % 3 == 0:
+            b.tube([(x, y, FLOOR), (x, y, FLOOR + RAIL)], 0.026, 5, "dark")
+    line = [i for i in range(n + 1)] if not damaged else [i for i in range(n - 5)]
+    b.tube([(*spots[i % n], FLOOR + RAIL) for i in line], 0.028, 6, "dark", cap=damaged)
     # The neck with a box and a plate at its foot.
     b.lathe((0, 0, 0), [(0.315, FLOOR, "dark"), (0.310, FLOOR + 0.045, "brown"), (0.245, NECK - 0.115, "dark"), (0.262, NECK - 0.105, "dark"), (0.262, NECK - 0.020, "dark"), (0.20, NECK, "dark")], 14)
     bevelled(b, [(-0.10, FLOOR - 0.01), (0.10, FLOOR - 0.01), (0.10, FLOOR + 0.24), (-0.10, FLOOR + 0.24)], "x", -0.42, -0.22, "sand", 0.02, 0.018)
@@ -158,49 +157,53 @@ def paint(t, variant):
     import numpy as np
     from paint_lib import line, metal, mix, noise, rgb, step
 
+    import materials as m
+    import materials_gdi as g
+
     p, n = t.p, t.n
     x, y, z = p.T
-    common(t)
+    g.plugin_paint(t)
     r, a = np.hypot(x, y), np.degrees(np.arctan2(y, x))
-    # The drum behind the ribs lies in the shade.
-    s = t["brown"] & (z > 0.55) & (z < 0.85)
-    t.col[s] *= 0.72
+    # The drum behind the ribs lies in the shade of the gallery: its paint is lighter for that.
+    s = t["brown"] & (z < 0.85)
+    m.darken(t, s, -20)
+    t.ao[s] = 0.45 + 0.55 * t.ao[s]
     # Lower band: closed plates with a gap between them.
     s = t["gold"] & (z < 0.28)
-    grooves(t, s, line(a[s] + 9, 45, 2.2), 0.62, 0.005)
+    g.grooves(t, s, line(a[s] + 9, 45, 2.2), 0.62, 0.005)
     # Gallery floor: a grille along the edge, a lighter lip.
     s = t["olive"] & (n[:, 2] > 0.9) & (np.abs(z - FLOOR) < 0.01) & (r > 0.33)
-    grooves(t, s, line(a[s], 7.5, 1.6) * step(0.44, 0.45, r[s]) * step(0.605, 0.595, r[s]), 0.45, 0.004)
+    g.grooves(t, s, line(a[s], 7.5, 1.6) * step(0.44, 0.45, r[s]) * step(0.605, 0.595, r[s]), 0.45, 0.004)
     s = t["olive"] & (r > GALLERY - 0.01) & (z < 1.1)
-    grooves(t, s, line(a[s], 22.5, 1.1), 0.55, 0.004)
+    g.grooves(t, s, line(a[s], 22.5, 1.1), 0.55, 0.004)
     # Neck: two rings, a row of bolts.
     s = t["brown"] & (z > FLOOR) & (z < NECK)
-    grooves(t, s, step(0.010, 0.004, np.abs(z[s] - 1.20)), 0.6, 0.004)
+    g.grooves(t, s, step(0.010, 0.004, np.abs(z[s] - 1.20)), 0.6, 0.004)
     # Platform: black and yellow warning plates on its edge.
     s = t["gold"] & (z > NECK + 0.08) & (z < PLATFORM - 0.015) & (r > 0.46)
-    grooves(t, s, line(a[s], 30, 1.6), 0.6, 0.004)
+    g.grooves(t, s, line(a[s], 30, 1.6), 0.6, 0.004)
     # Vents of the house, its ladder painted on the post.
     s = t["dark"] & (np.abs(x) > 0.285) & (z > 1.9) & (np.abs(n[:, 0]) > 0.8)
-    grooves(t, s, line(z[s], 0.045, 0.016), -0.9, 0.004)
+    g.grooves(t, s, line(z[s], 0.045, 0.016), -0.9, 0.004)
+    g.plugin_seal(t, t["mirror back"], variant == "damaged")
+    m.darken(t, t["brown gold olive"], -5)  # as light as the sprite
     # Mirror: brushed silver, dull and brown in the middle of the lower half, the frame around it.
     s = t["mirror"]
-    metal(t, s, rgb(222, 220, 208), 0, 0.36, 0.25)
+    metal(t, s, rgb(178, 176, 166), 0, 0.48, 0.25)
     h = (z[s] - CURVE[0][1]) / (CURVE[-1][1] - CURVE[0][1])
     brush = noise(np.stack([x[s] * 22, z[s] * 1.5, z[s] * 0], 1).astype(np.float32), 1.0, 4, 3)
     cloud = noise(p[s], (4, 3, 5), 4, 4)
-    t.col[s] *= (0.72 + 0.30 * brush + 0.25 * step(0.35, 0.7, cloud))[:, None]
+    t.col[s] *= 0.80 * (0.72 + 0.30 * brush + 0.25 * step(0.35, 0.7, cloud))[:, None]
     t.col[s] = mix(t.col[s], rgb(150, 134, 104), 0.65 * step(0.40, 0.58, cloud) * step(0.80, 0.3, h))
     # Rain and dust have run down from the upper lip, one panel is duller than the others.
     runs = noise(np.stack([x[s] * 13, h * 1.2, h * 0], 1).astype(np.float32), 1.0, 4, 8)
-    t.col[s] = mix(t.col[s], rgb(84, 74, 58), 0.75 * step(0.42, 0.60, runs) * step(0.20, 0.9, h))
+    t.col[s] = mix(t.col[s], rgb(84, 76, 62), 0.60 * step(0.42, 0.60, runs) * step(0.20, 0.9, h))
     t.col[s] *= (1 - 0.38 * ((np.abs(x[s]) < 0.147) & (h > 0.5)))[:, None]
     t.rough[s] += 0.25 * step(0.50, 0.68, runs)
-    grooves(t, s, np.maximum(line(x[s] + 0.147, 0.294, 0.010) * (np.abs(x[s]) < 0.3), step(0.012, 0.005, np.abs(h - 0.5) * 0.8)), 0.40, 0.003)
+    g.grooves(t, s, np.maximum(line(x[s] + 0.147, 0.294, 0.010) * (np.abs(x[s]) < 0.3), step(0.012, 0.005, np.abs(h - 0.5) * 0.8)), 0.40, 0.003)
     edge = np.minimum(np.minimum(WIDTH - x[s], x[s] + WIDTH), np.minimum(h, 1 - h) * 0.82)
-    t.col[s] = mix(t.col[s], rgb(92, 74, 44), 0.92 * step(0.030, 0.024, edge))
-    t.metal[s] *= step(0.024, 0.030, edge)
-    t.rough[s] = mix(t.rough[s], 0.7, step(0.030, 0.024, edge))
+    t.col[s] = mix(t.col[s], rgb(92, 74, 44), 0.92 * step(0.040, 0.033, edge))
+    t.metal[s] *= step(0.033, 0.040, edge)
+    t.rough[s] = mix(t.rough[s], 0.7, step(0.040, 0.033, edge))
     s = t["back"]
-    plates(t, s, ((134, 112, 70), (150, 128, 82), (118, 98, 62)), 0.35, 15)
-    if variant == "damaged":
-        wounds(t, t["gold sand brown olive back mirror"], ((0.36, -0.42, 0.62, 0.32), (-0.12, -0.35, 2.10, 0.28, 0.9), (0.55, -0.35, 0.95, 0.2, 0.8), (0.20, -0.10, 2.45, 0.18, 0.7)), 1.5)
+    g.flaked(t, s, "gdi_main", -4, 15, 0.6)
