@@ -17,7 +17,6 @@ Order of work:
 | Asset | Verdict | Values outside | What is wrong |
 |---|---|---|---|
 | `gdi_service_depot` | **New texture** | 4 | lilac floor (C 12, h 290, 10 m2) that exists nowhere else at this size, almost no plates; bands 1-4 px too weak |
-| `gdi_construction_yard` | Small fixes | 1 | broad beams have no plates, seams or wear (rest without detail); floor darker and browner than the other GDI yards |
 | `gdi_helipad` | Small fixes | 2 | deck greenish and flat, tower cream L 72 (lightest GDI paint of all) |
 | `gdi_kodiak` | Small fixes | 3 | barcode streaks on every side; "steel" is a brown non-metal (metallic 0, L 27) |
 | `gdi_radar` | Small fixes | 5 | shapes, plates and seams are right; colour too grey and dark (C 18, wanted 36): recolour from the palette, more contrast |
@@ -49,7 +48,6 @@ Order of work:
 | `nod_pyramid` | **New texture** | 8 | largest dark surface of the map without plates or seams: contrast half of the target in every band; blotches of 1 m and more |
 | `nod_silo` | **New texture** | 5 | nearly black disc (L 22), bands a third under target, only the red arms read |
 | `nod_temple_of_nod` | **New texture** | 7 | long brown fibres read as bark, not metal; seven of eight values outside |
-| `nod_construction_yard` | Small fixes | 4 | dark sheet without plates: range 34 L, all bands under target; orange-brown trusses are a one-off |
 | `nod_helipad` | Small fixes | 2 | three greys without a system; concrete L 63 beside black deck |
 | `nod_radar` | Small fixes | 4 | mound too light (L 54), lilac-grey, no red accent (C95 22) |
 | `nod_refinery` | Small fixes | 4 | cone flat and brownish; orange field too saturated; all bands under target |
@@ -75,13 +73,10 @@ Order of work:
 | `gdi_harvester` | **New texture** | 6 | 73 % grey (19-48 wanted): white-grey body without wear beside a clean yellow cab |
 | `gdi_harvester_docked` | **New texture** | 5 | as harvester (78 % grey) |
 | `gdi_amphibious_apc` | Small fixes | 4 | speckles; dark round hatches look like stains |
-| `gdi_disruptor` | Small fixes | 4 | speckles on a large plain deck; team colour the darkest of all (L 45) |
 | `gdi_drop_pod` | Small fixes | 6 | dark (L 35) and 45 % grey; blue-green window is a one-off |
-| `gdi_hover_mlrs` | Small fixes | 6 | no darks (2 %), range 43 L, medium detail missing |
 | `gdi_hunter_seeker` | Small fixes | 6 | 370 texels/m; no medium-size shape (band 4-8 px 1.4), reads as noise |
 | `gdi_mcv` | Small fixes | 3 | three finishes on one hull (speckles, stripes, clean orange) |
 | `gdi_mobile_sensor_array` | Small fixes | 5 | lightest hull (L 69, family 52-58) and cleanest; more seams, wear, darker tone |
-| `gdi_wolverine` | Small fixes | 6 | speckles replace structure: band 2-4 px 2.9 (4.0-6.6 wanted), range 41 L |
 
 ## Nod vehicles
 

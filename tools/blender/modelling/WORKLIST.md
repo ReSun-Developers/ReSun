@@ -12,13 +12,11 @@ The War Factory is the measure for calm shapes. `gdi_radar`: the code builds an 
 |---|---|---|---|
 | `gdi_amphibious_apc` | 14.7 % | 4.4 cm | Hull and wheels fit; antenna 1.0 cm at the tip and hand rails 2.6 cm disappear at game size |
 | `gdi_carryall` | 1.2 % | 1.8 cm | 137 % of the recommendation; landing legs 4 to 6 cm are the thinnest legs of all units |
-| `gdi_construction_yard` | 9.1 % | 3.6 cm | Shape fits; 24 roof patches (9 % of the picture) can become paint; crane tractor lamps and tracks from the kit |
 | `gdi_deployed_sensor_array` | 21.3 % | 1.6 cm | 29 plates (21 %), dish struts 1.6 cm; must follow the mobile version when that is changed |
 | `gdi_drop_pod` | 17.0 % | 1.4 cm | 34 % of the triangles in pieces under 6 cm, bars 1.4 cm |
 | `gdi_dropship` | 0 % | 2.4 cm | Nose lamp hangs 6.7 cm in front of the hull; the rest is a model for GDI aircraft (no plates, 7.7 cm chamfers) |
 | `gdi_firestorm_wall` | 0 % | 12.0 cm | Fits the grid; the damaged piece has 117 cm2 of coplanar faces |
 | `gdi_helipad` | 2.4 % | 2.8 cm | 23 small plates and hatches (2 % of the picture) can be painted; hoses 3.6 cm |
-| `gdi_hover_mlrs` | 6.2 % | 3.6 cm | 19 plates on the rocket boxes cover 31 % of the turret; coaming can stay, faces should be painted |
 | `gdi_hunter_seeker` | 2.3 % | 1.4 cm | Struts 1.4 cm, tips 0.8 cm; twin of the Nod one although the factions should differ |
 | `gdi_kodiak` | 5.9 % | 2.6 cm | 46 plates, most of them hatches and windows for paint; 8 intake slats touch nothing (6.8 cm) |
 | `gdi_mcv` | 5.7 % | 2.0 cm | 0.74 m2 of hull, dark parts and team strips in one plane (x = +-0.6): flicker; 1,551 triangles leave room for real wheels or tracks |
@@ -28,7 +26,6 @@ The War Factory is the measure for calm shapes. `gdi_radar`: the code builds an 
 | `gdi_radar` | - | - | The model in the game does not come from the code (1,852 against 3,325 triangles): save its source or write it back into assets/gdi_radar.py; masts 1.2 cm at the tip |
 | `gdi_service_depot` | 0.7 % | 3.6 cm | 68 % of the crane arm's triangles are bars of 2.6 to 4.5 cm: fewer bars of 6 cm; hood has 16 strips |
 | `nod_attack_buggy` | 4.3 % | 3.2 cm | Front wheels touch nothing (4.7 cm): add an axle; antenna tip 1.0 cm |
-| `nod_construction_yard` | 1.5 % | 3.6 cm | 0.11 m2 of team strips in one plane, visible as black triangles; twin of the GDI yard except the round roof (agreed) |
 | `nod_devils_tongue` | 0.8 % | 2.0 cm | 130 % of the recommendation, much of it in teeth and links; rods 2.0 cm |
 | `nod_harpy` | 6.6 % | 5.2 cm | Rotor 1.5 cm thick, skids 4.8 cm, 31 % of the triangles in pieces under 6 cm |
 | `nod_helipad` | 5.4 % | 1.8 cm | Hand rail along the bridge (1.8 to 2.6 cm, 26 pieces) is below one pixel in places: thicker posts or paint |
