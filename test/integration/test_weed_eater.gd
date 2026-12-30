@@ -3,12 +3,14 @@ extends Node
 # The weed eater harvests veins and unloads them at the Tiberium Waste Facility (#732), with
 # factory-spawned entities and every component ticked together.
 
+const SAVE_LOAD := preload("res://scripts/editor/EditorSaveLoad.gd")
 const DT: float = 1.0 / 60.0
 const CENTER: Vector2i = Vector2i(60, 60)
 const PLAYER: int = 0
 const WEED_EATER: String = "NOD_WEED_EATER"
 const FACILITY: String = "NOD_TIBERIUM_WASTE_FACILITY"
 const HARVESTER: String = "GDI_HARVESTER"
+const REFINERIES: Array[String] = ["GDI_REFINERY", "NOD_REFINERY"]
 const VEINS: String = "VEINS"
 const CRYSTAL: String = "TIBERIUM_RIPARIUS"
 const TREE: String = "TIBERIUM_TREE"
@@ -195,6 +197,69 @@ func test_facility_holds_the_weeds_of_eight_loads() -> void:
     TestHelper.assert_eq(room_tiberium, 0, "no room for tiberium")
 
 
+## Without a facility it fills up and waits. It does not go to the refinery, which would
+## refuse the load.
+func test_full_weed_eater_waits_for_a_facility() -> void:
+    _setup()
+    var refinery := _spawn("NOD_REFINERY", Vector2i(-8, 0))
+    _spawn_field(VEINS, Vector2i(6, -2), Vector2i(4, 4))
+    var weed_eater := _spawn(WEED_EATER, Vector2i(4, 0))
+    var weeds: int = _em.get_balance(PLAYER, WEED)
+    _harvest(weed_eater)._assess_next_action()
+    var filled := _tick_until(
+        func() -> bool: return _harvest(weed_eater).get_cargo() >= FULL_LOAD, 90.0
+    )
+    _tick(600)
+    var kept := _harvest(weed_eater).get_cargo()
+    var host := refinery.get_node("DockHostComponent") as DockHostComponent
+    var at_refinery := host.get_effective_queue_size()
+    var gained_before: int = _em.get_balance(PLAYER, WEED) - weeds
+    _spawn(FACILITY, Vector2i.ZERO)
+    var emptied := _tick_until(func() -> bool: return _harvest(weed_eater).get_cargo() <= 0.0, 60.0)
+    var gained: int = _em.get_balance(PLAYER, WEED) - weeds
+    _teardown()
+    TestHelper.assert_true(filled, "fixture: it fills up")
+    TestHelper.assert_eq(kept, FULL_LOAD, "it keeps the load")
+    TestHelper.assert_eq(at_refinery, 0, "it does not go to the refinery")
+    TestHelper.assert_eq(gained_before, 0, "nothing is booked without a facility")
+    TestHelper.assert_true(emptied, "it unloads as soon as there is a facility")
+    TestHelper.assert_eq(gained, int(FULL_LOAD) * WEED_VALUE, "the whole load is booked")
+
+
+func test_load_is_neither_lost_nor_doubled_when_the_facility_goes() -> void:
+    for is_sold: bool in [true, false]:
+        _setup()
+        var facility := _spawn(FACILITY, Vector2i.ZERO)
+        var weed_eater := _spawn(WEED_EATER, Vector2i(6, 0))
+        _harvest(weed_eater).set_cargo("vein", FULL_LOAD)
+        var weeds: int = _em.get_balance(PLAYER, WEED)
+        _harvest(weed_eater)._assess_next_action()
+        _tick_until(func() -> bool: return _harvest(weed_eater).get_cargo() < FULL_LOAD / 2.0, 60.0)
+        if is_sold:
+            _bm.sell_building(facility)
+        else:
+            (facility.get_node("HealthComponent") as HealthComponent).kill()
+        facility.free()
+        _sh.rebuild()
+        _tick(300)
+        var rest := _harvest(weed_eater).get_cargo()
+        var booked: int = _em.get_balance(PLAYER, WEED) - weeds
+        _spawn(FACILITY, Vector2i(0, 8))
+        var emptied := _tick_until(
+            func() -> bool: return _harvest(weed_eater).get_cargo() <= 0.0, 60.0
+        )
+        var gained: int = _em.get_balance(PLAYER, WEED) - weeds
+        _teardown()
+        var label := "sold" if is_sold else "destroyed"
+        var missing := FULL_LOAD * WEED_VALUE - rest * WEED_VALUE - booked
+        TestHelper.assert_true(rest > 0.0 and booked > 0, "fixture: in the middle, " + label)
+        TestHelper.assert_true(absf(missing) < 1.0, "booked and rest add up, " + label)
+        TestHelper.assert_true(emptied, "the rest goes to the next facility, " + label)
+        # What the lost facility had not booked yet is less than one.
+        var whole := int(FULL_LOAD) * WEED_VALUE
+        TestHelper.assert_true(gained in [whole - 1, whole], "%d booked, %s" % [gained, label])
+
+
 # --- Who takes what ---
 
 
@@ -272,7 +337,85 @@ func test_mixed_load_is_booked_by_category() -> void:
     TestHelper.assert_eq(gained_weeds, 2 * WEED_VALUE, "2 bales of veins")
 
 
+## Every load pays its whole value when the harvester is empty, not only with the next one.
+func test_refinery_pays_the_whole_value_of_each_load() -> void:
+    var loads: Dictionary[String, int] = {"tiberium_green": 700, "tiberium_blue": 1120}
+    for id in REFINERIES:
+        _setup()
+        var refinery := _spawn(id, Vector2i.ZERO)
+        var harvester := _spawn(HARVESTER, Vector2i(6, 0))
+        for type: String in loads:
+            var credits: int = _em.get_balance(PLAYER)
+            _harvest(harvester).set_cargo(type, 28.0)
+            _harvest(harvester).set_target_refinery(refinery)
+            var emptied := _tick_until(
+                func() -> bool: return _harvest(harvester).get_cargo() <= 0.0, 60.0
+            )
+            var paid: int = _em.get_balance(PLAYER) - credits
+            TestHelper.assert_true(emptied, "fixture: %s unloads at %s" % [type, id])
+            TestHelper.assert_eq(paid, loads[type], "%s at %s" % [type, id])
+        _teardown()
+
+
+## `tiberium.tres` is such a type: its id is the name of the category.
+func test_type_without_a_category_goes_to_the_storage_of_its_own_name() -> void:
+    _setup()
+    var saved := GlobalRules.get_current()
+    var spice := ResourceType.new()
+    spice.id = "spice"
+    spice.value = 5.0
+    var rules := saved.duplicate() as GlobalRules
+    rules.resource_types = saved.resource_types.duplicate()
+    rules.resource_types["spice"] = spice
+    _ef.set_global_rules(rules)
+    var refinery := _spawn("NOD_REFINERY", Vector2i.ZERO)
+    var unload := refinery.get_node("DockUnloadComponent") as DockUnloadComponent
+    unload.accepted_resource_categories = PackedStringArray(["spice", "tiberium"])
+    var harvester := _spawn(HARVESTER, Vector2i(6, 0))
+    _harvest(harvester).set_cargo("spice", 4.0)
+    _harvest(harvester).set_cargo("tiberium", 2.0)
+    var before: int = _em.get_balance(PLAYER, "tiberium")
+    _harvest(harvester).set_target_refinery(refinery)
+    var emptied := _tick_until(func() -> bool: return _harvest(harvester).get_cargo() <= 0.0, 30.0)
+    var gained: int = _em.get_balance(PLAYER, "spice")
+    var gained_tiberium: int = _em.get_balance(PLAYER, "tiberium") - before
+    _ef.set_global_rules(saved)
+    PlayerManager.get_player_data(PLAYER).stored_by_category.erase("spice")
+    _teardown()
+    TestHelper.assert_true(emptied, "fixture: it unloads")
+    TestHelper.assert_eq(gained, 20, "4 bales of spice at 5")
+    TestHelper.assert_eq(gained_tiberium, 50, "2 bales of tiberium at 25")
+
+
 # --- Veins on the map ---
+
+
+## As the map editor writes them: a field that is half eaten stays so.
+func test_veins_of_a_map_file_can_be_harvested() -> void:
+    _setup()
+    var cell := CENTER + Vector2i(4, 0)
+    var saved: Dictionary = SAVE_LOAD.build_entity_entry(
+        {"id": VEINS, "current_health": 200, "cell": "%d,%d" % [cell.x, cell.y]}
+    )
+    var path := "user://test_weed_eater_map.json"
+    TerrainSystem.export_to_json(path, {"entities": [saved]})
+    var root := Node3D.new()
+    root.set_meta("is_map_editor", true)
+    Engine.get_main_loop().root.add_child(root)
+    var loaded := MapLoader.load_map_into(path, root)
+    DirAccess.remove_absolute(path)
+    var weed_eater := _spawn(WEED_EATER, Vector2i.ZERO)
+    var node := loaded[0]["node"] as Node3D if loaded.size() == 1 else null
+    var bales := (node.get_node("ResourceComponent") as ResourceComponent).get_amount()
+    _harvest(weed_eater)._assess_next_action()
+    var targeted := _harvest(weed_eater)._current_resource == node
+    _tick_until(func() -> bool: return _harvest(weed_eater).get_cargo() >= 0.49, 30.0)
+    var cargo := _harvest(weed_eater).get_cargo()
+    _teardown()
+    root.free()
+    TestHelper.assert_eq(bales, 0.5, "half a bale is left of it")
+    TestHelper.assert_true(targeted, "the weed eater goes for it")
+    TestHelper.assert_true(absf(cargo - 0.5) < 0.01, "and takes that half: %f" % cargo)
 
 
 ## Without a veinhole they stay as they are. The tree next to them seeds tiberium around
