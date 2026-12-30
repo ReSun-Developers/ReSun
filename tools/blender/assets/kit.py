@@ -275,3 +275,98 @@ def paint_tracks(t, height, axles, radius):
     dark = np.maximum(hole, 0.8 * step(0.90, 0.95, r))
     t.col[s] *= 1 - 0.75 * dark[:, None]
     t.h[s] -= 0.004 * hole
+
+
+def bitten(b, place, line, deep, part="torn"):
+    """Thickness of a plate along a broken edge that runs through its outline (holed() is for a hole inside a plate). line: the points of
+    the edge, in the order of the outline, which runs counter-clockwise seen from outside; place(point, w): their place, w below the plate."""
+    for p, q in zip(line, line[1:]):
+        quad = [b.bm.verts.new(place(*a)) for a in ((p, 0), (p, deep), (q, deep), (q, 0))]
+        b.face(quad, part)
+        b._seam(quad[0], quad[3])
+
+
+# --- Models on a mount of the GDI Upgrade Center (UpgradeVisual.gd draws everything that moves in one clip "idle") ---
+FOOT = 0.545  # radius of what stands inside the rim of the mount
+STEP = 4 / 15  # seconds per picture: 900 / Rate(220) = 4 ticks of 1/15 s
+
+
+class Hidden(dict):
+    """LOOPS of a model that has no moving parts of its own: the pipeline finds the bones of the damaged body, but install.py,
+    which makes one clip of every entry, sees nothing."""
+
+    def items(self):
+        return ()
+
+
+def pictures(t, values, ease=0.35):
+    """Value at t (0 to 1) of a row with one value per picture of the sprite: holds it, then changes quickly to the next."""
+    f = (t % 1.0) * len(values)
+    i = int(f)
+    s = max(0.0, (f - i - 1 + ease) / ease)
+    s = s * s * (3 - 2 * s)
+    return values[i] + (values[(i + 1) % len(values)] - values[i]) * s
+
+
+def smooth(t, values):
+    """The same for a movement: glides through the pictures."""
+    f = (t % 1.0) * len(values)
+    i = int(f)
+    a, b_, c, d = (values[(i + k) % len(values)] for k in (-1, 0, 1, 2))
+    s = f - i
+    if b_ == c:
+        return b_
+    m0, m1 = (0 if a == b_ else (c - a) / 2), (0 if c == d else (d - b_) / 2)
+    return (2 * s**3 - 3 * s**2 + 1) * b_ + (s**3 - 2 * s**2 + s) * m0 + (-2 * s**3 + 3 * s**2) * c + (s**3 - s**2) * m1
+
+
+def turntable(b, layers, segs=20):
+    """Stack of round plates: (radius, z, part) from the lid up; the last one closes the top."""
+    r, z, part = layers[-1]
+    b.lathe((0, 0, 0), layers + [(0, z, part)], segs, back=135 + 180 / segs)
+
+
+def ball(b, centre, r, low, high, bands, segs, part):
+    """Part of a sphere between two angles (degrees above its middle)."""
+    line = [(r * math.cos(math.radians(a)), r * math.sin(math.radians(a)), part) for a in (low + (high - low) * i / bands for i in range(bands + 1))]
+    b.lathe(centre, line, segs, back=135 + 180 / segs)
+
+
+def burst(b, first, inside, middle, depth=0.045, rough=0.03, seed=3, part="torn"):
+    """Blows a hole into the faces made since number `first`: drops those whose middle is inside(), makes the edge ragged and
+    gives it a thickness towards `middle`."""
+    import random
+
+    import bmesh
+    from mathutils import Vector
+
+    rng, bm, middle = random.Random(seed), b.bm, Vector(middle)
+    bm.faces.ensure_lookup_table()
+    near = [f for f in bm.faces[first:] if len(f.verts) > 3 and any(inside(v.co) for v in f.verts)]
+    cut = bmesh.ops.triangulate(bm, faces=near)["faces"]
+    bm.faces.ensure_lookup_table()
+    shell = set(bm.faces[first:]) | set(cut)
+    gone = [f for f in shell if inside(f.calc_center_median())]
+    edges = {e for f in gone for e in f.edges}
+    keep = [e for e in edges if any(f not in gone for f in e.link_faces)]
+    bmesh.ops.delete(bm, geom=gone, context="FACES_ONLY")
+    hollow = sum((v.co for e in keep for v in e.verts), Vector()) / max(1, 2 * len(keep))
+    verts = {v for e in keep for v in e.verts}
+    for v in verts:
+        reach = (v.co - middle).length
+        v.co += (hollow - v.co).normalized() * rng.uniform(-0.4, 1.0) * rough
+        v.co = middle + (v.co - middle).normalized() * reach
+    deep = {v: bm.verts.new(v.co + (middle - v.co).normalized() * depth) for v in verts}
+    for e in keep:
+        f = e.link_faces[0]
+        loop = next(x for x in f.loops if x.edge == e)
+        p, q = loop.vert, loop.link_loop_next.vert
+        b.face((q, p, deep[p], deep[q]), part)
+        b._seam(p, q)
+    bm.verts.ensure_lookup_table()
+
+
+def chunks(b, places):
+    """Rubble: (x, y, z of the floor, size, turn, part)."""
+    for x, y, z, s, yaw, part in places:
+        b.box((x, y, z + s * 0.28), (s, s * 0.75, s * 0.6), part, yaw=yaw, taper=s * 0.17)

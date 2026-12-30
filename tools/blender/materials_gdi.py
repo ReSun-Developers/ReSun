@@ -427,3 +427,102 @@ def ragged_holes(t, sel, u, v, at, seed=0, run=1.0):
     t.col[sel] = blend(t.col[sel], 0.4 * m.P["gap"], open_)
     t.rough[sel] = blend(t.rough[sel], np.float32(0.9), open_)
     t.ao[sel] = np.minimum(t.ao[sel], 1 - 0.9 * open_)
+
+
+# --- Early GDI: roof of the upgrade center and the three plug-ins on it. ---
+def grooves(t, sel, mask, amount=0.6, depth=0.004):
+    """Fine lines pressed into a surface; mask: 0 to 1 per texel; a negative amount gives light ribs."""
+    t.col[sel] *= 1 - amount * mask[:, None]
+    t.h[sel] -= depth * mask
+
+
+def quiet(t, sel, ao=1.0):
+    """For faces that lie bare during the buildup: no shade of the parts that come later, and no ink or dirt from it. Before the paint."""
+    import numpy as np
+
+    t.ao[sel] = np.maximum(t.ao[sel], ao)
+    t.bend[sel] = 0
+
+
+def pitted(t, sel, seed, k=1.0):
+    """GDI's early paint from Westwood's render of the first radar: ochre, full of dark pits and pale specks, in places worn down to a dull
+    grey olive with a ragged border. In the game: a rough yellow-brown roof, livelier than plain plates but without any drawn detail.
+    Over a coat; k: strength."""
+    import materials as m
+    from paint_lib import noise, step
+
+    if not sel.any():
+        return
+    p = t.p[sel]
+    m.smudge(t, sel, "gdi_olive", 0.62 * k * step(0.50, 0.60, noise(p, 3.4, 5, seed)))
+    m.smudge(t, sel, "steel_dark", 0.42 * k * step(0.58, 0.66, noise(p, 5.2, 5, seed + 1)))
+    m.smudge(t, sel, "gdi_pale", 0.55 * k * step(0.56, 0.66, noise(p, 7.5, 4, seed + 2)))
+    for name, count, size, much in (("gdi_shade", 260, (0.008, 0.026), 0.80), ("gdi_pale", 170, (0.008, 0.022), 0.75)):
+        w, strong = spots(t, sel, count, size, seed + 3 + len(name), 0.45)
+        m.smudge(t, sel, name, much * k * w * (0.35 + 0.65 * strong))
+
+
+def flaked(t, sel, name="gdi_main", tone=0.0, seed=1, worn=1.0):
+    """The paint of the round mounts in Westwood's render: ochre that has come off in ragged patches, which begin at edges and seams, 10 to
+    14 L darker than the paint, with a thin dark lower edge; over it pits as in pitted(). In the game: a warm body with a few dull
+    islands. worn: share of the patches."""
+    import materials as m
+    from paint_lib import noise, step
+
+    if not sel.any():
+        return
+    m.coat(t, sel, name, tone, seed)
+    p = t.p[sel]
+    near = 0.075 * step(0.10, 0.0, m.edge_distance(t)[sel])
+    field = lambda q: 0.70 * noise(q, 5.2, 4, 500 + seed) + 0.30 * noise(q, 17, 4, 510 + seed) + near  # noqa: E731
+    line = 0.645 - 0.040 * worn
+    bare = step(line - 0.003, line + 0.004, field(p))
+    lower = bare * (1 - step(line - 0.003, line + 0.004, field(p - (0, 0, 0.012))))
+    m.darken(t, sel, 11 * bare + 13 * lower)
+    m.retint(t, sel, strong=0.55, w=bare)
+    t.h[sel] -= 0.0025 * bare
+    t.rough[sel] += 0.12 * bare
+    pitted(t, sel, 540 + seed, 0.55)
+    hull_wear(t, sel, 530 + seed, bare * 0.4 + 0.3, 0.6)
+
+
+def plugin_paint(t):
+    """Coats of the parts that the plug-ins of the upgrade center share: "sand", "gold", "brown", "olive", "steel", "dark", "torn"."""
+    import materials as m
+    from paint_lib import noise, step
+
+    flaked(t, t["sand"], "gdi_light", 2, 3)
+    flaked(t, t["gold"], "gdi_light", -3, 5, 1.2)
+    flaked(t, t["brown"], "gdi_main", -3, 7, 0.3)
+    s = t["olive"]
+    if s.any():
+        m.coat(t, s, "gdi_olive", 7)
+        m.retint(t, s, to=(101, 13))
+        m.smudge(t, s, "gdi_shade", 0.42 * step(0.50, 0.66, noise(t.p[s], 5, 4, 540)))
+        pitted(t, s, 545, 0.35)
+        hull_wear(t, s, 541, 0 * t.p[s, 0] + 0.3, 0.6)
+    m.coat(t, t["steel"], "steel_dark", -4)
+    m.coat(t, t["dark"], "machinery", -8)
+    s = t["torn"]
+    m.coat(t, s, "machinery", -2)
+    m.smudge(t, s, "rust", 0.5 * step(0.50, 0.64, noise(t.p[s], 9, 4, 9)))
+
+
+def plugin_seal(t, bright, damaged=False):
+    """Last steps on everything but glass, lamps and mirrors (bright), at the scale of a small plug-in: nicks, dirt at the foot as on the
+    hall of the upgrade center, ink, soot round breaks."""
+    import materials as m
+    import numpy as np
+    from scipy.spatial import cKDTree
+
+    s = ~bright & ~t["torn"]
+    nicks(t, s & t["sand gold brown olive"], 550)
+    m.foot(t, s & t["sand gold brown olive"], 0.05, 0.30, k=0.5)
+    m.grime(t, s & t["sand gold brown olive"], 0.45)
+    m.contact(t, s, 0.40)
+    m.finish(t, s, 0.4)
+    m.darken(t, s, -10)  # small deep parts: ink and shade alone leave them darker than the sprites
+    t.metal[s] = np.minimum(t.metal[s], 0.3)
+    if damaged:
+        d, _ = cKDTree(t.p[t["torn"]][::5]).query(t.p[s], distance_upper_bound=0.5, workers=8)
+        m.wounds(t, s, np.minimum(d, 9) * 2.2 + 0.045)
