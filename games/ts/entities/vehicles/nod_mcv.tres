@@ -26,6 +26,7 @@ threat_posed = 0
 buildable = true
 prerequisite_necessary = PackedStringArray("NOD_WAR_FACTORY", "NOD_TECH_CENTER")
 deploys_into = "NOD_CONSTRUCTION_YARD"
+deploy_rotation = 180.0
 weight = 3.0
 
 buildable_queue = "VehicleType"

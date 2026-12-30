@@ -1,18 +1,18 @@
-"""Mobile Construction Vehicle of both sides, 2.70 m long and 1.85 m wide. Front is +Y.
+"""Mobile Construction Vehicle of GDI, 2.70 m long and 1.85 m wide. Front is +Y.
 
 Shapes after Westwood's renders (cyv_01 to cyv_03, consta001, constb), not after the voxel model: four boat-shaped track units, each
 under one folded sheet; the driver's cab on the left with a louvred nose and a raised skylight behind it, a long hood over a striped
 bumper on the right, a conveyor between them, and over everything the crane, a level armoured beam of telescoping sections.
 The Construction Yard is this vehicle unfolded: gdi_construction_yard.py builds its vehicle from pod, belly, cab and boom, and
 paints it with paint_vehicle and paint_boom, which therefore work in the coordinates of the vehicle and of the beam.
-No emblem, because GDI and Nod share the model. Older running gear for other vehicles is in kit.py."""
+Nod's has the same shape in its own paint: nod_mcv.py. Older running gear for other vehicles is in kit.py."""
 from math import cos, sin, tau
 
 from kit import prune
 
 NAME = "gdi_mcv"
 FOLDER = "vehicles/gdi"
-ART = ("vehicles/gdi_mcv_art.tres", "vehicles/nod_mcv_art.tres")
+ART = "vehicles/gdi_mcv_art.tres"
 SIZE = 1024
 AO_IN_COLOUR = 0.0  # shadow only in the occlusion map
 BEVEL = 0.007
