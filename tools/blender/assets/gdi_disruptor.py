@@ -1,7 +1,9 @@
 """GDI Disruptor (sonic tank): 2.8 m long and 1.5 m wide. Front is +Y.
 
 Shapes after Westwood's press renders: a tall, blunt nose between the tracks, undercut below two far-apart blocks with six lamps each, a sunk
-grille between them, a row of windows under a lip, a roof that is high on the right and falls to the left and to the back; four boat-shaped
+grille between them. The driver's cab stands over the lamps on the right (left for who looks at its front) and over the grille, and ends where the
+grille ends: a row of windows under a lip, a small window beside it, then an upright wall. The lamps on the left stand before a low deck, as in the voxel
+and in both renders. Four boat-shaped
 track pods with broad skirts; on a striped platform two heavy posts, thick tubes that run forward to the emitter, and the dish of two lobes
 into which it shoots. Sizes after the voxel model (SONIC); the owner's colour lies where it is gold there: on the covers over the tracks.
 The platform (variant "turret") sits 0.5 m behind the middle, as TurretOffset=-64 says."""
@@ -18,7 +20,7 @@ BEVEL = 0.007
 SHARP = 24
 VARIANTS = ("", "turret")
 PARTS = ["track", "skirt", "lid", "core", "flank", "cab", "glass", "block", "panel", "grille", "roller", "steel", "layer", "deck", "exhaust", "bumper",
-         "tail", "antenna", "rim", "plate", "post", "tube", "hose", "axle", "arm", "emitter", "clamp", "cap", "dish", "shell", "lip"]
+         "tail", "antenna", "low", "rim", "plate", "post", "tube", "hose", "axle", "arm", "emitter", "clamp", "cap", "dish", "shell", "lip"]
 
 RING = (0, -0.50, 0.735)
 # The wave leaves the middle of the dish.
@@ -27,6 +29,7 @@ SOCKETS = [("main", "turret", RING, MUZZLE, True, (0, 0, DISH_Z))]
 POD_X, POD_Y = 0.600, 0.620
 PODS = {"fr": (1, 1), "fl": (-1, 1), "rr": (1, -1), "rl": (-1, -1)}
 W = 0.468  # half width of the nose, between the tracks
+CAB = -0.190  # the cab ends here: the left edge of the grille
 LID = 0.470  # top of the covers over the tracks
 # Track seen from the side: half length at the ground and at the widest place.
 FOOT, WIDEST = 0.355, 0.560
@@ -76,22 +79,30 @@ def body(b):
         b.box((0, y, 0.250), (1.02, 0.400, 0.180), "core", floor=True)
     b.loft([[(x, y, z) for x, z in ((-0.36, 0.150), (0.36, 0.150), (0.455, 0.260), (0.455, 0.480), (-0.455, 0.480), (-0.455, 0.260))] for y in (-1.300, 1.000)][::-1], "core")
 
-    # Nose: upright flanks, a roof that is high on the right and falls to the left and to the back; its end leans.
+    # Cab: from the right flank to the end of the grille; its roof is high on the right, falls to the left over the small window, and to the back.
     def cross(low_y, top_y, low, right, roof, left):
         mid = (low_y + top_y) / 2
-        return [(W, low_y, low), (W, mid, right), (0.415, top_y, roof), (-0.070, top_y, roof), (-W, mid, left), (-W, low_y, low)]
+        return [(W, low_y, low), (W, mid, right), (0.415, top_y, roof), (-0.020, top_y, roof), (CAB, mid, left), (CAB, low_y, low)]
 
     first = len(b.bm.faces)
     with solid(b):
-        b.loft([cross(-0.260, -0.020, 0.420, 0.625, 0.675, 0.605), cross(1.020, 1.020, 0.420, 0.745, 0.800, 0.672), cross(1.150, 1.150, 0.420, 0.666, 0.692, 0.638),
+        b.loft([cross(-0.260, -0.020, 0.420, 0.625, 0.675, 0.640), cross(1.020, 1.020, 0.420, 0.745, 0.800, 0.712), cross(1.150, 1.150, 0.420, 0.666, 0.692, 0.650),
                 cross(1.350, 1.350, 0.540, 0.592, 0.616, 0.592)], ["cab", "glass", "cab"], floor=True)
-    relabel(b, first, lambda c, n: "flank" if abs(n.x) > 0.75 or n.y < -0.5 or n.z < -0.3 else "cab" if c.y > 1.02 and c.x < -0.08 else None)
-    # Lip over the windows with a cheek at its open end, and the small window on the left.
+    relabel(b, first, lambda c, n: "flank" if abs(n.x) > 0.75 or n.y < -0.5 or n.z < -0.3 else "cab" if c.y > 1.02 and c.x < -0.03 else None)
+    # Low deck behind the lamps on the left, with a dark gap between it and the wall of the cab.
+    first = len(b.bm.faces)
     with solid(b):
-        b.loft([[(-0.100, y, z), (0.440, y, z), (0.440, y, z + 0.034), (-0.100, y, z + 0.034)] for y, z in ((0.940, 0.784), (1.045, 0.778))], "lip")
-        b.prism([(-0.100, 1.000, 0.690), (-0.068, 1.000, 0.690), (-0.068, 1.120, 0.690), (-0.100, 1.120, 0.690)],
-                [(-0.100, 1.000, 0.780), (-0.068, 1.000, 0.780), (-0.068, 1.042, 0.780), (-0.100, 1.042, 0.780)], "lip")
-        b.loft([[(x, y, z) for x, y, z in ((-0.405, 1.090, z0), (-0.150, 1.090, z0 + 0.018), (-0.150, 1.185, z1 + 0.014), (-0.405, 1.185, z1))] for z0, z1 in ((0.630, 0.600), (0.706, 0.660))], "panel")
+        def deck(y, low, top, d=0.0):
+            return [(CAB - 0.036 - d, y, low), (CAB - 0.036 - d, y, top - 0.012), (CAB - 0.048 - d, y, top), (-W + 0.034 + d, y, top), (-W + 0.004 + d, y, top - 0.026), (-W + 0.004 + d, y, low)]
+
+        b.loft([deck(-0.260, 0.420, 0.558, 0.004), deck(-0.246, 0.420, 0.572), deck(0.890, 0.420, 0.606), deck(0.902, 0.420, 0.594, 0.004)], "low", floor=True)
+    relabel(b, first, lambda c, n: "core" if n.x > 0.75 else "flank" if n.x < -0.8 or abs(n.y) > 0.5 else None)
+    # Lip over the windows with a cheek at its open end, and the small window beside it.
+    with solid(b):
+        b.loft([[(-0.040, y, z), (0.440, y, z), (0.440, y, z + 0.034), (-0.040, y, z + 0.034)] for y, z in ((0.940, 0.784), (1.045, 0.778))], "lip")
+        b.prism([(-0.040, 1.000, 0.690), (-0.008, 1.000, 0.690), (-0.008, 1.120, 0.690), (-0.040, 1.120, 0.690)],
+                [(-0.040, 1.000, 0.780), (-0.008, 1.000, 0.780), (-0.008, 1.042, 0.780), (-0.040, 1.042, 0.780)], "lip")
+        b.loft([[(x, y, z) for x, y, z in ((-0.180, 1.082, z0), (-0.052, 1.082, z0 + 0.030), (-0.052, 1.190, z1 + 0.022), (-0.180, 1.190, z1))] for z0, z1 in ((0.640, 0.600), (0.728, 0.672))], "panel")
     # Two heavy blocks for the lamps, cut back below; between them a sunk panel with the grille above it, and the roller below.
     front = [(0.900, 0.110), (1.125, 0.110), (1.386, 0.352), (1.397, 0.375), (1.397, 0.570), (1.340, 0.624), (0.900, 0.624)]
     small = [(0.900, 0.126), (1.118, 0.126), (1.368, 0.358), (1.378, 0.380), (1.378, 0.562), (1.331, 0.606), (0.900, 0.606)]
@@ -365,7 +376,7 @@ def dress(t, layout, painted, metal, tones, wear, soil=None, high=0.55, light=0.
 
 
 # Last change of tone, measured in the game: parts, faces, L darker, share of the colour strength that stays.
-TONES = {"": (("lid", "top", -8, 1.04), ("lid", "side", -2, 1.06), ("cab", "all", -9, 1.12), ("lip", "all", -2, 1.10), ("deck", "all", -2, 1.12), ("flank", "all", -16, 1.12), ("block panel", "all", -7, 1.10), ("exhaust", "all", 0, 1.05),
+TONES = {"": (("lid low", "top", -8, 1.04), ("lid low", "side", -2, 1.06), ("cab", "all", -9, 1.12), ("lip", "all", -2, 1.10), ("deck", "all", -2, 1.12), ("flank", "all", -16, 1.12), ("block panel", "all", -7, 1.10), ("exhaust", "all", 0, 1.05),
               ("skirt", "all", -7, 1.10)),
          "turret": (("post", "all", 1, 1.05),)}
 
@@ -406,37 +417,48 @@ def paint_body(t):
     s = t["cab"]
     m.coat(t, s, "gdi_light", 2)
     f = s & (n[:, 2] > 0.7) & (y < 1.02)
-    m.plates(t, f, x[f], y[f], [(-0.070, 9, -9, 0.150, "gdi_main", 9), (-0.070, 9, 0.150, 0.640, "gdi_light", 2), (-0.070, 9, 0.640, 9, "gdi_light", 6), (-9, -0.070, -9, 0.480, "gdi_main", 4),
-                                (-9, -0.070, 0.480, 9, "gdi_light", 0)], "vehicle")
+    m.plates(t, f, x[f], y[f], [(-0.020, 9, -9, 0.150, "gdi_main", 9), (-0.020, 9, 0.150, 0.640, "gdi_light", 2), (-0.020, 9, 0.640, 9, "gdi_light", 6), (-9, -0.020, -9, 0.480, "gdi_main", 4),
+                                (-9, -0.020, 0.480, 9, "gdi_light", 0)], "vehicle")
     r = np.hypot(x[f] - 0.180, y[f] - 0.420)
     m.darken(t, f, 12 * step(0.150, 0.118, r))
     m.seam(t, f, np.where(r < 0.090, y[f] - 0.395, 9), "flap")
-    m.vent(t, f, x[f], y[f], (-0.330, -0.170, 0.600, 0.800), 0.028, 0.024)
     m.vent(t, f, x[f], y[f], (0.060, 0.260, 0.740, 0.880), 0.026, 0.022)
-    f = s & (n[:, 2] > 0.7) & (y < 0.55) & (x < -0.075)
-    letters(t, f, "R8", x[f] + 0.250, y[f] - 0.240, 0.170, plate=False)
+    # Low deck in the owner's colour, as in the voxel: number and vent.
+    m.coat(t, t["low"], "team")
+    f = t["low"] & (n[:, 2] > 0.8)
+    m.seam(t, f, y[f] - 0.500, "flap")
+    m.vent(t, f, x[f], y[f], (-0.415, -0.265, 0.610, 0.800), 0.028, 0.024)
+    letters(t, f, "R8", x[f] + 0.338, y[f] - 0.265, 0.150, plate=False)
     m.coat(t, t["lip"], "gdi_light", 2)
     f = s & (y > 1.155) & (n[:, 2] > 0.5)
     m.darken(t, f, 7)  # the hood stays below the covers in the owner's colour
-    m.seam(t, f, x[f] + 0.120, "vehicle")
+    m.seam(t, f, x[f] + 0.022, "vehicle")
     m.hatch(t, f, x[f], y[f], (0.030, 0.300, 1.185, 1.300), 4, 0.02, seams="flap")
     du, dv = np.abs(np.abs(x[f] - 0.165) - 0.115), np.abs(np.abs(y[f] - 1.2425) - 0.042)
     m.darken(t, f, 22 * step(0.011, 0.008, np.hypot(du, dv)))
     s = t["flank"]
     m.coat(t, s, "gdi_main", 7)
-    f = s & steep & (y > -0.03)
-    u, v = y[f], z[f]
+    f = s & steep & (x > CAB - 0.01) & (x < 0)  # wall of the cab over the low deck
+    m.vent(t, f, y[f], z[f], (0.640, 0.820, 0.636, 0.690), 0.022, 0.018)
+    m.seam(t, f, y[f] - 0.480, "flap")
+    f = s & steep & (y > -0.03) & (ax > 0.40)
+    # The left side is low: signs and openings sit lower and are smaller there.
+    left = x[f] < 0
+    u, v = y[f], z[f] + 0.034 * left
     m.plates(t, f, u, v, [(-9, 0.335, -9, 9, "gdi_main", 4), (0.335, 0.605, -9, 9, "gdi_main", 9), (0.605, 9, -9, 9, "gdi_main", 6)], "flap")
     m.hole(t, f, u, v, (0.200, 0.290, 0.525, 0.575), frame=0, deep=0.010)
     m.vent(t, f, u, v, (0.020, 0.130, 0.500, 0.580), 0.020, 0.016)
     side = np.sign(x[f])
-    emblem(t, f, (u - 0.745) * side, v - 0.590, 0.180)
-    letters(t, f, "R8", (u - 0.465) * side, v - 0.570, 0.120)
+    for one, size, high in ((~left, 0.180, 0.120), (left, 0.090, 0.076)):
+        g = f.copy()
+        g[f] = one
+        emblem(t, g, ((u - 0.745) * side)[one], (v - np.where(left, 0.557, 0.590))[one], size)
+        letters(t, g, "R8", ((u - np.where(left, 0.530, 0.465)) * side)[one], (v - np.where(left, 0.557, 0.570))[one], high)
     # Dark raked panes in a painted frame, below the lip; the small window is a slot in its hood.
     s = t["glass"]
     m.coat(t, s, "gdi_main", 2)
-    f = s & (x > -0.075) & (x < 0.415)
-    pane = step(0.030, 0.034, np.abs((x[f] - 0.170) / 0.096 - np.rint((x[f] - 0.170) / 0.096)) * -0.096 + 0.078) * (n[f, 1] > 0.3)
+    f = s & (x > -0.030) & (x < 0.415)
+    pane = step(0.030, 0.034, np.abs((x[f] - 0.203) / 0.084 - np.rint((x[f] - 0.203) / 0.084)) * -0.084 + 0.072) * (n[f, 1] > 0.3)
     m.coat(t, f, "glass")
     streak = noise(p[f] @ np.array([[1, 0, 0], [0.5, 0, 0], [0, 0, 0]], np.float32), 24, 3, 51)
     t.col[f] = mix(rgb(14, 20, 25), rgb(70, 84, 92), step(0.56, 0.78, streak))
@@ -444,8 +466,8 @@ def paint_body(t):
     t.rough[f] = 0.30  # smoother panes would mirror the grey sky
     s = t["panel"]
     m.coat(t, s, "gdi_main", 7)
-    f = s & (y > 1.09) & (x < -0.12) & (z > 0.59) & (n[:, 2] > 0.4)
-    m.hole(t, f, x[f], y[f], (-0.378, -0.178, 1.112, 1.152), "glass", 0, 0.01, deep=0.004)
+    f = s & (y > 1.07) & (x < -0.03) & (z > 0.62) & (n[:, 2] > 0.4)
+    m.hole(t, f, x[f], y[f], (-0.164, -0.068, 1.104, 1.166), "glass", 0, 0.01, deep=0.004)
 
     # Lamp blocks: two rows of three in a sunk dark box, the outer lower one amber; a seam and the hook below.
     s = t["block"]
@@ -604,11 +626,11 @@ def worn_body(t):
     from paint_lib import step
 
     x, y, z = t.p.T
-    for i, (part, low, k) in enumerate((("lid", 0.5 + 0 * z, 0.9), ("skirt", step(0.36, 0.10, z), 1.0), ("cab deck", 0.6 + 0 * z, 1.0), ("flank block panel exhaust layer", step(0.70, 0.40, z), 1.0))):
+    for i, (part, low, k) in enumerate((("lid low", 0.5 + 0 * z, 0.9), ("skirt", step(0.36, 0.10, z), 1.0), ("cab deck", 0.6 + 0 * z, 1.0), ("flank block panel exhaust layer", step(0.70, 0.40, z), 1.0))):
         hull_wear(t, t[part], 200 + 30 * i, np.clip(low[t[part]], 0, 1), 0.6 * k)
     nicks(t, t["lip"] & (y > 1.0), 66, 0.35)  # a few chips along its front edge, or it reads as a rag
     steep = np.abs(t.n[:, 2]) < 0.30
-    top = np.where(x > 0, np.interp(y, (-0.02, 1.02), (0.625, 0.745)), 0.64)
+    top = np.where(x > 0, np.interp(y, (-0.02, 1.02), (0.625, 0.745)), np.where(x > CAB - 0.01, np.interp(y, (-0.02, 1.02), (0.640, 0.712)), 0.585))
     for i, (part, under, k, long) in enumerate((("skirt", 0.385 - z, 0.55, 0.17), ("flank", top - z, 0.75, 0.20), ("deck layer exhaust", 0.60 - z, 0.5, 0.12))):
         s = t[part] & steep
         rain_runs(t, s, np.maximum(under[s], 0), k, 340 + 4 * i, long)
@@ -632,4 +654,4 @@ def paint(t, variant):
     if variant:
         dress(t, paint_turret, "post", "rim plate axle tube emitter shell cap arm clamp hose", TONES[variant], worn_turret)
     else:
-        dress(t, paint_body, "lip lid skirt cab flank block panel layer deck exhaust", "steel bumper track grille core tail roller", TONES[variant], worn_body, soiled, calm_part="lip")
+        dress(t, paint_body, "lip lid low skirt cab flank block panel layer deck exhaust", "steel bumper track grille core tail roller", TONES[variant], worn_body, soiled, calm_part="lip")
