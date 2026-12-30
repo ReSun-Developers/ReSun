@@ -2,13 +2,17 @@
 
 Size, wheels and team areas after the original voxel model (BGGY, 0.059 m per voxel); shapes after Westwood's
 film still: a wedge with a framed canopy and intakes behind the doors. The gun stands in a low tray: two cheeks
-on a round base with two short barrels above each other, as in Tiberian Sun: Reborn."""
+on a round base with two short barrels above each other, as in Tiberian Sun: Reborn. The player approved this shape: change it in small
+steps only. Paint: the family of the Tick Tank (skin, enamel)."""
 import math
 
 NAME = "nod_attack_buggy"
 FOLDER, ART = "vehicles/nod", "vehicles/bggy_attack_buggy_art.tres"
-SIZE = 1024
-PARTS = ["hull", "glass", "team", "steel", "gun", "tyre", "rim", "lamp", "dark", "tail", "mesh"]
+SIZE = 896
+AO_IN_COLOUR = 0.0
+BEVEL = 0.007
+SHARP = 24  # flat plates with crisp bends
+PARTS = ["hull", "glass", "team", "steel", "gun", "tyre", "rim", "lamp", "dark", "tail", "mesh", "flank", "cheek", "drum"]
 
 WHEEL_R, WHEEL_X, AXLE_Y = 0.265, 0.515, 0.66
 WHEELS = {"fr": (1, 1), "fl": (-1, 1), "rr": (1, -1), "rl": (-1, -1)}
@@ -63,27 +67,28 @@ def shape(b, variant):
             # Flank over the rear axle with an open intake in front.
             b.loft([[(0.36, -0.90, 0.25), (0.20, -0.90, 0.22), (0.20, -0.90, 0.46), (0.31, -0.90, 0.44)],
                     [(0.375, -0.72, 0.20), (0.20, -0.72, 0.17), (0.20, -0.72, 0.55), (0.32, -0.72, 0.51)],
-                    [(0.350, -0.36, 0.18), (0.20, -0.36, 0.16), (0.20, -0.36, 0.50), (0.31, -0.36, 0.42)]], "hull", cap=False)
+                    [(0.350, -0.36, 0.18), (0.20, -0.36, 0.16), (0.20, -0.36, 0.50), (0.31, -0.36, 0.42)]], "flank", cap=False)
             b.loft([[(0.350, -0.36, 0.18), (0.20, -0.36, 0.16), (0.20, -0.36, 0.50), (0.31, -0.36, 0.42)],
-                    [(0.320, -0.385, 0.205), (0.20, -0.385, 0.19), (0.20, -0.385, 0.46), (0.29, -0.385, 0.39)]], ["hull"], top="mesh", floor=False)
+                    [(0.320, -0.385, 0.205), (0.20, -0.385, 0.19), (0.20, -0.385, 0.46), (0.29, -0.385, 0.39)]], ["flank"], top="mesh", floor=False)
             b.prism([(0.245, -0.912, 0.335), (0.330, -0.912, 0.335), (0.330, -0.89, 0.335), (0.245, -0.89, 0.335)],
                     [(0.245, -0.912, 0.375), (0.325, -0.912, 0.375), (0.325, -0.89, 0.375), (0.245, -0.89, 0.375)], "tail")
-            # Wedge between the wheels.
-            b.prism([(0.20, -0.33, 0.155), (0.40, -0.31, 0.165), (0.47, 0.10, 0.165), (0.44, 0.26, 0.17), (0.20, 0.34, 0.16)],
-                    [(0.20, -0.33, 0.335), (0.37, -0.29, 0.275), (0.45, 0.08, 0.235), (0.42, 0.22, 0.230), (0.20, 0.30, 0.300)], "team", floor=True)
+            # Wedge between the wheels; its upper edge is cut off, so that it catches the light.
+            b.loft([[(0.20, -0.33, 0.155), (0.40, -0.31, 0.165), (0.47, 0.10, 0.165), (0.44, 0.26, 0.17), (0.20, 0.34, 0.16)],
+                    [(0.20, -0.33, 0.310), (0.385, -0.30, 0.235), (0.462, 0.09, 0.200), (0.432, 0.24, 0.200), (0.20, 0.32, 0.270)],
+                    [(0.20, -0.30, 0.335), (0.345, -0.270, 0.284), (0.418, 0.075, 0.246), (0.395, 0.195, 0.240), (0.20, 0.28, 0.302)]], "team")
             b.beam((0.170, 0.80, 0.405), (0.285, 0.50, 0.455), 0.050, 0.028, "steel")
-            # Wishbones, dampers, mudguard and headlight.
+            # Axles with a brake drum that sits in the wheel, in front with wishbones and a damper.
             for y in (AXLE_Y, -AXLE_Y):
+                b.tube([(0.332, y, WHEEL_R), (0.402, y, WHEEL_R)], 0.118, 10, "drum", cap=True)
+                b.tube([(0.15 if y > 0 else 0.30, y, WHEEL_R), (0.34, y, WHEEL_R)], 0.050, 7, "drum")
                 if y > 0:
-                    b.beam((0.14, y + 0.09, 0.22), (0.38, y + 0.01, 0.265), 0.045, 0.030, "steel")
-                    b.beam((0.14, y - 0.12, 0.22), (0.38, y - 0.01, 0.265), 0.045, 0.030, "steel")
-                    b.tube([(0.17, y - 0.02, 0.36), (0.36, y, 0.285)], 0.024, 5, "steel")
-                else:
-                    b.tube([(0.30, y, 0.265), (0.40, y, 0.265)], 0.055, 7, "steel")
+                    b.beam((0.14, y + 0.12, 0.215), (0.345, y + 0.055, 0.250), 0.052, 0.040, "steel")
+                    b.beam((0.14, y - 0.15, 0.215), (0.345, y - 0.055, 0.250), 0.052, 0.040, "steel")
+                    b.tube([(0.165, y - 0.02, 0.375), (0.345, y - 0.01, 0.300)], 0.030, 6, "steel")
             b.box((0.118, 0.735, 0.392), (0.085, 0.120, 0.055), "hull", taper=0.012)
             b.beam((0.118, 0.790, 0.392), (0.118, 0.800, 0.391), 0.070, 0.042, "lamp")
             b.tube([(0.095, -0.93, 0.215), (0.095, -1.0, 0.220)], 0.030, 6, "steel", cap=True)
-    b.tube([(0.10, -0.80, 0.69), (0.10, -0.80, 0.76), (0.10, -0.84, 1.30)], [0.016, 0.009, 0.005], 4, "dark", cap=True)
+    b.tube([(0.10, -0.80, 0.69), (0.10, -0.80, 0.76), (0.10, -0.84, 1.30)], [0.026, 0.019, 0.014], 5, "dark", cap=True)
     b.bone = "gun"
     _, y, z = GUN
     b.lathe(GUN, [(0.142, -0.030, "dark"), (0.142, 0.022, "dark"), (0.122, 0.036, "dark"), (0, 0.036, "dark")], 12)
@@ -91,7 +96,7 @@ def shape(b, variant):
     cheek = [(-0.105, 0.030), (0.115, 0.030), (0.072, 0.175), (0.045, 0.220), (0.0, 0.236), (-0.045, 0.220), (-0.078, 0.175)]
     for s in (-1, 1):
         lo, hi = ([(s * (x - 0.10 * v), y + u, z + v) for u, v in cheek] for x in (0.080, 0.112))
-        b.prism(*((lo, hi) if s > 0 else (lo[::-1], hi[::-1])), "steel", floor=True)
+        b.prism(*((lo, hi) if s > 0 else (lo[::-1], hi[::-1])), "cheek", floor=True)
         b.tube([(0.080 * s, y, z + 0.165), (0.108 * s, y, z + 0.165)], 0.030, 6, "dark", cap=True)
     # Housing between them, higher at the back, with an ammunition box behind it.
     b.loft([rect_y(0, y - 0.095, z + 0.185, 0.050, 0.095, 0.012), rect_y(0, y - 0.080, z + 0.185, 0.056, 0.110, 0.012),
@@ -129,91 +134,143 @@ def fire(t):
     return {"body": ((0, -0.012 * kick, 0), (1.8 * kick, 0, 0)), "gun": ((0, -0.05 * kick, 0), (2 * kick, 0, 0))}
 
 
-CLIPS = {"idle": (2.0, idle), "move": (0.9, move), "fire": (0.35, fire)}
+# Three turns of a wheel of 1.665 m in 25 frames: 6.0 metres per second, the speed of the buggy.
+CLIPS = {"idle": (2.0, idle), "move": (25 / 30, move), "fire": (0.35, fire)}
+
+
+def away_from(p, q, near=0.040, far=0.060):
+    """0 to 1 for the points p: 0 within `near` metres of the nearest of the points q, 1 beyond `far`. q is thinned out to a grid of 1 cm."""
+    import numpy as np
+    from paint_lib import step
+
+    q = np.unique(np.round(q / 0.010).astype(np.int32), axis=0).astype(np.float32) * 0.010
+    out = np.ones(len(p), np.float32)
+    box = np.flatnonzero(((p > q.min(0) - far) & (p < q.max(0) + far)).all(1))
+    for i in range(0, len(box), 4000):
+        k = box[i:i + 4000]
+        out[k] = step(near, far, np.sqrt(((p[k, None] - q[None]) ** 2).sum(2).min(1)))
+    return out
 
 
 def paint(t, variant):
-    from nod_tick_tank import sign
-    from paint_lib import armour, line, metal, mix, noise, rgb, step, team_paint
-
+    import materials as m
+    import materials_nod as nod
     import numpy as np
+    from nod_tick_tank import enamel, sign, skin
+    from paint_lib import line, metal, mix, noise, rgb, step
 
     p, n = t.p, t.n
     x, y, z = p.T
+    ax = np.abs(x)
 
-    def darken(sel, mask, amount=0.65, depth=0.003):
-        t.col[sel] *= 1 - amount * mask[:, None]
-        t.h[sel] -= depth * mask
+    def joint(sel, d, width, by):
+        """Dark joint at d = 0, metres."""
+        m.darken(t, sel, by * step(width, 0.4 * width, np.abs(d)))
+        t.h[sel] -= 0.003 * step(width, 0.4 * width, np.abs(d))
 
-    armour(t, t["hull"], rgb(78, 78, 83))
-    s = t["hull"]
-    # Brushed steel under thin paint.
-    t.col[s] *= (0.80 + 0.40 * noise(p[s], (70, 7, 70), 3, 54))[:, None]
-    t.metal[s] = np.maximum(t.metal[s], 0.3)
-    darken(s, np.maximum.reduce([line(y[s] - v, 9, 0.010) for v in (0.70,)]))
-    s = t["hull"] & (n[:, 2] > 0.4) & (np.abs(x) < 0.10) & (y > 0.62) & (y < 0.67)
-    darken(s, line(y[s], 0.018, 0.009), 0.8)
-    # Emblem on the flank behind the seat, in the owner's colour.
-    s = t["hull"] & (np.abs(n[:, 0]) > 0.6) & (z > 0.32) & (y < 0.0) & (y > -0.40)
-    sign(t, s, np.sign(x[s]) * (y[s] + 0.215), z[s] - 0.450, 0.205)
-    # Canopy: smoked glass in a frame of the owner's colour.
+    # Body near black, the flanks over the rear wheels and the nose lighter, struts and gun of bare steel: dark, middle and light as in the sprite.
+    calm = away_from(p, p[t["glass"]])  # no wear beside the glass: there it looks like scraps
+    skin(t, t["hull"], "machinery", -6, 1, wear=calm[t["hull"]], black=True)
+    nose = t["hull"] & (y > 0.60) & (n[:, 2] > 0.3)
+    skin(t, nose, "nod_main", 0, 2, wear=calm[nose])
+    skin(t, t["flank"], "nod_main", -6, 3, wear=1.0, rust=0.30)
+    skin(t, t["dark"], "machinery", -10, 4, wear=0.5, black=True)
+    skin(t, t["drum"], "machinery", -8, 5, wear=0.6)
+    skin(t, t["steel"], "steel_dark", 8, 6, wear=0.6, rust=0.25)
+    skin(t, t["cheek"], "steel_dark", 1, 7, wear=0.9)
+    skin(t, t["gun"], "machinery", 2, 8, wear=1.0)
+    s = t["hull"] & (n[:, 2] > 0.4) & (ax < 0.17) & (y > 0.58)
+    joint(s, y[s] - 0.625, 0.012, 20)
+    s = t["flank"]
+    joint(s, y[s] + 0.735, 0.011, 18)
+    s = t["gun"]
+    joint(s, (y[s] + 0.560 + 0.0275) % 0.055 - 0.0275, 0.008, 16)
+    s = t["mesh"]
+    t.col[s], t.rough[s], t.metal[s] = rgb(104, 104, 106), 0.55, 0.3
+    m.finish(t, t["hull flank dark drum steel cheek gun"], 0.35)
+    s = t["steel cheek"]
+    t.metal[s] = 0.3  # full metal mirrors the dark ground
+
+    # Grilles: rear, and the intakes in front of the rear wheels.
+    s = t["mesh"]
+    rear = y[s] < -0.9
+    holes = np.where(rear, line(z[s], 0.030, 0.016), np.maximum(line(x[s] + z[s], 0.026, 0.012), line(x[s] - z[s], 0.026, 0.012)))
+    nod.nod_black(t, s, np.where(rear, holes, 1 - holes))
+
+    # Canopy: black glass in a frame of the owner's colour, with a soft light where it faces the sky.
     s = t["glass"]
     u, v, w = x[s], y[s], z[s]
-    glass = mix(rgb(12, 15, 19), rgb(42, 54, 64), step(0.42, 0.70, w)) * (0.85 + 0.3 * noise(p[s], 24, 2, 51))[:, None]
-    t.col[s], t.rough[s], t.metal[s] = glass, 0.12, 0.0
+    glass = mix(rgb(9, 10, 12), rgb(34, 40, 46), step(0.42, 0.70, w)) * (0.85 + 0.3 * noise(p[s], 14, 2, 51))[:, None]
+    sheen = step(0.10, 0.02, np.abs(v - 0.02 + 0.55 * u)) + 0.6 * step(0.035, 0.010, np.abs(v - 0.17 + 0.55 * u))
+    glass = mix(glass, rgb(96, 104, 112), 0.42 * np.clip(sheen, 0, 1) * (n[s, 2] > 0.5) * step(-0.15, -0.05, v))
+    t.col[s], t.rough[s], t.metal[s] = glass, 0.16, 0.0
     lower = np.interp(v, (-0.17, 0.16, 0.60), (0.455, 0.445, 0.405))
     upper = np.interp(v, (-0.30, -0.15, 0.16, 0.60), (0.655, 0.672, 0.600, 0.418))
     side = np.abs(n[s, 0]) > 0.55
-    frame = np.where(side, np.maximum(step(0.018, 0.009, np.abs(w - lower)), step(0.016, 0.008, upper - w)),
-                     step(0.014, 0.007, np.interp(v, (-0.30, 0.16, 0.60), (0.135, 0.130, 0.150)) - np.abs(u)))
-    frame = np.maximum.reduce([frame, step(0.026, 0.014, np.abs(v - 0.585)) * ~side])
-    # Dark hoops over the canopy.
-    hoop = np.maximum.reduce([line(v - c, 9, 0.026) for c in (-0.15, 0.16)] + [step(0.030, 0.018, np.abs(v + 0.28))]) * (1 - frame) * (w > lower)
-    t.col[s], t.rough[s] = mix(t.col[s], rgb(44, 44, 48), hoop), mix(t.rough[s], 0.6, hoop)
+    inside = np.where(side, np.maximum(0.029 - np.abs(w - lower), 0.029 - (upper - w)), 0.029 - (np.interp(v, (-0.30, 0.16, 0.60), (0.135, 0.130, 0.150)) - np.abs(u)))
+    inside = np.maximum(inside, np.where(side, -1, 0.038 - np.abs(v - 0.585)))  # metres from the border of the frame
+    frame = (inside > 0).astype(np.float32)
+    hoop = np.maximum.reduce([line(v - c, 9, 0.028) for c in (-0.15, 0.16)] + [step(0.030, 0.018, np.abs(v + 0.28))]) * (1 - frame) * (w > lower)
+    t.col[s], t.rough[s] = mix(t.col[s], rgb(26, 26, 28), hoop), mix(t.rough[s], 0.6, hoop)
     t.h[s] += 0.003 * hoop
-    paintwork = np.zeros(len(p), bool)
-    paintwork[np.flatnonzero(s)[frame > 0.5]] = True
-    team_paint(t, paintwork, 0.80, 0.70)
-    below = np.zeros(len(p), bool)
-    below[np.flatnonzero(s)[side & (w < lower - 0.012)]] = True
-    armour(t, below, rgb(86, 86, 90))
-    t.h[s] += 0.004 * frame
-    team_paint(t, t["team"], 0.86, 0.66)
-    s = t["team"] & (np.abs(x) < 0.13) & (n[:, 1] < -0.7) & (y < -0.80)
-    darken(s, line(x[s], 0.045, 0.016), 0.8, 0.005)
-    metal(t, t["steel"], rgb(140, 140, 146), 1.0, 0.40, 0.75)
-    metal(t, t["gun"], rgb(96, 96, 102), 1.3, 0.4, 0.7)
-    s = t["gun"]
-    darken(s, line(y[s], 0.055, 0.010))
-    metal(t, t["dark"], rgb(44, 44, 48), 0.8, 0.6, 0.4)
-    s = t["mesh"]
-    t.col[s], t.rough[s], t.metal[s] = rgb(120, 120, 124), 0.5, 0.6
-    rear = y[s] < -0.9
-    holes = np.where(rear, line(z[s], 0.024, 0.014), np.maximum(line(x[s] + z[s], 0.022, 0.012), line(x[s] - z[s], 0.022, 0.012)))
-    t.col[s] *= np.where(rear, 1 - 0.92 * holes, 0.12 + 0.8 * holes)[:, None]
+    index = np.flatnonzero(s)
+    paintwork, below = np.zeros((2, len(p)), bool)
+    paintwork[index[frame > 0.5]] = True
+    below[index[side & (w < lower - 0.029)]] = True
+    enamel(t, paintwork, 12, 1, chips=0.0)
+    # Its border is black for more than a texel, and the mask reaches over this border to the glass: pale paint that a blurred or compressed
+    # mask only half covers shows as a grey line in the game.
+    t.col[index] *= np.where(frame > 0.5, step(0.008, 0.015, inside), 1.0)[:, None]
+    t.ao[index] = np.where(frame > 0.5, np.minimum(t.ao[index], 0.2 + 0.8 * step(0.006, 0.014, inside)), t.ao[index])
+    skin(t, below, "machinery", -4, 9, wear=0.0, black=True)
+
+    # The owner's colour: even and saturated, chips on the edges.
+    enamel(t, t["team"], 9, 2, chips=0.6, cuts=0.4)
+    s = t["team"] & (ax < 0.13) & (n[:, 1] < -0.7) & (y < -0.80)
+    nod.nod_slot(t, s, ((x[s] / 0.045 + 0.5) % 1 - 0.5) * 0.045, np.minimum(z[s] - 0.638, 0.694 - z[s]), 0.012, 0.006)
+    # Bumper: a black slot across it, as in the voxel model.
+    s = t["team"] & (y > 0.92) & (n[:, 1] > 0.6)
+    nod.nod_black(t, s, step(0.014, 0.010, np.abs(z[s] - 0.255)) * step(0.165, 0.160, ax[s]))
+    # Dust from the wheels on the wedge.
+    s = t["team"] & (np.abs(y) < 0.40)
+    dust = 0.30 * step(0.25, 0.15, z[s] + 0.10 * (noise(p[s], 11, 4, 42) - 0.5)) * step(0.40, 0.60, noise(p[s], 7, 3, 43) + 0.1)
+    t.col[s] = mix(t.col[s], rgb(84, 74, 58), dust)
+
+    # The sign on the flank behind the seat.
+    s = t["hull"] & (np.abs(n[:, 0]) > 0.6) & (z > 0.32) & (y < 0.0) & (y > -0.40)
+    sign(t, s, np.sign(x[s]) * (y[s] + 0.215), z[s] - 0.450, 0.205, worn=0.35, tone=215)
+
+    # Lamps: a bright core in dark glass.
     s = t["lamp"]
-    t.col[s], t.glow[s], t.rough[s] = rgb(255, 250, 232), rgb(255, 244, 210), 0.2
+    d = np.maximum(np.abs(ax[s] - 0.118) - 0.035, np.abs(z[s] - 0.391) - 0.021)
+    core = step(-0.002, -0.009, d) * (n[s, 1] > 0.5)
+    t.col[s] = mix(np.broadcast_to(rgb(30, 31, 36), (len(d), 3)), rgb(255, 248, 230), core)
+    t.glow[s], t.rough[s] = rgb(255, 240, 206) * core[:, None], 0.25
     s = t["tail"]
-    t.col[s], t.glow[s], t.rough[s] = rgb(190, 24, 16), rgb(220, 26, 14), 0.25
-    # Wheels: coordinates around the axle.
+    core = step(0.0, 0.006, np.minimum(np.minimum(ax[s] - 0.251, 0.321 - ax[s]), np.minimum(z[s] - 0.341, 0.369 - z[s]))) * (n[s, 1] < -0.5)
+    t.col[s], t.glow[s], t.rough[s] = mix(np.broadcast_to(rgb(30, 14, 13), (len(core), 3)), rgb(150, 20, 13), core), rgb(170, 18, 10) * core[:, None], 0.3
+
+    # Wheels: coordinates around the axle. Brown treads, as before.
     s = t["tyre rim"]
+    t.ao[s] = np.maximum(t.ao[s], 0.8)  # they turn, so no side of them stays in the shade
     q = np.stack([np.abs(x[s]) - WHEEL_X, y[s] - np.sign(y[s]) * AXLE_Y, z[s] - WHEEL_R], 1)
     a, r = np.degrees(np.arctan2(q[:, 2], q[:, 1])), np.hypot(q[:, 1], q[:, 2])
     tyre = t["tyre"][s]
-    rubber = mix(rgb(40, 38, 37), rgb(66, 61, 56), noise(p[s], 16, 4, 52))
+    rubber = mix(rgb(36, 34, 33), rgb(62, 57, 52), noise(p[s], 16, 4, 52))
     groove = line(a + np.sign(q[:, 0]) * 9 + 60 * np.abs(q[:, 0]), 18, 5.0) * step(0.222, 0.232, r)
     groove = np.maximum(groove, line(q[:, 0], 9, 0.012) * step(0.24, 0.25, r))
     ring = line(r - 0.195, 9, 0.008)
-    rubber *= (1 - 0.65 * np.maximum(groove, 0.5 * ring))[:, None]
+    rubber *= (1 - 0.75 * np.maximum(groove, 0.5 * ring))[:, None]
     mud = step(0.45, 0.70, noise(p[s], 8, 4, 53)) * step(0.17, 0.25, r)
-    rubber = mix(rubber, rgb(112, 86, 58), 0.5 * mud)
-    metal(t, t["rim"], rgb(150, 150, 156), 0.9, 0.5, 0.6)
-    # Eight holes in the rim.
+    rubber = mix(rubber, rgb(104, 80, 54), 0.55 * mud * (1 - 0.6 * groove))
+    metal(t, t["rim"], rgb(140, 140, 142), 0.9, 0.5, 0.3)
     hole = np.hypot(r - 0.090, ((a + 22.5) % 45 - 22.5) * np.radians(1) * 0.090) < 0.018
-    steel = t.col[s] * (1 - 0.85 * hole - 0.4 * line(r - 0.125, 9, 0.010))[:, None]
+    steel = t.col[s] * (1 - 0.88 * hole - 0.5 * line(r - 0.125, 9, 0.010))[:, None]
     t.col[s] = np.where(tyre[:, None], rubber, steel)
     t.rough[s] = np.where(tyre, 0.92, t.rough[s])
     t.h[s] -= np.where(tyre, 0.008 * groove, 0.006 * hole)
-    s = t["hull steel team"]
-    dust = step(0.36, 0.08, z[s] + 0.16 * (noise(p[s], 9, 4, 42) - 0.5))
-    t.col[s] = mix(t.col[s], rgb(112, 96, 74), 0.35 * dust * (1 - 0.6 * t.team[s]))
+    # Dust from below.
+    s = t["hull flank steel drum"]
+    dust = step(0.34, 0.10, z[s] + 0.16 * (noise(p[s], 9, 4, 42) - 0.5))
+    t.col[s] = mix(t.col[s], rgb(92, 76, 54), 0.32 * dust)
+    t.rough[s] = mix(t.rough[s], np.float32(0.9), 0.5 * dust)
