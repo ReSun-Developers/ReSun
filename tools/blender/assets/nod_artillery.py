@@ -1,23 +1,28 @@
 """Nod Artillery on the move, 2.8 m long with the gun. Front is +Y.
 
 Size, layout and team areas after the original voxel model (ART2, 0.059 m per voxel), details after its sidebar icon:
-two long flat track pods, each split in the middle, an open deck between them, a howitzer lying flat on top with a big
-pale muzzle brake beyond the front, a spade arm sticking up at the back. nod_deployed_artillery.py uses the parts of this
-file: hull(), stabilisers(), mount(), gun() and their paint."""
+two long flat track pods, each with two running units under thick side armour, an open deck between them, a howitzer lying flat on top
+with a big pale muzzle brake beyond the front, a spade arm sticking up at the back. nod_deployed_artillery.py uses the parts of this
+file: hull(), stabilisers(), mount(), gun() and their paint. The paint of Nod's vehicles (skin, enamel, belt, lens ...) is in
+nod_tick_tank.py until it moves into materials_nod.py."""
 import math
 
-from kit import ring
-from nod_tick_tank import darken, sign
+from kit import prune, ring, solid
 
 NAME = "nod_artillery"
 FOLDER, ART = "vehicles/nod", "vehicles/nod_artillery_art.tres"
 SIZE = 1024
-PARTS = ["hull", "skirt", "team", "steel", "dark", "track", "ridge", "lamp", "tail",
+AO_IN_COLOUR = 0.0
+BEVEL = 0.007
+SHARP = 31
+PARTS = ["hull", "skirt", "team", "steel", "dark", "track", "ridge", "lamp", "tail", "nose", "box",
          "sled", "breech", "barrel", "muzzle", "gdark", "gteam", "mteam", "mdark", "msteel", "leg", "pad", "torn"]
 
 TRUNNION = (0.0, -0.42, 0.600)  # the gun turns up and down here
 BORE = 0.165  # height of the barrel over the trunnion
-X0, X1 = 0.264, 0.585  # tracks of the right pod; the side plate lies outside
+X0, X1 = 0.270, 0.598  # tracks of the right pod; the side armour overlaps their outer edge
+# Track of the front unit seen from the side, (y, z); the rear one is its mirror image.
+RUN = [(0.205, 0.0), (0.900, 0.0), (0.985, 0.040), (1.055, 0.130), (1.062, 0.235), (1.000, 0.315), (0.110, 0.315), (0.095, 0.180), (0.130, 0.050)]
 HIP = (0.600, 0.0, 0.400)  # stabiliser leg
 SLEEVE, SLIDE = 0.315, 0.262  # length of its outer half, how far the inner one comes out
 JACKS = (-0.64, 0.70)
@@ -29,25 +34,32 @@ def plate(b, pts, x0, x1, inset, part):
     b.prism([(x0, y, z) for y, z in pts], [(x1, y - math.copysign(inset, y - cy), z - math.copysign(inset, z - cz)) for y, z in pts], part)
 
 
+def across(b, part, rows):
+    """Loft towards +X from outlines of (y, z)."""
+    b.loft([[(x, y, z) for y, z in outline] for x, outline in rows], part)
+
+
 def pod(b, torn=False):
-    """Right pod: two track units, a common upper part, lids in the owner's colour. torn: most of the front side plate is gone."""
+    """Right pod: two running units under thick armour, a common upper part, lids in the owner's colour. torn: the front armour is broken off."""
     for end in (1, -1):
-        line = [(0.125, 0.0), (0.970, 0.0), (1.055, 0.055), (1.080, 0.150), (1.060, 0.245), (0.990, 0.310), (0.080, 0.310), (0.092, 0.050)]
-        side = [(0.128, 0.050), (0.975, 0.050), (1.022, 0.085), (1.030, 0.300), (0.990, 0.352), (0.108, 0.352), (0.094, 0.300), (0.100, 0.085)]
-        if end < 0:
-            line, side = ([(-y, z) for y, z in o[::-1]] for o in (line, side))
-        b.slab(line, "x", X0, X1, "track")
-        if torn and end > 0:
-            side = [(0.128, 0.050), (0.395, 0.050), (0.362, 0.112), (0.455, 0.150), (0.402, 0.205), (0.500, 0.262), (0.470, 0.352), (0.108, 0.352), (0.094, 0.300), (0.100, 0.085)]
-        plate(b, side, X1, 0.622, 0.014, "skirt")
-        # Guard over the end of the track, with a ledge.
-        with b.at(rot=(0, 0, 0 if end > 0 else 180), loc=(0 if end > 0 else 2 * 0.4245, 0, 0)):
-            b.loft([[(0.340, 1.030, 0.040), (0.509, 1.030, 0.040), (0.509, 1.072, 0.040), (0.340, 1.072, 0.040)],
-                    [(0.340, 1.030, 0.150), (0.509, 1.030, 0.150), (0.509, 1.094, 0.150), (0.340, 1.094, 0.150)],
-                    [(0.340, 1.030, 0.290), (0.509, 1.030, 0.290), (0.509, 1.070, 0.290), (0.340, 1.070, 0.290)]], "skirt")
-            b.box((0.4245, 1.090, 0.215), (0.225, 0.045, 0.050), "steel", floor=True, taper=0.006)
+        def way(outline):
+            return [(end * y, z) for y, z in outline]
+
+        with solid(b):
+            across(b, "track", [(X0, way(RUN)), (X1, way(RUN))])
+            # Armour, 12 cm thick, its rim cut at an angle; the lower run of the track shows below it.
+            side = [(0.170, 0.088), (0.900, 0.088), (1.018, 0.205), (1.018, 0.318), (0.985, 0.362), (0.112, 0.362), (0.092, 0.340), (0.092, 0.165)]
+            face = [(0.182, 0.112), (0.890, 0.112), (0.994, 0.214), (0.994, 0.308), (0.970, 0.338), (0.124, 0.338), (0.116, 0.330), (0.116, 0.176)]
+            if torn and end > 0:
+                side = [(0.170, 0.088), (0.375, 0.088), (0.345, 0.150), (0.440, 0.185), (0.395, 0.245), (0.505, 0.290), (0.480, 0.362), (0.112, 0.362), (0.092, 0.340), (0.092, 0.165)]
+                face = [(0.182, 0.112), (0.350, 0.112), (0.322, 0.158), (0.415, 0.196), (0.372, 0.250), (0.478, 0.296), (0.462, 0.338), (0.124, 0.338), (0.116, 0.330), (0.116, 0.176)]
+            across(b, "skirt", [(0.505, way(side)), (0.612, way(side)), (0.636, way(face))])
+            # Final drive between the links, with a tow bar.
+            nose = [(0.940, 0.085), (1.050, 0.085), (1.092, 0.150), (1.092, 0.255), (1.050, 0.315), (0.940, 0.315)]
+            across(b, "nose", [(0.350, way(nose)), (0.505, way(nose))])
+        b.box((0.4275, end * 1.095, 0.205), (0.210, 0.052, 0.062), "steel", floor=True, taper=0.008)
     # Upper part; it is narrower over the gap, where the stabiliser hangs.
-    for y0, y1, x in ((0.090, 0.930, 0.612), (-1.030, -0.090, 0.612), (-0.095, 0.095, 0.545)):
+    for y0, y1, x in ((0.090, 0.950, 0.606), (-0.990, -0.090, 0.606), (-0.095, 0.095, 0.545)):
         b.loft([[(X0, y0, 0.300), (x, y0, 0.300), (x, y1, 0.300), (X0, y1, 0.300)], [(X0, y0, 0.350), (x, y0, 0.350), (x, y1, 0.350), (X0, y1, 0.350)],
                 [(X0, y0, 0.372), (x - 0.03, y0, 0.372), (x - 0.03, y1, 0.372), (X0, y1, 0.372)]], "dark")
     # Long rounded ridge between the lids.
@@ -58,9 +70,8 @@ def pod(b, torn=False):
             ring(0.955, [(0.262, 0.322), (0.632, 0.322), (0.632, 0.372), (0.614, 0.390), (0.279, 0.390), (0.262, 0.372)]),
             ring(1.050, [(0.262, 0.288), (0.632, 0.288), (0.632, 0.320), (0.614, 0.336), (0.279, 0.336), (0.262, 0.320)])], "team")
     b.loft([ring(0.790, [(0.325, 0.380), (0.559, 0.380), (0.559, 0.455), (0.545, 0.470), (0.339, 0.470), (0.325, 0.455)]),
-            ring(0.968, [(0.325, 0.360), (0.559, 0.360), (0.559, 0.452), (0.545, 0.467), (0.339, 0.467), (0.325, 0.452)])], "dark")
-    for x in (0.386, 0.498):
-        b.beam((x, 0.960, 0.4225), (x, 0.977, 0.4225), 0.084, 0.050, "lamp")
+            ring(0.968, [(0.325, 0.360), (0.559, 0.360), (0.559, 0.452), (0.545, 0.467), (0.339, 0.467), (0.325, 0.452)])], "box")
+    b.beam((0.442, 0.960, 0.4205), (0.442, 0.976, 0.4205), 0.196, 0.062, "lamp")
     bar = [(0.258, 0.355), (0.626, 0.355), (0.626, 0.452), (0.606, 0.474), (0.278, 0.474), (0.258, 0.452)]
     b.loft([ring(0.562, bar), ring(0.680, bar)], "team")
     # Large cover over the rear quarter, with a flap down the side.
@@ -68,8 +79,7 @@ def pod(b, torn=False):
             ring(-0.945, [(0.258, 0.360), (0.632, 0.360), (0.632, 0.450), (0.605, 0.480), (0.285, 0.480), (0.258, 0.450)]),
             ring(-0.470, [(0.258, 0.360), (0.632, 0.360), (0.632, 0.450), (0.605, 0.480), (0.285, 0.480), (0.258, 0.450)]),
             ring(-0.438, [(0.262, 0.360), (0.628, 0.360), (0.628, 0.432), (0.605, 0.455), (0.285, 0.455), (0.262, 0.432)])], "team")
-    plate(b, [(-0.880, 0.300), (-0.700, 0.300), (-0.680, 0.320), (-0.680, 0.415), (-0.900, 0.415), (-0.900, 0.320)], 0.605, 0.646, 0.008, "team")
-    b.box((0.4245, -1.028, 0.342), (0.170, 0.030, 0.044), "tail", floor=True)
+    b.box((0.4275, -0.985, 0.398), (0.170, 0.030, 0.044), "tail", floor=True)
     # Clevis of the stabiliser.
     for y in (-0.062, 0.062):
         b.slab([(y - 0.018, 0.340), (y + 0.018, 0.340), (y + 0.018, 0.445), (y - 0.018, 0.445)], "x", 0.520, 0.628, "steel")
@@ -85,10 +95,7 @@ def hull(b, torn=False):
             # Planks beside the channel and the frame of the grille in the bow.
             b.prism([(0.128, -0.945, 0.350), (0.262, -0.945, 0.350), (0.262, 0.722, 0.350), (0.128, 0.722, 0.350)],
                     [(0.142, -0.935, 0.388), (0.262, -0.935, 0.388), (0.262, 0.708, 0.388), (0.142, 0.708, 0.388)], "hull")
-            b.box((0.200, 0.748, 0.235), (0.105, 0.030, 0.150), "skirt", floor=True, taper=0.004)
             b.tube([(0.205, -0.950, 0.225), (0.205, -1.030, 0.235)], 0.040, 8, "steel", cap=True)
-    b.box((0, 0.747, 0.225), (0.190, 0.012, 0.150), "dark", floor=True)
-    b.box((0, -0.978, 0.245), (0.240, 0.020, 0.130), "dark", floor=True)
     # Ring under the mount.
     b.lathe((0, TRUNNION[1], 0), [(0.250, 0.350, "steel"), (0.250, 0.384, "steel"), (0.228, 0.402, "dark"), (0, 0.402, "dark")], 18)
 
@@ -209,6 +216,7 @@ def shape(b, variant):
     b.bone = "gun"
     with b.at(loc=TRUNNION):
         gun(b)
+    prune(b, keep=("gun",), turns=24, ups=(8, 30, 60))  # last: Builder.at() counts vertices, so nothing may be built after it
 
 
 JOINTS = {"hull": (None, (0, 0, 0.2)), "gun": ("hull", TRUNNION)}
@@ -231,121 +239,145 @@ def fire(t):
 CLIPS = {"idle": (2.0, idle), "move": (0.9, move), "fire": (0.5, fire)}
 
 
-def paint_parts(t, on):
-    """Base coat of every part."""
-    from paint_lib import armour, metal, rgb, team_paint
-
-    armour(t, t["hull"] & on, rgb(84, 84, 89), 0.9, 0.5)
-    armour(t, t["skirt"] & on, rgb(116, 116, 122), 0.9, 0.6)
-    armour(t, t["ridge"] & on, rgb(126, 126, 132), 0.9, 0.4)
-    armour(t, t["sled"] & on, rgb(132, 132, 138), 0.9, 0.4)
-    armour(t, t["breech"] & on, rgb(66, 66, 71), 0.9, 0.4)
-    armour(t, t["muzzle"] & on, rgb(196, 196, 198), 0.7, 0.4)
-    metal(t, t["barrel"] & on, rgb(88, 88, 94), 0.9, 0.42, 0.7)
-    metal(t, t["dark gdark mdark"] & on, rgb(42, 42, 46), 0.8, 0.6, 0.4)
-    metal(t, t["steel msteel"] & on, rgb(138, 138, 145), 0.9, 0.42, 0.7)
-    metal(t, t["leg"] & on, rgb(182, 182, 186), 0.8, 0.45, 0.5)
-    metal(t, t["pad"] & on, rgb(70, 70, 75), 1.2, 0.55, 0.5)
-    team_paint(t, t["team gteam mteam"] & on, 0.84, 0.69)
-    for name, colour, glow in (("lamp", (255, 250, 232), (255, 244, 210)), ("tail", (190, 24, 16), (220, 26, 14))):
-        s = t[name] & on
-        t.col[s], t.glow[s], t.rough[s] = rgb(*colour), rgb(*glow), 0.22
-
-
 def paint_hull(t, on):
-    """Details of hull() and stabilisers()."""
+    """Paint of hull() and stabilisers()."""
+    import materials as m
+    import materials_nod as nod
     import numpy as np
-    from kit import outline
-    from paint_lib import line, metal, mix, noise, rgb, step
+    import nod_tick_tank as tank
+    from paint_lib import mix, noise, rgb, step
 
     p, n = t.p, t.n
     x, y, z = p.T
     ax, ay = np.abs(x), np.abs(y)
-    # Side plates: one outline on each half, bolts inside it.
-    s = t["skirt"] & on & (np.abs(n[:, 0]) > 0.8) & (ax > 0.60)
-    darken(t, s, outline(ay[s], z[s], 0.565, 0.200, 0.405, 0.112, 0.03, 0.009), 0.65)
-    bolts = step(0.011, 0.007, np.hypot((ay[s] - 0.565 + 0.09) % 0.18 - 0.09, np.abs(z[s] - 0.200) - 0.088)) * (np.abs(ay[s] - 0.565) < 0.38)
-    t.col[s] = mix(t.col[s], rgb(136, 136, 142), 0.6 * bolts)
-    t.h[s] += 0.003 * bolts
-    # Tracks: bars across every link.
-    s = t["track"] & on
-    metal(t, s, rgb(64, 62, 61), 1.0, 0.75, 0.5)
-    along = np.where(np.abs(n[s, 1]) > 0.6, z[s], y[s])
-    bars = line(along, 0.050, 0.024)
-    t.col[s] *= (0.60 + 0.75 * bars)[:, None]
-    t.h[s] += 0.005 * bars
-    # Ridge: ribs across near its ends, seams where the plates meet.
-    s = t["ridge"] & on
-    mid = np.abs(y[s] - 0.06)
-    darken(t, s, np.maximum.reduce([line(y[s], 0.045, 0.016) * (mid > 0.32) * (mid < 0.44), line(mid - 0.12, 9, 0.010)]), 0.7, 0.005)
-    # Covers in the owner's colour: a line that follows the edge, vents near the hull.
-    s = t["team"] & on & (n[:, 2] > 0.8) & (y < -0.40)
-    darken(t, s, outline(ax[s], y[s], 0.445, -0.708, 0.130, 0.205, 0.025, 0.008), 0.55)
-    darken(t, s, line(y[s] + 0.845, 0.034, 0.015) * (np.abs(y[s] + 0.845) < 0.045) * step(0.085, 0.078, np.abs(ax[s] - 0.445)), 0.75, 0.005)
-    s = t["team"] & on & (n[:, 2] > 0.8) & (y > 0.50) & (y < 0.72)
-    darken(t, s, step(0.010, 0.006, np.hypot(np.abs(ax[s] - 0.442) - 0.135, y[s] - 0.621)), 0.7)
-    # Deck: plates of the planks, floor of the channel, grilles at both ends.
-    s = t["hull"] & on & (n[:, 2] > 0.8) & (z > 0.37)
-    darken(t, s, np.maximum.reduce([line(y[s] - c, 9, 0.010) for c in (-0.12, 0.33)]), 0.65)
-    s = t["hull"] & on & (n[:, 2] > 0.8) & (z < 0.37) & (ax < 0.13)
-    t.col[s] *= 0.62
-    darken(t, s, line(y[s], 0.060, 0.016) * step(0.100, 0.092, ax[s]), 0.6, 0.004)
-    s = t["dark"] & on & (np.abs(n[:, 1]) > 0.8) & (ax < 0.13)
-    t.col[s] *= 1.6
-    darken(t, s, line(z[s], 0.030, 0.014), 0.85, 0.006)
-    s = t["steel"] & on & (y < -1.02) & (ax < 0.25)
-    darken(t, s, step(0.030, 0.025, np.hypot(ax[s] - 0.205, z[s] - 0.235)), 0.9)
-    # Headlight boxes and guards.
-    s = t["dark"] & on & (n[:, 2] > 0.8) & (y > 0.79) & (ax > 0.33)
-    t.col[s] *= 0.8
-    # Dust low down.
-    s = t["hull skirt team steel ridge leg pad"] & on & (z < 0.6)
-    dust = step(0.30, 0.04, z[s] + 0.14 * (noise(p[s], 9, 4, 42) - 0.5))
-    t.col[s] = mix(t.col[s], rgb(112, 96, 74), 0.36 * dust * (1 - 0.6 * t.team[s]))
-    # The sign on the rear half of each side plate, clear of the jack that comes down there when it digs in.
-    s = t["skirt"] & on & (np.abs(n[:, 0]) > 0.8) & (ax > 0.60)
-    sign(t, s, np.sign(x[s]) * (y[s] + 0.450), z[s] - 0.200, 0.235)
+    flank, top = np.abs(n[:, 0]) > 0.6, n[:, 2] > 0.7
+    # Side armour: one calm grey; a joint in the middle of each half, closed doors where the jacks come out when it digs in.
+    s = on & t["skirt"]
+    tank.skin(t, s, "nod_main", 12, 21, rust=0.45)
+    f = s & flank
+    m.seam(t, f, np.abs(ay[f] - 0.400), "vehicle")
+    for at in JACKS:
+        m.hatch(t, f, y[f], z[f], (at - 0.052, at + 0.052, 0.060, 0.345), 0, 0.01, seams="flap")
+    # Upper part and tube.
+    tank.skin(t, on & t["dark"], "machinery", -4, 22, wear=0.6)
+    s = on & t["ridge"]
+    tank.skin(t, s, "nod_light", -4, 23, rust=0.25)
+    m.seam(t, s, np.min([np.abs(y[s] - c) for c in (-0.22, 0.34)], axis=0), "vehicle")
+    # Deck: planks, a darker channel between them.
+    s = on & t["hull"]
+    tank.skin(t, s, "nod_dark", 3, 24, wear=0.8, rust=0.3)
+    f = s & top & (z > 0.37)
+    m.seam(t, f, np.min([np.abs(y[f] - c) for c in (-0.12, 0.33)], axis=0), "vehicle")
+    f = s & top & (z < 0.37) & (ax < 0.13)
+    m.darken(t, f, 7)
+    f = s & top & (z < 0.37) & (y > 0.05) & (y < 0.66)
+    nod.nod_slot(t, f, ((y[f] / 0.075 + 0.5) % 1 - 0.5) * 0.075, 0.095 - ax[f], 0.022, 0.012)
+    # Metal; the supports are the light parts of the original.
+    tank.skin(t, on & t["steel"], "steel_dark", -14, 25)
+    tank.skin(t, on & t["pad"], "steel_dark", 9, 26)
+    tank.skin(t, on & t["nose box"], "machinery", -2, 27)
+    tank.skin(t, on & t["leg"], "steel", -5, 28)
+    s = on & t["track"]
+    tank.belt(t, s, tank.round_the(RUN, ay[s], z[s]), ax[s] - (X0 + X1) / 2, mud=0.35, bars=0.35, tone=-12)
+
+    dark = on & t["skirt dark ridge hull steel pad nose box"]
+    m.finish(t, dark, 0.4)
+    s = on & t["skirt track nose hull pad"] & (z < 0.45)
+    w = 0.25 * step(0.20, 0.03, z[s] + 0.14 * (noise(p[s], 9, 4, 42) - 0.5))
+    t.col[s] = mix(t.col[s], rgb(90, 72, 48), w)
+    t.rough[s] = mix(t.rough[s], np.float32(0.9), w)
+    # Soot round the exhausts.
+    s = on & t["hull steel nose"] & (y < -0.90) & (ax < 0.40)
+    m.smudge(t, s, "gap", 0.6 * step(0.16, 0.04, np.hypot(ax[s] - 0.205, z[s] - 0.235) + 0.06 * (noise(p[s], 14, 3, 43) - 0.5)))
+
+    # The owner's colour: lids at the front, covers at the back, on each a flap and a vent.
+    s = on & t["team"]
+    tank.enamel(t, s, 0, 6, cuts=1.0)
+    f = s & top & (y < -0.44)
+    m.hatch(t, f, ax[f], y[f], (0.330, 0.560, -0.760, -0.520), 3, 0.02, seams="flap")
+    nod.nod_slot(t, f, ((y[f] / 0.034 + 0.5) % 1 - 0.5) * 0.034, np.minimum(0.050 - np.abs(y[f] + 0.850), 0.090 - np.abs(ax[f] - 0.445)), 0.013, 0.008)
+    f = s & top & (y > 0.70)
+    m.seam(t, f, np.abs(y[f] - 0.760), "flap")
+
+    # Black: grille in the bow, exhausts.
+    s = on & t["hull"] & (np.abs(n[:, 1]) > 0.7) & (ax < 0.20)
+    nod.nod_slot(t, s, ((z[s] / 0.034 + 0.5) % 1 - 0.5) * 0.034, np.minimum(0.150 - ax[s], 0.075 - np.abs(z[s] - 0.235)), 0.015, 0.010)
+    s = on & t["steel"] & (y < -1.02) & (ax < 0.25)
+    nod.nod_black(t, s, step(0.032, 0.026, np.hypot(ax[s] - 0.205, z[s] - 0.235)))
+    # Two headlights in each box.
+    s = on & t["lamp"]
+    near = np.where(ax[s] < 0.442, 0.392, 0.492)
+    tank.lens(t, s, np.hypot(ax[s] - near, z[s] - 0.4205), 0.034)
+    s = on & t["tail"]
+    t.col[s], t.glow[s], t.rough[s] = rgb(128, 18, 12), rgb(150, 18, 10), 0.3
+    # The sign on the rear half of each side, clear of the jack that comes down there when it digs in.
+    s = on & t["skirt"] & flank & (ax > 0.60)
+    tank.sign(t, s, np.sign(x[s]) * (y[s] + 0.350), z[s] - 0.226, 0.180, worn=0.6, tone=190)
 
 
 def paint_gun(t, on, at, pitch=0.0):
-    """Details of mount() and gun(); the trunnion is at `at` and the barrel is raised by pitch degrees."""
+    """Paint of mount() and gun(); the trunnion is at `at` and the barrel is raised by pitch degrees. Everything is painted in the axes of the
+    level gun, so that patches and scratches are the same on the vehicle and on the emplacement."""
+    import materials as m
+    import materials_nod as nod
     import numpy as np
-    from kit import outline
-    from paint_lib import line, step
+    import nod_tick_tank as tank
+    from paint_lib import noise, step
 
+    m.edge_distance(t)  # in the true axes, before they change
+    old, turned = t.p[on].copy(), t.n[on].copy()
     c, sn = math.cos(math.radians(pitch)), math.sin(math.radians(pitch))
-    q, m = t.p - np.array(at, np.float32), t.n
-    x, y, z = q[:, 0], q[:, 1] * c + q[:, 2] * sn, q[:, 2] * c - q[:, 1] * sn
-    ny, nz = m[:, 1] * c + m[:, 2] * sn, m[:, 2] * c - m[:, 1] * sn
+    q = old - np.array(at, np.float32)
+    up = t["mteam msteel mdark"][on]  # the mount stays level
+    for new, was in ((t.p, q), (t.n, turned)):
+        level = np.stack([was[:, 0], was[:, 1] * c + was[:, 2] * sn, was[:, 2] * c - was[:, 1] * sn], 1)
+        new[on] = np.where(up[:, None], was, level)
+    t.p[~on] += 100  # finish() looks for creases near every point; those of the hull are in other axes
+    p, n = t.p, t.n
+    x, y, z = p.T
     ax = np.abs(x)
-    # Housing: louvres on the flanks and one long lid on top.
-    s = t["breech"] & on & (np.abs(m[:, 0]) > 0.8) & (y > -0.30)
-    darken(t, s, line(y[s], 0.048, 0.018) * step(0.045, 0.039, np.abs(z[s] - 0.180)) * step(0.170, 0.162, np.abs(y[s] + 0.02)), 0.8, 0.006)
-    s = t["breech"] & on & (nz > 0.8) & (y < -0.32)
-    darken(t, s, outline(x[s], y[s], 0, -0.445, 0.085, 0.075, 0.02, 0.008), 0.6)
-    # Sled: slot that the gun slides in.
-    s = t["sled"] & on & (np.abs(m[:, 0]) > 0.8) & (y < 0.24)
-    darken(t, s, step(0.014, 0.009, np.abs(z[s] - 0.030)) * step(0.36, 0.352, np.abs(y[s] + 0.13)), 0.8, 0.006)
-    s = t["sled"] & on & (y > 0.25)
-    darken(t, s, line(y[s] - 0.322, 9, 0.012), 0.7)
-    # Barrel: rings; bore.
-    s = t["barrel"] & on
-    darken(t, s, np.maximum.reduce([line(y[s] - v, 9, 0.010) for v in (0.647, 0.84, 1.028)]), 0.6)
-    s = t["muzzle"] & on & (ny > 0.8) & (y > 1.75)
-    darken(t, s, step(0.047, 0.042, np.hypot(x[s], (z[s] - 0.180) * 0.8)), 0.93, 0.010)
-    s = t["muzzle"] & on & (np.abs(m[:, 0]) > 0.8) & (y < 1.46)
-    darken(t, s, line(y[s] - 1.405, 9, 0.010), 0.6)
-    # Shovel: three ribs down its back.
-    s = t["gteam"] & on & (np.abs(m[:, 0]) < 0.5) & (y < -0.70)
-    darken(t, s, line(x[s], 0.070, 0.010), 0.55, 0.004)
-    s = t["mteam"] & on & (np.abs(m[:, 0]) > 0.8)
-    darken(t, s, step(0.008, 0.004, np.abs(np.hypot(q[s, 1] - 0.008, q[s, 2] + 0.01) - 0.052)), 0.6)
+    flank, top = np.abs(n[:, 0]) > 0.7, n[:, 2] > 0.7
+
+    tank.skin(t, on & t["sled"], "nod_light", 0, 31, rust=0.25)
+    tank.skin(t, on & t["breech"], "nod_main", -1, 32, rust=0.35)
+    tank.skin(t, on & t["gdark mdark"], "machinery", 0, 33, rust=0.25)
+    tank.skin(t, on & t["msteel"], "steel_dark", 23, 34)
+    tank.skin(t, on & t["barrel"], "machinery", -2, 35, wear=0.7)
+    # Muzzle brake: the pale part of the original, clean, dark only inside its openings.
+    s = on & t["muzzle"]
+    tank.skin(t, s, "polished", 8, 36, wear=0.0, rain=0.5)
+    m.darken(t, s, 14 * step(0.10, 0.0, np.abs(y[s] - 1.585) + 0.05 * (noise(p[s], 14, 3, 58) - 0.5)) * (np.abs(z[s] - 0.17) < 0.075) + 10 * step(1.78, 1.82, y[s]))
+
+    # Joints: lid at the back of the housing, plate behind the collar.
+    s = on & t["breech"]
+    f = s & top & (y < -0.32)
+    m.hatch(t, f, x[f], y[f], (-0.085, 0.085, -0.530, -0.360), 3, 0.02, seams="flap")
+    f = s & flank & (y > -0.30)
+    m.seam(t, f, np.abs(y[f] - 0.190), "flap")
+    s = on & t["sled"] & (y > 0.25)
+    m.seam(t, s, np.abs(y[s] - 0.322), "flap")
+    dark = on & t["sled breech gdark mdark msteel barrel"]
+    m.finish(t, dark, 0.35)
+
+    s = on & t["gteam mteam"]
+    tank.enamel(t, s, 0, 8)
+    f = on & t["mteam"] & flank
+    m.darken(t, f, 26 * step(0.009, 0.004, np.abs(np.hypot(y[f] - 0.008, z[f] + 0.01) - 0.054)))
+
+    # Black: louvres of the housing, slot that the gun slides in, bore.
+    s = on & t["breech"] & flank & (y > -0.30)
+    nod.nod_slot(t, s, (((y[s] + 0.02) / 0.048 + 0.5) % 1 - 0.5) * 0.048, np.minimum(0.045 - np.abs(z[s] - 0.180), 0.165 - np.abs(y[s] + 0.02)), 0.017, 0.010)
+    s = on & t["sled"] & flank & (y < 0.24)
+    nod.nod_slot(t, s, z[s] - 0.030, 0.350 - np.abs(y[s] + 0.13), 0.022, 0.012)
+    s = on & t["muzzle"] & (n[:, 1] > 0.8) & (y > 1.75)
+    nod.nod_black(t, s, step(0.050, 0.044, np.hypot(x[s], (z[s] - 0.188) * 0.85)))
+    t.p[on], t.n[on] = old, turned
+    t.p[~on] -= 100
 
 
 def paint(t, variant):
     import numpy as np
 
-    every = np.ones(len(t.p), bool)
-    paint_parts(t, every)
-    paint_hull(t, every)
-    paint_gun(t, every, TRUNNION)
+    gun_parts = t["sled breech barrel muzzle gdark gteam mteam mdark msteel"]
+    paint_gun(t, gun_parts, TRUNNION)
+    paint_hull(t, ~gun_parts)
