@@ -19,7 +19,6 @@ Order of work:
 | `gdi_service_depot` | **New texture** | 4 | lilac floor (C 12, h 290, 10 m2) that exists nowhere else at this size, almost no plates; bands 1-4 px too weak |
 | `gdi_silo` | **New texture** | 3 | 69 % grey and 26 % dark pixels, 75 texels/m; only the gold ring reads as GDI paint |
 | `gdi_tech_center` | **New texture** | 3 | reddest and darkest paint of the GDI buildings (median L 32, h 77) next to blue-grey steel; only 6 % of the wall is free of painted shadow |
-| `gdi_barracks` | Small fixes | 5 | plate layout is right; blurry (71 texels per metre) and olive (L 40, C 16): recolour, double the texture size, calmer steps between plates |
 | `gdi_construction_yard` | Small fixes | 1 | broad beams have no plates, seams or wear (rest without detail); floor darker and browner than the other GDI yards |
 | `gdi_helipad` | Small fixes | 2 | deck greenish and flat, tower cream L 72 (lightest GDI paint of all) |
 | `gdi_kodiak` | Small fixes | 3 | barcode streaks on every side; "steel" is a brown non-metal (metallic 0, L 27) |

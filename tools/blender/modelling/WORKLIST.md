@@ -6,12 +6,6 @@ changed only after `MODELLING.md` is approved. Plates = thin parts laid on a lar
 The War Factory is the measure for calm shapes. `gdi_radar`: the code builds an older model than the accepted one in the game; **do not run `make.py` with
 `install.py` for it** before its Blender source is written back into the code.
 
-## Rework (1)
-
-| Asset | Plates | Thinnest | What to do |
-|---|---|---|---|
-| `gdi_barracks` | 23.5 % | 2.2 cm | 118 laid-on plates cover 24 % of the picture and 27 % of the triangles lie in pieces under 6 cm; keep the four blocks, tubes and flag, paint the plates; one steel piece hangs 2 cm in the air |
-
 ## Small fixes (41)
 
 | Asset | Plates | Thinnest | What to do |
