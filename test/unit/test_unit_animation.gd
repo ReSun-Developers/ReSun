@@ -3,8 +3,9 @@ extends Node
 # Instanced unit animation: the baked pose texture against the engine's own
 # playback, gameplay state -> clip, and the per-instance state through every
 # UnitMeshRenderer slot operation. The headless renderer drops MultiMesh contents
-# and shaders, so poses are read from the pose texture and instance state from the
-# bucket's "custom" copy, which is what gets written to the MultiMesh.
+# and shaders, so poses come from the translated shader source (PoseShaderRunner) and
+# instance state from the bucket's "custom" copy, which is what gets written to the
+# MultiMesh.
 
 const SCENE_PATH := "res://__test_unit_animation__.tscn"
 const IDLE := AnimClipData.Role.IDLE
@@ -263,30 +264,10 @@ func _skin_vertex(skin: Skin, skeleton: Skeleton3D, arrays: Array, i: int) -> Ve
     return result
 
 
-## Every vertex of the baked mesh as the pose texture places it at `row`.
-func _posed(mesh: ArrayMesh, image: Image, row: float) -> PackedVector3Array:
-    var arrays := mesh.surface_get_arrays(0)
-    var low := mini(int(row), image.get_height() - 1)
-    var high := mini(low + 1, image.get_height() - 1)
-    var matrices: Array[Array] = []
-    for bone in image.get_width() / 3:
-        var rows: Array[Vector4] = []
-        for r in 3:
-            var a := image.get_pixel(bone * 3 + r, low)
-            var c := a.lerp(image.get_pixel(bone * 3 + r, high), row - low)
-            rows.append(Vector4(c.r, c.g, c.b, c.a))
-        matrices.append(rows)
-    var result := PackedVector3Array()
-    for i in arrays[Mesh.ARRAY_VERTEX].size():
-        var vertex: Vector3 = arrays[Mesh.ARRAY_VERTEX][i]
-        var v := Vector4(vertex.x, vertex.y, vertex.z, 1.0)
-        var sum := Vector3.ZERO
-        for k in 4:
-            var rows: Array = matrices[arrays[Mesh.ARRAY_BONES][i * 4 + k]]
-            var weight: float = arrays[Mesh.ARRAY_WEIGHTS][i * 4 + k]
-            sum += weight * Vector3(rows[0].dot(v), rows[1].dot(v), rows[2].dot(v))
-        result.append(sum)
-    return result
+## Every vertex of the baked mesh as the shader places it at `now`.
+func _posed(mesh: ArrayMesh, custom: Color, now: float) -> PackedVector3Array:
+    var shader := PoseShaderRunner.new(mesh.surface_get_material(0) as ShaderMaterial)
+    return shader.vertices(mesh.surface_get_arrays(0), custom, now)
 
 
 func _max_distance(a: PackedVector3Array, b: PackedVector3Array) -> float:
@@ -304,7 +285,6 @@ func test_baked_poses_match_the_source_animation():
     var mesh: ArrayMesh = bake["mesh"]
     var clip_set: UnitClipSet = bake["clip_set"]
     TestHelper.assert_eq(mesh.get_surface_count(), 1, "both skins and the rigid parts merge")
-    var image := clip_set.texture.get_image()
     var model := _scene.instantiate() as Node3D
     _container.add_child(model)
     var player := model.get_node("Player") as AnimationPlayer
@@ -322,8 +302,9 @@ func test_baked_poses_match_the_source_animation():
             skeleton.force_update_all_bone_transforms()
             (skeleton.get_node("Back") as BoneAttachment3D).on_skeleton_update()
             var expected := _reference(model)
-            var custom := clip_set.start(Color(), role, 0.0, 100.0)
-            var actual := _posed(mesh, image, clip_set.row_at(custom, 100.0 + ticks))
+            var custom := clip_set.start_settled(Color(), role, 0.0, 100.0)
+            var start := 100.0 - UnitClipSet.BLEND_TICKS
+            var actual := _posed(mesh, custom, start + ticks)
             worst = maxf(worst, _max_distance(actual, expected))
             moved = maxf(moved, _max_distance(expected, rest))
         TestHelper.assert_true(moved > 0.2, "%s moves the model (%.3f)" % [clip, moved])
@@ -334,8 +315,9 @@ func test_baked_poses_match_the_source_animation():
 
 ## A straight arm along Y in one skinned mesh, bent 90 degrees at y = 0 by its
 ## "idle" clip. Rigid: two halves whose rims coincide, one bone each. Smooth: one
-## tube whose weights blend over the joint. Returns [bake result, bent vertices].
-func _bake_arm(smooth: bool) -> Array:
+## tube whose weights blend over the joint. Returns [bake result, bent vertices]. With
+## `turns_on` the clip is a whole turn instead, bent 90 degrees after a quarter of it.
+func _bake_arm(smooth: bool, turns_on: bool = false) -> Array:
     var sides := 12
     var rings := 16
     var arrays: Array = []
@@ -386,9 +368,9 @@ func _bake_arm(smooth: bool) -> Array:
     animation.length = 1.0
     var track := animation.add_track(Animation.TYPE_ROTATION_3D)
     animation.track_set_path(track, "Rig:lower")
-    animation.rotation_track_insert_key(track, 0.0, Quaternion.IDENTITY)
-    animation.rotation_track_insert_key(track, 0.5, Quaternion(Vector3.RIGHT, PI / 2.0))
-    animation.rotation_track_insert_key(track, 1.0, Quaternion.IDENTITY)
+    for i in 9:
+        var angle := TAU * i / 8.0 if turns_on else PI / 2.0 * (1.0 - absf(i - 4) / 4.0)
+        animation.rotation_track_insert_key(track, i / 8.0, Quaternion(Vector3.RIGHT, angle))
     var library := AnimationLibrary.new()
     library.add_animation("idle", animation)
     var player := AnimationPlayer.new()
@@ -639,6 +621,413 @@ func test_new_clip_blends_from_the_shown_pose():
     _finish()
 
 
+# --- Parts that turn on ------------------------------------------------------
+
+const CART_CLIPS := {"idle": 30, "move": 24, "fire": 12}
+## Turns per clip. The fan turns in both loops, and the move clip starts it half a turn on.
+const CART_TURNS := {
+    "Wheel": {"move": 3.0},
+    "Fan": {"idle": 1.0, "move": 2.0},
+    "Barrel": {"fire": 1.0},
+}
+const AXLES := {
+    "Wheel": Vector3(0.7, 0.4, -0.9),
+    "Fan": Vector3(0.0, 1.5, 0.6),
+    "Barrel": Vector3(0.3, 1.0, 1.0)
+}
+const SHAFTS := {"Wheel": Vector3.RIGHT, "Fan": Vector3.UP, "Barrel": Vector3.BACK}
+## Depth-first order of the meshes, 24 vertices each.
+const CART_PARTS: Array[String] = ["Hull", "Wheel", "Fan", "Barrel", "Flash"]
+
+
+## A hull that sinks 0.1 in its move clip and carries turning parts, each a box that sits
+## off its axle, and a flash that only the fire clip shows.
+func _use_cart() -> void:
+    var root := Node3D.new()
+    root.name = "Cart"
+    var hull := _mesh_node("Hull", _box(Vector3(0.5, 0.5, 0.5)), root, root)
+    for part: String in CART_TURNS:
+        var node := _mesh_node(part, _part_mesh(SHAFTS[part]), hull, root)
+        node.position = AXLES[part]
+    _mesh_node("Flash", _box(Vector3(0.2, 0.2, 0.2)), hull, root).position.z = 2.0
+    var player := AnimationPlayer.new()
+    player.name = "Player"
+    root.add_child(player)
+    player.owner = root
+    var library := AnimationLibrary.new()
+    for clip: String in CART_CLIPS:
+        library.add_animation(clip, _cart_animation(clip))
+    player.add_animation_library("", library)
+    _scene = PackedScene.new()
+    _scene.pack(root)
+    root.free()
+    _scene.take_over_path(SCENE_PATH)
+    BatchLoader._cache[SCENE_PATH] = _scene
+
+
+func _part_mesh(shaft: Vector3) -> ArrayMesh:
+    var arrays := _box(Vector3(0.1, 0.1, 0.1) + shaft.abs() * 0.1).surface_get_arrays(0)
+    var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+    for i in vertices.size():
+        vertices[i] += Vector3(shaft.z, shaft.x, shaft.y) * 0.3
+    arrays[Mesh.ARRAY_VERTEX] = vertices
+    var mesh := ArrayMesh.new()
+    mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+    mesh.surface_set_material(0, _material)
+    return mesh
+
+
+func _cart_animation(clip: String) -> Animation:
+    var animation := Animation.new()
+    var ticks: int = CART_CLIPS[clip]
+    animation.length = ticks / 30.0
+    var hull := animation.add_track(Animation.TYPE_POSITION_3D)
+    animation.track_set_path(hull, "Hull")
+    var height := -0.1 if clip == "move" else 0.0
+    animation.position_track_insert_key(hull, 0.0, Vector3(0.0, height, 0.0))
+    var flash := animation.add_track(Animation.TYPE_SCALE_3D)
+    animation.track_set_path(flash, "Hull/Flash")
+    var shown := Vector3.ONE if clip == "fire" else Vector3.ONE * 1.0e-4
+    animation.scale_track_insert_key(flash, 0.0, shown)
+    for part: String in CART_TURNS:
+        var track := animation.add_track(Animation.TYPE_ROTATION_3D)
+        animation.track_set_path(track, "Hull/" + part)
+        var turns: float = CART_TURNS[part].get(clip, 0.0)
+        var first := 0.5 if part == "Fan" and clip == "move" else 0.0
+        for i in ticks + 1:
+            var angle := TAU * (first + turns * i / ticks)
+            animation.rotation_track_insert_key(track, i / 30.0, Quaternion(SHAFTS[part], angle))
+    return animation
+
+
+## The vertices of one part of the cart as drawn at `now`.
+func _drawn(unit: Node3D, part: String, now: float) -> PackedVector3Array:
+    var mesh: ArrayMesh = _renderer._registry[unit]["mesh"]
+    var first := CART_PARTS.find(part) * 24
+    return _posed(mesh, _slot(unit), now).slice(first, first + 24)
+
+
+func _middle(points: PackedVector3Array) -> Vector3:
+    var sum := Vector3.ZERO
+    for point in points:
+        sum += point
+    return sum / points.size()
+
+
+## Length of the part relative to its mesh, and where it points from its axle.
+func _arm(unit: Node3D, part: String, now: float) -> Vector3:
+    var axle: Vector3 = AXLES[part] + _middle(_drawn(unit, "Hull", now))
+    return (_middle(_drawn(unit, part, now)) - axle) / 0.3
+
+
+## Follows a part for `ticks` ticks in quarters of a tick. It has to keep its length, stay on
+## its axle, never turn back, and turn at most `fastest` degrees per tick. Returns the
+## degrees it turned.
+func _follow(unit: Node3D, part: String, ticks: int, fastest: float, what: String) -> float:
+    var shaft: Vector3 = SHAFTS[part]
+    var before := _arm(unit, part, _renderer._ticks)
+    var shortest := before.length()
+    var off_plane := 0.0
+    var least := INF
+    var most := -INF
+    var total := 0.0
+    for i in ticks * 4:
+        var arm := _arm(unit, part, _renderer._ticks + (i % 4 + 1) / 4.0)
+        if i % 4 == 3:
+            _advance(1)
+        shortest = minf(shortest, arm.length())
+        off_plane = maxf(off_plane, absf(arm.dot(shaft)))
+        var step := rad_to_deg(before.signed_angle_to(arm, shaft))
+        least = minf(least, step)
+        most = maxf(most, step)
+        total += step
+        before = arm
+    TestHelper.assert_true(shortest > 0.98, "%s: %s shrinks to %.2f" % [what, part, shortest])
+    TestHelper.assert_true(off_plane < 0.02, "%s: %s leaves its axle" % [what, part])
+    TestHelper.assert_true(least > -0.5, "%s: %s turns back by %.1f" % [what, part, -least])
+    TestHelper.assert_true(
+        most < fastest / 4.0 + 0.5, "%s: %s jumps by %.1f degrees" % [what, part, most]
+    )
+    return total
+
+
+func test_wheel_starts_and_stops_where_it_is():
+    _setup()
+    _use_cart()
+    var unit := _make_unit(Vector3(5, 0, 5), 0, _clips(["idle", "move", "fire"]))
+    # 45 degrees per tick: the stops cover every eighth of a turn, and every start follows one.
+    for ticks: int in [5, 6, 7, 8, 9, 10, 11, 12]:
+        _renderer.play_clip(unit, MOVE)
+        var turned := _follow(unit, "Wheel", ticks, 45.0, "start")
+        TestHelper.assert_true(absf(turned - 45.0 * ticks) < 2.0, "drives %.0f degrees" % turned)
+        _renderer.play_clip(unit, IDLE)
+        turned = _follow(unit, "Wheel", 6, 45.0, "stop")
+        TestHelper.assert_true(absf(turned) < 1.0, "stands after the stop (%.1f)" % turned)
+        _renderer.play_clip(unit, FIRE)
+        turned = _follow(unit, "Wheel", TICKS["fire"] + 5, 45.0, "shot")
+        TestHelper.assert_eq(_shown_clip(unit), IDLE, "the shot is over")
+        TestHelper.assert_true(absf(turned) < 1.0, "stands during a shot (%.1f)" % turned)
+    # Back within the blend.
+    for role: AnimClipData.Role in [MOVE, IDLE, MOVE, IDLE]:
+        _renderer.play_clip(unit, role)
+        _follow(unit, "Wheel", 1, 45.0, "short move")
+    _teardown()
+    _finish()
+
+
+func test_barrel_finishes_its_turn_when_a_move_interrupts_the_shot():
+    _setup()
+    _use_cart()
+    var unit := _make_unit(Vector3(5, 0, 5), 0, _clips(["idle", "move", "fire"]))
+    var rest := _arm(unit, "Barrel", _renderer._ticks)
+    for ticks: int in [3, 6, 9]:
+        _renderer.play_clip(unit, FIRE)
+        var turned := _follow(unit, "Barrel", ticks, 30.0, "shot")
+        TestHelper.assert_true(absf(turned - 30.0 * ticks) < 2.0, "turns %.0f degrees" % turned)
+        _renderer.play_clip(unit, MOVE)
+        turned += _follow(unit, "Barrel", 6, 90.0, "interrupted")
+        TestHelper.assert_true(absf(turned - 360.0) < 2.0, "ends the turn (%.0f)" % turned)
+        _renderer.play_clip(unit, IDLE)
+        _follow(unit, "Barrel", 6, 1.0, "stop")
+        var arm := _arm(unit, "Barrel", _renderer._ticks)
+        TestHelper.assert_true(arm.distance_to(rest) < 0.02, "at rest as authored")
+    _renderer.play_clip(unit, FIRE)
+    TestHelper.assert_true(
+        absf(_follow(unit, "Barrel", 18, 30.0, "whole shot") - 360.0) < 2.0, "one turn per shot"
+    )
+    _teardown()
+    _finish()
+
+
+func test_fan_that_never_stops_keeps_its_size():
+    _setup()
+    _use_cart()
+    var unit := _make_unit(Vector3(5, 0, 5), 0, _clips(["idle", "move", "fire"]))
+    # It catches up with the new clip by less than a turn in the four ticks of the blend.
+    for ticks: int in [5, 7, 10, 12]:
+        for role: AnimClipData.Role in [MOVE, IDLE]:
+            _renderer.play_clip(unit, role)
+            _follow(unit, "Fan", 4, 90.0 + 30.0, "change")
+            _follow(unit, "Fan", ticks, 30.0 if role == MOVE else 12.0, "after the blend")
+    _teardown()
+    _finish()
+
+
+func test_scaled_away_part_and_hull_still_blend():
+    _setup()
+    _use_cart()
+    var unit := _make_unit(Vector3(5, 0, 5), 0, _clips(["idle", "move", "fire"]))
+    var size := func(now: float) -> float:
+        var flash := _drawn(unit, "Flash", now)
+        return flash[0].distance_to(_middle(flash)) / (Vector3.ONE * 0.1).length()
+    TestHelper.assert_true(size.call(_renderer._ticks) < 0.01, "no flash at rest")
+    _renderer.play_clip(unit, FIRE)
+    _advance(6)
+    TestHelper.assert_true(absf(size.call(_renderer._ticks) - 1.0) < 0.01, "flash in the shot")
+    _renderer.play_clip(unit, MOVE)
+    TestHelper.assert_true(absf(_middle(_drawn(unit, "Hull", _renderer._ticks)).y) < 0.001, "up")
+    _advance(2)
+    TestHelper.assert_true(absf(size.call(_renderer._ticks) - 0.5) < 0.01, "halfway gone")
+    var height := _middle(_drawn(unit, "Hull", _renderer._ticks)).y
+    TestHelper.assert_true(absf(height + 0.05) < 0.001, "hull halfway down (%.3f)" % height)
+    _advance(2)
+    TestHelper.assert_true(size.call(_renderer._ticks) < 0.01, "gone")
+    _teardown()
+    _finish()
+
+
+func test_limbs_are_no_turning_parts():
+    _setup()
+    var mesh: ArrayMesh = _bake(_clips())["mesh"]
+    var material := mesh.surface_get_material(0) as ShaderMaterial
+    var row: int = material.get_shader_parameter("pose_turn_row")
+    var image := (material.get_shader_parameter("pose_texture") as Texture2D).get_image()
+    TestHelper.assert_eq(row, image.get_height() - 1, "the rotor has a row of its own")
+    var turning: Array[int] = []
+    for bone in image.get_width() / 3:
+        var axis := image.get_pixel(bone * 3 + 1, row)
+        if Vector3(axis.r, axis.g, axis.b).length() > 0.5:
+            turning.append(bone)
+    # Two bones for each of the two legs, then the pack.
+    TestHelper.assert_eq(turning, [5] as Array[int], "only the rotor turns on")
+    material = _bake_arm(false)[0]["mesh"].surface_get_material(0)
+    TestHelper.assert_eq(
+        material.get_shader_parameter("pose_turn_row"), 0, "no extra work without turning parts"
+    )
+    _teardown()
+    _finish()
+
+
+func test_turning_part_that_blends_into_its_neighbour_keeps_its_poses():
+    _setup()
+    for smooth: bool in [false, true]:
+        var arm := _bake_arm(smooth, true)
+        var mesh: ArrayMesh = arm[0]["mesh"]
+        var clip_set: UnitClipSet = arm[0]["clip_set"]
+        var custom := clip_set.start_settled(Color(), IDLE, 0.0, 0.0)
+        var quarter := 30.0 / 4.0 - UnitClipSet.BLEND_TICKS
+        var worst := _max_distance(_posed(mesh, custom, quarter), arm[1])
+        var kind := "smooth" if smooth else "rigid"
+        # Halfway between two rows the smooth arm may be 1 - cos(6 degrees) shorter.
+        TestHelper.assert_true(worst < 0.007, "%s joint is off by %.4f" % [kind, worst])
+    _teardown()
+    _finish()
+
+
+## A model of boxes that move as told: path -> func(share of the move clip) -> place in the
+## parent. Parents come first. The idle clip holds share 0.
+func _bake_movers(parts: Dictionary[String, Callable]) -> Dictionary:
+    var root := Node3D.new()
+    var player := AnimationPlayer.new()
+    player.name = "Player"
+    var library := AnimationLibrary.new()
+    var idle := Animation.new()
+    var move := Animation.new()
+    idle.length = 0.5
+    move.length = LENGTHS["move"]
+    for path in parts:
+        var parent := root.get_node(path.get_base_dir()) if "/" in path else root
+        var part := _mesh_node(path.get_file(), _box(Vector3.ONE * 0.2), parent, root)
+        part.transform = parts[path].call(0.0)
+        for animation: Animation in [idle, move]:
+            var places := animation.add_track(Animation.TYPE_POSITION_3D)
+            var turns := animation.add_track(Animation.TYPE_ROTATION_3D)
+            animation.track_set_path(places, path)
+            animation.track_set_path(turns, path)
+            for i in TICKS["move"] + 1 if animation == move else 1:
+                var place: Transform3D = parts[path].call(float(i) / TICKS["move"])
+                animation.position_track_insert_key(places, i / 30.0, place.origin)
+                animation.rotation_track_insert_key(turns, i / 30.0, place.basis)
+    library.add_animation("idle", idle)
+    library.add_animation("move", move)
+    player.add_animation_library("", library)
+    root.add_child(player)
+    var bake := ModelBaker.bake_merged_mesh(root, false, _clips(["idle", "move"]))
+    root.free()
+    return bake
+
+
+## The vertices after a stop `ticks` ticks into the move clip, past the blend.
+func _stopped(bake: Dictionary, ticks: int) -> PackedVector3Array:
+    var clip_set: UnitClipSet = bake["clip_set"]
+    var custom := clip_set.start_settled(Color(), MOVE, 0.0, UnitClipSet.BLEND_TICKS)
+    custom = clip_set.start(custom, IDLE, ticks)
+    return _posed(bake["mesh"], custom, ticks + UnitClipSet.BLEND_TICKS)
+
+
+## Swings up and down once per turn of the wheel that it carries.
+func _swing_arm(share: float) -> Transform3D:
+    var swing := deg_to_rad(20.0) * (1.0 - cos(TAU * share))
+    return Transform3D(Basis(Vector3.RIGHT, swing), Vector3.UP)
+
+
+func _wheel_on_arm(share: float) -> Transform3D:
+    return Transform3D(Basis(Vector3.RIGHT, TAU * share), Vector3(0.5, 0.0, 1.0))
+
+
+## Hangs off the wheel, so that its own origin circles.
+func _rim_on_wheel(_share: float) -> Transform3D:
+    return Transform3D(Basis.IDENTITY, Vector3(0.0, 0.5, 0.0))
+
+
+## Its position keys carry its origin around the axle.
+func _wheel_beside_axle(share: float) -> Transform3D:
+    var turn := Basis(Vector3.RIGHT, TAU * share)
+    return Transform3D(turn, Vector3(-0.5, 1.0, 1.0) + turn * Vector3(0.0, 0.3, 0.0))
+
+
+func test_wheel_stays_on_its_axle_when_the_axle_moves():
+    _setup()
+    var bake := _bake_movers(
+        {
+            "Arm": _swing_arm,
+            "Arm/Wheel": _wheel_on_arm,
+            "Arm/Wheel/Rim": _rim_on_wheel,
+            "Loose": _wheel_beside_axle,
+        }
+    )
+    var axle := Vector3(0.5, 1.0, 1.0)
+    for ticks in range(0, TICKS["move"], 3):
+        var points := _stopped(bake, ticks)
+        var off := _middle(points.slice(24, 48)).distance_to(axle)
+        TestHelper.assert_true(off < 0.01, "stop at %d: wheel is off by %.3f" % [ticks, off])
+        var rim := _middle(points.slice(48, 72)) - axle
+        var angle := rad_to_deg(Vector3.UP.signed_angle_to(rim, Vector3.RIGHT))
+        var gap := absf(angle_difference(deg_to_rad(angle), TAU * ticks / TICKS["move"]))
+        TestHelper.assert_true(absf(rim.length() - 0.5) < 0.01, "rim is %.3f out" % rim.length())
+        TestHelper.assert_true(gap < 0.02, "rim stands at %.0f degrees at %d" % [angle, ticks])
+        var place := _wheel_beside_axle(float(ticks) / TICKS["move"]).origin
+        off = _middle(points.slice(72, 96)).distance_to(place)
+        TestHelper.assert_true(off < 0.01, "stop at %d: loose wheel is off by %.3f" % [ticks, off])
+    _teardown()
+    _finish()
+
+
+## A link of a track belt around two rollers 2 apart, 0.3 in radius.
+func _belt_link(share: float) -> Transform3D:
+    var way := share * (4.0 + TAU * 0.3)
+    var half := 2.0 + PI * 0.3
+    var turn := clampf((fmod(way, half) - 2.0) / 0.3, 0.0, PI)
+    var place := Vector3(0.0, 0.0, minf(fmod(way, half), 2.0) - 1.0)
+    place += Vector3(0.0, -cos(turn), sin(turn)) * 0.3
+    return (
+        Transform3D(Basis(Vector3.RIGHT, PI * floorf(way / half)))
+        * Transform3D(Basis(Vector3.RIGHT, -turn), place)
+    )
+
+
+## A limb whose tip circles, but which does not turn about itself.
+func _circling_limb(share: float) -> Transform3D:
+    var around := Basis(Vector3.UP, TAU * share)
+    var tilt := Basis(Vector3.RIGHT, deg_to_rad(60.0))
+    return Transform3D(around * tilt * around.inverse(), Vector3.UP)
+
+
+func test_parts_without_an_axle_go_back_to_their_idle_pose():
+    _setup()
+    var bake := _bake_movers({"Link": _belt_link, "Limb": _circling_limb})
+    var clip_set: UnitClipSet = bake["clip_set"]
+    var idle := clip_set.start_settled(Color(), IDLE, 0.0, 0.0)
+    var authored := _posed(bake["mesh"], idle, 0.0)
+    for ticks in range(0, TICKS["move"], 3):
+        var off := _max_distance(_stopped(bake, ticks), authored)
+        TestHelper.assert_true(off < 0.01, "stop at %d: off by %.3f" % [ticks, off])
+    _teardown()
+    _finish()
+
+
+func test_fan_of_a_unit_without_a_move_clip_stands_during_a_shot():
+    _setup()
+    _use_cart()
+    var unit := _make_unit(Vector3(5, 0, 5), 0, _clips(["idle", "fire"]))
+    for ticks: int in [5, 9, 13]:
+        var turned := _follow(unit, "Fan", ticks, 12.0, "idle")
+        TestHelper.assert_true(absf(turned - 12.0 * ticks) < 2.0, "turns (%.0f)" % turned)
+        _renderer.play_clip(unit, FIRE)
+        turned = _follow(unit, "Fan", TICKS["fire"], 1.0, "shot")
+        TestHelper.assert_true(absf(turned) < 1.0, "stands during the shot (%.1f)" % turned)
+    _teardown()
+    _finish()
+
+
+func test_wheel_of_a_fog_ghost_stands_still():
+    _setup()
+    _use_cart()
+    var sighting := _enemy_in_sight(["idle", "move", "fire"])
+    var enemy: Node3D = sighting[0]
+    _renderer.play_clip(enemy, MOVE)
+    _advance(14)
+    var seen := _arm(enemy, "Wheel", _renderer._ticks)
+    _hide_cell(sighting[1])
+    TestHelper.assert_true(_renderer._registry[enemy]["fogged"], "frozen in fog")
+    for i in 6:
+        var arm := _arm(enemy, "Wheel", _renderer._ticks)
+        TestHelper.assert_true(arm.distance_to(seen) < 0.02, "the wheel stands as last seen")
+        _advance(1)
+    _teardown()
+    _finish()
+
+
 func test_missing_clips_fall_back():
     _setup()
     var unit := _make_unit(Vector3(5, 0, 5), 0, _clips(["move"]))
@@ -724,13 +1113,13 @@ const CELL := Vector2i(40, 40)
 
 
 ## An enemy in a cell the local player sees; `_hide_cell(key)` turns it into fog.
-func _enemy_in_sight() -> Array:
+func _enemy_in_sight(clip_names: Array = ["idle", "move", "fire", "die"]) -> Array:
     var rules := GlobalRules.get_current()
     rules.fog_of_war = true
     rules.shroud_enabled = true
     var key := ShroudSystem.register_revealer(0, CELL, 5)
     ShroudSystem.resolve_dirty()
-    var unit := _make_unit(CellUtil.cell_to_world(CELL), 1, _clips())
+    var unit := _make_unit(CellUtil.cell_to_world(CELL), 1, _clips(clip_names))
     _renderer._physics_process(0.0)
     var entry: Dictionary = _renderer._registry[unit]
     TestHelper.assert_true(not entry["hidden"] and not entry["fogged"], "enemy is in sight")

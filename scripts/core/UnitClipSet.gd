@@ -15,12 +15,17 @@ var texture: ImageTexture = null
 var _image: Image = null
 ## Uniform `pose_clips`, indexed by `role - IDLE`.
 var _table := PackedVector4Array()
+## Uniform `pose_turn_row`.
+var _turn_row: int = 0
 var _authored: Array[AnimClipData.Role] = []
 
 
-func _init(image: Image, table: PackedVector4Array, authored: Array[AnimClipData.Role]) -> void:
+func _init(
+    image: Image, table: PackedVector4Array, authored: Array[AnimClipData.Role], turn_row: int
+) -> void:
     _image = image
     _table = table
+    _turn_row = turn_row
     _authored = authored
 
 
@@ -43,15 +48,16 @@ func duration_ticks(role: AnimClipData.Role) -> int:
 
 
 ## Custom data for `role` starting at `now`, blending over from the pose that
-## `custom` shows then. `phase` (0..1) offsets a looping clip.
-func start(custom: Color, role: AnimClipData.Role, phase: float, now: float) -> Color:
-    var index := float(role - AnimClipData.Role.IDLE)
-    return Color(custom.r, now, index + minf(phase, 0.99), row_at(custom, now))
+## `custom` shows then. The move clip goes on where it last stopped, so that wheels do
+## too: the shader reads their angle from the phase while another clip plays.
+func start(custom: Color, role: AnimClipData.Role, now: float) -> Color:
+    return Color(custom.r, now, _state(role, _phase_at(custom, now)), row_at(custom, now))
 
 
-## As `start()`, but already past the blend. For instances that just appeared.
+## State of an instance that just appeared: past the blend, with a looping clip and the
+## wheels offset by `phase` (0..1).
 func start_settled(custom: Color, role: AnimClipData.Role, phase: float, now: float) -> Color:
-    return start(custom, role, phase, now - BLEND_TICKS)
+    return Color(custom.r, now - BLEND_TICKS, _state(role, phase), 0.0)
 
 
 ## Custom data that holds the pose `custom` shows at `now`.
@@ -80,7 +86,23 @@ func animate_material(material: Material) -> Material:
         return material
     animated.set_shader_parameter("pose_texture", texture)
     animated.set_shader_parameter("pose_clips", _table)
+    animated.set_shader_parameter("pose_turn_row", _turn_row)
     return animated
+
+
+## Clip index and phase in one number.
+func _state(role: AnimClipData.Role, phase: float) -> float:
+    return role - AnimClipData.Role.IDLE + minf(phase, 0.9999)
+
+
+## Where the move clip is in its loop, or where it stopped. The idle clip counts as the
+## move clip of a unit that has none.
+func _phase_at(custom: Color, now: float) -> float:
+    var phase := fmod(custom.b, 1.0)
+    var move := _clip(AnimClipData.Role.MOVE)
+    if _table[int(custom.b)] == move and move.y > 0.0:
+        phase = fmod(phase + maxf(now - custom.g, 0.0) * move.z / move.y, 1.0)
+    return phase
 
 
 func _clip(role: AnimClipData.Role) -> Vector4:

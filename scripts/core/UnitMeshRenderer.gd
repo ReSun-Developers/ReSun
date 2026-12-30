@@ -323,7 +323,7 @@ func play_clip(entity_root: Node3D, role: AnimClipData.Role) -> void:
 func _start_clip(id: int, entry: Dictionary, role: AnimClipData.Role) -> void:
     var clips: UnitClipSet = entry["clips"]
     entry["clip"] = role
-    entry["custom"] = clips.start(entry["custom"], role, entry["phase"], _ticks)
+    entry["custom"] = clips.start(entry["custom"], role, _ticks)
     if role == AnimClipData.Role.FIRE:
         entry["clip_end"] = _ticks + clips.duration_ticks(role)
         _call_at(entry["clip_end"], id)
