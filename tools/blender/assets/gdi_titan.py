@@ -6,11 +6,12 @@ blocks, all in the owner's colour, a steel gun under an armoured arm with a bulg
 it, steel drums from hip to knee with an armour box, shins that widen to a spur behind and a skirt over the foot, feet like wedges
 with two broad toes. Gait, joints, ring, socket and clip names are those of the first version.
 The turning variant "turret" is everything above the waist ring; belly and legs are the body. The turret plays no clips, so the belly
-moves little and a dark column hides the gap. Out of the renders on purpose: hoses, rods, hand rails, the beacon, the damper behind
-the foot (thin or loose); the antenna of the sprite stays, 5 cm thick."""
+moves little and a dark column hides the gap. Behind every ankle a steel spike hangs from the spur of the greave, with a hinge of its
+own, so that its tip stays above the ground. Out of the renders on purpose: hoses, rods, hand rails, the beacon (thin or loose)."""
 import math
 
 from kit import prune, solid
+from materials_gdi import bare_steel, black_openings, burnt_barrel, caked_mud, hull_light, hull_wear, nicks, rain_runs
 
 NAME = "gdi_titan"
 FOLDER, ART = "vehicles/gdi", "vehicles/gdi_titan_art.tres"
@@ -20,7 +21,7 @@ BEVEL = 0.007
 SHARP = 24
 VARIANTS = ("", "turret")
 PARTS = ["shell", "roof", "under", "pod", "core", "breast", "lamp", "sensor", "lip", "mouth", "cupola", "smoke", "antenna", "disc", "arm", "breech", "sleeve", "barrel", "bore",
-         "spot", "exhaust", "belly", "ring", "axle", "shield", "drum", "bar", "armour", "shin", "lever", "ankle", "foot", "toe"]
+         "spot", "exhaust", "belly", "ring", "axle", "shield", "drum", "bar", "armour", "shin", "lever", "ankle", "foot", "toe", "spike", "ball"]
 
 RING = 1.165
 MUZZLE = 1.72
@@ -29,6 +30,7 @@ SOCKETS = [("main", "turret", (0, 0, RING), MUZZLE, True, (0.655, 0, 0.165))]
 LEG_X = 0.365
 TOE = (0.215, 0.060)
 HEEL = -0.330
+SPIKE = (-0.318, 0.338), (-0.475, 0.048), 0.060, 0.038  # hinge inside the spur, tip, their radii
 HIP, ANKLE, UPPER, LOWER = (-0.03, 0.965), (-0.055, 0.180), 0.385, 0.480
 GUN = (0.655, 1.330)
 CUPOLA = (0.085, 0.000)
@@ -116,6 +118,9 @@ def leg_side(b, name, mirror):
         b.tube([(x - 0.112, -0.120, 0.570), (x + 0.112, -0.120, 0.570)], 0.058, 8, "lever", cap=True)
         with b.at(loc=(x, 0.020, 0), scale=(1, 1.1, 1)):
             b.tube([(0, 0, 0.115), (0, 0, 0.300)], 0.122, 10, "ankle")
+    b.bone = f"spike_{name}"
+    with b.at(mirror=mirror):
+        b.tube([(x, *SPIKE[0]), (x, *SPIKE[1])], SPIKE[2:], 10, "spike", cap=True)
     b.bone = f"foot_{name}"
     with b.at(mirror=mirror):
         # Wedge that spreads to the ground; soles are never seen.
@@ -123,7 +128,9 @@ def leg_side(b, name, mirror):
         mid = [(px, y, 0.060) for px, y, _ in low]
         top = [(x + u, v, z) for u, v, z in ((-0.125, -0.295, 0.140), (0.125, -0.295, 0.140), (0.168, -0.235, 0.150), (0.172, 0.165, 0.122), (-0.172, 0.165, 0.122), (-0.168, -0.235, 0.150))]
         b.loft([low, mid, top], "foot", floor=False)
-        b.tube([(x - 0.100, -0.325, 0.070), (x + 0.100, -0.325, 0.070)], 0.052, 8, "lever", cap=True)
+        # Ball joint at the outer corner of the heel.
+        with b.at(loc=(x + 0.132, -0.330, 0.092), rot=(35, 0, 20)):
+            b.lathe((0, 0, 0), [(0, -0.055, "ball"), (0.039, -0.039, "ball"), (0.055, 0, "ball"), (0.039, 0.039, "ball"), (0, 0.055, "ball")], 8)
     b.bone = f"toe_{name}"
     with b.at(mirror=mirror):
         b.tube([(x - 0.195, *TOE), (x + 0.195, *TOE)], 0.050, 7, "ankle", cap=True)
@@ -280,6 +287,7 @@ for _side, _s in (("r", 1), ("l", -1)):
     JOINTS[f"shin_{_side}"] = (f"thigh_{_side}", (LEG_X * _s, *KNEE))
     JOINTS[f"foot_{_side}"] = (f"shin_{_side}", (LEG_X * _s, *ANKLE))
     JOINTS[f"toe_{_side}"] = (f"foot_{_side}", (LEG_X * _s, *TOE))
+    JOINTS[f"spike_{_side}"] = (f"shin_{_side}", (LEG_X * _s, *SPIKE[0]))
 # 6 cells of speed are 3.6 m/s; two steps of 0.9 m take half a second.
 STEP, SECONDS = 0.90, 0.5
 ROLL, ROLL_AT, HANG, DROOP = 27, 0.16, 38, 15  # degrees; share of the step
@@ -292,10 +300,24 @@ def legs(pose, feet, drop=0.0):
         t, s = thigh - REST[0], shin - REST[1]
         pose[f"thigh_{side}"] = ((0, 0, -drop), (t, 0, 0))
         pose[f"shin_{side}"] = ((0, 0, 0), (s - t, 0, 0))
+        pose[f"spike_{side}"] = ((0, 0, 0), (swing(s, lift), 0, 0))
         pose[f"foot_{side}"] = ((0, 0, 0), (pitch - s, 0, 0))
         # While the heel is up the toe plate stays nearly level.
         pose[f"toe_{side}"] = ((0, 0, 0), (max(0.0, -pitch) - droop, 0, 0))
     return pose
+
+
+def swing(shin, lift, low=0.029):
+    """How far the spike turns back in its hinge, in degrees: not at all, unless its tip would come lower than `low`. shin: turn of
+    the shin from rest; lift: height of the ankle over its place at rest."""
+    a, (y, z) = math.radians(shin), (SPIKE[0][0] - ANKLE[0], SPIKE[0][1] - ANKLE[1])
+    hinge = ANKLE[1] + lift + y * math.sin(a) + z * math.cos(a)
+    y, z = SPIKE[1][0] - SPIKE[0][0], SPIKE[1][1] - SPIKE[0][1]
+    for back in (i / 4 for i in range(400)):
+        a = math.radians(shin - back)
+        if hinge + y * math.sin(a) + z * math.cos(a) - SPIKE[3] * abs(math.sin(a + math.atan2(y, -z))) >= low:
+            break
+    return -back
 
 
 def smooth(a, b, x):
@@ -336,7 +358,15 @@ def idle(t):
 def move(t):
     drop = 0.060 + 0.012 * math.cos(2 * math.tau * t)
     pose = {"pelvis": ((0, 0, -drop), (0, 1.5 * math.sin(math.tau * t), 0))}
-    return legs(pose, {"r": walk(t), "l": walk(t + 0.5)}, drop)
+    legs(pose, {"r": walk(t), "l": walk(t + 0.5)}, drop)
+    # The spikes begin to give way before the ground asks for it, and come back slowly.
+    for side, late in (("r", 0.0), ("l", 0.5)):
+        back = 0.0
+        for d in (i / 100 for i in range(-20, 21)):
+            ask = legs({}, {side: walk(t + late + d)}, 0.060 + 0.012 * math.cos(2 * math.tau * (t + d)))[f"spike_{side}"][1][0]
+            back = min(back, ask * (1 - smooth(0.03, 0.20, abs(d))))
+        pose[f"spike_{side}"] = ((0, 0, 0), (back, 0, 0))
+    return pose
 
 
 def fire(t):
@@ -373,7 +403,7 @@ def sign(t, sel, u, v, size):
 
     import materials as m
 
-    kept = step(0.22, 0.32, noise(t.p[sel], 24, 3, 56))
+    kept = step(0.12, 0.22, noise(t.p[sel], 24, 3, 56))
     t.col[sel] = mix(t.col[sel], m.P["gap"], 0.92 * kept * stamp(gdi_disc(), 0.5 + u / size, 0.5 + v / size))
     t.col[sel] = mix(t.col[sel], m.shade(m.P["gdi_pale"][None], 6)[0], 0.95 * kept * stamp(gdi_emblem(), 0.5 + u / size, 0.5 + v / size))
 
@@ -398,7 +428,7 @@ WARM, RED = ((0.97, 0.93, 0.84), (0.62, 0.55, 0.41)), ((0.52, 0.07, 0.05), (0.30
 def paint_turret(t):
     import materials as m
     import numpy as np
-    from paint_lib import mix, noise, step
+    from paint_lib import mix, step
 
     p, n = t.p, t.n
     x, y, z = p.T
@@ -408,18 +438,20 @@ def paint_turret(t):
     s = t["shell"]
     m.coat(t, s, "gdi_main", 14)
     side = s & flank
-    m.plates(t, side, y[side], z[side], [(-9, -0.235, -9, 9, "gdi_main", 9), (-0.235, 0.122, -9, 9, "gdi_light", 9), (0.122, 9, -9, 9, "gdi_light", 3)], "flap")
+    m.plates(t, side, y[side], z[side], [(-9, -0.235, -9, 9, "gdi_main", 6), (-0.235, 0.122, -9, 9, "gdi_light", 12), (0.122, 9, -9, 9, "gdi_light", 1)], "flap")
     m.vent(t, side, y[side] + 0.10 * (z[side] - 1.8), z[side], (-0.520, -0.345, 1.745, 1.880), 0.034, 0.028)
     brow = s & (n[:, 1] > 0.6) & (y > 0)
+    m.coat(t, brow, "gdi_main", 9)
+    m.darken(t, s & (n[:, 2] < -0.05), -7)  # the rim leans into the shade
     letters(t, brow, "B1570", -x[brow], z[brow] - 1.765, 0.078, "steel_light", 0.9, worn=0.08)
     # Two bolts at the lower corners of the brow.
     d = np.hypot(np.abs(x[brow]) - 0.205, z[brow] - 1.672)
     m.darken(t, brow, 26 * step(0.019, 0.015, d) - 10 * step(0.010, 0.006, d))
     m.coat(t, t["under core"], "machinery")
     s = t["roof"]
-    m.coat(t, s, "gdi_light", 7)
+    m.coat(t, s, "gdi_light", 0)
     u, v = x[s], y[s]
-    m.plates(t, s, u, v, [(-9, 9, -9, -0.225, "gdi_main", 8), (-9, -0.010, -0.225, 9, "gdi_light", 9), (-0.010, 9, -0.225, 9, "gdi_light", 5)], "flap")
+    m.plates(t, s, u, v, [(-9, 9, -9, -0.225, "gdi_main", 5), (-9, -0.010, -0.225, 9, "gdi_light", 9), (-0.010, 9, -0.225, 9, "gdi_light", 2)], "flap")
     # Dark grille with thin bars.
     grille = m.hole(t, s, u, v, (-0.290, -0.140, 0.030, 0.215), "gap", 0.02, 0, deep=0.012)
     bars = step(0.36, 0.42, np.abs((v / 0.037) % 1 - 0.5)) * grille
@@ -458,7 +490,7 @@ def paint_turret(t):
     s = s & (n[:, 1] > 0.7) & (y < 0.540)
     lens(t, s, ax[s] - 0.330, z[s] - 1.505, (0.050, 0.046), *WARM)
     s = t["breast"]
-    m.coat(t, s, "steel_dark", 3)
+    m.coat(t, s, "steel", -3)
     f = s & (n[:, 1] > 0.7)
     m.seam(t, f, x[f] - 0.055, "flap")
     m.darken(t, f, 32 * step(0.026, 0.020, np.hypot(x[f] + 0.045, z[f] - 1.405)))
@@ -489,20 +521,19 @@ def paint_turret(t):
     f = s & flank & (y > 0.262)
     m.coat(t, f, "gdi_light", 0, 3)
     s = t["breech"]
-    m.coat(t, s, "steel_dark")
+    m.coat(t, s, "steel", -8)
     f = s & flank
-    m.stripes(t, f, y[f] + 0.8 * z[f], step(-0.002, 0.002, m.box(y[f], z[f], -0.240, 0.130, 1.222, 1.282)), 0.110, 0.35)
+    m.stripes(t, f, y[f] + 0.8 * z[f], step(-0.002, 0.002, m.box(y[f], z[f], -0.240, 0.130, 1.222, 1.282)), 0.110, 0.12)
     s = t["sleeve"]
-    m.coat(t, s, "steel_dark", 6)
+    m.coat(t, s, "steel", -3)
     f = s & flank & (y > 0.235)
     for lo, hi in ((1.350, 1.392), (1.268, 1.310)):
         m.hole(t, f, y[f], z[f], (0.225, 0.800, lo, hi), frame=0, deep=0.02)
     f = s & (n[:, 2] > 0.7) & (y > 0.235)
     m.hole(t, f, x[f], y[f], (GUN[0] - 0.020, GUN[0] + 0.020, 0.640, 0.790), frame=0, deep=0.02)
-    m.coat(t, s & (y < 0.226), "machinery", 5)
+    m.coat(t, s & (y < 0.226), "steel_dark", 0)
     s = t["barrel"]
-    m.coat(t, s, "steel_dark", -14)
-    m.darken(t, s, 9 * step(1.10, 1.70, y[s]) + 8 * (noise(p[s], (2, 9, 2), 3, 57) - 0.5))
+    burnt_barrel(t, s, (y[s] - 0.80) / (MUZZLE - 0.80))
     m.coat(t, t["bore"], "gap", -4)
     s = t["bore"] & (n[:, 1] > 0.7) & (y > MUZZLE - 0.02)
     m.coat(t, s, "steel_dark", -8)
@@ -537,12 +568,16 @@ def paint_body(t, x):
 
     # Drums: plain worn steel, ribs where the knee turns.
     s = t["drum"]
-    m.coat(t, s, "steel_dark", -4)
-    m.coat(t, t["bar"], "steel_dark", 12)
+    m.coat(t, s, "steel", -2)
+    m.coat(t, t["bar"], "steel", 2)
+    m.coat(t, t["ball"], "steel", -24)
+    m.coat(t, t["spike"], "steel_dark", -13)
+    f = t["spike"]
+    m.darken(t, f, -16 * step(0.110, 0.070, z[f]))  # its tip worn bright
     f = s & (np.abs(n[:, 0]) < 0.7) & (z < KNEE[1] + 0.11) & (y > KNEE[0] - 0.05)
     turn = np.arctan2(z[f] - KNEE[1], y[f] - KNEE[0]) * 0.128
     rib = step(0.16, 0.24, np.abs((turn / 0.046) % 1 - 0.5) - 0.10)
-    m.darken(t, f, 22 * rib)
+    m.darken(t, f, 8 + 30 * rib)
     t.h[f] -= 0.008 * rib
 
     # Armour on the thighs: number on its right, emblem on its left.
@@ -552,240 +587,99 @@ def paint_body(t, x):
     along = (z - HIP[1]) * (KNEE[1] - HIP[1]) / UPPER + (y - HIP[0]) * (KNEE[0] - HIP[0]) / UPPER
     v, u = 0.485 * UPPER - along, LEG_X * np.sign(x) - x
     g = f & (x > 0)
-    letters(t, g, "13", u[g], v[g], 0.175, "gap", 0.9, wide=0.155)
+    letters(t, g, "13", u[g], v[g], 0.175, "gap", 0.97, wide=0.155, worn=0.10)
     g = f & (x < 0)
     sign(t, g, u[g], v[g], 0.190)
 
     # Greave and foot: large quiet faces, no joints.
     m.coat(t, t["shin"], "gdi_main", 18)
-    m.coat(t, t["lever"], "steel_dark", -4)
-    m.coat(t, t["foot"], "gdi_light", 14)
-    m.coat(t, t["toe"], "gdi_light", 15)
+    m.coat(t, t["lever"], "steel", -14)
+    m.coat(t, t["foot"], "gdi_light", 6)
+    m.coat(t, t["toe"], "gdi_light", 6)
 
 
-def spots(t, sel, per_m2, size, seed, crowd=0.0, stretch=1.0, where=None):
-    """Small ragged spots in clusters: weight per texel of sel, and how strong its spot is (0 to 1). per_m2: number per square metre;
-    size: smallest and largest radius; crowd: 0 even, 1 only in clusters; stretch: how much longer than wide, upright; where: more
-    or fewer of them, 0 to 1 per texel."""
+# --- Paint of the legs.
+
+def soiled(t, x):
+    """Lower legs in caked mud: about half of the feet, thinner towards the knee, less on top of the feet, closed at the soles and in the
+    joints. x: the true place, so that the two legs differ; each part of each leg has the same share."""
     import numpy as np
     from paint_lib import noise, step
-    from scipy.spatial import cKDTree
 
-    p = t.p[sel]
-    rng = np.random.default_rng(seed)
-    chance = (1 - crowd) + 2.2 * crowd * step(0.48, 0.66, noise(p, 3.4, 3, seed))
-    if where is not None:
-        chance = chance * where
-    # The feet share their clouds, not their spots: t.side keeps the spots of left and right apart.
-    side = t.side[sel] if hasattr(t, "side") else np.zeros(len(p))
-    apart = np.outer(side, (9, 0, 0)).astype(np.float32)
-    pick = rng.random(len(p)) < per_m2 / t.density**2 * chance * (1 + np.abs(side))
-    at = (p + apart)[pick]
-    if not len(at):
-        return np.zeros(len(p)), np.zeros(len(p))
-    radius = size[0] + (size[1] - size[0]) * rng.random(len(at)) ** 3
-    squeeze = np.array((1, 1, 1 / stretch), np.float32)
-    q = p + 1.5 * size[1] * np.stack([noise(p, 0.6 / size[1], 3, seed + i) - 0.5 for i in range(1, 4)], 1).astype(np.float32) + apart
-    d, i = cKDTree(at * squeeze).query(q * squeeze, k=4, distance_upper_bound=1.2 * size[1], workers=8)
-    d = d / np.append(radius, 1.0)[i] * (0.45 + 1.1 * noise(p, 1.6 / size[1], 3, seed + 5))[:, None]
-    best = np.argmin(d, axis=1)
-    d, i = d[np.arange(len(d)), best], i[np.arange(len(d)), best]
-    return step(1.0, 0.66, d), np.append(0.15 + 0.85 * rng.random(len(at)) ** 1.5, 0.0)[i]
-
-
-def scratches(t, sel, clusters, seed, long=0.09, wide=0.0035):
-    """Clusters of three to seven thin strokes that run about the same way; weight per texel of sel."""
-    import numpy as np
-    from paint_lib import step
-    from scipy.spatial import cKDTree
-
-    p, n = t.p[sel], t.n[sel]
-    out, rng = np.zeros(len(p), np.float32), np.random.default_rng(seed)
-    tree = cKDTree(p)
-    for c in rng.integers(0, len(p), clusters):
-        near = np.array(tree.query_ball_point(p[c], 1.6 * long))
-        near = near[n[near] @ n[c] > 0.9]
-        a = np.cross(n[c], (0, 0, 1) if abs(n[c][2]) < 0.9 else (0, 1, 0))
-        a = a / np.linalg.norm(a)
-        u, v = (p[near] - p[c]) @ a, (p[near] - p[c]) @ np.cross(n[c], a)
-        turn = rng.uniform(0, math.pi)
-        for _ in range(rng.integers(3, 8)):
-            w, l, (ou, ov) = turn + rng.normal(0, 0.18), long * rng.uniform(0.25, 1.0), rng.normal(0, 0.35 * long, 2)
-            s, d = (u - ou) * math.cos(w) + (v - ov) * math.sin(w), np.abs((v - ov) * math.cos(w) - (u - ou) * math.sin(w))
-            out[near] = np.maximum(out[near], rng.uniform(0.5, 1) * step(wide, 0.4 * wide, d) * step(l / 2, l / 5, np.abs(s)))
-    return out
-
-
-def drips(t, sel, under, k, seed, long=0.20):
-    """Thin runs of dirt that start `under` = 0 metres below an edge and fade out on their way down; k: strength."""
-    import numpy as np
-    from paint_lib import mix, noise, step
-
-    import materials as m
-
-    u, _ = m.flat(t, sel)
-    q = np.stack([u, 0.10 * under, 0 * u], 1).astype(np.float32)
-    reach = long * (0.35 + 1.1 * noise(q, (9, 1, 1), 2, seed + 1))
-    fine, broad = step(0.52, 0.70, noise(q, (30, 6, 1), 3, seed)), step(0.46, 0.66, noise(q, (8, 3, 1), 2, seed + 2))
-    w = np.minimum(1.6 * k, 0.85) * np.maximum(fine, 0.6 * broad) * step(-0.002, 0.008, under) * step(reach, 0.15 * reach, under)
-    c = mix(m.P["mud"], m.P["soot"], 0.20)
-    t.col[sel] = mix(t.col[sel], c, w * (1 - 0.35 * t.team[sel]))
-    t.rough[sel] = mix(t.rough[sel], np.float32(0.85), w)
-
-
-def battered(t, sel, seed, low, k=1.0):
-    """What years of use leave inside the faces of the paint: dents and scuffs in clusters, more of them low and in front, and fine
-    scratches. low: 0 to 1 per texel, where more of them sit."""
-    import numpy as np
-    from paint_lib import mix, noise, step
-
-    import materials as m
-
-    p = t.p[sel]
-    more = 0.45 + 0.55 * low
-    w, much = spots(t, sel, 950, (0.005, 0.018), seed, 0.85, 2.1, more)
-    c = mix(m.shade(t.col[sel], -17.0), m.P["primer"], 0.45 * much)
-    t.col[sel] = mix(t.col[sel], c, k * w * (0.32 + 0.56 * much))
-    t.rough[sel] = mix(t.rough[sel], np.float32(0.75), w * much)
-    t.h[sel] -= 0.0022 * w * much
-    # Scuffs: larger, only a little duller than the paint.
-    w, much = spots(t, sel, 230, (0.011, 0.034), seed + 10, 0.70, 2.2, more)
-    grain = step(0.35, 0.65, noise(p, (70, 70, 22), 3, seed + 11))
-    m.darken(t, sel, k * w * (0.4 + 0.6 * grain) * np.where(much > 0.78, -6, 5 + 12 * much))
-    t.rough[sel] = mix(t.rough[sel], np.float32(0.7), 0.7 * w * much)
-    # Rain has drawn the dirt down in long, soft streaks.
-    u, v = m.flat(t, sel)
-    q = np.stack([u, v, 0 * u], 1).astype(np.float32)
-    m.darken(t, sel, 18 * k * step(0.50, 0.72, noise(q, (17, 2.6, 1), 3, seed + 15)) * step(0.36, 0.58, noise(p, 3.0, 2, seed + 16)) * (0.5 + 0.5 * low))
-    area = sel.sum() / t.density**2
-    s = scratches(t, sel, int(20 * area) + 1, seed + 20)
-    m.darken(t, sel, -13 * k * s)
-    t.h[sel] -= 0.0006 * s
-
-
-def worn_steel(t, sel, seed, down=None):
-    """Dark steel in use: brushed the long way, pits, bright scratches, rims rubbed bare in places, dust in thin streaks."""
-    import numpy as np
-    from paint_lib import mix, noise, step
-
-    import materials as m
-
-    p = t.p[sel]
-    down = p[:, 2] if down is None else down
-    u, _ = m.flat(t, sel)
-    q = np.stack([u, 0 * u, down], 1).astype(np.float32)
-    m.darken(t, sel, 26 * (noise(q, (48, 1, 3), 3, seed) - 0.5) + 12 * (noise(p, 9, 3, seed + 1) - 0.5))
-    w, much = spots(t, sel, 260, (0.004, 0.013), seed + 2, 0.5, 1.4)
-    m.darken(t, sel, 15 * w * much)
-    t.h[sel] -= 0.002 * w * much
-    lane = step(0.55, 0.72, noise(q, (22, 1, 1.6), 3, seed + 5)) * step(0.40, 0.60, noise(p, 3.5, 2, seed + 6))
-    t.col[sel] = mix(t.col[sel], m.P["gdi_olive"], 0.40 * lane)
-    t.metal[sel] *= 1 - 0.75 * lane
-    t.rough[sel] = np.clip(mix(t.rough[sel] + 0.10, np.float32(0.85), lane), 0.2, 0.9)
-    area = sel.sum() / t.density**2
-    s = scratches(t, sel, int(26 * area) + 2, seed + 7, 0.10, 0.004)
-    d = m.edge_distance(t)[sel]
-    rim = step(0.017, 0.004, d + 0.030 * (noise(p, 30, 3, seed + 8) - 0.40)) * step(0.40, 0.56, noise(p, 6.0, 3, seed + 9))
-    m.bared(t, sel, np.maximum(0.75 * s, 0.85 * rim))
-
-
-def soiled(t):
-    """Lower legs: thick mud only where it stays (soles, round the ankle, in the joint and the gap of the toes), above it thin ochre
-    dust that fades out towards the knee without a border, and small spatters, fewer with the height."""
-    import numpy as np
-    from paint_lib import mix, noise, rgb, step
-
-    import materials as m
-
-    sel = t["shin foot toe ankle lever"]
-    foot, toe, joint = t["foot"][sel], t["toe"][sel], t["ankle"][sel]
-    p, n = t.p[sel], t.n[sel]
-    x, y, z = p.T
-    x = np.abs(x) - LEG_X
-    rag = 0.55 * (noise(p, 9, 3, 81) - 0.5) + 0.45 * (noise(p, 34, 3, 82) - 0.5)
-    # Dust, a tone paler and duller than the paint.
-    w = 0.85 * step(0.68, 0.04, z) * (0.40 + 1.5 * (noise(p, 6, 4, 83) - 0.25)) * (0.80 + 0.35 * np.clip(n[:, 2], 0, 1))
-    w = np.clip(np.where(toe & (n[:, 2] > 0.5), 0.75 * w, w), 0, 0.82)
-    w = np.where(t["lever"][sel] & (z < 0.15), 0.25 * w, w)  # the damper at the heel shows its steel
-    t.col[sel] = mix(t.col[sel], m.shade(np.broadcast_to(rgb(124, 98, 57), (len(p), 3)), 10 * (noise(p, 40, 3, 84) - 0.5)), w)
-    t.rough[sel] = mix(t.rough[sel], np.float32(0.85), w)
-    t.metal[sel] *= 1 - np.clip(1.2 * w, 0, 1)
-    # Cake.
-    sole = (foot | toe) * step(0.014, -0.006, z - np.where(toe, 0.030, 0.050) - 0.16 * rag)
-    around = foot * (n[:, 2] > 0.5) * step(1.12, 0.96, np.hypot(x / 0.142, (y - 0.02) / 0.158) + 1.1 * rag)
+    sel = t["shin foot toe ankle ball spike"]
+    shin, foot, toe, joint, ball, spike = (t[name][sel] for name in ("shin", "foot", "toe", "ankle", "ball", "spike"))
+    n, side, at = t.n[sel], np.sign(x[sel]), t.p[sel].copy()
+    at[:, 0] = x[sel]
+    y, z, across = at[:, 1], at[:, 2], np.abs(at[:, 0]) - LEG_X
+    rag = 0.55 * (noise(at, 9, 3, 81) - 0.5) + 0.45 * (noise(at, 34, 3, 82) - 0.5)
+    share = np.interp(z, (0.10, 0.30, 0.45, 0.60, 0.68), (0.46, 0.46, 0.38, 0.20, 0.08))
+    share = np.where((foot | toe) & (n[:, 2] > 0.6), 0.30, share)
+    share = np.where(ball | spike, 0.16, np.where(joint, 0.30, share))
+    sole = (foot | toe) * step(0.014, -0.006, z - 0.022 - 0.14 * rag)
+    around = foot * (n[:, 2] > 0.5) * step(1.12, 0.96, np.hypot(across / 0.142, (y - 0.02) / 0.158) + 1.1 * rag)
     crease = (foot | toe) * step(0.050, 0.030, np.abs(y - TOE[0] - 0.012) + 0.26 * rag) * (n[:, 1] < 0.8)
-    gap = toe * (n[:, 0] * np.sign(t.p[sel, 0]) * -np.sign(x) > 0.5) * (np.abs(x) < 0.09) * step(0.075, 0.050, z + 0.12 * rag)
-    cake = np.maximum.reduce([sole, around, crease, gap, joint * step(0.21, 0.14, z + 0.2 * rag)])
-    # Spatters.
-    drop, much = spots(t, sel, 330, (0.004, 0.022), 85, 0.80, 1.2, 0.04 + 0.96 * step(0.50, 0.06, z) * np.where(toe, 0.30, 1))
-    lump = noise(p, 38, 3, 86)
-    dark = mix(rgb(70, 55, 38), rgb(96, 76, 50), step(0.35, 0.65, lump))
-    k = np.maximum(0.93 * cake, 0.85 * drop * (0.4 + 0.6 * much))
-    t.col[sel] = mix(t.col[sel], dark, k)
-    t.rough[sel] = mix(t.rough[sel], np.float32(0.95), k)
-    t.metal[sel] *= 1 - np.clip(1.3 * k, 0, 1)
-    t.h[sel] += 0.004 * cake * (0.4 + lump) + 0.0022 * drop * much
+    closed = np.maximum.reduce([sole, around, crease, joint * step(0.21, 0.14, z + 0.2 * rag)])
+    groups = [part & one for part in (shin, foot, toe & (across < 0), toe & (across > 0), joint, ball, spike) for one in (side > 0, side < 0)]
+    caked_mud(t, sel, share, 80, groups, closed, 0.30, at)
 
 
-def used(t, variant):
-    """Wear inside the faces, part by part."""
+def used(t, variant, true):
+    """Wear inside the faces, part by part. true: the places with their own side."""
     import numpy as np
     from paint_lib import step
 
-    x, y, z = t.p.T
+    x, y, z = true.T
     if not variant:
         along = (z - HIP[1]) * (KNEE[1] - HIP[1]) / UPPER + (y - HIP[0]) * (KNEE[0] - HIP[0]) / UPPER
         for i, (part, low) in enumerate((("armour", along / UPPER), ("shin", step(0.68, 0.25, z)), ("foot toe", 0.7 + 0 * z), ("shield belly", step(1.15, 0.8, z)))):
-            battered(t, t[part], 200 + 30 * i, np.clip(low[t[part]], 0, 1))
-        s = t["armour"]
-        drips(t, s, along[s] - 0.02, 0.45, 340, 0.16)
-        s = t["shin"] & (np.abs(t.n[:, 2]) < 0.8)
-        drips(t, s, 0.665 - z[s], 0.40, 344, 0.22)
-        s = t["shield"]
-        drips(t, s, 1.13 - z[s], 0.45, 348, 0.20)
-        for i, part in enumerate(("drum", "bar", "lever", "ankle axle")):
-            worn_steel(t, t[part], 360 + 15 * i, along[t[part]] if part == "drum" else None)
+            hull_wear(t, t[part], 200 + 30 * i, np.clip(low[t[part]], 0, 1), 1.0, true[t[part]])
+        for i, (s, under, k, long) in enumerate(((t["armour"], along - 0.02, 0.45, 0.16), (t["shin"] & (np.abs(t.n[:, 2]) < 0.8), 0.665 - z, 0.40, 0.22), (t["shield"], 1.13 - z, 0.45, 0.20))):
+            rain_runs(t, s, under[s], k, 340 + 4 * i, long, true[s])
+        for i, (part, streak, dark) in enumerate((("drum", 1.0, 1.0), ("bar", 0.8, 0.5), ("lever", 1.0, 1.0), ("ankle axle", 0.4, 0.3), ("ball", 0.7, 0.4), ("spike", 0.6, 0.4))):
+            s = t[part]
+            bare_steel(t, s, 360 + 15 * i, along[s] if part == "drum" else None, streak, dark, true[s])
         return
     rim = [s[0] for s in SHELL]
     edge = [s[1] for s in SHELL]
     top = np.interp(y, [e[1] for e in edge], [e[2] for e in edge])
     foot = np.interp(y, [e[1] for e in rim], [e[2] for e in rim])
     s = t["shell"]
-    number = (np.abs(x[s]) < 0.20) & (y[s] > 0.40) & (np.abs(z[s] - 1.765) < 0.055)  # stays legible
-    battered(t, s, 200, np.clip(1.15 * (top - z)[s] / (top - foot)[s] + 0.5 * (y[s] > 0.35), 0, 1), np.where(number, 0.25, 1.0))
-    number = (np.abs(x[s]) < 0.20) & (y[s] > 0.40)
-    drips(t, s, (top - z)[s], np.where(number, 0.15, 0.50), 340, 0.24)
+    front = step(0.35, 0.45, y[s])
+    number = step(0.24, 0.17, np.abs(x[s])) * step(0.075, 0.035, np.abs(z[s] - 1.765)) * front  # stays legible, without a border
+    hull_wear(t, s, 200, np.clip(1.15 * (top - z)[s] / (top - foot)[s] + 0.5 * front, 0, 1), 1.0 + 0.25 * front - 0.85 * number)
+    rain_runs(t, s, (top - z)[s], 0.50 - 0.10 * front - 0.25 * number, 340, 0.24)
     s = t["roof cupola"]
-    battered(t, s, 230, 0.35 + 0.5 * step(-0.2, 0.4, y[s]))
+    hull_wear(t, s, 230, 0.45 + 0.45 * step(-0.2, 0.4, y[s]), 1.05)
     s = t["pod"]
-    battered(t, s, 260, np.clip(step(1.60, 1.30, z[s]) + 0.4 * (y[s] > 0.45), 0, 1), 1.1)
+    hull_wear(t, s, 260, np.clip(step(1.60, 1.30, z[s]) + 0.4 * (y[s] > 0.45), 0, 1), 1.1)
     lid = np.interp(y, (-0.815, -0.53, -0.185, -0.145), (1.425, 1.54, 1.56, 1.622))
-    drips(t, s, (lid - z)[s], 0.55, 344, 0.17)
+    rain_runs(t, s, (lid - z)[s], 0.55, 344, 0.17)
     s = s & (y > -0.13)
-    drips(t, s, 1.442 - z[s], 0.45, 348, 0.14)
+    rain_runs(t, s, 1.442 - z[s], 0.45, 348, 0.14)
     s = t["sensor"]
-    battered(t, s, 290, step(2.4, 2.0, z[s]))
-    drips(t, s, 2.43 - z[s], 0.50, 352, 0.30)
+    hull_wear(t, s, 290, step(2.4, 2.0, z[s]))
+    rain_runs(t, s, 2.43 - z[s], 0.50, 352, 0.30)
     s = t["disc arm"]
-    battered(t, s, 320, 0.6 + 0 * z[s])
-    drips(t, s, np.where(t["disc"], 1.690, 1.625)[s] - z[s], 0.50, 356, 0.20)
-    for i, part in enumerate(("breech", "sleeve", "breast", "exhaust")):
-        worn_steel(t, t[part], 360 + 15 * i)
+    hull_wear(t, s, 320, 0.6 + 0 * z[s])
+    rain_runs(t, s, np.where(t["disc"], 1.690, 1.625)[s] - z[s], 0.50, 356, 0.20)
+    for i, (part, streak, dark) in enumerate((("breech", 1.0, 0.7), ("sleeve", 1.0, 0.7), ("breast", 1.0, 0.7), ("exhaust", 0.4, 0.3))):
+        bare_steel(t, t[part], 360 + 15 * i, None, streak, dark)
 
 
 def paint(t, variant):
     import materials as m
     import numpy as np
-    from paint_lib import mix, noise, step
+    from paint_lib import noise
 
     on = np.ones(len(t.p), bool)
-    baked, place = t.ao, t.p[:, 0].copy()
+    baked, place, true = t.ao, t.p[:, 0].copy(), t.p.copy()
     # Small plates: less of the grain of rolled sheets, which looks like brushed wood here, and half of the clouds; the detail comes from used().
     kinds, patches = m.KIND, m.PATCH
     m.KIND = {**kinds, **{k: (0.5 * kinds[k][0], 0.45 * kinds[k][1], *kinds[k][2:]) for k in ("gdi", "team", "steel")}}
     m.PATCH = {k: (0.5 * a, 0.5 * b) for k, (a, b) in patches.items()}
     if variant:
         t.p[:, 2] += RING
+        true = t.p
         # No dark borders where two volumes meet: inner corners get no ink.
         t.ao = 0.57 + 0.43 * baked
         paint_turret(t)
@@ -796,27 +690,23 @@ def paint(t, variant):
         t.ao = 0.75 + 0.25 * baked
         # Shield and bowl cross the middle: they keep their true place, else their paint is an ink blot.
         t.p[:, 0] = np.where(t["shield belly ring"], place, np.abs(place))
-        t.side = np.sign(place) * t["foot toe"]
         paint_body(t, place)
-        painted, metal = t["belly shield armour shin foot toe"], t["drum lever ankle axle bar"]
+        painted, metal = t["belly shield armour shin foot toe"], t["drum lever ankle axle bar ball spike"]
         quiet = on
     # Its small plates take more of the brown patches than a wall does: turned back to the hue of the
     # buildings, and stronger, since the sprite of the Titan is more saturated than that of the MCV.
-    m.retint(t, painted & (t.team < 0.5), -0.4 if variant else 1.6, 1.18 if variant else 1.10)
+    m.retint(t, painted & (t.team < 0.5), 3.5 if variant else 4.5, 1.06)
+    hull_light(t, painted, at=true[painted])
     # Used, finer than on buildings; earth from the soles up to the knee.
     toes = t["toe"] if not variant else ~on
     m.flakes(t, painted & (t.team < 0.5) & ~toes, k=0.75, size=0.45)
-    if toes.any():
-        w, much = spots(t, toes, 300, (0.005, 0.016), 60, 0.15, 1.0, step(0.055, 0.010, m.edge_distance(t)[toes]))
-        t.col[toes] = mix(t.col[toes], m.P["primer"], 0.85 * w)
-        m.bared(t, toes, w * (much > 0.55))
     m.flakes(t, painted & (t.team > 0.5), k=0.55, size=0.45)
     m.weathered(t, painted & (t.team > 0.5))
-    used(t, variant)
-    m.rubbed(t, metal)
-    m.chips(t, painted & ~toes, size=0.45)
+    used(t, variant, true)
+    nicks(t, painted, 60, 1.0, true[painted])
+    nicks(t, metal, 64, 0.5, true[metal])
     if not variant:
-        soiled(t)
+        soiled(t, place)
     m.grime(t, painted, 0.5)
     m.contact(t, on, 0.3)
     m.finish(t, quiet, 0.4)
@@ -824,9 +714,12 @@ def paint(t, variant):
     t.rough[painted] = np.maximum(t.rough[painted], 0.55)
     t.rough[metal] = np.maximum(t.rough[metal], 0.46)
     m.darken(t, quiet, -5 * (noise(t.p[quiet], 1.1, 3, 97) - 0.5))  # half of its clouds taken back
+    # Bare steel shows its own light tone, also in the nicks: as full metal it would only mirror the dark sky and ground.
+    t.metal[painted | (t["drum bar lever ball spike"] if not variant else t["breast breech sleeve"])] *= 0.30
+    if variant:
+        black_openings(t, ~t["antenna spot barrel"])
     m.KIND, m.PATCH = kinds, patches
     t.p[:, 0] = place
-    t.side = 0 * place
     t.ao = (0.65 + 0.35 * baked) if not variant else 0.45 + 0.55 * baked
 
 
