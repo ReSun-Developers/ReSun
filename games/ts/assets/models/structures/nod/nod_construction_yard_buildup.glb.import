@@ -43,6 +43,21 @@ _subresources={
 "use_external/enabled": true,
 "use_external/fallback_path": "res://games/ts/assets/models/structures/nod/nod_construction_yard_material.tres",
 "use_external/path": "res://games/ts/assets/models/structures/nod/nod_construction_yard_material.tres"
+},
+"nod_construction_yard_crane": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://games/ts/assets/models/structures/nod/nod_construction_yard_crane_material.tres",
+"use_external/path": "res://games/ts/assets/models/structures/nod/nod_construction_yard_crane_material.tres"
+},
+"nod_construction_yard_fans": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://games/ts/assets/models/structures/nod/nod_construction_yard_fans_material.tres",
+"use_external/path": "res://games/ts/assets/models/structures/nod/nod_construction_yard_fans_material.tres"
+},
+"nod_mcv": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://games/ts/assets/models/vehicles/nod/nod_mcv_material.tres",
+"use_external/path": "res://games/ts/assets/models/vehicles/nod/nod_mcv_material.tres"
 }
 }
 }

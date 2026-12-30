@@ -32,7 +32,8 @@ def center_addon(name, turn=0):
 
 
 CAMEOS = {
-    "gdi_construction_yard": building("gdi_construction_yard", "claw", "fans") | {"box": (0.01, 1.12, -0.06, 1.10)},
+    "gdi_construction_yard": building("gdi_construction_yard", "crane", "fans") | {"box": (0.01, 1.12, -0.06, 1.10)},
+    "nod_construction_yard": building("nod_construction_yard", "crane", "fans") | {"box": (0.01, 1.12, -0.06, 1.10)},
     "gdi_power_plant": {"parts": PLANT},
     "gdi_refinery": building("gdi_refinery", "flame"),
     "gdi_barracks": building("gdi_barracks", "flag"),
