@@ -7,10 +7,10 @@
 shader = ExtResource("2_shader")
 shader_parameter/steps = 13.0
 shader_parameter/row_delay = 0.0
-shader_parameter/warm = Color(1, 0.85, 0.4, 1)
-shader_parameter/pale = Color(1, 0.9, 0.55, 1)
-shader_parameter/flare = Color(0.9, 0.7, 0.3, 1)
-shader_parameter/deep = Color(0.7, 0.5, 0.2, 1)
+shader_parameter/warm = Color(0.95, 0.16, 0.1, 1)
+shader_parameter/pale = Color(1, 0.86, 0.8, 1)
+shader_parameter/flare = Color(0.8, 0.09, 0.05, 1)
+shader_parameter/deep = Color(0.3, 0.03, 0.02, 1)
 
 [sub_resource type="Animation" id="climb"]
 resource_name = "climb"
