@@ -215,28 +215,30 @@ def nod_flue(t, sel, down, seed=0):
     m.smudge(t, sel, "gap", 0.35 * step(0.50, 0.68, noise(p * np.array((1, 1, 0.25), np.float32), 7, 4, 230)))
 
 
-def nod_slab(t, sel, rim, lee, joints=None, stains=1.0):
+def nod_slab(t, sel, rim, lee, joints=None, stains=1.0, warm=False):
     """Nod's concrete: cool grey-lilac clouds, strong ochre stains at the rim and where water stands, a pitted rim worn pale. The player chose
     this look, with its soft joints, over plain concrete. rim: metres to the outer edge; lee: metres to the foot of what stands on it;
     joints: metres to the nearest joint, None for a slab without any. Without finish(). In the game:
-    L 62, C 9, hue 301; stains L 62 to 66, C 25, hue 82."""
+    L 62, C 9, hue 301; stains L 62 to 66, C 25, hue 82. warm: sandy concrete, where sprite or render show it (Hand of Nod, war factory):
+    aims at L 58, C 12, hue 88; darken() it where the original is darker."""
     import numpy as np
     from paint_lib import mix, noise, rgb, step
 
     p = t.p[sel]
     fine = noise(p, 30, 3, 6)
-    c = mix(rgb(122, 122, 142), rgb(172, 172, 196), noise(p, 2.4, 5, 5))
+    low, high, gap, worn = ((132, 124, 102), (178, 167, 140), (62, 58, 48), (204, 197, 177)) if warm else ((122, 122, 142), (172, 172, 196), (66, 64, 70), (206, 206, 218))
+    c = mix(rgb(*low), rgb(*high), noise(p, 2.4, 5, 5))
     where = 0.35 + 0.65 * np.maximum(step(0.40, 0.10, rim), step(0.35, 0.05, lee))
     stain = stains * where * step(0.50, 0.64, noise(p * np.array((1, 1, 0.4), np.float32), 3.6, 5, 7))
     c = mix(c, rgb(158, 128, 62), 0.85 * stain)
     c = mix(c, rgb(112, 106, 88), 0.55 * step(0.55, 0.72, noise(p, 7, 4, 8)))
-    c = mix(c, rgb(66, 64, 70), 0.6 * step(0.16, 0.0, lee + 0.1 * (fine - 0.5)))
+    c = mix(c, rgb(*gap), 0.6 * step(0.16, 0.0, lee + 0.1 * (fine - 0.5)))
     c = c * (0.86 + 0.28 * fine[:, None])
-    c = mix(c, rgb(206, 206, 218), 0.55 * np.maximum(step(0.065, 0.045, rim), t.edge[sel]) * step(0.35, 0.6, fine))
+    c = mix(c, rgb(*worn), 0.55 * np.maximum(step(0.065, 0.045, rim), t.edge[sel]) * step(0.35, 0.6, fine))
     groove = 0.0 if joints is None else step(0.014, 0.006, joints)
     t.col[sel] = c * (1 - 0.42 * groove * np.ones(len(p)))[:, None]
     t.rough[sel] = 0.55 + 0.3 * stain
-    t.metal[sel] = 0.35 * (1 - 0.7 * stain)
+    t.metal[sel] = (0.1 if warm else 0.35) * (1 - 0.7 * stain)  # metal takes the blue of the sky
     t.h[sel] += 0.002 * fine - 0.004 * groove
     _shaded(t, sel)
 
@@ -285,3 +287,87 @@ def crack_lines(q, lines, wide):
             w = wide * (1 - 0.7 * (i + k) / total)
             out = np.maximum(out, step(w, 0.45 * w, np.linalg.norm(q - a - k[:, None] * (c - a), axis=1)))
     return out
+
+
+def nod_lamellae(t, sel, across, along, pitch=0.085, gap=0.022, tone=0.0, seed=0, lit=1.0, wave=1.0):
+    """Nod's living armour, as on Westwood's Hand: long, nearly parallel steel plates with thin sharp black gaps. Gaps end square, now and then
+    one is missing (a plate of double width) or a short one stands between two others; one edge of the plates is worn light, in pieces.
+    across, along: metres across the plates and along them, from any plane or round form; pitch: from gap to gap; gap: its width; tone: L up or
+    down; lit: side of the light edge, 1 or -1; wave: how much they wander. Before finish(); nod_black() after it, with what this returns
+    (1 in a gap). In the game with tone -23: L 14 / 22 / 32 (10th, 50th, 90th percentile), C 1 to 4."""
+    import materials as m
+    import numpy as np
+    from paint_lib import noise, step
+
+    def field(fx, fy, octaves, k):
+        return noise(np.stack([across * fx, along * fy, across * 0 + 1.7 * k], 1).astype(np.float32), 1.0, octaves, 300 + seed + k)
+
+    def dice(*keys):
+        return np.modf(np.abs(np.sin(sum(k * f for k, f in zip(keys, (12.9898, 78.233, 37.719))) + seed)) * 43758.5453)[0]
+
+    u = (across + wave * (0.10 * (field(1.1, 0.8, 2, 1) - 0.5) + 0.03 * (field(3.0, 2.4, 2, 2) - 0.5))) / pitch
+    out = np.zeros(len(u), np.float32)
+    light = np.zeros(len(u), np.float32)
+    for shift, key in ((0.0, 0.0), (0.5, 7.0)):  # the gaps between the plates, then the short ones within a plate
+        k = np.floor(u + 0.5 + shift)
+        far = (u + shift - k - 0.22 * (dice(k, key) - 0.5)) * pitch  # metres to the middle of the gap, with its sign
+        long = 0.42 + 0.50 * dice(k, key + 1) if key == 0 else 0.34 + 0.2 * dice(k, key + 1)
+        way = along / long + 9 * dice(k, key + 2)
+        piece, inside = np.floor(way), np.modf(way - np.floor(way))[0] * long
+        lot = dice(k, piece, key + 3)
+        if key == 0:
+            half = gap / 2 * np.select([lot < 0.20, lot > 0.80], [0.0, 1.55], 0.85 + 0.3 * dice(k, piece, 5))
+            ends = 1.0
+        else:
+            half, ends = gap / 2 * 0.8 * (lot > 0.80), step(0.0, 0.006, inside) * step(0.62 * long, 0.62 * long - 0.006, inside)
+        out = np.maximum(out, step(half + 0.004, half - 0.004, np.abs(far)) * (half > 0) * ends)
+        beside = lit * far - half
+        light = np.maximum(light, step(0.001, 0.005, beside) * step(0.018, 0.011, beside) * (half > 0) * ends)
+    cell = np.floor(u)
+    plate = np.floor(along / 0.62 + 3 * dice(cell, 11.0))
+    own = dice(cell, plate, 4.0)
+    m.coat(t, sel, "nod_main", tone, seed)
+    m.retint(t, sel, to=(80, 1.2))
+    m.darken(t, sel, 7 - 14 * own ** 1.3)
+    m.darken(t, sel, 5 * (0.5 - field(26, 3.0, 3, 4)))  # brushed along
+    worn = step(0.40, 0.54, field(3.0, 5.0, 3, 5)) * (0.7 + 0.6 * (field(30, 9, 2, 6) - 0.5))
+    m.darken(t, sel, -13 * light * worn * (1 - out))
+    t.h[sel] -= 0.007 * out
+    t.rough[sel] = np.maximum(t.rough[sel], 0.60)
+    return out
+
+
+def calm_red(t, sel, tone, spots=(), seed=0, low=None, cloud=3.0):
+    """The owner's colour as on Westwood's renders of Nod: calm and dark, a thin light on the upper edges, no scratches but for those in a few
+    named places. The hue is the owner's, so every tone is neutral. spots: (x, y, z, radius) of clusters of scratches and chips; low: metres above
+    what the part stands on, for dust at its foot; cloud: L of the wide soft fields."""
+    import materials as m
+    import numpy as np
+    from paint_lib import mix, noise, rgb, step
+
+    m.coat(t, sel, "team", tone, seed)
+    m.retint(t, sel, to=(0, 0.0))
+    p, up = t.p[sel], t.n[sel, 2]
+    t.metal[sel], t.rough[sel] = 0, np.clip(0.52 + 0.14 * (noise(p, 3, 3, 261 + seed) - 0.5), 0.4, 0.8)
+    t.ao[sel] = np.maximum(t.ao[sel], 0.80)
+    by = 2 * cloud * (noise(p, 1.6, 2, 262 + seed) - 0.5) + 5 * (noise(p, 45, 2, 268 + seed) - 0.5)
+    edge = t.edge[sel] * step(0.10, 0.45, up)
+    by -= 8 * step(0.20, 0.55, edge) * step(0.34, 0.56, noise(p, 4.0, 3, 269 + seed))
+    near = np.zeros(len(p), np.float32)
+    for cx, cy, cz, r in spots:
+        near = np.maximum(near, step(1.0, 0.45, np.linalg.norm(p - np.array((cx, cy, cz), np.float32), axis=1) / r + 0.5 * (noise(p, 9, 3, 270) - 0.5)))
+    if near.any():
+        q = np.stack([(p[:, 0] + 0.6 * p[:, 2]) * 7, (p[:, 1] - 0.8 * p[:, 2]) * 60, p[:, 0] * 6], 1).astype(np.float32)
+        cut = near * step(0.62, 0.68, noise(q, 1.0, 2, 274 + seed))
+        chip = near * step(0.645, 0.675, 0.7 * noise(p, 17, 4, 275 + seed) + 0.3 * noise(p, 48, 2, 276) + 0.10 * step(0.05, 0.0, m.edge_distance(t)[sel]))
+        by -= 9 * cut * (1 - chip)
+    m.darken(t, sel, by)
+    if near.any():
+        t.col[sel] = mix(t.col[sel], m.shade(np.broadcast_to(m.P["primer"], (len(p), 3)), -15), chip)
+        t.team[sel] = 1 - step(0.75, 1.0, chip)  # ends where the chip is dark already, else a pale fringe shows
+        t.rough[sel] = mix(t.rough[sel], np.float32(0.8), chip)
+        t.h[sel] -= 0.002 * chip
+    if low is not None:
+        w = 0.40 * step(0.13, 0.0, low + 0.16 * (noise(p, 9, 4, 287) - 0.5)) * (0.4 + 0.6 * step(0.38, 0.6, noise(p, 5, 3, 288)))
+        t.col[sel] = mix(t.col[sel], rgb(70, 64, 54), w)
+        t.rough[sel] = mix(t.rough[sel], np.float32(0.9), w)
