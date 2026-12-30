@@ -34,7 +34,6 @@ The War Factory is the measure for calm shapes. `gdi_radar`: the code builds an 
 | `gdi_orca_transport` | 13.1 % | 2.0 cm | Guard bars 3 to 4 cm at the nose are the smallest structure of the aircraft; 18 plates; make bars 6 cm or fewer |
 | `gdi_radar` | - | - | The model in the game does not come from the code (1,852 against 3,325 triangles): save its source or write it back into assets/gdi_radar.py; masts 1.2 cm at the tip |
 | `gdi_service_depot` | 0.7 % | 3.6 cm | 68 % of the crane arm's triangles are bars of 2.6 to 4.5 cm: fewer bars of 6 cm; hood has 16 strips |
-| `gdi_titan` | 0.6 % | - | 20 plates on the turret; four antennas and hoses below 4 cm; legs are thick enough (20 to 47 cm) |
 | `gdi_upgrade_center` | 6.1 % | 1.6 cm | 13 antennas and wires below 4 cm: keep 3 or 4 thicker ones; 6 % too wide against the sprite; damaged version 0.28 m2 coplanar |
 | `nod_advanced_power_plant` | 0 % | 3.2 cm | Loose cable (2.3 cm gap), conduits of 3.2 to 4.8 cm |
 | `nod_artillery` | 28.6 % | 4.8 cm | 32 plates cover 29 % of the picture, mostly the sides of the track pods: build tracks from the kit, paint the rest; 0.05 m2 coplanar |

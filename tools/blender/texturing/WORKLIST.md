@@ -100,7 +100,6 @@ Order of work:
 | `gdi_mammoth_mk2` | Small fixes | 4 | speckles; too few darks (7 %) |
 | `gdi_mcv` | Small fixes | 3 | three finishes on one hull (speckles, stripes, clean orange) |
 | `gdi_mobile_sensor_array` | Small fixes | 5 | lightest hull (L 69, family 52-58) and cleanest; more seams, wear, darker tone |
-| `gdi_titan` | Small fixes | 5 | speckles; Westwood's Titan has few large sharp fields instead |
 | `gdi_wolverine` | Small fixes | 6 | speckles replace structure: band 2-4 px 2.9 (4.0-6.6 wanted), range 41 L |
 | `gdi_mammoth_tank` | Fits | 4 | best member of the family; darks and 1-4 px bands inside the range |
 
