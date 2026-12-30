@@ -14,8 +14,9 @@ from kit import bevelled, holed, prune, ragged, solid, strip
 
 NAME = "gdi_construction_yard"
 FOLDER, ART = "structures/gdi", "structures/gdi/gacnst_art.tres"
-SIZE = {"": 2048, "damaged": 2048, "fans": 256, "fans_damaged": 256, "crane": 1024}
-VARIANTS = ("", "damaged", "fans", "fans_damaged", "crane")
+SIZE = {"": 2048, "damaged": 2048, "fans": 256, "fans_damaged": 256, "crane": 1024, "ribs": 512}
+VARIANTS = ("", "damaged", "fans", "fans_damaged", "crane", "ribs")
+NO_CLIP = ("ribs",)  # inner sides of ribs and frames, which only the clips of the buildup file show
 AO_IN_COLOUR, DOUBLE = 0.0, True  # shadow only in the occlusion map; painted at double size
 BEVEL = 0.012
 CHASE = {"seconds": 2.0, "steps": 15, "row_delay": 1, "energy": 2.4, "warm": (1.0, 0.45, 0.05), "flash": (1.0, 0.85, 0.35),
@@ -354,6 +355,8 @@ def shape(b, variant):
         return fans(b, variant == "fans_damaged")
     if variant == "crane":
         return crane(b)
+    if variant == "ribs":
+        return inner_sides(b)
     b.bone = "floor"
     b.loft([[(x, y, 0.0) for x, y in EDGE], [(x * 0.995, y * 0.995, 0.05) for x, y in EDGE]], "floor", floor=False)
     damaged = variant == "damaged"
@@ -363,6 +366,24 @@ def shape(b, variant):
     if damaged:
         rubble(b)
     prune(b, ("floor", "keel"))
+
+
+def inner_sides(b):
+    """Those faces of ribs and frames that prune() has taken from the finished yard, because roof and slope hide them there."""
+    import bmesh
+
+    def faces(c):
+        part, bone = c.ids["rib"], [i for i, x in enumerate(c.bones) if x.startswith(("rib", "frame"))]
+        return {tuple(round(v, 3) for v in (*f.calc_center_median(), *f.normal)): f for f in c.bm.faces if f[c.part] == part and f[c._bone] in bone}
+
+    yard = type(b)(PARTS)
+    shape(yard, "")
+    shown = faces(yard)
+    yard.bm.free()
+    hall(b, False)
+    b.bm.normal_update()
+    keep = {f for key, f in faces(b).items() if key not in shown}
+    bmesh.ops.delete(b.bm, geom=[f for f in b.bm.faces if f not in keep], context="FACES")
 
 
 def lights(b, damaged):
@@ -515,6 +536,7 @@ def _mcv_piece(bone, part, c):
 _ACROSS = [(lambda bone, part, c: bone in ("roof", "slope") and part != "lamp", (0, y, 0), (0, 1, 0)) for y in LAMPS[1:-1]]
 SOURCES = [
     (NAME, "", np.eye(4), _ACROSS + [(lambda bone, part, c: bone == "frame", (RIDGE[0], 0, 0), (1, 0, 0))], _yard_piece),
+    (NAME, "ribs", np.eye(4), [(lambda bone, part, c: bone == "frame", (RIDGE[0], 0, 0), (1, 0, 0))], _yard_piece),
     (NAME, "fans", np.eye(4), [], lambda bone, part, c: bone),
     (NAME, "crane", np.eye(4), [], lambda bone, part, c: None if bone in ("crate", "cart") else bone),
     ("gdi_mcv", "", _MCV, [(lambda bone, part, c: bone != "crane" and part not in ("lid", "pod", "track"), (MCV[0] + 0.115, 0, 0), (1, 0, 0)),
@@ -604,11 +626,12 @@ def unfold(f):
     # Floor, ribs, lean-to.
     out["floor"] = move(0, 0, -0.045 * (1 - s(1.4, 2.2))) @ grow(mix(0.16, 1, s(1.4, 5.2)), mix(0.30, 1, s(1.6, 7.0)), 1, (1.9, -2.3, 0)) if f > 1.35 else GONE
     out["floor"] = move(-MCV[0] * (1 - go) * 0.9, -MCV[1] * (1 - go) * 0.9) @ out["floor"] if f > 1.35 else GONE
+    edge = MCV[0] * (go - 1) * 0.9 + 1.9 - 4.9 * mix(0.16, 1, s(1.4, 5.2))  # of the floor: the ribs stand on it, not beside it
     if f < 1.5:
         out.update({x: GONE for x in ("frame left", *(f"rib {i}" for i in range(1, 7)))})
     else:
         _ribs(out, f, lambda i: s(7.6 + (6 - i) * 0.25, 10.4 + (6 - i) * 0.25), lambda i: mix(0.20, 1, s(7.0 + (6 - i) * 0.25, 9.6 + (6 - i) * 0.25)), s(4.6, 7.2),
-              2.45 * (1 - s(1.5, 4.8)), mix(-0.1, 0.4, s(1.5, 4.8)))
+              max(0.0, edge + 2.98), mix(-0.1, 0.4, s(1.5, 4.8)))
     k = s(5.5, 9.5)
     out["skirt"] = grow(1, k, mix(0.6, 1, k), (0, -1.05, 0.02)) if f > 5.5 else GONE
     out["side"] = grow(1, 1, s(8.0, 10.0), (0, 0, 0.02)) if f > 8 else GONE
@@ -962,6 +985,11 @@ def paint(t, variant):
 
     if variant in ("fans", "fans_damaged", "crane"):
         return paint_parts(t, variant)
+    if variant == "ribs":  # in the shade, dull
+        m.coat(t, t["rib"], "team", -9)
+        m.grime(t, t["rib"])
+        t.rough[:] = np.maximum(t.rough, 0.65)
+        return
     # The hall is open and has lamps of its own: not as black inside as the baked shadow has it.
     inside = t["roof wall floor"] & (t.p[:, 1] > WALL - 0.4) & (t.p[:, 1] < Y1 - 0.12) & (t.p[:, 0] < 2.3) & ((t.p[:, 2] < 0.1) | (t.n[:, 1] < -0.7) | (t.n[:, 2] < 0) | (t.n[:, 0] > 0.3))
     t.ao[inside] = np.maximum(t.ao[inside], 0.55)
