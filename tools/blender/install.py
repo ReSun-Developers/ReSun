@@ -9,6 +9,8 @@ charge() is the glow of a weapon that charges: CHARGE = {"seconds": 1.2, paramet
 for what differs when damaged.
 CLIP_DATA = {variant: {property: value}} -> more properties of such a clip, for example clip_name when the model has several
 animations. A property that AnimClipData.gd does not have yet is left out, with a note.
+PLACE = {variant: (x, y, z)} -> where a clip's model stands, in Blender axes, when it was built around the origin (one turbine, several slots).
+NO_CLIP = (variants) -> their models are copied, but this art file gets no clip of them (parts of an upgrade, faces of the buildup).
 WAITS_FOR = {variant: property} -> the clip looks wrong without this property, so all of it is left out until the game has it.
 NEXT_ROLE = {variant: role} -> the role of the clip as soon as ArtComponent.gd handles it. Until then it has the one in LOOPS.
 HIGH_QUALITY = (variants) -> their textures get the better compression (BC7) in the game. Twice the video memory of the normal one
@@ -34,7 +36,7 @@ from PIL import Image
 import glb_webp
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, "assets")]
+sys.path[:0] = [os.path.join(HERE, "assets"), HERE]
 GAME = os.path.join(HERE, "..", "..", "games", "ts")
 MAPS = ("base", "orm", "emission", "normal")
 TEXTURE = """[remap]
@@ -411,7 +413,7 @@ def main():
     for clip in getattr(asset, "CLIPS", {}):
         art.clip(clip, clip.upper())
     for variant, (_, _, *more) in loops.items():
-        if variant.endswith("_damaged"):
+        if variant.endswith("_damaged") or variant in getattr(asset, "NO_CLIP", ()):
             continue
         needed = getattr(asset, "WAITS_FOR", {}).get(variant)
         if needed and not has_property(needed):
@@ -420,6 +422,9 @@ def main():
         lines = [f'model_path = "{where[variant]}"']
         if variant + "_damaged" in where:
             lines.append(f'damaged_model_path = "{where[variant + "_damaged"]}"')
+        if variant in getattr(asset, "PLACE", {}):
+            x, y, z = asset.PLACE[variant]
+            lines.append(f"offset = Vector3({x:g}, {z:g}, {0.0 - y:g})")
         if more[1:] and not more[1]:
             lines.append("requires_power = false")
         for key, value in getattr(asset, "CLIP_DATA", {}).get(variant, {}).items():
