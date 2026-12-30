@@ -397,7 +397,7 @@ def paint(t, variant):
     whole = t["tower band collar inside foot dish fin conduit"]
     loose = (x < -1.40) & (z < 0.12)  # pieces that lie about scorch nothing
     d, _ = cKDTree(t.p[t["torn"] & ~loose][::5]).query(t.p[whole], distance_upper_bound=0.7, workers=8)
-    m.wounds(t, whole, np.minimum(d, 9) * 1.4)
+    m.wounds(t, whole, np.minimum(d, 9) * 1.4 + 0.045)  # not at the very edge: the bare rim would look drawn
     near = np.zeros(len(z), np.float32)
     near[whole] = step(0.60, 0.15, np.minimum(d, 9))
     mask = fractures(t.p * 0.8) * step(0.42, 0.60, near + 0.42 * (noise(t.p, 1.6, 2, 32) - 0.25)) * t["dish collar foot"]
