@@ -74,11 +74,8 @@ Order of work:
 | `nod_gate_a` | Small fixes | 2 | pale grey wings L 47 and khaki stripes: a different material from nod_wall |
 | `nod_gate_b` | Small fixes | 1 | as gate_a |
 | `nod_laser_fence_post` | Small fixes | 2 | light glossy steel (roughness 0.48) and lilac spring |
-| `nod_laser_turret` | Small fixes | 3 | flat; 285 texels/m for a small turret; brown-grey gun is a one-off |
-| `nod_sam` | Small fixes | 3 | yellow-black border brighter than on any Nod asset (C 35) |
 | `nod_wall` | Small fixes | 2 | black (L 24, no red); must share one concrete with nod_gate |
 | `nod_laser_fence` | Fits | 4 | mostly glow, own rules |
-| `nod_obelisk_of_light` | Fits | 1 | clean dark with soft highlights, only one value outside |
 
 ## GDI vehicles
 
