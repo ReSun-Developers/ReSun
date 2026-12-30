@@ -305,7 +305,7 @@ def main():
     p.add_argument("--no-floor", action="store_true", help="leave slabs under 12 cm out of the outline, when the original draws none")
     p.add_argument("--picture")
     p.add_argument("--flip", action="store_true", help="the front of the vehicle is on the other side of the picture")
-    a = p.parse_args()
+    a = p.parse_intermixed_args()
     sheet = Sheet(a)
     out = a.out or os.path.abspath(f"{a.id}_{a.command}.png")
     box = sheet.crop()
