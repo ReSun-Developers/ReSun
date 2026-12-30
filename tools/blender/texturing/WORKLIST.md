@@ -60,7 +60,6 @@ Order of work:
 | `nod_construction_yard` | Small fixes | 4 | dark sheet without plates: range 34 L, all bands under target; orange-brown trusses are a one-off |
 | `nod_hand_of_nod` | Small fixes | 5 | white broken edge lines alias at sprite scale; sleeve flat |
 | `nod_helipad` | Small fixes | 2 | three greys without a system; concrete L 63 beside black deck |
-| `nod_power_plant` | Small fixes | 1 | lilac plate C 7 L 57 with yellow stains, olive tower: two hues that no other Nod building has |
 | `nod_radar` | Small fixes | 4 | mound too light (L 54), lilac-grey, no red accent (C95 22) |
 | `nod_refinery` | Small fixes | 4 | cone flat and brownish; orange field too saturated; all bands under target |
 | `nod_stealth_generator` | Small fixes | 4 | glossy ball against camouflage-blotched skirt: two styles in one building; 256 texels/m |

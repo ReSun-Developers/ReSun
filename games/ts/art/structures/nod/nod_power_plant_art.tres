@@ -12,15 +12,14 @@ damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_power_plan
 script = ExtResource("2_clip")
 role = 5
 model_path = "res://games/ts/assets/models/structures/nod/nod_power_plant_buildup.glb"
-speed_scale = 1.8
 loop = false
 
 [resource]
 script = ExtResource("1_script")
 id = "NOD_POWER_PLANT"
-is_remappable = true
 model_path = "res://games/ts/assets/models/structures/nod/nod_power_plant.glb"
 damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_power_plant_damaged.glb"
-animations = Array[ExtResource("2_clip")]([SubResource("lights"), SubResource("buildup")])
+is_remappable = true
 cameo_path = "res://games/ts/assets/cameos/nod_power_plant_icon01.png"
 placeholder_size = Vector3(4.0, 2.0, 4.0)
+animations = Array[ExtResource("2_clip")]([SubResource("lights"), SubResource("buildup")])
