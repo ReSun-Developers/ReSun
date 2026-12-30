@@ -18,13 +18,11 @@ Order of work:
 |---|---|---|---|
 | `gdi_service_depot` | **New texture** | 4 | lilac floor (C 12, h 290, 10 m2) that exists nowhere else at this size, almost no plates; bands 1-4 px too weak |
 | `gdi_silo` | **New texture** | 3 | 69 % grey and 26 % dark pixels, 75 texels/m; only the gold ring reads as GDI paint |
-| `gdi_tech_center` | **New texture** | 3 | reddest and darkest paint of the GDI buildings (median L 32, h 77) next to blue-grey steel; only 6 % of the wall is free of painted shadow |
 | `gdi_construction_yard` | Small fixes | 1 | broad beams have no plates, seams or wear (rest without detail); floor darker and browner than the other GDI yards |
 | `gdi_helipad` | Small fixes | 2 | deck greenish and flat, tower cream L 72 (lightest GDI paint of all) |
 | `gdi_kodiak` | Small fixes | 3 | barcode streaks on every side; "steel" is a brown non-metal (metallic 0, L 27) |
 | `gdi_radar` | Small fixes | 5 | shapes, plates and seams are right; colour too grey and dark (C 18, wanted 36): recolour from the palette, more contrast |
 | `gdi_refinery` | Small fixes | 2 | round dark chips read as camouflage spots; very saturated orange stripes; density 94 |
-| `gdi_upgrade_center` | Small fixes | 2 | orange (h 80) and clean; no dark at all (2 %), needs plate tones and seams on walls |
 | `gdi_firestorm_generator` | Fits | 3 | plates, seams and dirt together at medium strength; range 43 L is a little low |
 | `gdi_war_factory` | Fits | 1 | closest to its Westwood render, own failures only the grey share; replace its private yard and steel by shared ones |
 
@@ -32,18 +30,15 @@ Order of work:
 
 | Asset | Verdict | Values outside | What is wrong |
 |---|---|---|---|
-| `gdi_ion_cannon_uplink` | **New texture** | 5 | reads as a wooden barrel (upright planks, h 81); 71 % grey, C95 22; white dish |
 | `gdi_pavement` | **New texture** | 7 | blank: contrast 0.2-0.3 L in every band; lightest object of the map (L 59) |
 | `gdi_wall` | **New texture** | 5 | 82 % grey (15-66 wanted); mustard inset looks like wooden boards; 77 texels/m although it is the most repeated object |
 | `gdi_component_tower` | Small fixes | 2 | too dark for the wall set (L 37, 44-57 wanted); lilac lid |
 | `gdi_deployed_sensor_array` | Small fixes | 6 | as mobile_sensor_array |
-| `gdi_drop_pod_node` | Small fixes | 3 | same planks; highest 1-2 px contrast of the GDI set, needs a rest area |
 | `gdi_firestorm_wall` | Small fixes | 5 | smooth sand frame, no seams; lilac rails |
 | `gdi_gate_a` | Small fixes | 2 | slats are pinkish beige and look like wood; no transition between post and slab |
 | `gdi_gate_b` | Small fixes | 6 | same paint as gate_a; lit L 33 against 50 comes from orientation only: lift the shadow side in both |
 | `gdi_rpg_upgrade` | Small fixes | 2 | 71 texels/m; toy-like: two flat yellows without wear |
 | `gdi_sam_upgrade` | Small fixes | 5 | 71 texels/m; pale lid against saturated base, no wear |
-| `gdi_seeker_control` | Small fixes | 2 | orange planks: tones good, hue 81 and plank proportions wrong |
 | `gdi_vulcan_cannon` | Small fixes | 5 | 71 texels/m; darkest of the three weapons that share one socket (L 36 against 51 and 43) |
 | `gdi_sandbags` | Fits | 6 | own material, no conflict |
 
