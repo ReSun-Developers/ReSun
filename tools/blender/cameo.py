@@ -37,7 +37,7 @@ def load(part, at=(0, 0, 0), turn=0.0, mask=None, is_host=False):
     """`mask`: only the pieces of a wall that show with these neighbours."""
     part, _, only = part.partition("#")
     file = part if part.endswith(".blend") else part + "/final.blend"
-    with bpy.data.libraries.load(os.path.join(MODELS, team.upper(), file)) as (src, dst):
+    with bpy.data.libraries.load(os.path.join(MODELS, "Nod" if team == "nod" else "GDI", file)) as (src, dst):
         dst.objects = [only] if only else src.objects
     place = bpy.data.objects.new("place", None); link(place); place.parent = root
     place.location, place.rotation_euler.z = at, math.radians(turn)

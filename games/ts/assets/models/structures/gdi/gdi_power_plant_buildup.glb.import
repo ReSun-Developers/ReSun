@@ -44,7 +44,12 @@ _subresources={
 "use_external/fallback_path": "res://games/ts/assets/models/structures/gdi/gdi_power_plant_material.tres",
 "use_external/path": "res://games/ts/assets/models/structures/gdi/gdi_power_plant_material.tres"
 },
-"turbine": {
+"gdi_power_plant_inside": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://games/ts/assets/models/structures/gdi/gdi_power_plant_inside_material.tres",
+"use_external/path": "res://games/ts/assets/models/structures/gdi/gdi_power_plant_inside_material.tres"
+},
+"gdi_power_plant_turbine": {
 "use_external/enabled": true,
 "use_external/fallback_path": "res://games/ts/assets/models/structures/gdi/gdi_power_plant_turbine_material.tres",
 "use_external/path": "res://games/ts/assets/models/structures/gdi/gdi_power_plant_turbine_material.tres"

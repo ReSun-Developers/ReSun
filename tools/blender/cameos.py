@@ -18,7 +18,7 @@ def run(*cells):
 
 
 TURBINE = "gdi_power_plant/turbine"
-PLANT = [["gdi_power_plant/body"], [TURBINE, (1.05, 1.05, 0.4)]]
+PLANT = [["gdi_power_plant/body"], [TURBINE, (1.06, 0.92, 0.4)]]
 
 
 def tower_addon(name, turn):
@@ -52,7 +52,7 @@ CAMEOS = {
     "gdi_sandbags": {"wall": ["gdi_sandbags/body"], "cells": run((0, 0), (1, 0), (2, 0), (3, 0)), "box": (0.05, 1.52, -0.42, 0.90)},
     "gdi_firestorm_wall": {"wall": ["gdi_firestorm_wall/body", "gdi_firestorm_wall/field"], "cells": run((-1, 0), (0, 0), (1, 0), (2, 0), (2, -1), (2, -2)), "box": (-0.12, 0.95, -0.20, 1.04)},
     "gdi_pavement": {"wall": ["gdi_pavement/body"], "cells": run((0, 0), (1, 0), (0, 1), (1, 1)), "raise": 0.3, "slab": (-1, -1, 3, 3, 0.3), "box": (0.05, 0.95, 0.0, 1.0), "dim": 0.42},
-    "gdi_power_turbine": {"parts": [["gdi_power_plant/body"], [TURBINE, (1.05, 1.05, 0.4)], [TURBINE, (1.05, -1.05, 0.4)]], "addon": [[TURBINE, (-1.05, -1.05, 0.4), 0]], "slot": (-1.05, -1.05, 0.4),
+    "gdi_power_turbine": {"parts": [["gdi_power_plant/body"], [TURBINE, (1.06, 0.92, 0.4)], [TURBINE, (1.05, -1.05, 0.4)]], "addon": [[TURBINE, (-1.05, -1.05, 0.4), 0]], "slot": (-1.05, -1.05, 0.4),
                           "lift": 0.95, "scale": 1.75, "at": (0.27, 0.44), "arrow": (0, 0, 0.16), "dim": 0.6},
     "gdi_vulcan_cannon": tower_addon("gdi_vulcan_cannon", 180),
     "gdi_rpg_upgrade": tower_addon("gdi_rpg_upgrade", -90),

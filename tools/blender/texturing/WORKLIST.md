@@ -23,7 +23,6 @@ Order of work:
 | `gdi_construction_yard` | Small fixes | 1 | broad beams have no plates, seams or wear (rest without detail); floor darker and browner than the other GDI yards |
 | `gdi_helipad` | Small fixes | 2 | deck greenish and flat, tower cream L 72 (lightest GDI paint of all) |
 | `gdi_kodiak` | Small fixes | 3 | barcode streaks on every side; "steel" is a brown non-metal (metallic 0, L 27) |
-| `gdi_power_plant` | Small fixes | 4 | lit range only 36 L (45-75 wanted), bluest metal of GDI (roof C 11, cabinets and insulators C 15); tower tones too close together |
 | `gdi_radar` | Small fixes | 5 | shapes, plates and seams are right; colour too grey and dark (C 18, wanted 36): recolour from the palette, more contrast |
 | `gdi_refinery` | Small fixes | 2 | round dark chips read as camouflage spots; very saturated orange stripes; density 94 |
 | `gdi_upgrade_center` | Small fixes | 2 | orange (h 80) and clean; no dark at all (2 %), needs plate tones and seams on walls |

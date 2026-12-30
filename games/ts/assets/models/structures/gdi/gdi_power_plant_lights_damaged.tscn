@@ -5,6 +5,8 @@
 
 [sub_resource type="ShaderMaterial" id="chase"]
 shader = ExtResource("2_shader")
+shader_parameter/steps = 12.0
+shader_parameter/row_delay = 3.0
 
 [sub_resource type="Animation" id="climb"]
 resource_name = "climb"
