@@ -105,8 +105,8 @@ def in_blender(asset, work, step, variant):
         obj = b.finish(name, getattr(asset, "SHARP", 38.0))
         obj["bones"] = ",".join(order)
         lib.report(obj)
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, "shape.blend"))  # always: trace.py compares this one with the sprite
         if step == "shape":
-            bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, "shape.blend"))
             return
         lib.unwrap(obj, size)
         size *= oversample(size, asset)
