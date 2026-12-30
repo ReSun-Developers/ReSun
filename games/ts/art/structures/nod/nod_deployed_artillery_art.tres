@@ -13,7 +13,7 @@ loop = false
 [sub_resource type="Resource" id="socket_main"]
 script = ExtResource("3_socket")
 id = "main"
-pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.811, 0.42)
+pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.811, 0.57)
 barrel_length = 1.58
 model_path = "res://games/ts/assets/models/structures/nod/nod_deployed_artillery_turret.glb"
 

@@ -9,10 +9,14 @@ body carries a second gun below the ground, which only the buildup brings up."""
 import math
 
 import nod_artillery as art
+from kit import prune
 
 NAME = "nod_deployed_artillery"
 FOLDER, ART = "structures/nod", "structures/nod/nod_deployed_artillery_art.tres"
 SIZE = {"": 1024, "damaged": 1024, "turret": 512}
+AO_IN_COLOUR = art.AO_IN_COLOUR
+BEVEL = art.BEVEL
+SHARP = art.SHARP
 VARIANTS = ("", "damaged", "turret")
 PARTS = art.PARTS
 
@@ -21,8 +25,9 @@ LEG = (35.0, 1.0)
 SPARE = (0.0, 0.0, -2.15)  # the gun for the buildup
 C, S = math.cos(math.radians(PITCH)), math.sin(math.radians(PITCH))
 TRUNNION = (0.0, art.TRUNNION[1], art.TRUNNION[2] + LIFT)
+BACK = 0.15  # the hull ends up so far behind the middle of the cell, like the original; until shape() moves it all is in the vehicle's axes
 # The game puts the muzzle straight in front of the socket, so the socket is as high as the raised muzzle.
-RING = (0.0, art.TRUNNION[1], round(TRUNNION[2] + 1.81 * S + 0.18 * C, 3))
+RING = (0.0, round(art.TRUNNION[1] - BACK, 3), round(TRUNNION[2] + 1.81 * S + 0.18 * C, 3))
 SOCKETS = [("main", "turret", RING, round(1.81 * C - 0.18 * S, 2))]
 
 
@@ -44,8 +49,8 @@ def body(b, damaged):
             for y in art.JACKS:
                 if damaged and s > 0 and y > 0:
                     continue
-                b.box((0.640, y, 0.1925), (0.040, 0.058, 0.335), "leg", floor=True, taper=0.004)
-                b.box((0.645, y, 0.016), (0.075, 0.110, 0.032), "pad", floor=True, taper=0.010)
+                b.box((0.655, y, 0.1925), (0.080, 0.084, 0.335), "leg", floor=True, taper=0.006)
+                b.box((0.668, y, 0.020), (0.110, 0.150, 0.040), "pad", floor=True, taper=0.012)
     b.bone = "spade"
     for x in (-0.110, 0.110):
         b.prism([(x - 0.035, -1.075, 0.0), (x + 0.035, -1.075, 0.0), (x + 0.035, -1.020, 0.0), (x - 0.035, -1.020, 0.0)],
@@ -54,28 +59,71 @@ def body(b, damaged):
         with b.at(loc=SPARE):
             raised(b, ("base", "lift", "gun"))
         return
-    from nod_deployed_tick_tank import wound
-
     b.bone = "hull"
-    wound(b, (0.445, -0.708, 0.480), (0, 1, 0), 0.03, (0.170, 0.115), 0.110, 5)
-    # The end of the leg, the side plate and splinters lie beside the hull.
-    with b.at(loc=(0.96, 0.17, 0.052), rot=(0, 3, 38)):
-        with b.at(loc=(-0.18, 0, 0)):
-            art.slider(b)
+    # The end of the leg, bent at a crack, the side plate and splinters lie beside the hull.
+    with b.at(loc=FALLEN[0], rot=(0, 3, FALLEN[1])):
+        with b.at(loc=(-0.02, 0.004, 0), rot=(0, 0, -24)):
+            b.loft([[(x, -0.024, -0.022), (x, 0.024, -0.022), (x, 0.024, 0.022), (x, -0.024, 0.022)] for x in (-0.170, 0.012)], "leg")
+        b.loft([[(x, -0.024, -0.022), (x, 0.024, -0.022), (x, 0.024, 0.022), (x, -0.024, 0.022)] for x in (-0.030, 0.165)], "leg")
         b.box((0.180, 0, 0.0), (0.050, 0.160, 0.095), "pad", floor=True, taper=0.012)
     with b.at(loc=(0.735, 0.70, 0.105), rot=(0, 62, 8)):
-        b.slab([(-0.17, -0.20), (0.13, -0.24), (0.15, 0.12), (0.06, 0.20), (0.02, 0.13), (-0.08, 0.24), (-0.15, 0.10)], "z", -0.013, 0.013, "skirt")
+        b.slab([(-0.17, -0.20), (0.13, -0.24), (0.15, 0.12), (0.06, 0.20), (0.02, 0.13), (-0.08, 0.24), (-0.15, 0.10)], "z", -0.040, 0.040, "skirt")
     for x, y, yaw, lx, ly, part in ((0.80, -0.80, 25, 0.15, 0.09, "team"), (0.76, -0.38, 70, 0.10, 0.07, "team"), (0.94, 0.52, -15, 0.09, 0.06, "track")):
         with b.at(loc=(x, y, 0.035), rot=(12, 10, yaw)):
-            b.slab([(-lx / 2, -ly / 2), (lx * 0.35, -ly / 2), (lx / 2, 0), (lx * 0.2, ly / 2), (-lx * 0.4, ly * 0.35)], "z", -0.014, 0.014, part)
+            b.slab([(-lx / 2, -ly / 2), (lx * 0.35, -ly / 2), (lx / 2, 0), (lx * 0.2, ly / 2), (-lx * 0.4, ly * 0.35)], "z", -0.022, 0.022, part)
+
+
+FALLEN = ((0.98, 0.16, 0.050), 38)  # the lost end of the leg: place, degrees
+
+
+def crown(origin, turn, x, seed, wide=0.075, far=0.12):
+    """Cutter for a bar along its own +X: takes away what lies beyond x, with a jagged edge. turn: matrix from the bar to the building."""
+    import numpy as np
+
+    rng, count = np.random.default_rng(seed), 9
+    rings = []
+    for at, jag in ((x, 0.048), (x + far, 0.0)):
+        rings.append([tuple(np.array(origin) + turn @ np.array((at + jag * (1 if i % 2 else -1) * rng.uniform(0.4, 1.2), wide * math.cos(math.tau * i / count), wide * math.sin(math.tau * i / count))))
+                      for i in range(count)])
+    return rings
+
+
+def torn_off(b):
+    """What broke: the leg, its lost end, the headlight box with the corner of its lid."""
+    import numpy as np
+    from nod_deployed_tick_tank import broken
+
+    def turned(yaw, pitch=0.0):
+        c, s, k, q = math.cos(math.radians(yaw)), math.sin(math.radians(yaw)), math.cos(math.radians(pitch)), math.sin(math.radians(pitch))
+        return np.array(((c, -s, 0), (s, c, 0), (0, 0, 1))) @ np.array(((k, 0, q), (0, 1, 0), (-q, 0, k)))
+
+    broken(b, "leg steel", [crown(art.HIP, turned(0, LEG[0]), art.SLEEVE - 0.075, 4)], lambda c: c.x > 0.50 and abs(c.y) < (0.060 if c.x > 0.70 else 0.043))
+    at, yaw = FALLEN
+    start = np.array(at) + turned(yaw) @ np.array((-0.02, 0.004, 0.0))
+    broken(b, "leg", [crown(start, turned(yaw - 24 + 180), 0.140, 6)], lambda c: c.x > 0.75 and c.z < 0.12 and np.linalg.norm(np.array((c.x, c.y)) - start[:2]) < 0.24)
+    jag = [(0.300, 1.10), (0.385, 0.985), (0.370, 0.930), (0.455, 0.905), (0.440, 0.850), (0.520, 0.840), (0.530, 0.775), (0.66, 0.735)]
+    rows = [[(x + 0.018 * math.sin(2.1 * i + 1.9 * k), y + 0.022 * math.sin(2.7 * i + 2.3 * k), z) for k, (x, y) in enumerate(jag)] + [(0.75, 0.735, z), (0.75, 1.10, z)]
+            for i, z in enumerate((0.345, 0.385, 0.425, 0.460, 0.56))]
+    broken(b, "box team lamp", [rows], lambda c: c.x > 0.2 and c.y > 0.70)
 
 
 def shape(b, variant):
     if variant == "turret":
-        with b.at(loc=[-v for v in RING]):
+        with b.at(loc=(0, -art.TRUNNION[1], -RING[2])):
             raised(b)
-    else:
-        body(b, variant == "damaged")
+        return
+    body(b, variant == "damaged")
+    if variant == "damaged":
+        torn_off(b)
+    # Last of all: Builder.at() counts vertices, so nothing may be built with it after faces are gone.
+    prune(b, keep=("spade", "base", "lift", "gun", *(f"{n}_{side}" for n in ("leg", "slide", "pad", "jack") for side in "rl")), turns=24, ups=(8, 30, 60))
+    if variant == "damaged":
+        from nod_deployed_tick_tank import wound
+
+        b.bone = "hull"
+        wound(b, (0.445, -0.708, 0.480), (0, 1, 0), 0.03, (0.170, 0.115), 0.110, 5)
+    for v in b.bm.verts:
+        v.co.y -= BACK
 
 
 def buildup():
@@ -106,7 +154,7 @@ def buildup():
         hip = (s * art.HIP[0], art.HIP[1], art.HIP[2])
         bones[f"leg_{side}"], bones[f"slide_{side}"] = Bone(hip, turn), Bone(hip, slide)
         bones[f"pad_{side}"] = Bone(hip, foot)
-        bones[f"jack_{side}"] = Bone((0, 0, 0), lambda f, s=s: ((-s * 0.120 * (1 - ramp(f, 2, 4.5)), 0, 0), 0, (1, 1, 1)))
+        bones[f"jack_{side}"] = Bone((0, 0, 0), lambda f, s=s: ((-s * 0.120 * (1 - ramp(f, 4, 6.5)), 0, 0), 0, (1, 1, 1)))
     bones["spade"] = Bone((0, 0, 0), lambda f: ((0, 0.130 * (1 - ramp(f, 12.5, 14.5)), 0.120 * (1 - ramp(f, 14, 15.5))), 0, (1, 1, 1)))
 
     def lift(f):
@@ -118,37 +166,55 @@ def buildup():
     bones["base"] = Bone(SPARE, lambda f: ((0, 0, -SPARE[2]), 0, (1, 1, 1)))
     bones["lift"] = Bone(SPARE, lift)
     bones["gun"] = Bone(tuple(a + b for a, b in zip(SPARE, TRUNNION)), gun, "X")
+
+    def backwards(pose):
+        """The vehicle stands in the middle of the cell; first it rolls back to its place."""
+        def moved(f):
+            (x, y, z), *rest = pose(f)
+            return ((x, y + BACK * (1 - ramp(f, 1, 4.5, "smooth")), z), *rest)
+
+        return moved
+
+    for bone in bones.values():
+        bone.pivot, bone.pose = (bone.pivot[0], bone.pivot[1] - BACK, bone.pivot[2]), backwards(bone.pose)
     return 16, bones
 
 
 def paint(t, variant):
+    import materials as m
     import numpy as np
-    from paint_lib import fractures, mix, noise, rgb, step
+    from paint_lib import fractures, noise, step
 
-    every = np.ones(len(t.p), bool)
-    art.paint_parts(t, every)
     if variant == "turret":
-        art.paint_gun(t, every, tuple(a - b for a, b in zip(TRUNNION, RING)), PITCH)
+        art.paint_gun(t, np.ones(len(t.p), bool), (0, 0, TRUNNION[2] - RING[2]), PITCH)
         return
+    m.edge_distance(t)
+    t.p[:, 1] += BACK
     spare = t.p[:, 2] < -0.12
-    art.paint_gun(t, spare, tuple(a + b for a, b in zip(TRUNNION, SPARE)), PITCH)
     t.ao[spare] = np.maximum(t.ao[spare], 0.80)
-    # Dust depends on the height, so the feet are done while the second gun is left out.
+    # The armour behind the jacks and the legs is open when the buildup starts, so no shadow of theirs may stay on it.
+    x, y, z = t.p.T
+    s = t["skirt"] & (np.abs(t.n[:, 0]) > 0.6) & (z > -0.1) & np.any([np.abs(y - at) < 0.13 for at in art.JACKS], axis=0)
+    t.ao[s], t.bend[s] = np.maximum(t.ao[s], 0.90), 0
+    art.paint_gun(t, spare, tuple(a + b for a, b in zip(TRUNNION, SPARE)), PITCH)
     art.paint_hull(t, ~spare)
-    s = t["torn"]
-    p = t.p
-    t.col[s] = rgb(66, 62, 60) * (0.30 + 0.9 * noise(p[s], 22, 4, 76))[:, None]
-    t.rough[s], t.metal[s] = 0.8, 0.3
     if variant == "damaged":
-        crack = fractures(p * 1.8) * t["team hull skirt dark ridge steel"] * step(0.44, 0.54, noise(p, 2.2, 2, 77))
-        t.col *= 1 - 0.8 * crack[:, None]
-        t.h -= 0.004 * crack
-        for spot, r in (((0.44, -0.68, 0.50), 0.32), ((0.62, 0.72, 0.22), 0.36), ((0.05, 0.35, 0.36), 0.24)):
-            d = np.linalg.norm(p - np.array(spot), axis=1)
-            soot = step(r, r * 0.55, d + 0.20 * (noise(p, 9, 4, 78) - 0.5))
-            t.col[:] = mix(t.col, rgb(24, 23, 25), 0.80 * soot)
-            t.rough[:] = np.maximum(t.rough, 0.9 * soot)
-        # The right headlight and the tail lamps are dead.
-        dead = t["tail"] | t["lamp"] & (p[:, 0] > 0)
+        from nod_deployed_tick_tank import torn_metal
+        from scipy.spatial import cKDTree
+
+        p, torn = t.p, t["torn"]
+        skin = ~torn & ~t["track hull"]
+        d = np.minimum(cKDTree(p[torn][::4]).query(p, distance_upper_bound=0.5, workers=8)[0], 0.5)
+        end = np.linalg.norm((p - np.array((0.62, 0.46, 0.22))) / np.array((1, 0.8, 1.3)), axis=1)
+        whole = ~torn & (x < 0.90)
+        m.wounds(t, whole, np.minimum(d * 1.8, end * 1.5)[whole] + 0.06)
+        mask = fractures(p * 2.2) * t["team skirt hull dark ridge box"] * 0.8 * step(0.18, 0.04, np.minimum(d, end)) * step(0.47, 0.58, noise(p, 5.0, 2, 77))
+        m.cracks(t, slice(None), mask)
+        torn_metal(t, torn, p, skin)
+        # The right headlights and the tail lamps are dead.
+        dead = t["tail"] | t["lamp"] & (x > 0)
         t.glow[dead] = 0
         t.col[dead] *= 0.35
+    t.p[:, 1] -= BACK
+
+
