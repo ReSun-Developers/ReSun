@@ -36,7 +36,7 @@ LOW, TOP0, TOP1 = 1.20, 1.40, 1.50  # its lower edge, its upper side in front an
 PIPES = [(0.88, 1.20), (1.16, 1.17), (1.44, 1.03)]  # y and upper end
 PIPE_X = 1.66
 TUBE = (1.555, 0.625, 0.43, 0.96)  # x, y and the ends of the light tube
-BIG = (-1.80, 0.42)
+BIG, CORNER = (-1.80, 0.42), (1.06, 0.20)
 SUNK = 0.92  # how deep the second dish lies in the hall, see shape()
 MAST_LAMPS = (3.07, 3.93)
 HEAD = (-0.94, 0.88, 1.74)  # the small dish turns around this
@@ -93,12 +93,13 @@ def deck(b):
     # The foundation of the hall: in the finished building it lies inside the walls, during the buildup it is there first.
     b.bone = "base"
     b.loft([[(x, y, z) for x, y in ((SIDES[0] + 0.01, -0.44), (SIDES[1] - 0.01, -0.44), (SIDES[1] - 0.01, 2.45), (SIDES[0] + 0.01, 2.45))] for z in (0.0, 0.10)], "base", floor=False)
-    b.loft([[(x, y, z) for x, y in ((SIDES[1] - 0.05, 0.53), (1.91, 0.53), (1.91, 1.76), (SIDES[1] - 0.05, 1.76))] for z in (0.0, 0.16)], "base", floor=False)
+    b.loft([[(x, y, z) for x, y in ((SIDES[1] - 0.05, 0.53), (1.88, 0.55), (1.88, 1.74), (SIDES[1] - 0.05, 1.74))] for z in (0.0, 0.07)], "base", floor=False)
 
 
 def mounts(b, damaged):
     for i, (x, y, z) in enumerate(MOUNTS):
-        line = [(LID_R, z - 0.12), (RIM_R, DECK - 0.01), (RIM_R + 0.035, DECK + 0.05), (RIM_R + 0.045, DECK + 0.12), (RIM_R - 0.01, z + 0.022), (RIM_R - 0.06, z + 0.040), (LID_R + 0.03, z + 0.035), (LID_R, z + 0.005)]
+        # A low cone: wide at its foot, one straight flank, a narrow flat rim round the lid.
+        line = [(LID_R, z - 0.12), (RIM_R + 0.050, DECK - 0.01), (RIM_R + 0.055, DECK + 0.030), (RIM_R - 0.070, z + 0.028), (RIM_R - 0.095, z + 0.040), (LID_R + 0.03, z + 0.036), (LID_R, z + 0.005)]
         for k in range(4):
             b.bone = f"rim {i}{k}"
             a = -90 + 90 * k
@@ -229,7 +230,8 @@ def broken_roof(b):
 
 def pipes(b, damaged):
     b.bone = "pipes"
-    b.loft([[(SIDES[1] - 0.05, ya, z), (1.92 - d, ya + d, z), (1.92 - d, 1.77 - d, z), (SIDES[1] - 0.05, 1.77, z)] for z, ya, d in ((0.0, 0.52, 0.0), (0.19, 0.52, 0.0), (0.25, 0.52, 0.06))], "wall", floor=False)
+    # Their foot: a ramp that falls from the gable outwards and to both sides.
+    b.loft([[(SIDES[1] - 0.05, 0.48 + e, z), (x, 0.48 + e, z), (x, 1.81 - e, z), (SIDES[1] - 0.05, 1.81 - e, z)] for z, x, e in ((0.0, 1.99, 0.0), (0.075, 1.99, 0.0), (0.36, 1.62, 0.13), (0.37, 1.57, 0.15))], "wall", floor=False)
     x, r = PIPE_X, 0.080
     for i, (y, z) in enumerate(PIPES):
         whole = [(x, y, 0.22), (x, y, z - 0.17), (x - 0.03, y, z - 0.06), (x - 0.10, y, z), (SIDES[1] - 0.05, y, z + 0.02)]
@@ -270,6 +272,9 @@ def masts(b, damaged):
         b.box((-0.18, 1.02, 2.30), (0.13, 0.13, 0.16), "mast", floor=True, taper=0.02)
     b.bone = "mast 3"
     pole(1.11, 1.00, 3.30, lean=(0.05, 0.0) if damaged else (0.0, 0.0))
+    if not damaged:  # on the front right corner of the roof, which the damaged one has lost
+        b.bone = "mast 4"
+        pole(*CORNER, 3.05)
 
 
 def rubble(b):
@@ -386,7 +391,7 @@ def buildup():
              "plates": Bone((0, SLOPE[1][0], SLOPE[1][1]), plates_), "pipes": Bone((0, 0, 0), late(1.3, 14.0, 16.2)), "tube": Bone((TUBE[0], TUBE[1], TUBE[2]), tube),
              "dish": Bone((HEAD[0], HEAD[1], HEAD[2] - SUNK - 0.1), dish, "Z"),
              "mast 0": Bone((0, 0, 0), late(2.35, 10.5, 15.5)), "mast 1": Bone((0, 0, 0), late(1.6, 10.8, 14.5)), "mast 2": Bone((0, 0, 0), late(1.5, 12, 15.5)),
-             "mast 3": Bone((0, 0, 0), late(1.4, 11, 14.5))}
+             "mast 3": Bone((0, 0, 0), late(1.4, 11, 14.5)), "mast 4": Bone((0, 0, 0), late(1.4, 12.5, 15.8))}
     for i in range(2):
         # The quarters grow on the deck: from below they would come through its side.
         for k, start in ((0, 6.6), (1, 9.0), (3, 9.0), (2, 10.8)):
@@ -456,7 +461,7 @@ def roof_edge(t):
 
 
 def paint_deck(t):
-    """Grey steel deck, mottled without any direction, with nested grooves round a small grating between the mounts and an ochre stripe
+    """Grey steel deck, mottled without any direction, with nested grooves round a small grating between the mounts and a warning stripe
     along the front edge; dull lids with four bolt holes."""
     import materials as m
     import materials_gdi as g
@@ -482,8 +487,6 @@ def paint_deck(t):
     inside = step(-0.004, 0.004, grate)
     m.darken(t, top, 6 * step(0.62, 0.40, np.abs(u - mid)) + inside * (9 + 14 * line(v, 0.070, 0.036)))
     t.h[top] -= 0.006 * inside * line(v, 0.070, 0.036)
-    band = m.box(u, v, -1.29, 0.16, EDGE[2] + 0.08, EDGE[2] + 0.22)
-    m.smudge(t, top, "gdi_light", 0.90 * step(0.0, 0.008, band) * step(0.34, 0.44, rag))
     m.darken(t, top, 8 * step(EDGE[2] + 0.34, EDGE[2] + 0.20, v + 0.14 * (rag - 0.5)))
     m.smudge(t, top, "mud", 0.45 * step(0.20, 0.0, SLOPE[0][0] - v + 0.24 * (rag - 0.5)))
 
@@ -503,6 +506,31 @@ def paint_deck(t):
     t.rough[s], t.ao[s] = np.maximum(t.rough[s], pit), t.ao[s] * (1 - 0.95 * pit)
     t.h[s] -= 0.02 * pit
     m.retint(t, s, strong=0.35)
+
+
+def warning_stripe(t):
+    """After all dirt: black and yellow along the whole front of the deck, over its slanting edge and a hand wide on top, worn but whole."""
+    import materials as m
+    from paint_lib import noise, step
+
+    x, y, z = t.p.T
+    s = t["deck"] & (y < EDGE[2] + 0.20) & (z > DECK - 0.075)
+    inside = m.box(x[s], y[s], -1.66, 1.46, EDGE[2] - 0.1, EDGE[2] + 0.165)
+    w = step(0.0, 0.008, inside)
+    m.stripes(t, s, x[s] + y[s] - z[s], w, 0.30, 0.22)
+    m.smudge(t, s, "soot", 0.30 * w * step(0.52, 0.70, noise(t.p[s], 6, 4, 481)))
+
+
+def contrast(t, powers):
+    """Spreads light and dark of each part around its mean, so that wear, plates and joints read one step stronger from the game's height."""
+    import numpy as np
+
+    for name, power in powers.items():
+        s = t[name]
+        if s.any():
+            light = t.col[s] @ np.array((0.30, 0.59, 0.11), np.float32) + 0.02
+            wider = (light / light.mean()) ** power
+            t.col[s] = np.clip(t.col[s] * (wider * light.mean() / (light * wider).mean())[:, None], 0, 1)
 
 
 def paint_metal(t):
@@ -543,7 +571,7 @@ def paint(t, variant):
     # Bare during the buildup: the deck before the mounts, the roof before the masts, the gable before the pipes.
     g.quiet(t, t["deck lid"] & (z > 0.09) | t["base"])
     g.quiet(t, t["ring"], 0.95)
-    poles = np.min([np.hypot(x - a, y - c) for a, c in (BIG, (-1.74, 1.04), (-0.18, 1.02), (1.11, 1.00))], axis=0)
+    poles = np.min([np.hypot(x - a, y - c) for a, c in (BIG, CORNER, (-1.74, 1.04), (-0.18, 1.02), (1.11, 1.00))], axis=0)
     g.quiet(t, t["roof"] & (poles < 0.30))
     g.quiet(t, t["wall roof"] & (x > SIDES[1] - 0.02) & (y < 1.95))
     t.bend[t["pipe"] | t["steel mast"] & (z < 1.80)] = 0
@@ -583,9 +611,13 @@ def paint(t, variant):
     m.retint(t, t["roof"], turn=-4)
     m.darken(t, t["wall"], -3)
     m.darken(t, t["wall"] & (x > SIDES[1] - 0.02) & (x < SIDES[1] + 0.02), -11)  # the gable lies in the shade
-    m.darken(t, t["ring"] & (t.n[:, 2] < 0.6), -23)
+    m.darken(t, t["ring"] & (t.n[:, 2] < 0.75), -17)
     m.darken(t, t["deck"] & (t.n[:, 0] > 0.7), -5)
+    contrast(t, {"wall": 0.20, "roof": 0.22, "team": 0.35, "ring": 0.30, "deck": 0.35, "lid": 0.35, "pipe": 0.35})
+    s = t["wall"] & (x > SIDES[1] + 0.03) & (y > 0.4) & (t.n[:, 2] > 0.3)  # the ramp below the pipes faces the sun
+    m.darken(t, s, 13)
     roof_edge(t)
+    warning_stripe(t)
     t.metal[steel] = np.minimum(np.maximum(t.metal[steel], 0.0), 0.3)
     t.metal[ochre | team] = np.minimum(t.metal[ochre | team], 0.3)
     t.rough[t["wall"]] = np.maximum(t.rough[t["wall"]], 0.6)
