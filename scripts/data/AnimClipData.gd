@@ -24,6 +24,7 @@ class_name AnimClipData extends Resource
 ## repairs. It is hidden otherwise. On a construction yard (`EntityData.factory` is
 ## "BuildingType") it is the crane: always there, at rest on its first frame, and it plays
 ## once when a finished building from the sidebar is placed.
+## Its damaged model runs along like the one of a door, see below.
 ##
 ## A GATE clip shows the barrier of a gate, from closed to open. It plays forward to
 ## open and backward to close, and its length is fitted to
@@ -75,8 +76,9 @@ enum Role {
 const BODY_ROLES: Array[Role] = [Role.IDLE, Role.MOVE, Role.FIRE, Role.DIE]
 ## Roles that gameplay state alone sets: neither played by name nor stopped by a blackout.
 const STATE_ROLES: Array[Role] = [Role.GATE, Role.PRE_PRODUCTION, Role.CHARGE, Role.FILL]
-## Roles of a door, whose damaged model runs along unseen, so that a swap keeps the pose.
-const DOOR_ROLES: Array[Role] = [Role.DOOR, Role.UNDER_DOOR]
+## Roles that an event starts and whose damaged model runs along unseen, so that a swap
+## keeps the pose.
+const PAIRED_ROLES: Array[Role] = [Role.DOOR, Role.UNDER_DOOR, Role.PRODUCTION]
 ## Roles that honour `buildup_shading`.
 const SHADED_ROLES: Array[Role] = [Role.BUILDUP, Role.SELL]
 
@@ -91,7 +93,7 @@ const SHADED_ROLES: Array[Role] = [Role.BUILDUP, Role.SELL]
 ## for a body clip the one named after its role ("idle", "move", "fire", "die").
 @export var clip_name: String = ""
 ## Damaged-variant GLB shown in place of this clip at low health (ACTIVE, DOOR,
-## UNDER_DOOR, GATE, PRE_PRODUCTION, CHARGE and FILL only).
+## UNDER_DOOR, PRODUCTION, GATE, PRE_PRODUCTION, CHARGE and FILL only).
 @export var damaged_model_path: String = ""
 
 @export_group("Playback")
@@ -130,5 +132,5 @@ func is_state_clip() -> bool:
 
 
 func has_damaged_model() -> bool:
-    var can_have_one := role == Role.ACTIVE or role in DOOR_ROLES or is_state_clip()
+    var can_have_one := role == Role.ACTIVE or role in PAIRED_ROLES or is_state_clip()
     return can_have_one and not damaged_model_path.is_empty()

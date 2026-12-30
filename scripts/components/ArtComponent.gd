@@ -741,7 +741,7 @@ func _build_clips() -> void:
         _apply_clip_state(record)
         if _is_fixed_part(entry.role):
             _rest_at_first_frame(record.get("player"), record.get("anim_name", ""))
-            _sync_damaged_door(record)
+            _sync_damaged_clip(record)
         elif entry.role in [AnimClipData.Role.PRE_PRODUCTION, AnimClipData.Role.FILL]:
             _apply_pose(record)
     _sync_gate()
@@ -912,21 +912,16 @@ func _apply_clip_state(record: Dictionary, stops_offline: bool = false) -> void:
         return
     if entry.role != AnimClipData.Role.ACTIVE:
         var one_shot: AnimationPlayer = record.get("player")
-        var is_producing := (
-            entry.role == AnimClipData.Role.PRODUCTION
-            and one_shot != null
-            and one_shot.is_playing()
-        )
         if not _cover.is_empty() and not is_same(record, _cover):
             _hide_clip(record)
-        elif _role_starts_visible(entry.role) or is_producing or record.get("shown", false):
+        elif _role_starts_visible(entry.role) or record.get("shown", false):
             _show_variant(record, true)
         if not powered and not is_same(record, _cover):
             if stops_offline and one_shot != null and one_shot.is_playing():
                 one_shot.pause()
         elif powered and record.has("playing"):
             _set_player_running(one_shot, record["playing"], true)
-        _sync_damaged_door(record)
+        _sync_damaged_clip(record)
         return
     var use_damaged := _show_variant(record, is_shown)
     _set_player_running(
@@ -1004,12 +999,12 @@ func _on_health_changed(_new_health: int, _old_health: int) -> void:
 
 func _on_exit_in_progress() -> void:
     _set_door_open(true)
-    _set_production(true)
+    _play_role_once(AnimClipData.Role.PRODUCTION)
 
 
 func _on_exit_completed() -> void:
     _set_door_open(false)
-    _set_production(false)
+    rest_clip(AnimClipData.Role.PRODUCTION)
 
 
 ## The crane of a construction yard works once. It finishes that first when the next building
@@ -1062,18 +1057,23 @@ func _set_door_open(open: bool) -> void:
             continue
         player.speed_scale = entry.speed_scale
         _play_on(player, anim_name, open)
-        _sync_damaged_door(record)
+        _sync_damaged_clip(record)
 
 
-## Puts the damaged model of a door clip where the intact one is and lets it run on in the
-## same time, whatever the length of its own animation is. The intact one leads, also while
-## it is hidden, so ExitClip and `clip_finished` do not depend on the damage.
-func _sync_damaged_door(record: Dictionary) -> void:
+## Puts the damaged model of a door or production clip where the intact one is and lets it
+## run on in the same time, whatever the length of its own animation is. The intact one
+## leads, also while it is hidden, so ExitClip and `clip_finished` do not depend on the damage.
+func _sync_damaged_clip(record: Dictionary) -> void:
     var player: AnimationPlayer = record.get("player")
     var damaged: AnimationPlayer = record.get("damaged_player")
     if player == null or damaged == null or player.assigned_animation.is_empty():
         return
-    if (record["entry"] as AnimClipData).role not in AnimClipData.DOOR_ROLES:
+    var role := (record["entry"] as AnimClipData).role
+    if role not in AnimClipData.PAIRED_ROLES:
+        return
+    if not _is_fixed_part(role) and not record.get("shown", false):
+        # At rest it is hidden and stopped, and a stopped player has no position.
+        damaged.stop()
         return
     var animation := player.get_animation(player.assigned_animation)
     var damaged_name := String(player.assigned_animation)
@@ -1081,6 +1081,10 @@ func _sync_damaged_door(record: Dictionary) -> void:
         damaged_name = record["damaged_anim_name"]
     if not damaged.has_animation(damaged_name) or animation.length <= 0.0:
         return
+    # The first frame after play() does not move a clip. seek() below uses that frame up for
+    # the damaged one, which would then run one frame ahead.
+    if player.is_playing():
+        player.advance(0.0)
     var damaged_animation := damaged.get_animation(damaged_name)
     damaged_animation.loop_mode = animation.loop_mode
     var stretch := damaged_animation.length / animation.length
@@ -1091,25 +1095,6 @@ func _sync_damaged_door(record: Dictionary) -> void:
     damaged.seek(player.current_animation_position * stretch, true)
     if not player.is_playing():
         damaged.pause()
-
-
-func _set_production(on: bool) -> void:
-    for record in _clips:
-        var entry: AnimClipData = record.get("entry")
-        if entry == null or entry.role != AnimClipData.Role.PRODUCTION:
-            continue
-        var node: Node3D = record.get("node")
-        if is_instance_valid(node):
-            node.visible = on and _cover.is_empty()
-        var player: AnimationPlayer = record.get("player")
-        var anim_name: String = record.get("anim_name", "")
-        if player == null or anim_name.is_empty():
-            continue
-        if on:
-            if not player.is_playing():
-                player.play(anim_name)
-        elif player.is_playing():
-            player.stop()
 
 
 func _play_role_once(role: AnimClipData.Role, goes_on: bool = false) -> void:
@@ -1127,7 +1112,7 @@ func _play_role_once(role: AnimClipData.Role, goes_on: bool = false) -> void:
             _play_on(player, anim_name, true)
         else:
             player.play(anim_name)
-        _sync_damaged_door(record)
+        _sync_damaged_clip(record)
 
 
 ## Plays the BUILDUP clip once, hiding the base model and ACTIVE clips until it
@@ -1240,9 +1225,9 @@ func _rest(record: Dictionary) -> void:
         record["player"].stop()
     if _role_starts_visible(record["entry"].role):
         _rest_at_first_frame(record["player"], record["anim_name"])
-        _sync_damaged_door(record)
     else:
         _hide_clip(record)
+    _sync_damaged_clip(record)
 
 
 func _on_named_clip_finished(anim_name: StringName, record: Dictionary) -> void:
