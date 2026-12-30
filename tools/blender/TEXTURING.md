@@ -4,7 +4,7 @@
 > round, where it was set beside the original sprite, on the same ground and at the same scale. Nod, vehicles, aircraft and night are not tested yet: paint one of each
 > first and show it before a whole group is repainted.
 >
-> The rules are code: `materials.py` (and `materials_nod.py` for Nod) holds the palette, one function per material and the presets for seams, holes, stripes and wear.
+> The rules are code: `materials.py` (and `materials_gdi.py`, `materials_nod.py` for each side) holds the palette, one function per material and the presets for seams, holes, stripes and wear.
 > `assets/gdi_war_factory.py` is the example to copy: it contains plate layouts and places of dirt, no colours and no noise of its own.
 
 How every ReSun model is textured, so that all of them look as if one art team had made them. It replaces the paint rules of `GUIDE.md`.

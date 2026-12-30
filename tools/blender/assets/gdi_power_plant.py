@@ -3,7 +3,8 @@
 A chimney on a round foot, three round slots with a turbine on the right one, a hub with bridges in the middle, a passage from the
 chimney past the rear of the right slot. Measured on the sprite: px = 48 + 12 (x + y), py = 72 - 6 (y - x) - 14.7 z.
 The player's word goes before the sprite: low foot and low slots, three equal bridges and a thicker one to the chimney, no wires, a big "01",
-eight angled ribs on the turbine, calm seams on the chimney.
+eight angled ribs on the turbine, calm seams on the chimney; the drum with its slim coils, the ribbed tube in front of it and the thin
+pipes beside it look as before the remake, but the outline of the whole tower is the sprite's.
 
 Models: "turbine" is built around its own origin, the middle of a slot. PLACE puts it on the right one; the add-on Power Turbine
 (gdi_power_turbine_art.tres) uses the same model for the two free slots, by the name of its animation, "Scene". "inside" holds what only
@@ -21,15 +22,17 @@ VARIANTS = ("", "damaged", "turbine", "inside")
 AO_IN_COLOUR, DOUBLE = 0.0, True  # shadow only in the occlusion map; painted at double size
 BEVEL = 0.012
 SHARP = 28.0
-PARTS = ["base", "rim", "lid", "collar", "cone", "mouth", "flue", "bracket", "rod", "hub", "dome", "pipe", "main", "feed", "plaza", "passage",
+PARTS = ["base", "rim", "lid", "collar", "cone", "mouth", "flue", "bracket", "rod", "hub", "dome", "door", "pipe", "main", "feed", "plaza", "passage",
          "roof", "cabinet", "shell", "neck", "glow", "cap", "rib", "torn", "pit", "shard", "inner", "floor"]
 
-TOWER, LEFT, FRONT, RIGHT = (-1.05, 1.05), (-1.05, -1.05), (1.05, -1.05), (1.06, 0.92)
+TOWER, LEFT, FRONT, RIGHT = (-1.03, 1.07), (-1.05, -1.05), (1.05, -1.05), (1.06, 0.92)
 SEAT = 0.40  # power_up1_loc and power_up2_loc of the art file: middle of a free slot at this height
 PLACE, NO_CLIP = {"turbine": (*RIGHT, SEAT)}, ("inside",)
 LID, RIM = 0.37, 0.405  # top of the lid and of its rim; the turbine reaches down to the lid
 FOOT = [(0.81, 0.0), (0.715, 0.17), (0.585, 0.335)]  # wall of the four round bases
 COLLAR, COLLAR_TOP = 0.545, 0.935  # radius; the cone hangs over it
+DOORS, DOOR = ((-92, 0.22), (0, 0.26)), (0.640, 0.42)  # door and louvres on the collar: azimuth, width; middle and height
+COILS = 0.845  # distance of the coils from the axis; their brackets make the outline of this part
 CONE = [(0.665, 0.965), (0.355, 2.56)]
 LAMP_ROWS = [(1.16, (-98, -20, 19, 100, 170)), (1.45, (-95, -24, 16, 100, 170)), (1.95, (-103, -27, 10, 100, 170)), (2.44, (-90, -32, 0, 100, 170))]
 LAMPS_LEFT = {(0, 0), (0, 1), (0, 2), (1, 1), (3, 2)}  # of the damaged plant, as in the original
@@ -67,23 +70,24 @@ def slot(b, at, wall, lid):
 def tower(b, damaged):
     at = (*TOWER, 0)
     b.bone = "foot"
-    b.lathe(at, [(r, z, "base") for r, z in FOOT] + [(0.52, 0.350, "base")], 24)
+    b.lathe(at, [(r, z, "base") for r, z in FOOT] + [(0.538, 0.350, "base")], 24)  # ends in the wall of the collar
     b.bone = "collar"
     b.lathe(at, [(COLLAR, 0.33, "collar"), (COLLAR, COLLAR_TOP, "collar")], 24)
+    for azimuth, wide in DOORS:
+        b.box(polar(TOWER, 0.55, azimuth, DOOR[0]), (0.07, wide, DOOR[1]), "door", yaw=azimuth, floor=True)
     b.bone = "cone"
     b.lathe(at, [(0.52, COLLAR_TOP - 0.005, "cone"), (0.640, COLLAR_TOP, "cone"), (*CONE[0], "cone")], 24)
     if damaged:
         broken_cone(b)
     else:
         b.lathe(at, [(*CONE[0], "cone"), (*CONE[1], "mouth"), (0.335, 2.585, "mouth"), (0.292, 2.585, "flue"), (0.300, 2.00, "flue"), (0.0, 2.00, "flue")], 24)
-    # Eight clamps around the collar: an arm above and below, a thick insulator between them.
+    # Eight slim coils that stand free before the collar, each between two short brackets. The windings are paint.
     b.bone = "bracket"
     for i in range(8):
-        with b.at(at, (0, 0, -22.5 + 45 * i)):
-            for arm in ([(0.535, 0.755), (0.84, 0.785), (0.940, 0.850), (0.940, 0.945), (0.74, 0.945), (0.535, 0.900)],
-                        [(0.535, 0.40), (0.90, 0.40), (0.940, 0.44), (0.940, 0.53), (0.74, 0.56), (0.535, 0.62)]):
-                b.slab([(z, x) for x, z in reversed(arm)], "y", -0.070, 0.070, "bracket")
-            b.lathe((0.835, 0, 0), [(0.058, 0.50, "rod"), (0.058, 0.83, "rod")], 8)
+        a = -22.5 + 45 * i
+        b.beam(polar(TOWER, 0.535, a, 0.840), polar(TOWER, COILS + 0.095, a, 0.870), 0.080, 0.064, "bracket")
+        b.beam(polar(TOWER, 0.535, a, 0.455), polar(TOWER, COILS + 0.075, a, 0.425), 0.080, 0.064, "bracket")
+        b.lathe(polar(TOWER, COILS, a), [(0.066, 0.44, "rod"), (0.066, 0.85, "rod")], 14)
 
 
 def round_part(b, at):
@@ -92,6 +96,10 @@ def round_part(b, at):
     b.lathe(at, [(0.200, 0.405, "cap"), (0.205, 0.575, "cap"), (0.165, 0.638, "cap"), (0.0, 0.652, "cap")], 12)
     for i in range(8):
         b.ridge(at, 45 * i, 0.075, [(0.345, 0.27), (0.322, 0.450), (0.19, 0.485)], [(0.25, 0.27), (0.25, 0.40), (0.19, 0.42)], "rib")
+
+
+BRIDGES = {"bridge left": LEFT, "bridge front": FRONT, "bridge right": RIGHT}
+TUBE_RINGS = (0.44, 0.56, 0.68)  # on the tube to the chimney, distance from the middle of the hub
 
 
 def middle(b):
@@ -104,18 +112,21 @@ def middle(b):
     b.box((0, 0, 0.095), (0.66, 0.66, 0.11), "hub", taper=0.03)
     b.box((0, 0, 0.180), (0.50, 0.50, 0.08), "hub", taper=0.06)
     # Bridges from the hub: three equal ones to the slots, a thicker one that rises to the chimney. They end inside the walls.
-    for at in (LEFT, FRONT, RIGHT):
+    # Their ends are closed: during the buildup they show before the walls come.
+    for name, at in BRIDGES.items():
+        b.bone = name
         d = math.hypot(*at)
         x, y = at[0] / d, at[1] / d
         reach = d - 0.68
-        b.tube([(x * 0.22, y * 0.22, 0.155), (x * reach, y * reach, 0.155)], 0.088, 8, "pipe")
+        b.tube([(x * 0.22, y * 0.22, 0.155), (x * reach, y * reach, 0.155)], 0.088, 8, "pipe", cap=True)
         for a in (0.52, 0.64):
             b.tube([(x * a, y * a, 0.155), (x * (a + 0.065), y * (a + 0.065), 0.155)], 0.117, 8, "pipe", cap=True)
+    b.bone = "tube"
     q = math.sqrt(0.5)
-    way = [(0.15, 0.200), (0.44, 0.210), (0.64, 0.262), (0.86, 0.345)]
-    b.tube([(-q * d, q * d, z) for d, z in way], 0.142, 10, "main", cap=True)
-    for d, z in ((0.45, 0.213), (0.565, 0.243), (0.68, 0.277)):
-        b.tube([(-q * d, q * d, z), (-q * (d + 0.055), q * (d + 0.055), z + 0.018)], 0.168, 10, "main", cap=True)
+    way = [(0.18, 0.115), (0.42, 0.190), (1.0, 0.205)]
+    b.tube([(-q * d, q * d, z) for d, z in way], 0.100, 10, "main", cap=True)
+    for d in TUBE_RINGS:
+        b.tube([(-q * d, q * d, 0.194), (-q * (d + 0.05), q * (d + 0.05), 0.194)], 0.135, 10, "main", cap=True)
     b.bone = "dome"
     b.lathe((0.01, -0.01, 0.205), [(0.165, 0.0, "dome"), (0.158, 0.05, "dome"), (0.100, 0.095, "dome"), (0.0, 0.11, "dome")], 12)
 
@@ -133,11 +144,10 @@ def annexes(b):
     b.box((-1.15, 0.24, 0.17), (0.50, 0.50, 0.34), "cabinet", taper=0.015)
     b.box((-1.15, 0.24, 0.345), (0.55, 0.55, 0.07), "roof", taper=0.02, floor=True)
     b.bone = "feed"
-    for (x, y), z, (ex, ey) in (((-1.78, 0.42), 0.87, (-1.44, 0.74)), ((-1.60, 0.30), 0.585, (-1.36, 0.66))):
-        d = math.hypot(ex - x, ey - y)
-        ux, uy = (ex - x) / d, (ey - y) / d
-        b.tube([(x, y, 0.0), (x, y, z - 0.09), (x + ux * 0.07, y + uy * 0.07, z), (ex, ey, z)], 0.050, 6, "feed")
-        b.lathe((x, y, 0.0), [(0.095, 0.0, "feed"), (0.095, 0.05, "feed"), (0.05, 0.07, "feed")], 6)
+    for (x, y), z, end in (((-1.78, 0.42), 0.870, (-1.44, 0.74)), ((-1.60, 0.30), 0.585, (-1.36, 0.66))):
+        b.tube([(x, y, 0.0), (x, y, z - 0.04)], 0.030, 6, "feed")
+        b.lathe((x, y, z), [(0.0, -0.06, "feed"), (0.057, -0.03, "feed"), (0.057, 0.03, "feed"), (0.0, 0.06, "feed")], 8)
+        b.tube([(x, y, z), (*end, z)], 0.027, 6, "feed")
 
 
 DOWN = 0.40  # the free floors and the sheets are built this much too low, or the bake draws the edges of their neighbours on them
@@ -187,7 +197,7 @@ def inside(b):
         if name == "right":  # it stands upright for a while
             b.lathe((*at, 0), [(0.0, 0.050, "floor"), (DISC, 0.050, "floor")], 24)
     b.bone = "collar"
-    b.lathe((*TOWER, 0), [(0.530, COLLAR_TOP, "inner"), (0.530, 0.30, "inner")], 24)
+    b.lathe((*TOWER, 0), [(0.553, COLLAR_TOP - 0.006, "inner"), (0.540, COLLAR_TOP + 0.003, "inner"), (0.530, COLLAR_TOP - 0.004, "inner"), (0.530, 0.30, "inner")], 24)
     for b.bone, piece in sheets():
         b.face([b.bm.verts.new((x, y, 0.055 - DOWN)) for x, y in piece], "floor")
 
@@ -237,10 +247,10 @@ def broken_cone(b):
 
     def stays(points):
         x, y, z = (sum(p[k] for p in points) / 3 for k in range(3))
-        a = math.degrees(math.atan2(y - TOWER[1], x - TOWER[0]))
+        a, r = math.degrees(math.atan2(y - TOWER[1], x - TOWER[0])), cone_radius(z)
         if z > np.interp(a, edge_a, edge_z):
             return False
-        side = math.radians((a - WOUND[0] + 180) % 360 - 180) * cone_radius(z)
+        side = math.radians((a - WOUND[0] + 180) % 360 - 180) * r
         return math.hypot(side, z - WOUND[1]) > WOUND[2]
 
     kept = []
@@ -438,7 +448,9 @@ HINGE = (-0.55, 1.05, 0.10)
 
 def _piece(bone, part, c):
     """Bone of a face during the buildup: the cone in five sections, the walls of the free slots in eight."""
-    if bone == "cone":
+    if bone == "cone":  # the inner side of the mouth stays in one piece: sections of different width would leave a gap in it
+        if part == "flue":
+            return f"cone {len(SEAMS)}"
         return f"cone {sum(c.z > s for s in SEAMS)}"
     if bone in ("wall left", "wall front"):
         at = LEFT if bone == "wall left" else FRONT
@@ -447,7 +459,7 @@ def _piece(bone, part, c):
 
 
 SHEETS = {bone for bone, _ in sheets()}
-_CUTS = [(lambda bone, part, c: bone == "cone", (0, 0, z), (0, 0, 1)) for z in SEAMS]
+_CUTS = [(lambda bone, part, c: bone == "cone" and part != "flue", (0, 0, z), (0, 0, 1)) for z in SEAMS]
 SOURCES = [(NAME, "", np.eye(4), _CUTS, _piece), (NAME, "turbine", move(*RIGHT, SEAT), [], lambda bone, part, c: "cap"), (NAME, "inside", np.eye(4), [], _piece)]
 
 
@@ -463,21 +475,29 @@ def unfold(f):
     out["sheet"] = sheet if f < 10.8 else GONE
     out["foot"] = grow(*(2 * (mix(0.35, 1, ramp(f, 1, 2.6)),)), mix(0.03, 1, s(1.2, 6.5)), (*TOWER, 0))
     out["arm"] = move(0, 0, -2.75 * (1 - s(1.0, 5.4))) @ turn("Y", -96 * (1 - s(5.2, 10)), HINGE)
-    up("collar", 0.95, 4.5, 8.4)
-    up("bracket", 0.95, 7.6, 10.2)
+    up("collar", 1.00, 4.5, 8.4)
+    up("bracket", 0.95, 7.6, 9.2)  # out of the slope of the foot, a little closer to the collar, then outwards
+    k = mix(0.85, 1, s(8.4, 9.4))
+    out["bracket"] = out["bracket"] @ grow(k, k, 1, (*TOWER, 0))
     up("cabinet", 0.45, 5.5, 8.4)
     up("feed", 0.95, 8.4, 11.2)
-    up("hub", 0.40, 8.0, 10.8)
+    up("hub", 0.40, 8.0, 9.8)
+    # The tube slides out of the foot along its own axis, the bridges grow out of the hub: nothing breaks through the plaza.
+    k = 0.66 * math.sqrt(0.5) * (1 - s(8.4, 10.4))
+    out["tube"] = GONE if f < 8.4 else move(-k, k, 0)
+    for name, at in BRIDGES.items():
+        k = ramp(f, 9.3, 10.8, "smooth")
+        out[name] = grow(k, k, k, (*(0.25 * c / math.hypot(*at) for c in at), 0.155)) if k > 0 else GONE
     up("dome", 0.30, 17.4, 19.4)
     up("cap", 1.10, 11.0, 16.0)
-    # Every section of the chimney waits in the collar and comes up behind the one above it.
+    # Every section of the chimney waits hidden in the collar and comes up behind the one above it.
     tops = [*SEAMS, 2.60]
     left = (tops[-1] - COLLAR_TOP - 0.02) * (1 - s(11.4, 17.6))
     for i, top in enumerate(tops):
         height = top - COLLAR_TOP - 0.02
         down = min(left, height)
         size = 1 - 0.2 * down / height
-        out[f"cone {i}"] = GONE if f < 11.0 else move(0, 0, -down) @ grow(size, size, 1, (*TOWER, 0))
+        out[f"cone {i}"] = GONE if f < 11.0 or left > height + 0.11 else move(0, 0, -down) @ grow(size, size, 1, (*TOWER, 0))
     for name, at, later in (("left", LEFT, 0.0), ("front", FRONT, 0.7)):
         k = ramp(f, 3.0 + later, 4.4 + later)
         out[f"pad {name}"] = move(0, 0, DOWN) @ grow(k, k, 1, (*at, 0)) if k > 0 else GONE
@@ -595,18 +615,27 @@ def paint_round(t, ang, rad, near):
     m.smudge(t, s, "mud", 0.45 * step(0.485, 0.53, r + 0.06 * (noise(t.p[s], 8, 3, 219) - 0.5)) + 0.45 * step(0.17, 0.10, hole) * step(0.44, 0.60, noise(t.p[s], 5, 3, 220)))
     m.retint(t, s, strong=0.35)
     pit = step(0.062, 0.057, hole)
-    t.col[s], t.metal[s] = m.mix(t.col[s], m.P["gap"], pit), t.metal[s] * (1 - pit)
+    t.col[s], t.metal[s] = m.mix(t.col[s], 0.1 * m.P["gap"], pit), t.metal[s] * (1 - pit)
     t.rough[s] = np.maximum(t.rough[s], pit)
+    t.ao[s] *= 1 - 0.95 * pit  # no light of the sky in them
     t.h[s] -= 0.02 * pit
 
-    # Collar: the owner's plates, a door on the left and louvres on the right between the clamps.
+    # Collar: a plain drum in the owner's paint, on it a door on the left and louvres on the right between the coils.
     s = t["collar"]
     u, v = np.radians(angle(ang[s], -45)) * COLLAR, z[s]
-    m.coat(t, s, "team", -6)
-    m.plates(t, s, u, v, [(-9, -0.78, -9, 9, "team", 6), (-0.78, -0.10, -9, 9, "team", 14), (-0.10, 0.24, -9, 0.70, "team", 8), (-0.10, 0.24, 0.70, 9, "team", 14), (0.24, 9, -9, 9, "team", 8)], "slab")
-    m.hatch(t, s, u, v, (-0.53, -0.34, 0.44, 0.84), -5, 0.03, "vehicle")
-    m.hole(t, s, u, v, (-0.385, -0.360, 0.60, 0.68), frame=0, deep=0.01)
-    m.vent(t, s, u, v, (0.34, 0.52, 0.50, 0.84), 0.045, 0.04)
+    m.coat(t, s, "team", -20)
+    m.plates(t, s, u, v, [(-9, -0.30, -9, 9, "team", -21), (-0.30, 0.42, -9, 9, "team", -17), (0.42, 9, -9, 9, "team", -23)], "slab")
+    s = t["door"]
+    m.coat(t, s, "team", -10)
+    for (azimuth, wide), leaf in zip(DOORS, (True, False)):
+        one = s & (np.abs(angle(ang, azimuth)) < 20)
+        u, v = np.radians(angle(ang[one], azimuth)) * 0.585, z[one] - DOOR[0]
+        w, h = wide / 2 - 0.028, DOOR[1] / 2 - 0.035
+        if leaf:
+            m.hatch(t, one, u, v, (-w, w, -h, h), 3, 0.012, "vehicle")
+            m.hole(t, one, u, v, (0.010, 0.028, -0.030, 0.010), frame=0, deep=0.008)
+        else:
+            m.vent(t, one, u, v, (-w, w, -h, h), 0.026, 0.026)
 
 
 def paint_edge(t, s):
@@ -629,6 +658,30 @@ def paint_ground(t, s):
     m.smudge(t, s, "stain", 0.40 * step(0.52, 0.68, noise(t.p[s], 2.6, 4, 231)))
 
 
+def untouched(t, sel, w):
+    """Takes away what the bake drew where another part goes in: shade, creases, worn edges and the rounding of the normal map."""
+    from paint_lib import mix
+
+    t.ao[sel] = mix(t.ao[sel], np.float32(1), w)
+    t.bend[sel] *= 1 - w
+    t.edge[sel] *= 1 - w
+    texels = t.tan[t.on]
+    texels[sel] = mix(texels[sel], np.array((0, 0, 1), np.float32), w)
+    t.tan[t.on] = texels
+
+
+def tube_radius(p):
+    """Distance from the axis of the tube to the chimney."""
+    return np.hypot((p[:, 0] + p[:, 1]) * math.sqrt(0.5), p[:, 2] - 0.194)
+
+
+def slits(t, sel, u, v, rect):
+    """Row of upright slits: a vent on its side."""
+    import materials as m
+
+    m.vent(t, sel, v, u, (rect[2], rect[3], rect[0], rect[1]), 0.036, 0.044)
+
+
 def paint_low(t):
     """Plaza, hub with its bridges, passage, switch room and the feed pipes."""
     import materials as m
@@ -648,50 +701,46 @@ def paint_low(t):
     paint_edge(t, s)
 
     s = t["hub"]
-    m.coat(t, s, "gdi_brown", 6)
+    m.coat(t, s, "gdi_brown", 8)
     top = s & (z > 0.215)
     m.hatch(t, top, x[top], y[top], (-0.20, 0.20, -0.20, 0.20), 5, 0.04, "vehicle")
     m.coat(t, t["dome"], "team", 20)
-    along = np.abs(t.p[:, :2]).max(1)
     m.coat(t, t["pipe"], "gdi_brown", 6)
     ring = t["pipe"] & (np.min([np.abs(np.hypot(x, y) - a - 0.0325) for a in (0.52, 0.64)], axis=0) < 0.034)
     m.coat(t, ring, "gdi_main", 4, 1)
     m.smudge(t, t["pipe"], "rust", 0.50 * step(0.54, 0.68, noise(t.p[t["pipe"]], 6, 4, 232)))
-    m.coat(t, t["main"], "machinery", 6)
-    m.smudge(t, t["main"], "rust", 0.40 * step(0.55, 0.70, noise(t.p[t["main"]], 5, 4, 233)))
-    m.darken(t, t["hub"] & (along > 0.25), 4)
+    m.coat(t, t["main feed"], "gdi_brown", 8)
+    m.coat(t, t["main"] & (tube_radius(t.p) > 0.112), "gdi_main", -2, 1)
+    m.smudge(t, t["main feed"], "rust", 0.30 * step(0.54, 0.68, noise(t.p[t["main feed"]], 6, 4, 233)))
 
     s = t["passage"]
     m.concrete(t, s, z[s] * 1.6)
-    m.darken(t, s, 14)
-    m.smudge(t, s, "gdi_olive", 0.55 * step(0.48, 0.64, noise(t.p[s] * np.array((1, 1, 0.3), np.float32), 4, 4, 234)))
-    s = t["roof"]
-    m.coat(t, s, "machinery", 6)
-    top = s & (t.n[:, 2] > 0.8)
-    hall = top & (y > 0.9)
-    hut = top & (y < 0.9)
-    m.hatch(t, hut, x[hut], y[hut], (-1.33, -1.10, 0.10, 0.38), 5, 0.03, "vehicle")
-    for one, along in ((hall, x), (hut, y)):  # ribs, across each roof
-        wave = 0.5 + 0.5 * np.cos(along[one] / 0.095 * math.tau)
-        k = m.box(x[hut], y[hut], -1.36, -1.07, 0.07, 0.41) < 0 if one is hut else 1.0  # not on the hatch
-        m.darken(t, one, k * (10 * (1 - wave) - 5))
-        t.h[one] += k * 0.012 * wave
-    m.smudge(t, top, "gdi_brown", 0.45 * step(0.52, 0.68, noise(t.p[top], 3.6, 4, 235)))
+    m.darken(t, s, 27)
+    m.retint(t, s, strong=0.75)
+    m.smudge(t, s, "gdi_olive", 0.35 * step(0.48, 0.64, noise(t.p[s] * np.array((1, 1, 0.3), np.float32), 4, 4, 234)))
+    # Plain dark steel: ribs with narrow grooves across the whole roofs, upright slits in both sides of the switch room.
+    s = t["roof cabinet"]
+    m.coat(t, s, "machinery", 5)
+    top = t["roof"] & (t.n[:, 2] > 0.8)
+    inner = np.where(y[top] > 0.9, np.minimum(y[top] - 1.06, 1.56 - y[top]), m.box(x[top], y[top], -1.395, -0.905, -0.005, 0.485))
+    groove = step(0.018, 0.012, np.abs((x[top] / 0.078) % 1 - 0.5) * 0.078) * step(0.0, 0.006, inner)
+    m.darken(t, top, 17 * groove)
+    t.h[top] -= 0.012 * groove
     s = t["cabinet"]
-    m.coat(t, s, "machinery", 7)
+    m.darken(t, s & (t.n[:, 0] > 0.7), -32)
     front = s & (t.n[:, 1] < -0.7)
-    m.vent(t, front, x[front], z[front], (-1.30, -1.00, 0.10, 0.24), 0.035, 0.03)
+    slits(t, front, x[front], z[front], (-1.35, -0.95, 0.09, 0.25))
     side = s & (t.n[:, 0] > 0.7)
-    m.hatch(t, side, y[side], z[side], (0.10, 0.34, 0.05, 0.27), 6, 0.02, "vehicle")
+    slits(t, side, y[side], z[side], (0.04, 0.40, 0.09, 0.25))
 
-    m.coat(t, t["bracket"], "team", -11)
-    m.coat(t, t["feed"], "team", -8)
-    s = t["rod"]
-    m.coat(t, s, "steel_dark", -8)
-    t.metal[s] = 0  # glazed ceramic
-    rib = step(0.10, 0.16, np.abs(((z[s] - 0.52) / 0.075) % 1 - 0.5))
-    m.darken(t, s, 13 * rib)
-    t.h[s] += 0.008 * (1 - rib)
+    m.coat(t, t["bracket"], "team", -8)
+    s = t["rod"]  # windings of a coil: bright steel wire between dark gaps
+    m.coat(t, s, "steel_dark", -9)
+    m.retint(t, s, to=(285, 4.5))  # takes the yellow of the light away: neutral in the game
+    wire = step(0.46, 0.68, 0.5 + 0.5 * np.cos((z[s] - 0.71) / 0.072 * math.tau))
+    t.col[s] = m.mix(t.col[s], 0.7 * m.P["gap"], 1 - wire)
+    t.metal[s], t.rough[s] = 0, m.mix(t.rough[s], np.float32(0.9), 1 - wire)
+    t.h[s] += 0.012 * wire
 
 
 def paint_turbine(t, p):
@@ -756,25 +805,50 @@ def paint(t, variant):
     near = np.array([[LEFT, TOWER], [FRONT, RIGHT]], np.float32)[(x > 0).astype(int), (y > 0).astype(int)]
     ang, rad, _ = around(t.p, near[:, 0], near[:, 1])
     t.ao[t["plaza"] & ((rad < 0.75) | (np.abs(t.p[:, :2]).max(1) < 0.30))] = 1  # open ground until the parts on it have come
-    s = t["collar bracket rod"]  # the original has a bright ring here: half the baked shadow
+    s = t["base"] & (x < -0.4) & (y > 0.4)  # nor does the foot show where tube, passage and switch room will stand before they have come
+    hall, hut = m.box(x[s], y[s], -0.62, 0.42, 1.06, 1.55), m.box(x[s], y[s], -1.40, -0.90, -0.01, 0.49)
+    untouched(t, s, np.maximum(step(0.28, 0.19, tube_radius(t.p[s])) * (y[s] < 1.05), step(-0.08, -0.02, np.maximum(hall, hut))))
+    s = t["collar door bracket rod main feed"]  # the original has a bright ring here: half the baked shadow
+    t.ao[s] = 0.5 + 0.5 * t.ao[s]
+    s = t["collar"]  # and no dark squares on the drum where the brackets will sit
+    along = np.radians((ang[s] + 22.5 + 22.5) % 45 - 22.5) * COLLAR
+    root = np.minimum(*(np.hypot(along, t.p[s, 2] - z) for z in (0.840, 0.455)))
+    untouched(t, s, step(0.15, 0.09, root))
+    untouched(t, t["bracket"], step(0.68, 0.62, rad[t["bracket"]]))
+    clean = np.ones(len(x), bool)  # the edges of the brackets are near there too: no chips from them on the drum
+    clean[s] = root > 0.13
+    s = t["hub"]  # nor on the hub where dome and bridges will sit, nor on the end of the tube that comes out of the foot
+    untouched(t, s, np.maximum(0.7, step(0.24, 0.19, np.hypot(x[s], y[s]))))
+    s = t["main"]
+    untouched(t, s, 0.8 * step(0.47, 0.42, np.hypot(x[s], y[s])))
+    s = t["passage"]
     t.ao[s] = 0.5 + 0.5 * t.ao[s]
     paint_round(t, ang, rad, near)
     paint_low(t)
     paint_cone(t, ang, rad)
-    team, gdi = t["collar bracket rim dome feed"], t["cone hub pipe"]
-    m.flakes(t, team, k=0.55)
-    m.flakes(t, gdi)
+    team, gdi = t["collar door bracket rim dome"], t["cone hub pipe feed"]
+    m.flakes(t, team & clean & ~t["door bracket"], k=0.55)
+    m.flakes(t, gdi & ~t["hub pipe"])
     m.weathered(t, team)
-    m.rubbed(t, t["roof cabinet main"])
-    m.chips(t, team | gdi, size=0.7)
-    m.foot(t, t["cabinet passage feed"], 0.0, 0.30)
-    m.grime(t, t["cone rim hub pipe cabinet passage roof feed plaza"])
-    m.grime(t, t["collar bracket"], 0.34)
-    m.contact(t, ~t["collar bracket rod"])
-    m.contact(t, t["collar bracket rod"], 0.2)
-    m.finish(t, ~t["plaza base floor torn pit lid"])
-    m.darken(t, t["bracket"], -8)
+    m.rubbed(t, t["roof cabinet"])
+    m.chips(t, (team | gdi) & clean & ~t["bracket hub pipe"], size=0.7)
+    m.chips(t, t["bracket hub pipe"], size=0.35)
+    m.foot(t, t["passage feed"], 0.0, 0.30)
+    m.foot(t, t["cabinet"], 0.0, 0.12)
+    m.grime(t, t["cone rim plaza"])
+    m.grime(t, t["collar door bracket main feed hub pipe passage"], 0.34)
+    m.contact(t, ~t["collar door bracket rod main feed hub pipe passage roof cabinet"])
+    m.contact(t, t["collar door bracket main feed hub pipe passage roof cabinet"], 0.2)
+    m.finish(t, ~t["plaza base floor torn pit lid rod main hub pipe passage roof cabinet"])
+    m.finish(t, t["main"], 0.4)
+    m.darken(t, t["hub"], 27)  # one brown block without ink in its corners
+    m.darken(t, t["pipe"], 14)
+    m.retint(t, t["hub pipe"], strong=1.6)
+    m.retint(t, t["roof cabinet"], to=(270, 2.0))
+    m.darken(t, t["bracket door"], -8)
     m.darken(t, t["collar"], -6)
+    m.darken(t, t["main feed"], 5)
+    m.retint(t, t["main feed"], 4, 0.8)
     m.finish(t, t["lid"], 0.4)
     t.metal[t["lid"]], t.rough[t["lid"]] = 0, np.maximum(t.rough[t["lid"]], 0.42)  # old zinc sheet, like the roof of the yard
     paint_lamps(t, ang, variant == "damaged")
@@ -823,7 +897,7 @@ def paint_damage(t, ang):
     m.coat(t, t["pit"], "gap")
     m.coat(t, t["shard"], "machinery", 6)
     m.smudge(t, t["shard"], "rust", 0.5 * step(0.50, 0.64, noise(t.p[t["shard"]], 7, 4, 251)))
-    whole = t["cone mouth collar bracket base rim lid"]
+    whole = t["cone mouth collar door bracket base rim lid"]
     d = np.minimum(cKDTree(t.p[s][::5]).query(t.p[whole], distance_upper_bound=0.8, workers=8)[0], 9)
     keep = np.flatnonzero(whole)
     stone, rims = t["base"][whole], t["rim"][whole]
@@ -833,8 +907,7 @@ def paint_damage(t, ang):
     t.col[keep[rims]] = m.mix(before[rims], m.P["soot"], 0.12 * step(0.05, 0.0, d[rims]))  # it still shows whose it is
     t.team[keep[rims]] = team[rims]
 
-    z = t.p[:, 2]
-    s = t["cone"]
+    z, s = t.p[:, 2], t["cone"]
     m.darken(t, s & (z < 1.45), -9)
     unrolled = lambda a, c: (math.radians((a + 45 + 180) % 360 - 180) * 0.5, c)  # noqa: E731
     u = np.radians((ang[s] + 45 + 180) % 360 - 180) * 0.5
