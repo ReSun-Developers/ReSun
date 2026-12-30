@@ -166,6 +166,7 @@ are 45°-rotated rectangles, i.e. diamonds.
 | tree | `ResourceTree` spawner entity that creates crystals within `radius_cells` up to `node_count`. | [resource-tree](openspec/specs/resource-tree/spec.md) |
 | bale | Atomic raw-resource quantity carried/stored/spread (not credits; value applied at refinery). | [resource-harvesting](openspec/specs/resource-harvesting/spec.md) |
 | resource category | Group id aggregating resource types (e.g. "tiberium"); basis for storage capacity and HUD totals. | [resource-storage](openspec/specs/resource-storage/spec.md) |
+| weed | The resource category of veins, collected by the Nod weed eater and stored through the Tiberium Waste Facility. No money and not in the HUD; in the original it charges the chemical missile. | [resource-harvesting](openspec/specs/resource-harvesting/spec.md) |
 | resource type | Specific variant with `value`, `grow_rate`, color etc.; `ResourceType.parent_type` is a deprecated alias of `category`. | [resource-loadability](openspec/specs/resource-loadability/spec.md) · ResourceType.gd |
 | deposited credits | Stored-resource balance subject to per-category storage capacity; what HUD displays (if `display_in_hud`). | [resource-storage](openspec/specs/resource-storage/spec.md) |
 | free credits | Starting credits, sell refunds, crate bonuses, debug money — outside storage caps, excluded from the storage bar. | [player-data](openspec/specs/player-data/spec.md) · PlayerData.gd |

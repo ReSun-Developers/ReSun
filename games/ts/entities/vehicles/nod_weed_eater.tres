@@ -25,8 +25,9 @@ threat_posed = 0
 buildable = true
 prerequisite = PackedStringArray("NOD_WAR_FACTORY")
 harvester = true
-harvestable_categories = PackedStringArray("tiberium")
+harvestable_categories = PackedStringArray("weed")
 dock = "NOD_TIBERIUM_WASTE_FACILITY"
+storage = 7
 weight = 2.0
 
 buildable_queue = "VehicleType"

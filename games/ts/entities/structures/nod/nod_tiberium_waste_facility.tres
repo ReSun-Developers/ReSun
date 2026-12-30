@@ -24,3 +24,11 @@ capturable = false
 crewed = false
 explodes = false
 toggle_power = false
+dock_position = Vector3(4, 0, 2)
+dock_rotation = -90.0
+dock_unload = true
+accepted_resource_categories = PackedStringArray("weed")
+storage_capacity = {
+"weed": 560
+}
+bib_cells = Array[Vector2i]([Vector2i(2, 0), Vector2i(2, 1), Vector2i(2, 2)])
