@@ -4,14 +4,16 @@ extends Node
 
 
 ## Loads paths that begin with PREFIX, as slowly as a busy disk: one after the other,
-## each in `load_msec`. Those named "held" wait for `release`.
+## each in `load_msec`. Those named "held" hang until `held_until` (in ticks). That is a
+## time and not a signal, so that a helper that never gives up fails its test instead of
+## hanging the whole run.
 class SlowLoader:
     extends ResourceFormatLoader
 
     const PREFIX := "user://batch_slow_"
 
     var load_msec: int = 0
-    var release := Semaphore.new()
+    var held_until: int = 0
     var _disk := Mutex.new()
 
     func _recognize_path(path: String, _type: StringName) -> bool:
@@ -27,8 +29,8 @@ class SlowLoader:
         return "PackedScene"
 
     func _load(path: String, _original: String, _sub_threads: bool, _cache_mode: int) -> Variant:
-        if path.contains("held"):
-            release.wait()
+        while path.contains("held") and Time.get_ticks_msec() < held_until:
+            OS.delay_msec(1)
         _disk.lock()
         OS.delay_msec(load_msec)
         _disk.unlock()
@@ -209,10 +211,22 @@ func _slow_paths(names: Array) -> Array[String]:
     return paths
 
 
-func _forget(paths: Array[String]) -> void:
+## Removes `slow` and everything about `paths`, also after a failure: a thread must not
+## run a loader that is gone, and the engine keeps each request until it is fetched.
+func _stop_slow_loads(slow: SlowLoader, paths: Array[String]) -> void:
+    slow.load_msec = 0
+    slow.held_until = 0
     for path in paths:
+        BatchLoader._queue.erase(path)
+        BatchLoader._in_flight.erase(path)
+        while (
+            ResourceLoader.load_threaded_get_status(path)
+            != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE
+        ):
+            ResourceLoader.load_threaded_get(path)
         BatchLoader._cache.erase(path)
         DirAccess.remove_absolute(path)
+    ResourceLoader.remove_resource_format_loader(slow)
 
 
 # A slow disk is no fault: loads that keep finishing are waited for, however long all
@@ -227,12 +241,11 @@ func test_slow_loads_that_keep_finishing_are_waited_for():
     BatchLoader.preload_batch(paths)
     var stuck := TestHelper.drive_model_loads(1000)
     var took := Time.get_ticks_msec() - start
-    ResourceLoader.remove_resource_format_loader(slow)
     TestHelper.assert_true(took > 1000, "setup: together they take longer than one may")
     TestHelper.assert_eq(stuck, [] as Array[String], "none of them counts as stuck")
     for path in paths:
         TestHelper.assert_true(BatchLoader.is_loaded(path), "%s is loaded" % path.get_file())
-    _forget(paths)
+    _stop_slow_loads(slow, paths)
 
 
 func test_a_stuck_load_is_not_left_for_the_next_test():
@@ -241,18 +254,17 @@ func test_a_stuck_load_is_not_left_for_the_next_test():
     ResourceLoader.add_resource_format_loader(slow, true)
     var held := _slow_paths(range(BatchLoader.BATCH_SIZE).map(func(i: int): return "held%d" % i))
     var waiting := _slow_paths(["waiting"])
+    slow.held_until = Time.get_ticks_msec() + 10000
     BatchLoader.preload_batch(held + waiting)
     TestHelper.assert_eq(TestHelper.drive_model_loads(200), held, "the loads that hang are named")
     for path in held + waiting:
         TestHelper.assert_true(not BatchLoader.is_pending(path), "%s is dropped" % path.get_file())
 
-    for path in held:
-        slow.release.post()
+    slow.held_until = 0
     BatchLoader.preload_batch(held + waiting)
     TestHelper.assert_eq(
         TestHelper.drive_model_loads(5000), [] as Array[String], "they can be requested again"
     )
     for path in held + waiting:
         TestHelper.assert_true(BatchLoader.is_loaded(path), "%s is loaded" % path.get_file())
-    ResourceLoader.remove_resource_format_loader(slow)
-    _forget(held + waiting)
+    _stop_slow_loads(slow, held + waiting)
