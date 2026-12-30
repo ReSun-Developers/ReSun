@@ -2,6 +2,8 @@ class_name DockUnloadComponent extends Node
 
 ## Fallback bales per real second when no rules are active.
 const DEFAULT_UNLOAD_RATE: float = 2.0
+## A load leaves in many small steps whose sum ends just below the whole number.
+const ROUNDING: float = 0.001
 
 ## Bales drained per real second. Negative = use the active rules'
 ## `refinery_unload_rate`; 0 = unload disabled (host evicts the docker).
@@ -10,7 +12,8 @@ const DEFAULT_UNLOAD_RATE: float = 2.0
 @export var accepted_resource_categories: PackedStringArray = PackedStringArray()
 
 var _economy_manager: Node = null
-var _credit_accumulator: float = 0.0
+## Value not yet booked, per resource category: less than one credit each.
+var _unbooked: Dictionary[String, float] = {}
 var _transfer: ContainerTransfer = ContainerTransfer.new(self)
 
 
@@ -101,7 +104,8 @@ func _process(delta: float) -> void:
             if rules:
                 rt = rules.get_resource_type(type_id)
             var value := rt.value if rt else 1.0
-            _credit_accumulator += to_remove * value
+            var category := rt.category if rt else ""
+            _unbooked[category] = _unbooked.get(category, 0.0) + to_remove * value
             transport.remove_cargo(type_id, to_remove)
             bales_to_unload -= to_remove
             removed += to_remove
@@ -113,18 +117,37 @@ func _process(delta: float) -> void:
     if removed > 0.0:
         dock.reset_stale_timer()
 
-    var credits_to_add := int(_credit_accumulator)
-    _credit_accumulator -= float(credits_to_add)
-    if credits_to_add > 0 and _economy_manager:
-        # Credits belong to the refinery, never to the docker.
-        var owner_id := DockHostComponent.resolve_owner_id(get_parent())
-        if owner_id >= 0:
-            _economy_manager.add(owner_id, credits_to_add, "harvest")
+    _book_value()
 
     if transport.get_cargo_total() <= 0.0:
         dock.leave_dock(docker_node)
     elif removed > 0.0:
         _transfer.advance(entity, delta, transport.get_cargo_total() / get_effective_unload_rate())
+
+
+## Adds the whole credits of each category to the owner's storage of that category. A type
+## without a category counts as the primary one.
+func _book_value() -> void:
+    for category in _unbooked:
+        var amount := floori(_unbooked[category] + ROUNDING)
+        if amount <= 0:
+            continue
+        _unbooked[category] -= float(amount)
+        # Credits belong to the refinery, never to the docker.
+        var owner_id := DockHostComponent.resolve_owner_id(get_parent())
+        if owner_id >= 0 and _economy_manager:
+            _economy_manager.add(owner_id, amount, "harvest", category)
+
+
+## False when a harvester that collects `categories` could never unload here. An empty list
+## stands for every category, on either side.
+func accepts_any_of(categories: PackedStringArray) -> bool:
+    if accepted_resource_categories.is_empty() or categories.is_empty():
+        return true
+    for category in categories:
+        if category in accepted_resource_categories:
+            return true
+    return false
 
 
 func _validate_cargo(transport: TransportComponent) -> bool:

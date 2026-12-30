@@ -7,7 +7,7 @@ Harvester behavior: seeking resource cells, filling cargo, and unloading at refi
 ## Requirements
 
 ### Requirement: HarvestComponent order targeter
-HarvestComponent SHALL implement `get_order_for_target()`. When target has ResourceComponent, it SHALL return an OrderResult with cursor HARVEST, priority 20, and execute callback that calls `set_target_node(target)`. When target has DockHostComponent AND the target's owner exactly matches the harvester's owner (both valid ids), it SHALL return cursor ENTER, priority 15, and execute callback that calls `set_target_refinery(target)`. When the target dock host is foreign-owned or either side has an unset owner id (`< 0` or missing `StatsComponent`), get_order_for_target() SHALL return null so downstream order generators can resolve the order. Harvesters do NOT have CombatComponent — the HARVEST/ENTER priority ordering is correct for harvester-only scenarios.
+HarvestComponent SHALL implement `get_order_for_target()`. When target has ResourceComponent and its category is among the harvestable categories, it SHALL return an OrderResult with cursor HARVEST, priority 20, and execute callback that calls `set_target_node(target)`. When target has DockHostComponent AND the target's owner exactly matches the harvester's owner (both valid ids), it SHALL return cursor ENTER, priority 15, and execute callback that calls `set_target_refinery(target)`. When the target dock host is foreign-owned or either side has an unset owner id (`< 0` or missing `StatsComponent`), get_order_for_target() SHALL return null so downstream order generators can resolve the order. A resource of another category SHALL yield null, and so SHALL a dock host whose `DockUnloadComponent` accepts none of the harvestable categories. The type of the building SHALL NOT matter, so a captured refinery can be ordered. An empty list on either side stands for every category. Harvesters do NOT have CombatComponent — the HARVEST/ENTER priority ordering is correct for harvester-only scenarios.
 
 #### Scenario: Harvesting tiberium
 - **WHEN** a harvester with cargo space available is selected and cursor is over a ResourceComponent entity
@@ -28,6 +28,18 @@ HarvestComponent SHALL implement `get_order_for_target()`. When target has Resou
 #### Scenario: No match
 - **WHEN** target has neither ResourceComponent nor DockHostComponent
 - **THEN** get_order_for_target() SHALL return null
+
+#### Scenario: Resource that the harvester does not collect
+- **WHEN** a weed eater is selected and the cursor is over tiberium, or a tiberium harvester and the cursor is over veins
+- **THEN** get_order_for_target() SHALL return null
+
+#### Scenario: Dock that does not take the load
+- **WHEN** a weed eater is ordered to an own refinery, or a tiberium harvester to an own Tiberium Waste Facility
+- **THEN** get_order_for_target() SHALL return null
+
+#### Scenario: Captured refinery
+- **WHEN** a GDI harvester is ordered to a Nod refinery of the same owner
+- **THEN** cursor SHALL be ENTER
 
 ### Requirement: HarvestComponent removes get_cursor_for_target
 HarvestComponent SHALL remove the existing `get_cursor_for_target()` method. Cursor behavior is now provided by `get_order_for_target()`.
@@ -68,7 +80,7 @@ A harvester whose cargo is full SHALL not remain idle at a tiberium field. When 
 - **THEN** it SHALL harvest normally and only route to a refinery once full or the field is depleted
 
 ### Requirement: Unload credits the refinery owner
-When `DockUnloadComponent` converts cargo into credits, it SHALL attribute the credits to the refinery building's owner (`StatsComponent.player_id` on the unload component's parent entity). The docker entity's owner SHALL NOT be consulted. When the refinery has no valid owner id (`< 0` or missing `StatsComponent`), no credits SHALL be granted.
+When `DockUnloadComponent` converts cargo into credits, it SHALL attribute the credits to the refinery building's owner (`StatsComponent.player_id` on the unload component's parent entity). The value of each resource SHALL go to the owner's storage of that resource's category; a type without a category counts as the primary one. The docker entity's owner SHALL NOT be consulted. When the refinery has no valid owner id (`< 0` or missing `StatsComponent`), no credits SHALL be granted.
 
 #### Scenario: Harvester unloads at own refinery
 - **WHEN** a player 1 harvester unloads cargo at a player 1 refinery
@@ -81,6 +93,14 @@ When `DockUnloadComponent` converts cargo into credits, it SHALL attribute the c
 #### Scenario: Ownerless refinery pays nothing
 - **WHEN** a docked docker unloads at a refinery without a valid owner id
 - **THEN** no credits SHALL be added for any player
+
+#### Scenario: Weeds are no credits
+- **WHEN** a weed eater unloads 7 bales of veins at 10 a bale
+- **THEN** the owner's `"weed"` storage SHALL rise by 70 and the balance in the HUD SHALL stay the same
+
+#### Scenario: Mixed load
+- **WHEN** a harvester unloads green tiberium and veins at a dock that accepts both
+- **THEN** each SHALL be added to its own category
 
 ### Requirement: Resource cell yield measured in bales
 A harvestable resource cell's amount SHALL be expressed in bales, not a normalized 0-1 health ratio. A ripe tiberium cell SHALL yield exactly 11 collectable bales: tiberium has 12 growth stages (0-11) and the depleted stage yields nothing. Harvesting drains bales continuously (discrete per-stage art is deferred). Per-cell bale capacity SHALL be data-driven per `ResourceType` via `bales_per_cell` (default `1.0` for backward compatibility; `11` for tiberium). `ResourceComponent.get_amount()` SHALL return remaining bales, `get_max_amount()` SHALL return the cell's bale capacity, and `collect(bales)` SHALL remove the requested bales (clamped to what remains) and return the bales actually removed. Health SHALL remain the backing store; bales and health SHALL convert through the cell's bale capacity.
@@ -175,3 +195,18 @@ A harvester on its way to a field SHALL keep going as long as it enters new cell
 #### Scenario: Held up by traffic
 - **WHEN** a vehicle blocks the only way for 7 seconds and then leaves
 - **THEN** the harvester goes on to the ordered field
+
+### Requirement: Weed eater harvests veins for the waste facility
+The Nod weed eater SHALL collect only the category `"weed"`, carry 7 bales, and unload at the Tiberium Waste Facility, which SHALL accept only `"weed"`. The dock SHALL be the middle cell of the eastern column of the 3x3 foundation; that column SHALL be a drivable pad (bib), and the truck SHALL face east there. A cell of the `VEINS` overlay SHALL hold one bale of the resource type `vein`. Veins SHALL NOT spread on their own, nor make a tiberium tree seed tiberium around them.
+
+#### Scenario: Whole round
+- **WHEN** an empty weed eater stands near tiberium, veins farther away and an own waste facility
+- **THEN** it collects 7 bales of veins, unloads them on the pad and goes back to the veins, and the tiberium stays untouched
+
+#### Scenario: Tiberium harvester
+- **WHEN** a tiberium harvester looks for a field and there are only veins
+- **THEN** it collects nothing
+
+#### Scenario: Veins next to a tiberium tree
+- **WHEN** the growth system processes veins next to a tiberium tree
+- **THEN** no new resource appears around them

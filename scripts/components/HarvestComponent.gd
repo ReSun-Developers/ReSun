@@ -382,16 +382,13 @@ func _change_state(new_state: int) -> void:
 func _find_nearest_resource(search_from: Vector3) -> Node3D:
     var nearest: Node3D = null
     var nearest_dist := INF
-    var rules := _get_global_rules()
 
     for entity in get_tree().get_nodes_in_group("resources"):
         var tib := entity.get_node_or_null("ResourceComponent") as ResourceComponent
         if not tib or tib.is_depleted():
             continue
-        if rules:
-            var category := rules.get_resource_category(tib.resource_type_id)
-            if not harvestable_types.is_empty() and category not in harvestable_types:
-                continue
+        if not _collects(tib):
+            continue
         if SpatialHash.instance:
             var ecell := CellUtil.world_to_cell(entity.global_position)
             if SpatialHash.instance.is_cell_blocked(ecell):
@@ -407,6 +404,14 @@ func _find_nearest_resource(search_from: Vector3) -> Node3D:
             nearest = entity
 
     return nearest
+
+
+## True when this harvester takes the type of `resource`.
+func _collects(resource: ResourceComponent) -> bool:
+    var rules := _get_global_rules()
+    if harvestable_types.is_empty() or rules == null:
+        return true
+    return rules.get_resource_category(resource.resource_type_id) in harvestable_types
 
 
 func _is_given_up(position: Vector3) -> bool:
@@ -452,7 +457,10 @@ func get_order_for_target(
     if not target:
         return null
     var queued: bool = modifiers.get(OrderResult.MOD_QUEUED, false)
-    if target.get_node_or_null("ResourceComponent"):
+    var resource := target.get_node_or_null("ResourceComponent") as ResourceComponent
+    if resource:
+        if not _collects(resource):
+            return null
         return OrderResult.new(
             CursorState.Type.HARVEST,
             20,
@@ -465,6 +473,10 @@ func get_order_for_target(
         target.get_node_or_null("DockHostComponent")
         and not target.get_node_or_null("DockRepairComponent")
     ):
+        # A dock that takes nothing this harvester collects is no place to go.
+        var unload := target.get_node_or_null("DockUnloadComponent") as DockUnloadComponent
+        if unload and not unload.accepts_any_of(harvestable_types):
+            return null
         # Only enter same-owner docks; foreign docks fall through to other generators.
         if DockHostComponent.owners_match(get_parent(), target):
             return OrderResult.new(
