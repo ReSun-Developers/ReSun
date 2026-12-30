@@ -16,8 +16,6 @@ Order of work:
 
 | Asset | Verdict | Values outside | What is wrong |
 |---|---|---|---|
-| `gdi_service_depot` | **New texture** | 4 | lilac floor (C 12, h 290, 10 m2) that exists nowhere else at this size, almost no plates; bands 1-4 px too weak |
-| `gdi_helipad` | Small fixes | 2 | deck greenish and flat, tower cream L 72 (lightest GDI paint of all) |
 | `gdi_kodiak` | Small fixes | 3 | barcode streaks on every side; "steel" is a brown non-metal (metallic 0, L 27) |
 | `gdi_radar` | Small fixes | 5 | shapes, plates and seams are right; colour too grey and dark (C 18, wanted 36): recolour from the palette, more contrast |
 | `gdi_firestorm_generator` | Fits | 3 | plates, seams and dirt together at medium strength; range 43 L is a little low |
@@ -46,11 +44,9 @@ Order of work:
 | `nod_missile_silo` | **New texture** | 6 | a pale concrete lid (L 43, 26-40 wanted) with almost no dark plating: does not read as Nod |
 | `nod_montauk` | **New texture** | 7 | seven of eight values outside; rust blotches, roughness 0.45 (others 0.65) |
 | `nod_pyramid` | **New texture** | 8 | largest dark surface of the map without plates or seams: contrast half of the target in every band; blotches of 1 m and more |
-| `nod_silo` | **New texture** | 5 | nearly black disc (L 22), bands a third under target, only the red arms read |
 | `nod_temple_of_nod` | **New texture** | 7 | long brown fibres read as bark, not metal; seven of eight values outside |
 | `nod_helipad` | Small fixes | 2 | three greys without a system; concrete L 63 beside black deck |
 | `nod_radar` | Small fixes | 4 | mound too light (L 54), lilac-grey, no red accent (C95 22) |
-| `nod_refinery` | Small fixes | 4 | cone flat and brownish; orange field too saturated; all bands under target |
 | `nod_stealth_generator` | Small fixes | 4 | glossy ball against camouflage-blotched skirt: two styles in one building; 256 texels/m |
 | `nod_tech_center` | Small fixes | 5 | beige-grey dome is concrete or steel, unclear; bands under target |
 

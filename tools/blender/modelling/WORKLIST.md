@@ -16,7 +16,6 @@ The War Factory is the measure for calm shapes. `gdi_radar`: the code builds an 
 | `gdi_drop_pod` | 17.0 % | 1.4 cm | 34 % of the triangles in pieces under 6 cm, bars 1.4 cm |
 | `gdi_dropship` | 0 % | 2.4 cm | Nose lamp hangs 6.7 cm in front of the hull; the rest is a model for GDI aircraft (no plates, 7.7 cm chamfers) |
 | `gdi_firestorm_wall` | 0 % | 12.0 cm | Fits the grid; the damaged piece has 117 cm2 of coplanar faces |
-| `gdi_helipad` | 2.4 % | 2.8 cm | 23 small plates and hatches (2 % of the picture) can be painted; hoses 3.6 cm |
 | `gdi_hunter_seeker` | 2.3 % | 1.4 cm | Struts 1.4 cm, tips 0.8 cm; twin of the Nod one although the factions should differ |
 | `gdi_kodiak` | 5.9 % | 2.6 cm | 46 plates, most of them hatches and windows for paint; 8 intake slats touch nothing (6.8 cm) |
 | `gdi_mcv` | 5.7 % | 2.0 cm | 0.74 m2 of hull, dark parts and team strips in one plane (x = +-0.6): flicker; 1,551 triangles leave room for real wheels or tracks |
@@ -24,7 +23,6 @@ The War Factory is the measure for calm shapes. `gdi_radar`: the code builds an 
 | `gdi_orca_bomber` | 6.7 % | 3.0 cm | 132 % of the recommendation; 23 plates and strips at the bomb doors can be painted |
 | `gdi_orca_transport` | 13.1 % | 2.0 cm | Guard bars 3 to 4 cm at the nose are the smallest structure of the aircraft; 18 plates; make bars 6 cm or fewer |
 | `gdi_radar` | - | - | The model in the game does not come from the code (1,852 against 3,325 triangles): save its source or write it back into assets/gdi_radar.py; masts 1.2 cm at the tip |
-| `gdi_service_depot` | 0.7 % | 3.6 cm | 68 % of the crane arm's triangles are bars of 2.6 to 4.5 cm: fewer bars of 6 cm; hood has 16 strips |
 | `nod_attack_buggy` | 4.3 % | 3.2 cm | Front wheels touch nothing (4.7 cm): add an axle; antenna tip 1.0 cm |
 | `nod_devils_tongue` | 0.8 % | 2.0 cm | 130 % of the recommendation, much of it in teeth and links; rods 2.0 cm |
 | `nod_harpy` | 6.6 % | 5.2 cm | Rotor 1.5 cm thick, skids 4.8 cm, 31 % of the triangles in pieces under 6 cm |
@@ -33,7 +31,6 @@ The War Factory is the measure for calm shapes. `gdi_radar`: the code builds an 
 | `nod_icbm` | 8.3 % | 4.2 cm | Tail lamps loose (4.8 cm); 0.07 m2 coplanar at the outrigger legs; clamps 4.2 cm |
 | `nod_missile_silo` | 5.5 % | 3.4 cm | 0.08 m2 coplanar between pad and pit; vent bars 3.4 cm; 12 % wider than the sprite because of the floor |
 | `nod_montauk` | 1.5 % | 5.3 cm | Head has no contact with the body (3 cm); 408 pieces, 284 of them fill less than 0.05 % of the picture each |
-| `nod_refinery` | 0.1 % | 3.0 cm | 20 lattice bars of 3.0 cm around the ring: painted band or 4 to 6 thick posts |
 | `nod_stealth_tank` | 23.0 % | 2.6 cm | 23 plates (23 %), lids on the four pods can be painted |
 | `nod_subterranean_apc` | 13.2 % | - | 20 scale plates (13 %): fewer, thicker scales (6 to 8 cm) or paint |
 | `nod_tech_center` | 2.6 % | 3.3 cm | Tower cap touches nothing (3.4 cm); 12 truss bars of 3.3 cm |
