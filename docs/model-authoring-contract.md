@@ -220,8 +220,9 @@ and out of its damaged model.
 In the yard's `ArtData`, add one `AnimClipData`: `role = PRODUCTION`, `model_path`, `clip_name` (such as
 `"produce"`) and `loop = false`. The crane is always visible, at rest on the first frame. It plays the clip once
 when its owner places a finished building from the sidebar. `speed_scale` sets the pace. `damaged_model_path`
-has no effect, so the same crane stands on the damaged body. The `BUILDUP` clip replaces the whole structure
-while it plays, so it needs a crane of its own, which ends in the rest pose.
+is the crane shown at half health. It is optional: without it the same crane stands on the damaged body. It needs
+the same clip and the same rest pose, because the two swap at any moment, also while the crane works. The `BUILDUP`
+clip replaces the whole structure while it plays, so it needs a crane of its own, which ends in the rest pose.
 
 A yard can have several `PRODUCTION` entries, such as a light in the hall next to the crane. They start together,
 each with its own length, and the next building only starts them when all are at rest. A light needs no mesh: a
@@ -229,7 +230,9 @@ each with its own length, and the next building only starts them when all are at
 energy 0 in the first and last frame. The engine caps its range at 8 world units. A glow on a mesh next to it must
 be invisible in both frames as well, because the scene stays in view at rest.
 
-On other factories a `PRODUCTION` clip is hidden, except while a unit leaves.
+On other factories a `PRODUCTION` clip is hidden, except while a unit leaves, and on a service depot, except while
+it repairs. There `damaged_model_path` matters when the clip covers a part of the body that is broken in the damaged
+one: a floor light without it closes the hole in the floor of a damaged depot for as long as it repairs.
 
 ## Charging weapons
 
