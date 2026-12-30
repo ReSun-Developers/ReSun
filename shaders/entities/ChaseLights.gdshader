@@ -41,7 +41,7 @@ void fragment() {
     light = mix(light, deep * 0.3, smoothstep(2.0, 3.0, t));
     light *= 1.0 - smoothstep(3.0, 4.0, t);
 
-    float lamp = smoothstep(0.42, 0.28, abs(at.x)) * smoothstep(0.5, 0.2, abs(at.y));
+    float lamp = smoothstep(1.0, 0.5, length(at / vec2(0.46, 0.5)));
     float halo = max(0.0, 1.0 - length(at * vec2(1.0, 1.1)));
     float burst = smoothstep(-1.0, 0.0, t) * smoothstep(1.0, 0.0, t);
     ALBEDO = (light * (lamp + 0.25 * halo * halo) + flare * burst * halo) * energy * power;
