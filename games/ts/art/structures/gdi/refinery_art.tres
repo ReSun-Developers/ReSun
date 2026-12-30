@@ -34,5 +34,5 @@ model_path = "res://games/ts/assets/models/structures/gdi/gdi_refinery.glb"
 damaged_model_path = "res://games/ts/assets/models/structures/gdi/gdi_refinery_damaged.glb"
 is_remappable = true
 placeholder_size = Vector3(7, 2, 5)
-animations = Array[ExtResource("2_clip")]([SubResource("flame"), SubResource("container"), SubResource("lights"), SubResource("buildup")])
 cameo_path = "res://games/ts/assets/cameos/gdi_refinery_cameo.webp"
+animations = Array[ExtResource("2_clip")]([SubResource("flame"), SubResource("container"), SubResource("lights"), SubResource("buildup")])
