@@ -28,7 +28,6 @@ The War Factory is the measure for calm shapes. `gdi_radar`: the code builds an 
 | `gdi_radar` | - | - | The model in the game does not come from the code (1,852 against 3,325 triangles): save its source or write it back into assets/gdi_radar.py; masts 1.2 cm at the tip |
 | `gdi_service_depot` | 0.7 % | 3.6 cm | 68 % of the crane arm's triangles are bars of 2.6 to 4.5 cm: fewer bars of 6 cm; hood has 16 strips |
 | `gdi_upgrade_center` | 6.1 % | 1.6 cm | 13 antennas and wires below 4 cm: keep 3 or 4 thicker ones; 6 % too wide against the sprite; damaged version 0.28 m2 coplanar |
-| `nod_advanced_power_plant` | 0 % | 3.2 cm | Loose cable (2.3 cm gap), conduits of 3.2 to 4.8 cm |
 | `nod_artillery` | 28.6 % | 4.8 cm | 32 plates cover 29 % of the picture, mostly the sides of the track pods: build tracks from the kit, paint the rest; 0.05 m2 coplanar |
 | `nod_attack_buggy` | 4.3 % | 3.2 cm | Front wheels touch nothing (4.7 cm): add an axle; antenna tip 1.0 cm |
 | `nod_construction_yard` | 1.5 % | 3.6 cm | 0.11 m2 of team strips in one plane, visible as black triangles; twin of the GDI yard except the round roof (agreed) |
