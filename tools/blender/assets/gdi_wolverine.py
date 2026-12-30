@@ -1,17 +1,19 @@
 """GDI Wolverine: an armoured suit, 1.55 m high without its antenna. Front is +Y.
 
-Shapes after Westwood's render of the firing suit: separate plates over dark joints. Overall size after the sprite (SMECH)."""
+Shapes after Westwood's render of the firing suit: separate plates over dark joints. Overall size after the sprite (SMECH). It walks 4.8 m/s,
+three times its height: with legs of 0.75 m that is a heavy run, in which either foot stays where it is while it is down."""
 import math
 
-from gdi_hover_mlrs import MUSTARD, SAND, coat, field, owner, sign, tones
-from gdi_titan import darken, metals, mud, print_on
+from materials_gdi import bare_steel, black_openings, burnt_barrel, caked_mud, hull_light, hull_wear, nicks, rain_runs
 
 NAME = "gdi_wolverine"
 FOLDER, ART = "vehicles/gdi", "vehicles/gdi_wolverine_art.tres"
 SIZE = 1024
-GRADE = (4, 0.85, 1.06)  # see paint_lib.grade
+AO_IN_COLOUR = 0.0  # shadow only in the occlusion map
+BEVEL = 0.006
+SHARP = 24
 PARTS = ["shell", "chest", "collar", "hood", "limb", "shin", "foot", "team", "steel", "dark", "rust", "drum", "face", "gun",
-         "belt", "lamp"]
+         "belt", "lamp", "block"]
 
 # The body is drawn slim and then widened; the arms move out by as much and grow around the shoulder.
 WIDE, DEEP, OUT = 1.08, 1.10, 0.075
@@ -28,6 +30,7 @@ ON_ARM = {"loc": tuple(c * (1 - ARM) + o for c, o in zip(SHOULDER, (OUT, 0, 0)))
 def on_arm(x, y, z, s=1):
     """Where a point drawn on the arm ends up."""
     return tuple(k * (c * ARM + o) for k, c, o in zip((s, 1, 1), (x, y, z), ON_ARM["loc"][:2] + (ON_ARM["loc"][2] + UP,)))
+
 
 ROOF_FRONT, ROOF_SLOPE = 1.395, 0.34
 
@@ -75,16 +78,16 @@ def torso(b):
         b.beam((0.045, 0.125, roof(0.125) + 0.012), (-0.045, 0.125, roof(0.125) + 0.012), 0.030, 0.022, "steel")
         b.tube([(-0.190, -0.215, 1.475), (0.190, -0.215, 1.475)], 0.055, 8, "dark", cap=True)
         # Shield in front of the hips.
-        b.loft([coffin(0.440, 0.062, 0.02, 0.052, 0.130), coffin(0.735, 0.155, 0.00, 0.098, 0.255),
-                coffin(0.805, 0.145, 0.00, 0.118, 0.180)], "chest")
+        b.loft([coffin(0.440, 0.062, 0.02, 0.052, 0.130), coffin(0.735, 0.142, 0.00, 0.098, 0.255),
+                coffin(0.805, 0.140, 0.00, 0.118, 0.180)], "chest")
         b.box((0, -0.01, 0.76), (0.36, 0.17, 0.14), "dark", floor=True)
         # Pack on the back, in the owner's colour.
         b.loft([rect(0, -0.265, 0.84, 0.150, 0.045, 0.015), rect(0, -0.285, 0.90, 0.175, 0.065, 0.02),
                 rect(0, -0.290, 1.20, 0.190, 0.065, 0.02), rect(0, -0.265, 1.265, 0.165, 0.035, 0.015)], "team")
         # Antenna and searchlight.
-        b.tube([(0.165, -0.10, 1.48), (0.165, -0.10, 1.56), (0.165, -0.10, 2.20)], [0.018, 0.010, 0.006], 4, "dark", cap=True)
+        b.tube([(0.165, -0.10, 1.48), (0.165, -0.10, 1.60), (0.165, -0.14, 2.16)], [0.030, 0.016, 0.008], 5, "dark", cap=True)
         with b.at(loc=(0.235, 0.0, 1.500), rot=(-90, 0, 0)):
-            b.lathe((0, 0, 0), [(0.0, -0.030, "rust"), (0.036, -0.030, "rust"), (0.056, 0.030, "rust"), (0.043, 0.030, "lamp"),
+            b.lathe((0, 0, 0), [(0.0, -0.030, "rust"), (0.042, -0.030, "rust"), (0.064, 0.030, "rust"), (0.048, 0.030, "lamp"),
                                 (0.0, 0.018, "lamp")], 10)
 
 
@@ -99,16 +102,16 @@ def arm_side(b, name, mirror):
                 [(0.210, -0.25, 1.225), (0.350, -0.23, 1.225), (0.350, 0.180, 1.225), (0.276, 0.250, 1.225)], "shell", floor=True)
         b.tube([(0.270, 0.185, 0.975), (0.274, 0.225, 0.985), (0.300, 0.245, 1.130), (0.300, 0.205, 1.142)], 0.012, 5, "steel")
         # Two blocks along the hatch.
-        b.beam((0.300, 0.205, 1.280), (0.300, 0.030, 1.330), 0.092, 0.092, "collar")
-        b.beam((0.296, 0.010, 1.336), (0.296, -0.215, 1.400), 0.084, 0.084, "collar")
+        b.beam((0.300, 0.205, 1.280), (0.300, 0.030, 1.330), 0.092, 0.092, "block")
+        b.beam((0.296, 0.010, 1.336), (0.296, -0.215, 1.400), 0.084, 0.084, "block")
         # Headlight in the front of the first block.
-        b.beam((0.300, 0.202, 1.281), (0.300, 0.216, 1.277), 0.074, 0.066, "steel")
-        b.beam((0.300, 0.214, 1.2775), (0.300, 0.219, 1.276), 0.058, 0.050, "lamp")
+        b.beam((0.300, 0.202, 1.281), (0.300, 0.216, 1.277), 0.080, 0.074, "steel")
+        b.beam((0.300, 0.214, 1.2775), (0.300, 0.219, 1.276), 0.066, 0.058, "lamp")
     b.bone = f"arm_{name}"
     with b.at(**ON_ARM, mirror=mirror):
         # Rounded plate over the shoulder.
         def bow(y, lift, wide):
-            pts = ((1.070, 0.345), (1.205, 0.345), (1.216, 0.400), (1.188, 0.462), (1.125, 0.508), (1.035, 0.524))
+            pts = ((1.070, 0.345), (1.205, 0.345), (1.216, 0.400), (1.188, 0.462), (1.125, 0.508), (1.060, 0.520), (1.022, 0.548))
             return [(0.345 + (x - 0.345) * wide, y, 1.035 + (z - 1.035) * (1 - lift)) for z, x in pts]
 
         b.loft([bow(-0.150, 0.30, 0.90), bow(-0.115, 0.06, 0.98), bow(0.105, 0.0, 1.0), bow(0.150, 0.26, 0.92)], "team")
@@ -155,10 +158,10 @@ def leg_side(b, name, mirror):
     with b.at(mirror=mirror):
         b.tube([(x - 0.100, 0.01, KNEE + 0.010), (x + 0.100, 0.01, KNEE + 0.010)], 0.092, 9, "dark", cap=True)
         # Straight plates above a skirt that points forward and back.
-        b.loft([rect(x, -0.010, 0.180, 0.135, 0.205, 0.020), rect(x, -0.010, 0.200, 0.146, 0.222, 0.022), rect(x, 0.000, 0.335, 0.124, 0.142, 0.022),
+        b.loft([rect(x, -0.008, 0.194, 0.135, 0.196, 0.020), rect(x, -0.008, 0.214, 0.146, 0.214, 0.022), rect(x, 0.000, 0.335, 0.124, 0.142, 0.022),
                 rect(x, 0.000, 0.470, 0.116, 0.128, 0.022), rect(x, 0.000, 0.490, 0.100, 0.112, 0.020)], "shin")
         b.tube([(x, -0.150, 0.445), (x, -0.200, 0.290)], 0.026, 5, "steel")
-        b.tube([(x, 0, 0.10), (x, 0, 0.20)], 0.082, 8, "dark")
+        b.tube([(x, 0, 0.10), (x, 0, 0.22)], 0.082, 8, "dark")
     b.bone = f"foot_{name}"
     with b.at(mirror=mirror, scale=(1, 1.2, 1)):
         x = LEG_X + 0.010
@@ -168,7 +171,7 @@ def leg_side(b, name, mirror):
         for i in (-1, 1):
             c = x + 0.074 * i
             b.prism([(c - 0.058, 0.186, 0), (c + 0.058, 0.186, 0), (c + 0.050, 0.350, 0), (c - 0.050, 0.350, 0)],
-                    [(c - 0.044, 0.196, 0.092), (c + 0.044, 0.196, 0.092), (c + 0.036, 0.318, 0.040), (c - 0.036, 0.318, 0.040)], "foot")
+                    [(c - 0.044, 0.196, 0.104), (c + 0.044, 0.196, 0.104), (c + 0.036, 0.318, 0.052), (c - 0.036, 0.318, 0.052)], "foot")
             b.beam((c, 0.120, 0.045), (c, 0.200, 0.045), 0.050, 0.040, "steel")
         b.prism([(x - 0.070, -0.310, 0), (x + 0.070, -0.310, 0), (x + 0.080, -0.236, 0), (x - 0.080, -0.236, 0)],
                 [(x - 0.050, -0.275, 0.045), (x + 0.050, -0.275, 0.045), (x + 0.060, -0.236, 0.075), (x - 0.060, -0.236, 0.075)], "foot")
@@ -182,6 +185,17 @@ def shape(b, variant):
     with b.at(scale=(1, 1, LEG)):
         leg_side(b, "r", False)
         leg_side(b, "l", True)
+    import bmesh
+
+    # Warped faces are cut before the exporter sees them.
+    b.bm.normal_update()
+    quads = [f for f in b.bm.faces if len(f.verts) == 4 and sum(abs((f.verts[i].co - f.verts[0].co).dot(f.normal)) for i in (2, 3)) > 0.0005]
+    bmesh.ops.triangulate(b.bm, faces=quads, quad_method="BEAUTY")
+    b.bm.normal_update()
+    # Every hard edge is a border in the texture too; else one row of texels there belongs to both faces and draws a line.
+    for e in b.bm.edges:
+        if len(e.link_faces) == 2 and e.calc_face_angle(0) > math.radians(SHARP):
+            e.seam = True
 
 
 def joints():
@@ -197,18 +211,51 @@ def joints():
 
 
 JOINTS = joints()
-STEP, DROP = 0.56, 0.060
+# 8 cells of speed are 4.8 m/s. A cycle of 14 frames; a foot is down for FLAT metres with its whole sole and for ROLL more on its toes.
+SPEED, SECONDS = 4.8, 14 / 30
+AHEAD, FLAT, ROLL = 0.350, 0.620, 0.340  # metres before the hip where it lands
+DOWN = (FLAT + ROLL) / (SPEED * SECONDS)  # share of the cycle
+TILT, LIFT, DROP = 38, 0.110, 0.115  # degrees of the foot when it leaves the ground, height of the swing, how far the hips sink
+TOE = 0.350 * 1.2  # from the ankle to the tip of the toes
+
+
+def smooth(a, b, x):
+    x = min(1.0, max(0.0, (x - a) / (b - a)))
+    return x * x * (3 - 2 * x)
+
+
+def on_toes(y, tilt):
+    """Ankle (forward, lift) while the heel is up by `tilt` degrees and the tip of the toes stands at y."""
+    a, high = math.radians(tilt), ANKLE * LEG
+    return y - TOE * math.cos(a) + high * math.sin(a), TOE * math.sin(a) + high * math.cos(a) - high
+
+
+def run(t):
+    """One foot: down flat, over the toes, then a swing forward; returns forward, lift and how far its nose points down."""
+    t %= 1.0
+    if t < DOWN:
+        gone = t * SPEED * SECONDS
+        tilt = TILT * max(0.0, (gone - FLAT) / ROLL) ** 1.5
+        y, lift = on_toes(AHEAD - gone + TOE, tilt)
+        return y, lift, tilt
+    s = (t - DOWN) / (1 - DOWN)
+    y0, z0 = on_toes(AHEAD - FLAT - ROLL + TOE, TILT)
+    # Cubic from the speed of the ground to the speed of the ground, so that the foot neither jerks nor brushes over it.
+    back = -SPEED * SECONDS * (1 - DOWN)
+    y = (2 * s**3 - 3 * s**2 + 1) * y0 + (s**3 - 2 * s**2 + s) * back * 0.4 + (3 * s**2 - 2 * s**3) * AHEAD + (s**3 - s**2) * back * 0.55
+    lift = z0 * (1 - s) ** 2 * (1 + 2 * s) + LIFT * math.sin(math.pi * s ** 0.85) ** 1.2
+    return y, lift, TILT * (1 - smooth(0.05, 0.60, s)) - 10 * smooth(0.45, 0.75, s) * (1 - smooth(0.80, 1.0, s))
 
 
 def legs(pose, feet, drop, side_shift=0.0):
-    """feet: {side: (forward, lift)}"""
+    """feet: {side: (forward, lift, nose down in degrees)}"""
     from rig_lib import leg
 
-    for side, (forward, lift) in feet.items():
+    for side, (forward, lift, tilt) in feet.items():
         thigh, shin, foot = leg(forward, lift, (HIP - KNEE) * LEG, (KNEE - ANKLE) * LEG, drop)
         pose[f"thigh_{side}"] = ((side_shift, 0, -drop), (thigh, 0, 0))
         pose[f"shin_{side}"] = ((0, 0, 0), (shin, 0, 0))
-        pose[f"foot_{side}"] = ((0, 0, 0), (foot, 0, 0))
+        pose[f"foot_{side}"] = ((0, 0, 0), (foot - tilt, 0, 0))
     return pose
 
 
@@ -216,19 +263,18 @@ def idle(t):
     wave = math.sin(math.tau * t)
     pose = {"torso": ((0, 0, -0.012 - 0.006 * wave), (0, 0, 2.5 * math.sin(math.tau * t + 0.6))),
             "forearm_r": ((0, 0, 0), (2.5 * wave, 0, 0)), "forearm_l": ((0, 0, 0), (-2 * wave, 0, 0))}
-    return legs(pose, {"r": (0, 0), "l": (0, 0)}, 0.012 + 0.006 * wave)
+    return legs(pose, {"r": (0, 0, 0), "l": (0, 0, 0)}, 0.012 + 0.006 * wave)
 
 
 def move(t):
-    from rig_lib import stride
-
-    drop = DROP + 0.018 * math.cos(2 * math.tau * t)
-    sway = math.sin(math.tau * t)
-    swing = math.cos(math.tau * t)
-    pose = {"torso": ((0.018 * sway, 0, -drop), (-3, 2.0 * sway, -5 * swing)),
-            "arm_r": ((0, 0, 0), (-13 * swing, 0, 0)), "arm_l": ((0, 0, 0), (13 * swing, 0, 0)),
-            "forearm_r": ((0, 0, 0), (6 - 4 * swing, 0, 0)), "forearm_l": ((0, 0, 0), (6 + 4 * swing, 0, 0))}
-    return legs(pose, {"r": stride(t, STEP, 0.11), "l": stride(t + 0.5, STEP, 0.11)}, drop, 0.018 * sway)
+    # Lowest when a foot is under the body, highest between two steps.
+    drop = DROP + 0.022 * math.cos(2 * math.tau * (t - 0.5 * DOWN))
+    a = math.tau * (t - 0.5 * DOWN)
+    sway, swing = math.cos(a), math.sin(a)  # the right foot is under the body at a = 0
+    pose = {"torso": ((0.020 * sway, 0, -drop), (-5 - 1.2 * math.cos(2 * a), 1.8 * sway, 5 * swing)),
+            "arm_r": ((0, 0, 0), (12 * swing, 0, 0)), "arm_l": ((0, 0, 0), (-12 * swing, 0, 0)),
+            "forearm_r": ((0, 0, 0), (9 + 4 * swing, 0, 0)), "forearm_l": ((0, 0, 0), (9 - 4 * swing, 0, 0))}
+    return legs(pose, {"r": run(t), "l": run(t + 0.5)}, drop, 0.020 * sway)
 
 
 def fire(t):
@@ -238,7 +284,7 @@ def fire(t):
         shake = abs(math.sin(4 * math.pi * t + (0.8 if s < 0 else 0))) * math.sin(math.pi * t)
         pose[f"forearm_{side}"] = ((0, -0.03 * shake, 0), (2 * shake, 0, 0))
         pose[f"gun_{side}"] = ((0, 0, 0), (0, 360 * t * s, 0))
-    return legs(pose, {"r": (0, 0), "l": (0, 0)}, 0.03)
+    return legs(pose, {"r": (0, 0, 0), "l": (0, 0, 0)}, 0.03)
 
 
 def die(t):
@@ -247,103 +293,331 @@ def die(t):
         s = min(1.0, max(0.0, (t - a) / (b - a)))
         return s * s
     buckle, fall = part(0.0, 0.45), part(0.35, 1.0)
-    tilt = 86 * fall
-    down = (0.15 * buckle + 0.32 * fall) * LEG
-    pose = {"torso": ((0, -0.10 * fall, -down), (tilt, 0, 6 * fall))}
+    # The feet slip forward from under it and stay on the ground.
+    down, back = 0.17 * buckle + 0.355 * fall, 0.10 * fall
+    pose = {"torso": ((0, -back, -down), (85 * fall, 0, 5 * fall))}
     for side, s in (("r", 1), ("l", -1)):
-        pose[f"arm_{side}"] = ((0, 0, 0), (25 * buckle + 20 * fall, -34 * s * fall, 0))
+        pose[f"arm_{side}"] = ((0, 0, 0), (25 * buckle + 12 * fall, -30 * s * fall, 0))
         pose[f"forearm_{side}"] = ((0, 0, 0), (-20 * fall, 0, 0))
-        pose[f"thigh_{side}"] = ((0, -0.10 * fall, -down), (48 * buckle + 12 * fall, -9 * s * fall, 0))
-        pose[f"shin_{side}"] = ((0, 0, 0), (-75 * buckle + 40 * fall, 0, 0))
-        pose[f"foot_{side}"] = ((0, 0, 0), (27 * buckle - 5 * fall, 0, 0))
+    legs(pose, {"r": (0.72 * fall, 0, 0), "l": (0.62 * fall, 0, 0)}, down)
+    for side in "rl":
+        pose[f"thigh_{side}"] = ((0, -back, -down), pose[f"thigh_{side}"][1])
     return pose
 
 
-CLIPS = {"idle": (4.0, idle), "move": (0.6, move), "fire": (0.4, fire), "die": (1.1, die)}
+CLIPS = {"idle": (4.0, idle), "move": (SECONDS, move), "fire": (0.4, fire), "die": (1.1, die)}
 
 
-# Neighbouring plates differ in tone; all of them stay lighter than the joints between them.
-COLOURS = {"hood": SAND, "collar": MUSTARD, "chest": (186, 148, 74), "shell": (146, 121, 66), "limb": (160, 126, 62), "shin": (170, 134, 66), "foot": (138, 108, 60)}
+# --- Paint. Materials, seams and wear from materials.py and materials_gdi.py; here only the layout.
+
+WARM, AMBER, RED = ((0.97, 0.93, 0.84), (0.62, 0.55, 0.41)), ((0.96, 0.62, 0.14), (0.55, 0.28, 0.04)), ((0.52, 0.07, 0.05), (0.30, 0.035, 0.02))
 
 
-def paint(t, variant):
-    from paint_lib import line, metal, mix, noise, rgb, stamp, step, text_mask
+def field_(t, sel, w):
+    """Colour and share of the owner after a pale field of weight w, old and dusty."""
+    from paint_lib import mix, noise
+
+    import materials as m
+    import numpy as np
+
+    old = m.shade(np.broadcast_to(m.P["gdi_pale"], (int(sel.sum()), 3)), 7.0 + 14 * (noise(t.p[sel], 9, 4, 58) - 0.5))
+    w = 0.94 * w * (1 - 0.6 * (noise(t.p[sel], 26, 4, 59) > 0.66))
+    return mix(t.col[sel], old, w), t.team[sel] * (1 - w)
+
+
+def letters(t, sel, text, u, v, high, k=0.92, worn=0.12, plate=True):
+    """Stencil around (0, 0), `high` metres high, worn like the paint below it, on a pale worn field: dark signs vanish on a dark owner."""
+    from paint_lib import mix, noise, stamp, step, text_mask
+
+    import materials as m
+    import numpy as np
+
+    mask = text_mask(text)
+    wide = high * mask.shape[1] / mask.shape[0]
+    d = np.minimum(wide / 2 + 0.16 * high - np.abs(u), high / 2 + 0.14 * high - np.abs(v)) + 0.030 * (noise(t.p[sel], 16, 4, 57) - 0.5)
+    if plate:
+        t.col[sel], t.team[sel] = field_(t, sel, step(0.0, 0.005, d))
+    ink = stamp(mask, 0.5 + u / wide, 0.5 + v / high) * step(worn, worn + 0.10, noise(t.p[sel], 24, 3, 55)) * k
+    t.col[sel] = mix(t.col[sel], m.P["gap"], ink)
+    t.team[sel] *= 1 - ink
+    t.rough[sel] = mix(t.rough[sel], np.float32(0.6), ink)
+
+
+def emblem(t, sel, u, v, size):
+    """The official emblem: dark disc, light fields."""
+    from paint_lib import gdi_disc, gdi_emblem, mix, noise, stamp, step
+
+    import materials as m
+    import numpy as np
+
+    t.col[sel], t.team[sel] = field_(t, sel, step(0.5 * size + 0.018, 0.5 * size + 0.012, np.hypot(u, v)))
+    kept = step(0.12, 0.22, noise(t.p[sel], 24, 3, 56))
+    disc = 0.92 * kept * stamp(gdi_disc(), 0.5 + u / size, 0.5 + v / size)
+    t.col[sel] = mix(t.col[sel], m.P["gap"], disc)
+    t.team[sel] *= 1 - disc
+    t.col[sel] = mix(t.col[sel], m.shade(m.P["gdi_pale"][None], 8)[0], 0.95 * kept * stamp(gdi_emblem(), 0.5 + u / size, 0.5 + v / size))
+
+
+def lens(t, sel, u, v, half, colour, glow):
+    """Lit window: bright in the middle, darker towards its rim."""
+    from paint_lib import mix, step
 
     import numpy as np
 
-    p, n = t.p, t.n
-    for part, colour in COLOURS.items():
-        coat(t, t[part], colour, 0.6)
-    x, y, z = p.T.copy()
-    # Undo the scales of the shape: from here on its own numbers count.
+    w = step(-0.003, 0.003, np.minimum(half[0] - np.abs(u), half[1] - np.abs(v)))
+    lit = 1 - 0.55 * step(0.3, 1.1, np.hypot(u / half[0], v / half[1]))
+    t.col[sel] = mix(t.col[sel], np.array(colour, np.float32) * lit[:, None], w)
+    t.glow[sel] += np.array(glow, np.float32) * (w * lit)[:, None]
+    t.rough[sel] = mix(t.rough[sel], np.float32(0.2), w)
+    t.metal[sel] *= 1 - w
+
+
+def hazard(t, sel, along, inside, period, lift=8.0):
+    """Warning stripes whose light half is a clear yellow."""
+    import materials as m
+
+    m.stripes(t, sel, along, inside, period, 0.25)
+    light = sel.copy()
+    light[sel] = (inside > 0.5) & (t.col[sel].max(1) > 0.42)
+    m.darken(t, light, -lift)
+    m.retint(t, light, 6, 1.06)
+
+
+def dress(t, layout, painted, metal, tones, wear, soil=None, high=0.55, light=0.45, calm_part=None):
+    """Everything after the layout, the same for every vehicle: two tones of old paint, wear, earth, dirt, borders. painted, metal: names of parts, or
+    functions that return masks; tones: (parts, "top" | "side" | "all", L darker, share of the colour strength that stays);
+    light: strength of the fields of old paint, whose size suits larger vehicles; calm_part: a small part without flakes."""
+    import materials as m
+    import numpy as np
+    from paint_lib import noise, step
+
+    on, baked = np.ones(len(t.p), bool), t.ao
+    # Small plates: less grain of rolled sheets, half of the clouds; the detail comes from the wear.
+    kinds, patches, seams = m.KIND, m.PATCH, m.SEAM
+    m.KIND = {**kinds, **{k: (0.5 * kinds[k][0], 0.45 * kinds[k][1], *kinds[k][2:]) for k in ("gdi", "team", "steel")}}
+    m.PATCH = {k: (0.5 * a, 0.5 * b) for k, (a, b) in patches.items()}
+    m.SEAM = {**seams, "flap": (0.013, 9.0, 0.002), "vehicle": (0.022, 10.0, 0.003)}  # fine joints, no drawn lines
+    t.ao = 0.55 + 0.45 * baked
+    layout(t)
+    quiet = t.glow.max(1) < 0.01
+    painted = (painted(t) if callable(painted) else t[painted]) & quiet
+    metal = (metal(t) if callable(metal) else t[metal]) & quiet
+    ours = painted & (t.team < 0.5)
+    flaking = painted & ~t[calm_part] if calm_part else painted
+    m.retint(t, ours, 3.5, 0.99)
+    top = t.n[:, 2] > 0.45
+    for part, where, by, strong in tones:
+        s = t[part] & {"top": top, "side": ~top, "all": on}[where] & painted
+        # Only the paint gets lighter: signs, vents and seams on it stay dark.
+        m.darken(t, s, by * step(0.16, 0.34, t.col[s].max(1)) if by < 0 else by)
+        m.retint(t, s, 0, strong)
+    hull_light(t, painted, light)
+    m.flakes(t, ours & flaking, k=0.40, size=0.60)
+    m.flakes(t, painted & (t.team > 0.5), k=0.30, size=0.60)
+    m.weathered(t, painted & (t.team > 0.5))
+    # Chamfers stay calm: streaks side by side on them look like corrugated iron.
+    calm, before = painted & (np.abs(t.n[:, 2]) > 0.3) & (np.abs(t.n[:, 2]) < 0.93), t.col.copy()
+    wear(t)
+    t.col[calm] = before[calm] + 0.35 * (t.col[calm] - before[calm])
+    nicks(t, flaking, 60, 0.5)
+    nicks(t, metal, 64, 0.5)
+    if soil:
+        soil(t)
+    m.grime(t, painted, 0.5)
+    m.contact(t, on, 0.3)
+    m.finish(t, quiet, 0.4)
+    # No white glints along bevels.
+    t.rough[painted] = np.maximum(t.rough[painted], 0.55)
+    t.rough[metal] = np.maximum(t.rough[metal], 0.46)
+    m.darken(t, quiet, -5 * (noise(t.p[quiet], 1.1, 3, 97) - 0.5))  # half of its clouds taken back
+    # Bare steel shows its own light tone: as full metal it would only mirror the dark sky and ground.
+    t.metal[painted | metal] *= 0.30
+    black_openings(t, quiet & (t.rough > 0.40))  # not the glass
+    m.KIND, m.PATCH, m.SEAM = kinds, patches, seams
+    t.ao = 1 - high + high * baked
+
+
+# Last change of tone, measured in the game: parts, faces, L darker, share of the colour strength that stays.
+TONES = (("team", "all", -8, 1.04), ("hood", "top", 4, 1.08), ("hood", "side", 2, 1.08), ("chest", "all", -14, 1.10), ("collar", "all", 2, 1.08), ("shell", "all", -8, 1.10), ("limb", "top", 0, 1.08), ("limb", "side", -13, 1.10),
+         ("shin", "all", -9, 1.10), ("foot", "top", -2, 1.10), ("foot", "side", -16, 1.12))
+
+
+def own_numbers(t):
+    """Undoes the scales of the shape, so that its own numbers count: x, y, z and the masks of the arms and the trunk."""
+    import numpy as np
+
+    x, y, z = t.p.T.copy()
     arm = t["belt drum gun face"] | (t["limb team steel dark"] & (np.abs(x) > 0.385) & (z > 0.40))
     x[arm] = np.sign(x[arm]) * (np.abs(x[arm]) - ON_ARM["loc"][0]) / ARM
     y[arm], z[arm] = y[arm] / ARM, (z[arm] - UP - ON_ARM["loc"][2]) / ARM
-    trunk = ~arm & (t["shell chest collar hood rust"] | (t["team steel dark lamp"] & (z > 0.70)))
+    trunk = ~arm & (t["shell chest collar hood rust block"] | (t["team steel dark lamp"] & (z > 0.70)))
     x[trunk], y[trunk] = x[trunk] / WIDE, y[trunk] / DEEP
     z[trunk] -= UP
     z[~arm & ~trunk] /= LEG
-    ax = np.abs(x)
-    # Shield below the chest, blocks beside the hatch, forearms: a shade of their own.
-    s = t["chest collar limb"]
-    tones(t, s, np.where(t["chest"][s] & (z[s] < 0.80), 0.84, np.where(t["collar"][s] & (ax[s] > 0.248) & (z[s] > 1.232), 0.86, np.where(arm[s], 0.90, 1.0))))
+    return x, y, z, arm, trunk
 
-    # Chest: warning stripes along the top and bottom of the front, and the number.
-    s = t["chest"] & (n[:, 1] > 0.8) & (z > 0.80)
-    u, v = x[s], z[s]
-    band = (np.abs(v - 0.826) < 0.0145) | (np.abs(v - 1.199) < 0.0145)
-    warn = np.where((((u + 0.8 * v) / 0.058) % 1 < 0.5)[:, None], rgb(222, 182, 40), rgb(24, 22, 20))
-    whole = noise(p[s], 30, 3, 41) < 0.74
-    t.col[s] = np.where((band & whole)[:, None], warn, t.col[s])
-    # The left hand of the player's view is the suit's right.
-    print_on(t, s, stamp(text_mask("7"), 0.5 - (u + 0.085) / 0.100, (v - 1.025) / 0.142))
-    # Emblem on the left thigh, as on the Titan.
-    s = t["limb"] & ~arm & (n[:, 1] > 0.75) & (x < 0) & (y > 0.10)
-    sign(t, s, -(x[s] + LEG_X + 0.004), (z[s] - 0.698) * LEG, 0.212)
-    # A second one on the hatch, which leans towards the front: the guns never hide it.
-    s = t["hood"] & (n[:, 2] > 0.6) & (ax < 0.084) & (y < 0.10)
-    sign(t, s, -x[s] * WIDE, -(y[s] + 0.052) * DEEP * 1.056, 0.172)
-    # View slit.
-    s = t["hood"] & (n[:, 1] > 0.35) & (y > 0.15)
-    slit = step(0.019, 0.014, np.abs(z[s] - 1.337)) * step(0.196, 0.190, ax[s])
-    lip = step(0.028, 0.022, np.abs(z[s] - 1.337)) * step(0.206, 0.198, ax[s]) * (1 - slit)
-    t.col[s] = mix(t.col[s] * (1 - 0.35 * lip[:, None]), rgb(7, 8, 10), slit)
-    t.rough[s] = mix(t.rough[s], 0.85, slit)
-    t.metal[s] *= 1 - slit
-    t.h[s] = mix(t.h[s], -0.010, slit)
-    # Outline of the hatch, closed and with round corners; louvres of the side panels.
-    s = t["hood"] & (n[:, 2] > 0.6)
-    out = np.hypot(np.maximum(ax[s] - 0.110, 0), np.maximum(np.abs(y[s] - 0.005) - 0.100, 0))
-    darken(t, s, line(out - 0.036, 9, 0.007), 0.55)
-    s = t["shell"] & (np.abs(n[:, 0]) > 0.7) & (y < -0.09) & (y > -0.17) & (z < 1.0) & (z > 0.86)
-    darken(t, s, line(z[s], 0.030, 0.015), 0.85, 0.006)
-    s = t["shell"] & (n[:, 1] > 0.5) & (z < 0.885) & (z > 0.82)
-    darken(t, s, line(x[s] - 0.006, 0.022, 0.010), 0.9, 0.006)
-    # Owner's colour: shoulders and pack, with the louvres of the pack.
-    owner(t, t["team"], 0.80)
-    s = t["team"] & (n[:, 1] < -0.7) & (y < -0.25)
-    darken(t, s, np.maximum(line(z[s], 0.075, 0.012) * (ax[s] < 0.12) * (z[s] < 1.17) * (z[s] > 0.93), line(ax[s] - 0.142, 9, 0.008)))
-    metals(t)
-    s = t["dark"] & arm & (z > 0.9)
-    darken(t, s, line(z[s], 0.026, 0.009), 0.6)
-    metal(t, t["rust"], rgb(104, 66, 40), 0.8, 0.7, 0.3)
+
+def layout(t):
+    import materials as m
+    import numpy as np
+    from paint_lib import line, mix, rgb, step
+
+    n = t.n
+    x, y, z, arm, trunk = own_numbers(t)
+    ax = np.abs(x)
+
+    # Chest: worn stripes along the top and bottom, the number upper left (the suit's left), bolts; the shield below it a step darker.
+    s = t["chest"]
+    m.coat(t, s, "gdi_main", 8)
+    m.coat(t, s & (z < 0.800), "gdi_main", 3, 2)
+    f = s & (n[:, 1] > 0.8) & (z > 0.80)
+    u, v = x[f], z[f]
+    band = np.maximum(step(0.0165, 0.0135, np.abs(v - 0.828)), step(0.0165, 0.0135, np.abs(v - 1.196)))
+    hazard(t, f, u + 0.8 * v, band, 0.075, 9.0)
+    letters(t, f, "7", -(u + 0.085), v - 1.075, 0.135)
+    m.seam(t, f, v - 0.930, "flap")
+    d = np.minimum.reduce([np.hypot(np.abs(u) - a, v - c) for a, c in ((0.155, 1.150), (0.118, 0.960), (0.108, 0.895))])
+    m.darken(t, f, 24 * step(0.010, 0.007, d))
+    f = s & (n[:, 1] > 0.5) & (z < 0.735)
+    m.seam(t, f, z[f] - 0.660, "flap")
+
+    # Hatch over the pilot: view slit, lid with the emblem, a small grille behind it.
+    s = t["hood"]
+    m.coat(t, s, "gdi_light", 4)
+    f = s & (n[:, 1] > 0.35) & (y > 0.15)
+    m.hole(t, f, x[f], z[f], (-0.185, 0.185, 1.321, 1.353), "gap", 0.010, 0.012, deep=0.010)
+    f = s & (n[:, 2] > 0.6) & (ax < 0.180) & (y < 0.19)
+    out = np.hypot(np.maximum(ax[f] - 0.100, 0), np.maximum(np.abs(y[f] - 0.005) - 0.100, 0))
+    m.seam(t, f, out - 0.036, "flap")
+    m.darken(t, f, -4 * step(0.040, 0.034, out))
+    f = f & (ax < 0.084) & (y < 0.10)
+    emblem(t, f, -x[f] * WIDE, -(y[f] + 0.052) * DEEP * 1.056, 0.150)
+    f = s & (np.abs(n[:, 0]) > 0.6)
+    m.vent(t, f, y[f], z[f], (-0.180, -0.060, 1.320, 1.385), 0.020, 0.016)
+    s = t["collar"]
+    m.coat(t, s, "gdi_main", 6)
+    s = t["block"]
+    m.coat(t, s, "team")
+    f = s & (n[:, 2] > 0.6)
+    m.vent(t, f, ax[f], y[f], (0.268, 0.324, -0.160, -0.050), 0.020, 0.016)
+
+    # Panels beside the chest: louvres behind and on the sloping front, a seam.
+    s = t["shell"]
+    m.coat(t, s, "gdi_main", 2)
+    f = s & (np.abs(n[:, 0]) > 0.7)
+    m.vent(t, f, y[f], z[f], (-0.175, -0.080, 0.860, 1.000), 0.022, 0.018)
+    m.seam(t, f, np.where(z[f] > 0.80, y[f] + 0.030, 9), "flap")
+    f = s & (n[:, 1] > 0.5)
+    m.vent(t, f, ax[f], z[f], (0.180, 0.225, 0.810, 0.900), 0.018, 0.014)
+
+    # Limbs: boxy thighs with the emblem on the left one, gauntlets with an access flap.
+    s = t["limb"]
+    m.coat(t, s, "gdi_main", 7)
+    m.coat(t, s & arm, "gdi_main", 4, 2)
+    f = s & ~arm & (n[:, 1] > 0.75) & (x < 0) & (y > 0.10)
+    emblem(t, f, -(x[f] + LEG_X + 0.004), (z[f] - 0.698) * LEG, 0.185)
+    f = s & ~arm & (np.abs(n[:, 0]) > 0.7)
+    m.hatch(t, f, y[f], z[f], (-0.070, 0.090, 0.640, 0.760), 5, 0.02, seams="flap")
+    f = s & ~arm & (n[:, 1] < -0.7)
+    m.vent(t, f, ax[f] - LEG_X, z[f], (-0.060, 0.060, 0.660, 0.740), 0.022, 0.018)
+    f = s & arm & (np.abs(n[:, 0]) > 0.7) & (ax > ELBOW[0]) & (z < 0.95) & (y < 0.10)
+    m.hole(t, f, y[f], z[f], (-0.040, 0.045, ELBOW[2] - 0.075, ELBOW[2] - 0.040), "gap", 0.005, 0.010, deep=0.006)
+    s = t["shin"]
+    m.coat(t, s, "gdi_light", 4)
+    f = s & (n[:, 1] > 0.3)
+    m.seam(t, f, z[f] - 0.345, "flap")
+    f = s & (np.abs(n[:, 0]) > 0.7)
+    m.hatch(t, f, y[f], z[f], (-0.060, 0.070, 0.370, 0.450), 5, 0.02, seams="flap")
+    m.coat(t, t["foot"], "gdi_light", 2)
+
+    # Shoulders and pack in the owner's colour.
+    s = t["team"]
+    m.coat(t, s, "team")
+    f = s & (n[:, 1] < -0.7) & (y < -0.25) & trunk
+    m.vent(t, f, x[f], z[f], (-0.120, 0.120, 0.940, 1.150), 0.044, 0.034)
+    f = s & arm
+    m.seam(t, f, y[f] + 0.062, "flap")
+    f = s & arm & (np.abs(n[:, 0]) > 0.5)
+    m.darken(t, f, 22 * step(0.012, 0.008, np.hypot(np.abs(y[f] - 0.025) - 0.055, z[f] - 1.070)))
+
+    # Joints, steel, light, drum with a brass band, guns, belts.
+    s = t["dark"]
+    m.coat(t, s, "machinery", -13)  # nearly black joints part the yellow blocks
+    f = s & arm & (z > 0.86)
+    m.darken(t, f, 12 * step(0.14, 0.26, np.abs((z[f] / 0.034) % 1 - 0.5)) - 8)
+    f = s & (z < 0.62) & ~arm & (np.abs(n[:, 0]) < 0.6)
+    m.darken(t, f, 5 * step(0.14, 0.26, np.abs((ax[f] / 0.040) % 1 - 0.5)) - 2)
+    m.coat(t, t["steel"], "steel", -10)
+    s = t["rust"]
+    m.coat(t, s, "gdi_brown", 0)
+    t.metal[s] = 0.2
+    s = t["lamp"]
+    m.coat(t, s, "machinery")
+    f = s & (z > 1.40)
+    r = np.hypot(ax[f] - 0.235, (z[f] - 1.500) / 1.0)
+    lit = 1 - 0.55 * step(0.012, 0.044, r)
+    t.col[f], t.glow[f], t.rough[f] = np.array(WARM[0], np.float32) * lit[:, None], np.array(WARM[1], np.float32) * lit[:, None], 0.2
+    f = s & (z < 1.40)
+    lens(t, f, ax[f] - 0.300, z[f] - 1.276, (0.031, 0.027), *WARM)
     s = t["drum"]
-    metal(t, s, rgb(158, 122, 66), 1.4, 0.42, 0.6)
-    darken(t, s, line(y[s] - 0.208, 9, 0.012), 0.7)
-    metal(t, t["face"], rgb(62, 54, 46), 1.4, 0.45, 0.7)
-    # Belt: brass rounds across, copper tips on one side, two dark links along it.
+    m.coat(t, s, "gdi_sand", -9)
+    t.metal[s] = 0.6
+    m.darken(t, s, 28 * line(y[s] - 0.208, 9, 0.014))
+    s = t["face"]
+    m.coat(t, s, "machinery", 2)
+    r = np.hypot(ax[s] - ELBOW[0], z[s] - BARREL)
+    m.darken(t, s, 20 * step(0.016, 0.012, np.abs(r - 0.056)) - 10)
+    s = t["gun"]
+    burnt_barrel(t, s, np.clip((y[s] - 0.255) / 0.175, 0, 1))
+    m.darken(t, s, -8 * (y[s] > 0.375))
+    f = s & (n[:, 1] > 0.7) & (y > 0.42)
+    a = np.round((np.arctan2(z[f] - BARREL, ax[f] - ELBOW[0]) / math.tau * 5) - 0.25) + 0.25
+    r = np.hypot(ax[f] - ELBOW[0] - 0.056 * np.cos(math.tau * a / 5), z[f] - BARREL - 0.056 * np.sin(math.tau * a / 5))
+    m.darken(t, f, 40 * step(0.014, 0.010, r))
     s = t["belt"]
     ex, _, ez = ELBOW
-    metal(t, s, rgb(214, 168, 76), 0.5, 0.42, 0.45)
+    t.col[s], t.rough[s], t.metal[s] = rgb(176, 132, 58), 0.45, 0.35
     across = ax[s] - ex
     along = np.where(z[s] > ez - 0.235, z[s] * np.sign(y[s]), np.arctan2(y[s], ez - 0.235 - z[s]) * 0.095)
-    rounds = line(along, 0.0165, 0.006)
-    t.col[s] = mix(t.col[s], rgb(170, 88, 46), step(0.026, 0.029, across))
-    link = np.maximum(line(across - 0.004, 9, 0.007), line(across + 0.024, 9, 0.007))
-    t.col[s] = mix(t.col[s] * (1 - 0.5 * rounds[:, None]), rgb(30, 28, 26), 0.7 * link)
-    t.h[s] -= 0.004 * rounds
-    # Wear at the edges and towards the ground, dried earth on the feet.
-    field(t, t["shell chest collar hood limb shin foot"], 0, 0.7, 0.50)
-    # Not on the outer face of the shoulders, where two chips side by side look like eyes.
-    field(t, t["team"] & ~(arm & (np.abs(n[:, 0]) > 0.5)), 0, 0.8, 0.30)
-    mud(t, t["foot shin steel dark"] & ~arm, 0.40, 0.65)
+    t.col[s] = mix(t.col[s], rgb(150, 104, 54), step(0.024, 0.028, across))
+    m.darken(t, s, 30 * line(along, 0.024, 0.009) + 14 * line(across + 0.012, 9, 0.012))
+    t.h[s] -= 0.004 * line(along, 0.024, 0.009)
+
+
+def soiled(t):
+    """Earth of the field: a closed edge along the soles and the lower rim of the shins, and what sits in the joints; the plates stay clean."""
+    import numpy as np
+    from paint_lib import noise, step
+
+    _, _, _, arm, _ = own_numbers(t)
+    sel = t["foot shin dark"] & ~arm & (t.p[:, 2] < 0.60)
+    foot, shin, rest = t["foot"][sel], t["shin"][sel], ~(t["foot shin"][sel])
+    x, y, z = t.p[sel].T
+    share = np.where(foot, np.interp(z, (0.0, 0.05, 0.10), (0.35, 0.20, 0.0)), 0.0)
+    share = np.where(shin, np.interp(z, (0.20, 0.27, 0.35), (0.30, 0.12, 0.0)), share)
+    share = np.where(rest, np.interp(z, (0.10, 0.30, 0.45), (0.30, 0.10, 0.0)), share)
+    side = np.sign(x)
+    groups = [part & (side == k) for part in (foot, shin, rest) for k in (1, -1)]
+    rag = 0.05 * (noise(t.p[sel], 16, 3, 81) - 0.5)
+    # The noise at twice its place: lumps half as large as on the Titan, whose legs are twice as tall.
+    caked_mud(t, sel, share, 80, groups, foot * step(0.044, 0.032, z + rag), 0.08, 2 * t.p[sel])
+
+
+def worn(t):
+    import numpy as np
+    from paint_lib import step
+
+    x, y, z, arm, _ = own_numbers(t)
+    for i, (part, low, k) in enumerate((("chest shell", step(1.15, 0.70, z), 1.0), ("hood collar", 0.5 + 0 * z, 0.9), ("limb", 0.6 + 0 * z, 1.0), ("shin foot", 0.8 + 0 * z, 1.0), ("team block", 0.5 + 0 * z, 0.8))):
+        hull_wear(t, t[part], 200 + 30 * i, np.clip(low[t[part]], 0, 1), 0.6 * k)
+    steep = np.abs(t.n[:, 2]) < 0.30
+    runs = ((t["chest"] & (z > 0.80), 1.185 - z, 0.75, 0.26), (t["chest"] & (z < 0.80), 0.74 - z, 0.5, 0.16), (t["shell"], 1.21 - z, 0.7, 0.24), (t["hood"], 1.36 - z, 0.4, 0.06),
+            (t["limb"] & ~arm, 0.80 - z, 0.55, 0.15), (t["limb"] & arm, 0.90 - z, 0.5, 0.10), (t["shin"], 0.47 - z, 0.5, 0.16), (t["team"] & arm, 1.18 - z, 0.45, 0.12), (t["team"] & ~arm, 1.20 - z, 0.55, 0.20))
+    for i, (part, under, k, long) in enumerate(runs):
+        s = part & steep
+        rain_runs(t, s, np.maximum(under[s], 0), k, 340 + 4 * i, long)
+    bare_steel(t, t["steel"], 360, None, 0.6, 0.5)
+
+
+def paint(t, variant):
+    dress(t, layout, "team block hood chest collar shell limb shin foot", "steel dark drum face", TONES, worn, soiled)
