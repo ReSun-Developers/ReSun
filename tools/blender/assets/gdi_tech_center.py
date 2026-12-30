@@ -1,22 +1,21 @@
-"""GDI Tech Center (GATECH), 3x2 cells: a low hall with a three-sided plan in a steel frame, a geodesic dome and two tall fins.
+"""GDI Tech Center (GATECH), 3x2 cells: a low hall with a three-sided plan in a light steel frame, a geodesic dome and two tall fins.
 
-Every place was measured in the original sprite: the long side of the triangle runs behind the dome, which stands half on the roof
-and half on a round drum behind it. Frame, siding, slats, ribs, fins and the owner's colour are the sprite's; the hatch that
-overhangs the edge, the clamps and the two pillars (flat steel plates with two windows, held by a rod) follow Rewire, the door between
-the fins and the round vents other fan models. In the original only the dome glows; the wall on the right moves only during the
-buildup, where its five slots open one after the other."""
+No Westwood render shows it, so the original sprite leads: every place was measured there. The long side of the triangle runs behind the
+dome, which stands half on the roof and half on a round drum behind it. Fins and dome carry the owner's colour as in the original; the two
+openings in every fin follow Rewire. In the original only the dome glows; the wall on the right moves only during the buildup, where its
+five slots open one after the other."""
 import math
 import random
 
-from buildup_poses import Bone, disc, late, mix, ramp
-from gdi_component_tower import concrete, dirt, grooves, plaster, prune, solid, torn, wounds
-from kit import bevelled, coat, holed, ragged
+from buildup_poses import Bone, late, mix, ramp
+from kit import bevelled, bitten, prune, solid
 
 NAME = "gdi_tech_center"
 FOLDER, ART = "structures/gdi", "structures/gdi/gdi_tech_center_art.tres"
 SIZE = {"": 2048, "damaged": 2048, "arc": 256, "arc_damaged": 256}
 VARIANTS = ("", "damaged", "arc", "arc_damaged")
-PARTS = ["wall", "roof", "sand", "frame", "panel", "slat", "steel", "dark", "pad", "team", "strut", "window", "torn", "inner", "spark", "lamp", "drum", "post"]
+PARTS = ["wall", "roof", "frame", "panel", "slat", "steel", "dark", "pad", "team", "strut", "window", "torn", "inner", "spark", "drum", "post", "back", "halo"]
+AO_IN_COLOUR, DOUBLE = 0.0, True
 BEVEL = 0.013
 SHARP = 28.0
 # The dome glows up and down once in 2.13 s (8 pictures of 4 ticks): a shell dims its panels, a soft light brightens them.
@@ -25,16 +24,18 @@ CHASE = {"seconds": CYCLE, "steps": 8, "row_delay": 0, "energy": 0.55, "dim": 0.
          "flare": (0.55, 0.45, 0.22), "deep": (0.5, 0.38, 0.15)}
 
 # Outlines from above: the foot, and the roof with its long slopes at both ends.
-FOOT = [(2.50, -1.62), (2.50, 1.97), (2.22, 1.90), (1.10, 1.15), (0.0, 0.40), (-1.10, -0.38), (-2.35, -1.36), (-2.35, -1.62)]
-TOP = [(2.44, -1.56), (2.44, 1.17), (2.20, 1.06), (1.10, 0.42), (0.0, -0.235), (-1.10, -0.915), (-1.72, -1.34), (-1.72, -1.56)]
+FOOT = [(2.50, -1.62), (2.50, 1.90), (2.22, 1.80), (1.10, 1.05), (0.0, 0.26), (-1.10, -0.55), (-2.29, -1.45), (-2.32, -1.62)]
+TOP = [(2.44, -1.56), (2.44, 1.08), (2.20, 0.95), (1.10, 0.28), (0.0, -0.42), (-1.10, -1.13), (-1.64, -1.48), (-1.66, -1.56)]
 MID, EAVE, ROOF = 0.46, 1.03, 1.06
 BAY = -0.02  # y where the windows end and the grey plate begins
-DOME, R = (0.845, 0.29, ROOF + 0.10), 1.05
+DOME, R = (0.82, 0.29, ROOF + 0.13), 1.06
 FINS = (0.49, -0.26)  # the first one is nearer to the corner
 FIN_Y = -1.98
-DOOR = 0.115  # x of the door between the fins
 SLOTS = [0.25 + 0.225 * i for i in range(5)]
-HOLE = (0.76, -0.50, 0.42)  # direction of the wound in the dome
+HOLE = (0.15, -0.50, 0.85)  # direction of the wound in the dome: at the upper left of the player's view, where the lightning of the original is
+HOLE_EDGE = 0.88
+SKIRT = 0.085  # so far the lowest panels reach down over the ring below the dome
+WOUND = (-0.82, 0.62)  # y of the big hole in the wall towards +X
 
 
 def grown(outline, by):
@@ -49,31 +50,46 @@ def grown(outline, by):
         (a, c, e), (f, g, h) = lines[i - 1], lines[i]
         det = a * g - c * f
         out.append(((e * g - c * h) / det, (a * h - e * f) / det))
+    # A side that is shorter than the distance vanishes: its two ends meet where its neighbours cross.
+    for i in range(n):
+        j = (i + 1) % n
+        if (out[j][0] - out[i][0]) * (outline[j][0] - outline[i][0]) + (out[j][1] - out[i][1]) * (outline[j][1] - outline[i][1]) < 0:
+            (a, c, e), (f, g, h) = lines[i - 1], lines[j]
+            det = a * g - c * f
+            out[i] = out[j] = ((e * g - c * h) / det, (a * h - e * f) / det)
     return out
 
 
-def sweep(b, outline, profile, part, gap=None):
-    """Bar along a closed outline; profile is its section as (distance outwards, z). gap: (index, from, to) leaves a hole in
-    the side that starts at that point, between two shares of its length."""
+def sweep(b, outline, profile, part, start=None, end=None):
+    """Bar along a closed outline; profile is its section as (distance outwards, z). start, end: (side, share of its length)
+    leave the piece from end round to start open."""
     rows = list(zip(*[[(x, y, z) for x, y in grown(outline, out)] for out, z in profile]))
-    if gap:
-        i, s0, s1 = gap
-        a, c = rows[i], rows[(i + 1) % len(rows)]
-        cut = [[tuple(mix(p[k], q[k], s) for k in range(3)) for p, q in zip(a, c)] for s in (s0, s1)]
-        rows = [cut[1]] + [rows[(i + 1 + k) % len(rows)] for k in range(len(rows))] + [cut[0]]
+    n = len(rows)
+    if start:
+        at = lambda i, s: [tuple(mix(p[k], q[k], s) for k in range(3)) for p, q in zip(rows[i % n], rows[(i + 1) % n])]  # noqa: E731
+        (i, s0), (j, s1) = start, end
+        j += n if (j, s1) < (i, s0) else 0
+        rows = [at(i, s0)] + [rows[k % n] for k in range(i + 1, j + 1)] + [at(j, s1)]
     else:
         rows.append(rows[0])
     with solid(b):
-        b.loft([list(r) for r in rows], part, floor=bool(gap), cap=bool(gap))
+        b.loft([list(r) for r in rows], part, floor=bool(start), cap=bool(start))
 
 
-def boards(b, p0, p1, q0, q1, count, out, part, proud=0.035):
-    """Lapped siding between a lower line p0-p1 and an upper line q0-q1; out points away from the wall."""
+def ribbed(b, p0, p1, q0, q1, count, out, part, proud=0.034):
+    """Folded sheet metal between a lower line p0-p1 and an upper line q0-q1: broad ribs and narrower grooves that lie along the wall;
+    out points away from it. count 0: a plain sheet."""
     at = lambda s, t, d: tuple(mix(mix(p0[k], p1[k], s), mix(q0[k], q1[k], s), t) + out[k] * d for k in range(3))  # noqa: E731
+    line = [(0, 0.0)]
     for i in range(count):
-        t0, t1 = i / count, (i + 1) / count
-        with solid(b):
-            b.loft([[at(s, t0, -0.03), at(s, t0, proud), at(s, t1, 0.004), at(s, t1, -0.03)] for s in (0, 1)], part)
+        line += [((i + a) / count, d) for a, d in ((RIB[0], 0.0), (RIB[0] + 0.08, proud), (RIB[1] - 0.08, proud), (RIB[1], 0.0))]
+    line += [(1, 0.0)]
+    with solid(b):
+        b.loft([[at(s, t, d) for t, d in [(0, -0.03), *line, (1, -0.03)]] for s in (0, 1)], part)
+
+
+RED = (0.300, 0.036, 0.022)  # the dark red of the original: L 20, C 30
+RIB = (0.30, 0.98)  # where a rib lies in its row: the groove below it is about 5 cm high
 
 
 def rod(b, p, q, w, part, up=None):
@@ -102,7 +118,7 @@ def geodesic():
         key = (round(x, 4), round(y, 4), round(z, 4))
         if key not in index:
             index[key] = len(points)
-            points.append((x, y, max(z, 0.0)))
+            points.append((x, y, z if z > 0.01 else -SKIRT / R))
         return index[key]
 
     for t in big:
@@ -116,7 +132,7 @@ def geodesic():
 
 def missing(points, faces):
     d = math.sqrt(sum(v * v for v in HOLE))
-    return {i for i, f in enumerate(faces) if sum(sum(points[c][k] for c in f) / 3 * HOLE[k] / d for k in range(3)) > 0.865}
+    return {i for i, f in enumerate(faces) if sum(sum(points[c][k] for c in f) / 3 * HOLE[k] / d for k in range(3)) > HOLE_EDGE}
 
 
 def on_dome(p, r=R):
@@ -130,7 +146,7 @@ def dome(b, damaged):
     gone = missing(points, faces) if damaged else set()
     b.bone = "collar"
     x, y, z = DOME
-    b.lathe((x, y, 0), [(R + 0.075, 0.02, "drum"), (R + 0.075, MID, "frame"), (R + 0.10, MID, "frame"), (R + 0.10, MID + 0.07, "frame"), (R + 0.075, MID + 0.07, "drum"), (R + 0.075, ROOF - 0.03, "steel"), (R + 0.085, ROOF - 0.03, "steel"), (R + 0.085, ROOF + 0.035, "steel"), (R + 0.055, z - 0.005, "steel"), (R - 0.03, z + 0.0, "steel")], 20)
+    b.lathe((x, y, 0), [(R + 0.075, 0.02, "drum"), (R + 0.075, MID, "frame"), (R + 0.10, MID, "frame"), (R + 0.10, MID + 0.07, "frame"), (R + 0.075, MID + 0.07, "drum"), (R + 0.075, ROOF + 0.025, "drum"), (R + 0.055, ROOF + 0.045, "drum"), (R - 0.04, ROOF + 0.045, "drum")], 24)
     b.bone = "panels"
     sides = {}
     for i, f in enumerate(faces):
@@ -160,7 +176,7 @@ def dome(b, damaged):
                 tri = [a, c, tip] if np.dot(n, middle - np.array(DOME)) > 0 else [c, a, tip]
                 b.face([b.bm.verts.new(t) for t in tri], "team")
         b.bone = "collar"
-        b.lathe((x, y, 0), [(R - 0.02, ROOF + 0.02, "torn"), (0, ROOF + 0.02, "torn")], 12)
+        b.lathe((x, y, 0), [(R - 0.02, ROOF + 0.02, "dark"), (0, ROOF + 0.02, "dark")], 12)
         b.lathe((x, y, 0), [(0.34, ROOF + 0.02, "dark"), (0.30, ROOF + 0.35, "steel"), (0.17, ROOF + 0.40, "dark"), (0.17, ROOF + 0.62, "steel"), (0.24, ROOF + 0.66, "steel"),
                             (0.20, ROOF + 0.76, "dark"), (0, ROOF + 0.80, "dark")], 10)
     b.bone = "cage"
@@ -217,55 +233,57 @@ def hall(b, damaged):
             b.face(vs, "wall")
             for j in range(len(vs)):
                 b._seam(vs[j], vs[(j + 1) % len(vs)])
-    # Grilles in the siding.
-    for cx, w in ((1.98, 0.27), (1.18, 0.27), (-0.98, 0.27)):
-        z, h = 0.75, 0.135
-        at = lambda u, v, d: (cx + u, mix(FOOT[0][1], TOP[0][1], (z + v - MID) / (EAVE - MID)) - d, z + v)  # noqa: E731, B023
-        with solid(b):
-            b.loft([[at(-w + c, -h + c, d), at(w - c, -h + c, d), at(w - c, h - c, d), at(-w + c, h - c, d)] for c, d in ((0, -0.02), (0, 0.055), (0.02, 0.07), (0.045, 0.07), (0.05, 0.02))],
-                   "frame", "window")
-    # Siding towards -Y: one board below the ledge, three above it.
+    # Towards -Y a plain dark sheet below the ledge, folded sheet metal above it.
     (lx, ly), (fx, fy) = FOOT[7], FOOT[0]
     (tx, ty), (ux, uy) = TOP[7], TOP[0]
     n = (0, -1, 0)
-    boards(b, (lx, ly + 0.05, 0.12), (fx, fy + 0.05, 0.12), (lx, ly + 0.05, MID - 0.03), (fx, fy + 0.05, MID - 0.03), 1, n, "wall")
-    boards(b, (lx + 0.03, ly + 0.04, MID + 0.02), (fx, fy + 0.04, MID + 0.02), (tx, ty + 0.03, EAVE), (ux, uy + 0.03, EAVE), 3, n, "wall")
-    # Door between the fins, under a hood with a lamp; a cable box beside the grille.
-    dx, dy = DOOR, FOOT[0][1]
-    with solid(b):
-        b.prism([(dx - 0.21, dy - 0.10, 0.02), (dx + 0.21, dy - 0.10, 0.02), (dx + 0.21, dy + 0.08, 0.02), (dx - 0.21, dy + 0.08, 0.02)], [(dx - 0.19, dy - 0.085, 0.80), (dx + 0.19, dy - 0.085, 0.80), (dx + 0.19, dy + 0.10, 0.80), (dx - 0.19, dy + 0.10, 0.80)], "frame")
-        b.prism([(dx - 0.13, dy - 0.115, 0.04), (dx + 0.13, dy - 0.115, 0.04), (dx + 0.13, dy, 0.04), (dx - 0.13, dy, 0.04)], [(dx - 0.13, dy - 0.10, 0.62), (dx + 0.13, dy - 0.10, 0.62), (dx + 0.13, dy, 0.62), (dx - 0.13, dy, 0.62)], "steel")
-        b.prism([(dx - 0.23, dy - 0.19, 0.735), (dx + 0.23, dy - 0.19, 0.735), (dx + 0.23, dy + 0.08, 0.755), (dx - 0.23, dy + 0.08, 0.755)], [(dx - 0.22, dy - 0.18, 0.765), (dx + 0.22, dy - 0.18, 0.765), (dx + 0.22, dy + 0.08, 0.82), (dx - 0.22, dy + 0.08, 0.82)], "steel")
-    b.box((dx, dy - 0.115, 0.695), (0.15, 0.05, 0.045), "lamp", floor=True)
-    b.box((1.60, dy - 0.005, 0.27), (0.18, 0.11, 0.20), "steel", floor=True, taper=0.012)
-    b.tube([(1.60, dy - 0.03, 0.35), (1.60, dy - 0.035, 0.62), (1.60, dy + 0.02, EAVE - 0.01)], 0.022, 5, "dark")
-    # Windows towards +X: a dark recess behind thick slats.
-    y0, y1 = FOOT[0][1] + 0.03, BAY
-    b.box((2.36, (y0 + y1) / 2, 0.55), (0.04, y1 - y0, 1.0), "window")  # two dark openings, the upper one with thin slats
+    ribbed(b, (lx, ly + 0.03, 0.12), (fx, fy + 0.03, 0.12), (lx, ly + 0.03, MID - 0.03), (fx, fy + 0.03, MID - 0.03), 0, n, "wall")
+    ribbed(b, (lx + 0.03, ly + 0.045, MID + 0.04), (fx, fy + 0.045, MID + 0.04), (tx, ty + 0.035, EAVE), (ux, uy + 0.035, EAVE), 3, n, "wall")
+    # Windows towards +X: two dark openings, thin slats in the upper one.
+    y0, y1 = FOOT[0][1] + 0.03, WOUND[0] if damaged else BAY
+    b.box((2.36, (y0 + y1) / 2, 0.55), (0.04, y1 - y0, 1.0), "window")
     b.bone = "slats"
-    end = y1 - (0.62 if damaged else 0)
-    for z in (0.665, 0.835):
-        x = face_x(0, z) - 0.045
+    for z, gone in ((0.590, 0.10), (0.700, 0.22), (0.810, 0.05), (0.920, 0.16)):
+        x = face_x(0, z) - 0.050
         with solid(b):
-            b.loft([[(x - 0.06, y, z + 0.030), (x + 0.02, y, z - 0.030), (x + 0.03, y, z - 0.012), (x - 0.05, y, z + 0.045)] for y in (y0, end)], "slat")
+            b.loft([[(x - 0.05, y, z + 0.020), (x + 0.02, y, z - 0.020), (x + 0.03, y, z - 0.006), (x - 0.04, y, z + 0.034)] for y in (y0, y1 - gone * damaged)], "slat")
+    if damaged:
+        wound(b)
+
+
+def wound(b):
+    """The big hole in the wall towards +X, from the roof to the ground: a burnt room behind it with broken grey ribs."""
+    b.bone = "walls"
+    y0, y1, x0, z0, z1 = WOUND[0] - 0.10, WOUND[1] + 0.25, 1.96, 0.014, ROOF - 0.004
+    for quad in ([(x0, y0, z0), (x0, y1, z0), (x0, y1, z1), (x0, y0, z1)], [(x0, y0, z0), (x0, y0, z1), (2.40, y0, z1), (2.40, y0, z0)], [(2.47, y1, z0), (2.47, y1, z1), (x0, y1, z1), (x0, y1, z0)]):
+        vs = [b.bm.verts.new(p) for p in quad]
+        b.face(vs, "torn")
+        for j in range(4):
+            b._seam(vs[j], vs[(j + 1) % 4])
+    for p, q, w in (((2.36, -0.66, 0.02), (2.33, -0.60, 0.74), 0.065), ((2.34, -0.36, 0.02), (2.44, -0.28, 0.40), 0.065), ((2.30, -0.08, 0.02), (2.32, -0.16, 0.90), 0.070), ((2.36, 0.20, 0.02), (2.42, 0.30, 0.55), 0.065),
+                    ((2.34, 0.44, 0.02), (2.37, 0.42, 0.98), 0.065), ((2.20, -0.72, 0.98), (2.50, -0.14, 0.44), 0.055), ((2.18, 0.10, 1.00), (2.56, 0.34, 0.30), 0.055)):
+        rod(b, p, q, w, "steel")
 
 
 def plate(b, damaged):
-    """Grey end of the side towards +X: five pairs of dark slots in raised frames. Each pair is a bone, they open one by one."""
+    """Grey end of the side towards +X: five pairs of narrow dark slots. Each pair is a bone, they open one by one."""
     b.bone = "plate"
     low, high = 0.05, EAVE + 0.01
     ye = lambda z: mix(FOOT[1][1], TOP[1][1], max(0.0, z - 0.10) / (EAVE - 0.10))  # noqa: E731
     x = lambda z: mix(2.555, 2.475, (z - low) / (high - low))  # noqa: E731
-    outer = [(BAY, low), (FOOT[1][1], low), (FOOT[1][1], 0.10), (ye(high), high), (BAY, high)]
+    outer = [(FOOT[1][1], low), (FOOT[1][1], 0.10), (ye(high), high)]
     if damaged:
-        holed(b, lambda u, v, w: (x(v) + w, u, v), outer, ragged(0.02, 0.60, 0.26, 0.99, 6, 5, 0.36), "panel", 0.09, 0.45)
+        edge = [(0.36, high), (0.42, 0.93), (0.29, 0.84), (0.47, 0.72), (0.39, 0.60), (0.58, 0.47), (0.50, 0.34), (0.63, 0.24), (0.55, 0.13), (0.60, low)]
+        outer += edge
+        bitten(b, lambda q, w: (x(q[1]) - w, q[0], q[1]), edge, 0.07)
     else:
-        vs = [b.bm.verts.new((x(z), y, z)) for y, z in outer]
-        b.face(vs, "panel")
-        for j in range(len(vs)):
-            b._seam(vs[j], vs[(j + 1) % len(vs)])
-    with solid(b):
-        b.loft([[(2.38, y, z), (x(z), y, z), (x(z), y + 0.001, z), (2.38, y + 0.001, z)] for y, z in ((BAY, low), (BAY, high))], "frame")
+        outer += [(BAY, high), (BAY, low)]
+    vs = [b.bm.verts.new((x(z), y, z)) for y, z in outer]
+    b.face(vs, "panel")
+    for j in range(len(vs)):
+        b._seam(vs[j], vs[(j + 1) % len(vs)])
+    if not damaged:
+        b.face([b.bm.verts.new(q) for q in ((2.38, BAY, low), (x(low), BAY, low), (x(high), BAY, high), (2.38, BAY, high))], "panel")
     for i, y in enumerate(SLOTS):
         if damaged and i in (0, 1):
             continue
@@ -273,34 +291,33 @@ def plate(b, damaged):
         for z0, z1 in ((0.125, 0.425), (0.525, 0.945 if i < 4 else 0.89)):
             at = lambda u, z, d: (x(z) + d, y + u, z)  # noqa: E731, B023
             with solid(b):
-                b.loft([[at(-w, z0 + c, d), at(w, z0 + c, d), at(w, z1 - c, d), at(-w, z1 - c, d)] for w, c, d in ((0.086, 0, -0.01), (0.086, 0, 0.034), (0.081, 0.005, 0.039), (0.070, 0.016, 0.039), (0.066, 0.020, 0.004))],
-                       "steel", "window")
-    b.bone = "plate"
-    if damaged:
-        for y, lean in ((SLOTS[0] - 0.02, 0.30), (SLOTS[1], -0.16)):
-            rod(b, (x(0.16) + 0.02, y, 0.16), (x(0.45) + 0.06, y + lean * 0.4, 0.44), 0.075, "steel")
-        rod(b, (2.30, -0.05, 0.92), (2.52, 0.24, 0.52), 0.05, "steel")
-        rod(b, (2.28, 0.42, 0.98), (2.50, 0.30, 0.62), 0.04, "steel")
+                b.loft([[at(-w, z0 + c, d), at(w, z0 + c, d), at(w, z1 - c, d), at(-w, z1 - c, d)] for w, c, d in ((0.050, 0, -0.01), (0.050, 0, 0.007), (0.046, 0.004, 0.011), (0.036, 0.014, 0.011), (0.033, 0.017, 0.003))],
+                       "panel", "window")
 
 
 def frame(b, damaged):
     b.bone = "sill"
-    sweep(b, FOOT, [(-0.04, 0.0), (0.045, 0.0), (0.045, 0.10), (0.025, 0.135), (-0.04, 0.135)], "frame")
+    hurt = lambda outline, lo, hi: ((0, (hi - outline[0][1]) / (outline[1][1] - outline[0][1])), (0, (lo - outline[0][1]) / (outline[1][1] - outline[0][1]))) if damaged else (None, None)  # noqa: E731
+    sweep(b, FOOT, [(-0.04, 0.0), (0.045, 0.0), (0.045, 0.10), (0.025, 0.135), (-0.04, 0.135)], "frame", *hurt(FOOT, -0.74, 0.54))
     b.bone = "ledge"
     low = [(x, y) for x, y in FOOT]
     low[1], low[2] = (2.48, 1.66), (2.20, 1.56)  # the grey plate slopes there already
-    sweep(b, low, [(-0.10, MID - 0.045), (0.045, MID - 0.045), (0.045, MID + 0.02), (0.015, MID + 0.045), (-0.10, MID + 0.045)], "frame", (0, 0.01, 0.99) if not damaged else (0, 0.40, 0.99))
+    sweep(b, low, [(-0.10, MID - 0.045), (0.045, MID - 0.045), (0.045, MID + 0.02), (0.015, MID + 0.045), (-0.10, MID + 0.045)], "frame", (0, 0.99), (0, 0.01))
     with solid(b):  # its piece below the windows
-        end = BAY - (0.55 if damaged else 0)
+        end = WOUND[0] - 0.06 if damaged else BAY
         b.loft([[(2.38, y, MID - 0.045), (2.555, y, MID - 0.045), (2.555, y, MID + 0.02), (2.525, y, MID + 0.045), (2.38, y, MID + 0.045)] for y in (-1.58, end)], "frame")
+    # The light rim is seen in front and at the right corner; behind, only a low dark edge.
     b.bone = "rim"
-    gap = (0, 0.24, 0.62) if damaged else None
-    sweep(b, TOP, [(-0.13, EAVE - 0.02), (0.045, EAVE - 0.02), (0.045, EAVE + 0.075), (0.015, EAVE + 0.105), (-0.10, EAVE + 0.105), (-0.13, EAVE + 0.075)], "frame", gap)
-    if damaged:  # the broken top of the wall in the gap
-        rng = random.Random(9)
-        ys = [mix(TOP[0][1], TOP[1][1], v) for v in (0.22, 0.30, 0.36, 0.44, 0.50, 0.57, 0.64)]
-        with solid(b):
-            b.loft([[(2.30, y, 0.5), (2.47, y, 0.62), (2.46, y, h), (2.31, y, h + 0.02)] for y, h in zip(ys, [1.03] + [rng.uniform(0.84, 0.99) for _ in ys[2:]] + [1.03])], "torn")
+    profile = [(-0.13, EAVE - 0.02), (0.045, EAVE - 0.02), (0.045, EAVE + 0.075), (0.015, EAVE + 0.105), (-0.10, EAVE + 0.105), (-0.13, EAVE + 0.075)]
+    if damaged:
+        after, before = hurt(TOP, -0.88, 0.38)
+        sweep(b, TOP, profile, "frame", (6, 0.0), before)
+        sweep(b, TOP, profile, "frame", after, (1, 1.0))
+        rod(b, (2.42, -0.92, 1.05), (2.53, -0.62, 0.90), 0.10, "frame")
+        rod(b, (2.50, -0.90, MID), (2.60, -0.66, MID - 0.13), 0.07, "frame")
+    else:
+        sweep(b, TOP, profile, "frame", (6, 0.0), (1, 1.0))
+    sweep(b, TOP, [(-0.10, EAVE - 0.02), (0.035, EAVE - 0.02), (0.035, EAVE + 0.025), (0.010, EAVE + 0.047), (-0.10, EAVE + 0.047)], "back", (2, 0.0), (5, 1.0))
     b.bone = "posts"
     for i, w in ((0, 0.13), (7, 0.11)):
         (ax, ay), (cx, cy) = FOOT[i], TOP[i]
@@ -312,48 +329,20 @@ def frame(b, damaged):
 
 def roof(b, damaged):
     b.bone = "roof"
-    outline = grown(TOP, -0.115)
+    outline = list(dict.fromkeys(grown(TOP, -0.115)))
     if damaged:
-        holed(b, lambda u, v, w: (u, v, ROOF + w), outline, [(2.12, -0.98), (2.29, -0.88), (2.31, -0.12), (2.17, -0.06), (2.12, -0.24), (2.00, -0.34), (2.09, -0.52), (1.93, -0.66), (2.06, -0.80)],
-              "roof", 0.05, 0.42)
-    else:
-        b.face([b.bm.verts.new((x, y, ROOF)) for x, y in outline], "roof")
-    b.bone = "boxes"
-    from asset_lib import rect
-
-    # Boxes along the right edge and beside the fins.
-    b.loft([rect(2.27, 0.50, z, hx, hy, 0.03) for z, hx, hy in ((ROOF + 0.03, 0.18, 0.24), (ROOF + 0.10, 0.21, 0.27), (ROOF + 0.15, 0.21, 0.27), (ROOF + 0.17, 0.18, 0.24))], "sand", floor=False)
-    b.loft([rect(2.30, 0.54, z, hx, hy, 0.02) for z, hx, hy in ((ROOF + 0.16, 0.13, 0.17), (ROOF + 0.205, 0.13, 0.17), (ROOF + 0.225, 0.11, 0.15))], "sand", floor=False)
-    b.loft([rect(-1.13, -1.22, z, hx, hy, 0.03) for z, hx, hy in ((ROOF, 0.17, 0.15), (ROOF + 0.12, 0.17, 0.15), (ROOF + 0.16, 0.13, 0.11))], "sand", floor=False)
-    b.loft([rect(1.12, -1.24, z, hx, hy) for z, hx, hy in ((ROOF, 0.24, 0.13), (ROOF + 0.05, 0.24, 0.13), (ROOF + 0.065, 0.22, 0.11))], "steel", floor=False)
-    # Round vents in a row, a hatch with its handle, a cable duct from the dome to the hatch.
-    for i, x in enumerate((0.78, 0.50, 0.22)):
-        b.lathe((x, -1.02, ROOF - 0.005), [(0.105, 0.0, "steel"), (0.105, 0.05, "steel"), (0.075, 0.07, "steel"), (0.065, 0.045, "dark"), (0.0, 0.03, "dark")], 10)
-    b.loft([rect(1.68, -0.98, z, hx, hy, 0.04) for z, hx, hy in ((ROOF, 0.15, 0.13), (ROOF + 0.03, 0.15, 0.13), (ROOF + 0.045, 0.13, 0.11))], "sand", floor=False)
-    b.box((2.02, 0.12, ROOF + 0.03), (0.13, 0.36, 0.06), "steel", taper=0.014)
-    b.box((1.96, -0.03, ROOF + 0.045), (0.26, 0.09, 0.09), "dark", taper=0.014)
-    b.bone = "rod"
-    # Rod that holds the pillars: up from the roof, through their lower windows, along the edge, down into the roof near the corner.
-    z, y = ROOF + 0.085, FIN_Y + 0.33
-    held = [(-0.93, -1.34, ROOF), (-0.90, -1.40, 1.36), (-0.74, y + 0.02, 1.49), (-0.60, y, 1.50), (0.66, y, 1.50), (0.80, y + 0.05, 1.46), (0.98, -1.38, z + 0.03)]
-    if damaged:
-        held = [(0.20, y - 0.02, 1.46), (0.34, y, 1.49), *held[4:]]
-    b.tube([*held, (1.12, -1.36, z), (1.62, -1.36, z), (1.86, -1.28, z), (1.98, -1.10, z), (2.0, -1.0, z - 0.03), (2.0, -0.97, ROOF - 0.02)], 0.040, 6, "steel", cap=damaged)
-    for x in (1.20, 1.50):
-        b.box((x, -1.36, ROOF + 0.05), (0.07, 0.13, 0.10), "dark", taper=0.01)
-    b.bone = "boxes"
+        x = outline[0][0]
+        edge = [(x, -0.90), (2.19, -0.85), (2.23, -0.70), (2.05, -0.62), (2.12, -0.45), (1.97, -0.31), (2.07, -0.15), (1.99, 0.01), (2.17, 0.11), (2.13, 0.26), (x, 0.38)]
+        outline[1:1] = edge
+        bitten(b, lambda q, w: (*q, ROOF - w), edge, 0.05)
+    b.face([b.bm.verts.new((x, y, ROOF)) for x, y in outline], "roof")
 
 
 def fin(b, index, broken):
     b.bone = f"fin {index}"
     x, y = FINS[index], FIN_Y
-    half = 0.10
-    bevelled(b, [(y, 0.03), (y + 0.40, 0.03), (y + 0.40, 0.17), (y + 0.34, 0.27), (y + 0.02, 0.27), (y, 0.24)], "x", x - 0.165, x + 0.165, "team", 0.03, 0.02)
-    for z in (0.60, 0.92):  # clamps that hold it to the wall
-        b.box((x, y + 0.33, z), (0.13, 0.16, 0.09), "steel", floor=True)
-
+    bevelled(b, [(y, 0.03), (y + 0.40, 0.03), (y + 0.40, 0.17), (y + 0.34, 0.27), (y + 0.02, 0.27), (y, 0.24)], "x", x - 0.165, x + 0.165, "team", 0.04, 0.03)
     front = lambda z: 0.05 + 0.02 * z  # noqa: E731
-    back = lambda z: 0.30 if z < 1.1 else 0.585 - 0.035 * (z - 1.2)  # noqa: E731
     h = 0.075
 
     def plate_(rows):
@@ -381,33 +370,36 @@ def fin(b, index, broken):
             for cell in sides:
                 b._seam(cell[k0][i0], cell[k1][i1])
 
-    def row(z, window=False, heights=None):
-        f, w = front(z), back(z)
-        return ((f, 0.22, 0.44, w) if z > 1.1 else (f, mix(f, w, 0.35), mix(f, w, 0.7), w)), heights or (z,) * 4, window
+    def row(z, back, window=False, heights=None):
+        """The back edge steps in twice towards the top, as in the original."""
+        f = front(z)
+        inner = (0.22, 0.44 if back > 0.54 else back - 0.08) if back > 0.3 else (mix(f, back, 0.35), mix(f, back, 0.7))
+        return (f, *inner, back), heights or (z,) * 4, window
 
-    top = row(2.60, heights=(2.55, 2.613, 2.729, 2.78))
+    foot = [row(0.25, 0.30), row(1.06, 0.30), row(1.20, 0.585)]
+    head = [row(2.06, 0.565), row(2.11, 0.50, True), row(2.38, 0.49), row(2.43, 0.41, heights=(2.40, 2.42, 2.43, 2.43)), row(2.60, 0.38, heights=(2.46, 2.65, 2.77, 2.86))]
     if broken:
         z_broken = lambda k, n: k == n - 1  # noqa: E731
         with b.at(loc=(x, y, 0)):
-            plate_([row(0.25), row(1.0), row(1.2), row(1.40, heights=(1.52, 1.34, 1.30, 1.44))])
-        # The upper part has broken off and lies on the roof.
+            plate_([*foot, row(1.33, 0.58, True), row(1.65, 0.575), row(2.02, 0.567, heights=(1.80, 1.93, 2.24, 2.40))])
+        # Its point has broken off and lies on the roof.
         z_broken = lambda k, n: k == 0  # noqa: E731
-        with b.at(loc=(x + 0.34, y + 0.50, ROOF + 0.13), rot=(-93, 0, 14)), b.at(rot=(0, 0, 90)), b.at(loc=(0, 0, -1.55)):
-            plate_([row(1.62, heights=(1.60, 1.66, 1.62, 1.72)), row(2.10, True), row(2.42), top])
+        with b.at(loc=(x + 0.34, -1.33, ROOF + 0.10), rot=(-93, 0, 14)), b.at(rot=(0, 0, 90)), b.at(loc=(0, 0, -2.30)):
+            plate_([row(2.36, 0.49, heights=(2.32, 2.27, 2.36, 2.41)), *head[-2:]])
         return
     z_broken = lambda k, n: False  # noqa: E731
     with b.at(loc=(x, y, 0)):
-        plate_([row(0.25), row(1.0), row(1.2), row(1.33, True), row(1.65), row(2.10, True), row(2.42), top])
+        plate_([*foot, row(1.33, 0.58, True), row(1.65, 0.575), *head])
 
 
 def rubble(b):
     b.bone = "pad"
-    for x, y, s, yaw, part in ((2.72, -0.42, 0.13, 20, "panel"), (2.78, 0.08, 0.10, 55, "wall"), (2.70, 0.34, 0.07, 10, "steel"), (2.80, -0.75, 0.07, 70, "torn"),
+    for x, y, s, yaw, part in ((2.50, -0.30, 0.17, 20, "torn"), (2.66, -0.08, 0.12, 55, "steel"), (2.48, 0.28, 0.15, 35, "torn"), (2.76, 0.30, 0.08, 10, "panel"), (2.74, -0.62, 0.07, 70, "torn"),
                                (1.10, -1.86, 0.09, 35, "wall"), (1.32, -1.82, 0.06, 5, "torn"), (-0.62, -1.90, 0.08, 60, "team")):
         b.box((x, y, 0.0 + s * 0.28), (s, s * 0.8, s * 0.6), part, yaw=yaw, taper=s * 0.17)
-    b.bone = "boxes"
+    b.bone = "roof"
     b.box((1.72, -1.02, ROOF + 0.03), (0.13, 0.10, 0.07), "roof", yaw=30, taper=0.02)
-    b.box((0.55, -1.12, ROOF + 0.02), (0.16, 0.12, 0.05), "team", yaw=70, taper=0.02)
+    b.box((0.30, -1.10, ROOF + 0.02), (0.12, 0.09, 0.05), "team", yaw=70, taper=0.02)
 
 
 def shape(b, variant):
@@ -419,7 +411,9 @@ def shape(b, variant):
         return
     damaged = variant == "damaged"
     b.bone = "pad"
-    pad = grown(FOOT, 0.055)
+    pad = grown(FOOT, 0.040)
+    if damaged:  # the ground plate is broken away in front of the hole
+        pad[1:1] = [(2.52, -0.72), (2.38, -0.62), (2.42, -0.42), (2.24, -0.24), (2.33, -0.02), (2.22, 0.14), (2.40, 0.30), (2.36, 0.46), (2.52, 0.54)]
     b.loft([[(x * k, y * k, z) for x, y in pad] for k, z in ((1.0, 0.0), (1.0, 0.012), (0.998, 0.016))], "pad", floor=False)
     hall(b, damaged)
     plate(b, damaged)
@@ -430,7 +424,7 @@ def shape(b, variant):
         fin(b, i, damaged and i == 1)
     if damaged:
         rubble(b)
-    prune(b, ("pad", "inner"))
+    prune(b, ("pad", "inner", "sill", "rim"), lambda bone, part, normal: bone.startswith("fin") and normal.z < -0.9)  # a fin that still lies shows its foot from below
 
 
 # --- Glow
@@ -459,6 +453,7 @@ def lights(b, damaged):
 
 
 ARCS = 5
+VIEW = (0.612, -0.612, 0.5)  # towards the player
 
 
 def sparks(b):
@@ -474,7 +469,16 @@ def sparks(b):
         line = [[mix(a[k], e[k], j / 5) + (rng.uniform(-0.10, 0.10) if 0 < j < 5 else 0) for k in range(3)] for j in range(6)]
         b.tube(line, [0.022, 0.030, 0.026, 0.030, 0.020, 0.012], 4, "spark", cap=True)
         fork = [[line[3][k] + (rng.uniform(-0.17, 0.17) + out[k] * 0.09) * j for k in range(3)] for j in range(3)]
-        b.tube(fork, [0.022, 0.018, 0.008], 3, "spark", cap=True)
+        b.tube(fork, [0.018, 0.014, 0.008], 3, "spark", cap=True)
+        # A blue band behind the white core, turned towards the player.
+        for path, wide in ((line, 0.052), (fork, 0.036)):
+            for k in range(len(path) - 1):
+                p, q = path[k], path[k + 1]
+                d = [q[n] - p[n] for n in range(3)]
+                s = (d[1] * VIEW[2] - d[2] * VIEW[1], d[2] * VIEW[0] - d[0] * VIEW[2], d[0] * VIEW[1] - d[1] * VIEW[0])
+                size = math.sqrt(sum(v * v for v in s)) or 1
+                quad = [[c[n] - VIEW[n] * 0.02 + f * s[n] / size * wide for n in range(3)] for c, f in ((p, 1), (p, -1), (q, -1), (q, 1))]
+                b.face([b.bm.verts.new(c) for c in quad], "halo")
 
 
 def crackle(t):
@@ -536,16 +540,14 @@ def buildup():
 
     def lid(f):
         """The roof lies on the walls while they unfold: their backs are missing."""
-        at, _, (_, _, s) = flat(4.5, 7)(f)
+        at, _, (_, _, s) = flat(2.5, 5.1)(f)
         return (0, 0, at[2] - (EAVE - 0.02) * (1 - s)), 0, (1, 1, 1)
 
     ground = (0, 0, 0.02)
-    table = {"pad": Bone((0, 0, 0), disc(1, 3.0)), "sill": Bone((0, 0, 0), late(0.12, 1.5, 2.5)), "rim": Bone((0, 0, 0), lift(2, 5, EAVE)),
-             "ledge": Bone((0, 0, 0), late(MID, 4, 6)), "posts": Bone(ground, flat(2, 5)), "walls": Bone(ground, flat(4.5, 7)), "plate": Bone(ground, flat(3, 5)),
-             "roof": Bone(ground, lid), "boxes": Bone((0, 0, 0), late(0.35, 8, 10)), "collar": Bone((0, 0, 0), collar),
-             "cage": Bone(DOME, cage, "X"), "panels": Bone((DOME[0], DOME[1], DOME[2]), fill)}
-    # The rod is pushed through the pillars when both stand, from the corner to the left.
-    table["rod"] = Bone((2.0, -1.0, ROOF), lambda f: ((0, 0, 0 if f >= 13.4 else -30.0), 0, (mix(0.02, 1, ramp(f, 13.4, 15.4)), 1, 1)))
+    table = {"pad": Bone((0, 0, 0), late(0.03, 1.5, 2.2)), "sill": Bone((0, 0, 0), late(0.12, 1.5, 2.5)), "rim": Bone((0, 0, 0), lift(2.5, 5.1, EAVE)),
+             "ledge": Bone((0, 0, 0), late(MID, 4, 6)), "posts": Bone(ground, flat(2, 5)), "walls": Bone(ground, flat(2.5, 5.1)), "plate": Bone(ground, flat(3, 5)),
+             "roof": Bone(ground, lid), "collar": Bone((0, 0, 0), collar),
+             "cage": Bone((DOME[0], DOME[1], DOME[2] - SKIRT), cage, "X"), "panels": Bone((DOME[0], DOME[1], DOME[2] - SKIRT), fill)}
     # The slats of the window come last; the slots open one after the other, the fourth before the third.
     table["slats"] = Bone((0, 0, 0), lambda f: ((-0.12 * (1 - ramp(f, 17.5, 19.5)), 0, 0 if f >= 17.5 else -30.0), 0, (1, 1, 1)))
 
@@ -562,115 +564,255 @@ def buildup():
 # --- Paint
 
 
-def paint(t, variant):
+def paint_walls(t):
+    """Folded sheet metal: ochre ribs, dark grooves, nearly black below the ledge; dark red primer between the fins."""
+    import materials as m
     import numpy as np
-    from paint_lib import line, metal, mix, noise, rgb, step, team_paint
+    from paint_lib import noise, step
 
-    p, n = t.p, t.n
-    x, y, z = p.T
-    if variant.startswith("arc"):
-        metal(t, t["strut"], rgb(96, 62, 42), 1.0, 0.55, 0.4)
-        metal(t, t["steel"], rgb(118, 120, 128), 1.0, 0.5, 0.6)
-        s = t["spark"]
-        t.col[s], t.glow[s], t.rough[s] = rgb(205, 215, 255), rgb(150, 170, 255), 0.5
-        return
-    # Bare during the buildup: the pad below the hall and the roof below the dome.
-    s = t["pad"] & (z > 0.03)
-    t.ao[s] = np.maximum(t.ao[s], 0.8)
-    s = t["roof"] & (np.hypot(x - DOME[0], y - DOME[1]) < R + 0.25)
-    t.ao[s] = np.maximum(t.ao[s], 0.55)
+    x, y, z = t.p.T
+    s = t["wall"]
+    m.coat(t, s, "gdi_brown", 3)
+    m.coat(t, s & (z < MID), "gdi_shade", 4)
+    front = s & (y < -1.4)
+    low = MID + 0.04
+    row = (z[front] - low) / (EAVE - low) * 3 % 1
+    above = z[front] > low
+    m.coat(t, front & (z > low), "gdi_main", 6)
+    rib = step(RIB[0], RIB[0] + 0.07, row) * step(RIB[1], RIB[1] - 0.05, row)
+    m.darken(t, front, (10 + 13 * (1 - rib)) * above)
+    joints = np.array((-0.85, 1.32))
+    m.seam(t, front, np.min(np.abs(x[front][:, None] - joints), axis=1), "flap")
+    # Worn and dirty without a direction: a grain along the ribs would be timber.
+    p = t.p[front]
+    m.smudge(t, front, "gdi_shade", 0.40 * step(0.56, 0.68, noise(p, 3.4, 4, 301)))
+    m.smudge(t, front, "gdi_sand", 0.35 * step(0.60, 0.68, noise(p, 5.2, 4, 303)) * above * rib)
+    # Between the fins and just beside them the old red primer shows on nearly black sheet, as in the original.
+    end = FINS[0] + 0.075 + 0.08
+    red = front & (x > FINS[1] - 0.10) & (x < end + 0.02)
+    p = t.p[red]
+    rag = noise(p, (7, 7, 9), 4, 302)
+    m.smudge(t, red, "gdi_shade", 0.95 * step(end + 0.02, end - 0.02, x[red] + 0.08 * (rag - 0.5)))
+    m.darken(t, red, 7)
+    w = step(0.37, 0.41, rag) * step(end, end - 0.02, x[red] + 0.10 * (noise(p, 12, 3, 306) - 0.5))
+    t.col[red] = m.mix(t.col[red], RED, 0.92 * w)
 
-    plaster(t, t["wall"], ((102, 74, 34), (154, 116, 58)), 1.1, 1.0, 0.8)
-    plaster(t, t["drum"], ((96, 72, 36), (142, 110, 58)), 1.1, 1.0, 0.8)
-    plaster(t, t["slat"], ((62, 48, 30), (98, 76, 46)), 0.9, 0.6)
-    plaster(t, t["roof"], ((132, 102, 48), (184, 146, 76)), 1.0, 0.0, 0.7)
-    plaster(t, t["sand"], ((136, 110, 62), (180, 150, 92)), 1.1, 0.7)
-    concrete(t, t["pad"], 0.8)
-    metal(t, t["frame"], rgb(136, 138, 148), 1.2, 0.55, 0.4)
-    s = t["frame"] & (np.abs(n[:, 2]) < 0.6)
-    t.col[s] *= (1 - 0.40 * step(0.50, 0.74, noise(p[s], (13, 13, 2.0), 4, 62)))[:, None]
-    t.col[s] = mix(t.col[s], rgb(112, 74, 40), 0.35 * step(0.60, 0.80, noise(p[s], (7, 7, 4), 4, 63)))
-    # The plate behind the slots is seen before they appear.
-    t.ao[t["panel"]] = np.maximum(t.ao[t["panel"]], 0.85)
-    metal(t, t["panel"], rgb(92, 94, 102), 0.9, 0.55, 0.45)
-    s = t["lamp"]
-    t.col[s], t.glow[s] = rgb(250, 226, 168), rgb(235, 184, 98) if variant != "damaged" else rgb(0, 0, 0)
-    metal(t, t["steel"], rgb(112, 115, 124), 1.0, 0.5, 0.6)
-    metal(t, t["dark"], rgb(50, 50, 54), 0.8, 0.6, 0.5)
-    metal(t, t["strut"], rgb(96, 62, 42), 1.0, 0.55, 0.4)
+    s = t["slat"]
+    m.coat(t, s, "gdi_shade", -17)
     s = t["window"]
-    t.col[s], t.rough[s] = rgb(30, 28, 24), 0.6
-    coat(t, t["team"], 0.86)
-    # Pillars: the owner's colour too, more chipped along their edges; a joint around every window that is still in its place.
-    s = t["post"]
-    team_paint(t, s, 0.82, 0.60)
-    t.col[s] *= (1 - 0.34 * step(0.52, 0.74, noise(p[s], (13, 13, 1.6), 4, 65)))[:, None]
-    bare = step(0.42, 0.62, t.edge[s] + 0.45 * (noise(p[s], 9, 3, 66) - 0.5))
-    t.col[s] = mix(t.col[s], rgb(128, 130, 138), 0.85 * bare)
-    t.team[s] *= 1 - bare
-    t.metal[s] = np.maximum(t.metal[s], 0.5 * bare)
-    s = t["post"] & (np.abs(n[:, 0]) > 0.9) & (y < FIN_Y + 0.60)
-    joint = np.minimum.reduce([np.abs(np.maximum(np.abs(y[s] - FIN_Y - 0.33) - 0.11, np.abs(z[s] - middle) - 0.16) - 0.035) for middle in (1.49, 2.26)])
-    grooves(t, s, step(0.010, 0.004, joint), 0.55, 0.003)
-    torn(t, t["torn"])
-    s = t["inner"]
-    t.col[s] = rgb(44, 40, 38) * (0.6 + 0.8 * noise(p[s], 5, 3, 9))[:, None]
-    t.rough[s] = 0.95
+    m.coat(t, s, "gap", -5)
+    m.coat(t, s & (y > BAY), "gdi_shade", -12)  # the slots, with olive in them
+    t.rough[s] = 0.9
+    s = t["drum"]
+    m.coat(t, s, "gdi_shade", 5)
+    m.coat(t, t["back"], "gdi_shade", 6)
 
-    # Panels of the dome: each a little different, paler towards its middle.
+
+def paint_roof(t):
+    """Calm ochre deck: four large plates, pale and rubbed in the middle, dirt along the rim."""
+    import materials as m
+    import numpy as np
+    from paint_lib import noise, step
+
+    x, y, z = t.p.T
+    s = t["roof"] & (t.n[:, 2] > 0.8)
+    m.coat(t, t["roof"], "gdi_main", 7)
+    u, v = x[s], y[s]
+    m.plates(t, s, u, v, [(-9, -0.05, -9, 9, "gdi_brown", 9), (-0.05, 1.05, -9, 9, "gdi_main", 7), (1.05, 9, -9, -0.42, "gdi_light", 3), (1.05, 9, -0.42, 9, "gdi_main", 8)], "roof")
+    away = np.hypot(u - DOME[0], v - DOME[1]) - R
+    worn = step(0.75, 0.25, np.hypot((u - 1.55) * 0.75, v + 0.95)) * step(0.46, 0.62, noise(t.p[s], 3.6, 4, 311))
+    m.smudge(t, s, "gdi_pale", 0.62 * worn)
+    m.darken(t, s, -5 * worn)
+    m.smudge(t, s, "stain", 0.30 * step(0.54, 0.70, noise(t.p[s], 2.2, 4, 312)))
+    # Dirt beside the dome only here and there: a closed ring would lie there as a drawn circle before the dome comes.
+    m.smudge(t, s, "mud", 0.45 * step(0.34, 0.02, away + 0.34 * (noise(t.p[s], 4, 4, 313) - 0.5)) * step(0.46, 0.60, noise(t.p[s], 1.7, 3, 315)))
+    edge = np.minimum(np.abs(v - TOP[0][1]), np.abs(u - TOP[0][0])) - 0.13
+    m.smudge(t, s, "mud", 0.50 * step(0.10, 0.0, edge + 0.12 * (noise(t.p[s], 6, 4, 314) - 0.5)))
+
+
+def paint_steel(t):
+    """The light frame, darker grey plate with the slots, thin parts."""
+    import materials as m
+    import materials_gdi as g
+    from paint_lib import step
+
+    z = t.p[:, 2]
+    s = t["frame"]
+    m.coat(t, s, "steel", -8)
+    g.bare_steel(t, s, 321, streak=0.16, dark=0.22)
+    m.darken(t, s, 5 * step(0.30, 0.0, z[s]))
+    s = t["panel"]
+    m.coat(t, s, "steel_dark", -8, 2)
+    g.bare_steel(t, s, 322, streak=0.10, dark=0.18)
+    m.coat(t, t["steel"], "steel_dark", -6)
+    m.coat(t, t["dark"], "machinery")
+    m.coat(t, t["pad"], "machinery", 5)
+
+
+def edges(faces):
+    return sorted({tuple(sorted((f[j], f[(j + 1) % 3]))) for f in faces for j in range(3)})
+
+
+def beside(q, points, pairs):
+    """The nearest strut of every texel on the dome and how far it is, in metres. q: places on the dome of radius 1."""
+    import numpy as np
+
+    which, near = np.zeros(len(q), int), np.full(len(q), 9.0, np.float32)
+    for i, (u, v) in enumerate(pairs):
+        a, c = (np.array(points[k], np.float32) for k in (u, v))
+        s = np.clip((q - a) @ (c - a) / ((c - a) @ (c - a)), 0, 1)
+        d = np.linalg.norm(q - a - s[:, None] * (c - a), axis=1)
+        closer = d < near
+        which[closer], near[closer] = i, d[closer]
+    return which, near * R
+
+
+def seen(q):
+    """Places on the dome in the player's view: to the right, and up."""
+    import numpy as np
+
+    return q @ np.array((0.707, 0.707, 0), np.float32), q @ np.array((-0.354, 0.354, 0.866), np.float32)
+
+
+def paint_dome(t):
+    """After all dirt: every panel its own tone, the brightest at the upper left; brown struts, dark red ones at the lower right, some
+    nearly black."""
+    import materials as m
+    import numpy as np
+    from paint_lib import noise, step
+
+    z = t.p[:, 2]
+    dome = (z > DOME[2] - SKIRT - 0.03) & (np.linalg.norm(t.p - np.array(DOME, np.float32), axis=1) < R + 0.12)
     points, faces = geodesic()
-    dome_ = t["team"] & (np.hypot(x - DOME[0], y - DOME[1]) < R + 0.02) & (z > DOME[2] - 0.02) & (y > -1.05)
-    q = (p[dome_] - np.array(DOME)) / R
-    q /= np.linalg.norm(q, axis=1)[:, None]
-    mids = np.array([[sum(points[c][k] for c in f) / 3 for k in range(3)] for f in faces])
-    mids /= np.linalg.norm(mids, axis=1)[:, None]
-    dots = q @ mids.T
-    which, near = dots.argmax(1), np.arccos(np.clip(dots.max(1), -1, 1))
-    shade = np.random.default_rng(3).uniform(0.86, 1.06, len(faces))
-    t.col[dome_] *= (shade[which] * (1.10 - 0.34 * step(0.10, 0.34, near)))[:, None]
-    t.rough[dome_] = 0.42
+    pairs, corners = edges(faces), np.array(points, np.float32)
+    s = t["team"] & dome
+    q = (t.p[s] - np.array(DOME, np.float32)) / R
+    mids = np.array([corners[list(f)].mean(0) for f in faces])
+    way = mids / np.linalg.norm(mids, axis=1)[:, None]
+    which = ((q / np.linalg.norm(q, axis=1)[:, None]) @ way.T).argmax(1)
+    right, up = seen(way)
+    front = way @ np.array(VIEW, np.float32)
+    tone = np.random.default_rng(3).uniform(-4, 4, len(faces)) - 14 * step(0.05, 0.75, right) + 5
+    light = np.where(front > 0.55, 0.55 * up - 0.9 * np.abs(right + 0.32), -9)
+    tone[np.argsort(-light)[:3]] = (33, 25, 19)
+    _, near = beside(q, points, pairs)
+    p = t.p[s]
+    m.darken(t, s, -tone[which] + 7 * step(0.13, 0.04, near + 0.05 * (noise(p, 9, 3, 331) - 0.5)))
+    m.smudge(t, s, "soot", 0.22 * step(0.28, 0.02, z[s] - ROOF + 0.20 * (noise(p, 5, 3, 332) - 0.5)))
+    t.rough[s] = np.maximum(t.rough[s], 0.40)
 
-    # Siding: a dark joint under every board, single boards of their own shade.
-    s = t["wall"] & (n[:, 1] < -0.8)
-    below = z[s] < MID
-    v = np.where(below, (z[s] - 0.12) / (MID - 0.15), (z[s] - MID - 0.02) / (EAVE - MID - 0.02) * 3)
-    grooves(t, s, step(0.88, 0.97, v % 1), 0.55, 0.003)
-    # Sheets as long as a storey is high, their joints one above the other.
-    joints = np.array((-1.62, -0.60, 0.80, 1.56, 2.30))
-    sheet_ = np.searchsorted(joints, x[s])
-    t.col[s] *= np.array((1.0, 0.84, 1.08, 0.90, 1.12, 0.88))[(sheet_ + np.floor(v * 1.001).astype(int) * 2) % 6][:, None] * np.where(below, 0.94, 1)[:, None]
-    grooves(t, s, step(0.013, 0.005, np.abs(x[s][:, None] - joints).min(1)), 0.5, 0.003)
+    s = t["strut"] & dome
+    q = (t.p[s] - np.array(DOME, np.float32)) / R
+    which, _ = beside(q, points, pairs)
+    middle = np.array([corners[list(e)].mean(0) for e in pairs])
+    right, up = seen(middle)
+    front = middle @ np.array(VIEW, np.float32) > 0.05
+    luck = np.random.default_rng(8).uniform(-0.45, 0.45, len(pairs))
+    kind = np.zeros(len(pairs), int)
+    kind[np.argsort(-(0.55 * right - 0.75 * up + 1.1 * luck + np.where(front, 0, -9)))[: int(0.30 * front.sum())]] = 1  # most of them low and on the right
+    kind[(kind == 0) & (0.5 * right + 0.3 * up - luck > 0.38)] = 2
+    p = t.p[s]
+    grain = (0.80 + 0.40 * noise(p, 13, 3, 333))[:, None]
+    for i, colour in enumerate((m.P["gdi_brown"] * 0.86, RED, np.array((0.165, 0.125, 0.050)))):
+        one = kind[which] == i
+        k = np.flatnonzero(s)[one]
+        t.col[k] = colour * grain[one]
+        if i == 1:  # old paint: here and there the brown comes through
+            w = step(0.55, 0.61, noise(p[one], 5.5, 4, 334))
+            t.col[k] = m.mix(t.col[k], m.P["gdi_brown"] * 0.7, 0.85 * w)
+    t.rough[s] = 0.62
 
-    # Roof: plates of their own shade, each with one outline; the biggest carries the number.
-    s = t["roof"] & (n[:, 2] > 0.9) & (np.abs(z - ROOF) < 0.01)
-    for cx, cy, hx, hy, k in ((2.06, -0.62, 0.22, 0.34, 1.14), (1.68, -0.98, 0.21, 0.19, 0.86), (0.50, -1.02, 0.46, 0.17, 0.84), (-0.52, -1.02, 0.30, 0.20, 1.14),
-                              (-1.18, -1.28, 0.22, 0.11, 0.86), (1.12, -1.24, 0.30, 0.10, 1.12)):
-        near_ = np.maximum(np.abs(x[s] - cx) - hx, np.abs(y[s] - cy) - hy)
-        t.col[s] *= np.where(near_ < 0, k, 1)[:, None]
-        grooves(t, s, step(0.012, 0.005, np.abs(near_)), 0.5, 0.003)
-    grime = step(R + 0.42, R + 0.10, np.hypot(x[s] - DOME[0], y[s] - DOME[1]) + 0.3 * (noise(p[s], 4, 3, 21) - 0.5))
-    t.col[s] *= 1 - 0.30 * grime[:, None]
 
-    s = t["window"] & (n[:, 1] < -0.8)
-    t.col[s] = mix(t.col[s], rgb(104, 104, 108), 0.8 * line(z[s], 0.062, 0.030))
-    # Stains and tyre-black streaks on the roof, soot under the ledge, seams of the drum behind.
-    s = t["roof"] & (n[:, 2] > 0.9)
-    t.col[s] = mix(t.col[s], rgb(62, 48, 28), 0.50 * step(0.55, 0.78, noise(p[s], 2.4, 4, 64)))
-    s = t["steel"] & (y < -1.6) & (z < 0.62) & (np.abs(x - DOOR) < 0.14)
-    grooves(t, s, np.maximum(step(0.010, 0.004, np.abs(x[s] - DOOR)), line(z[s], 0.19, 0.012)), 0.6, 0.004)
-    # Bolts on the frame, a stripe of wear on the ledge.
-    s = t["frame"] & (n[:, 0] > 0.8) & (z > EAVE - 0.02)
-    bolt = np.hypot(((y[s] + 1.56) / 0.34 + 0.5) % 1 - 0.5, 0) * 0.34
-    grooves(t, s, step(0.018, 0.012, np.hypot(bolt, z[s] - EAVE - 0.027)), 0.5, -0.004)
-    s = t["frame"] & (n[:, 1] < -0.8) & (z > EAVE - 0.02)
-    bolt = np.abs(((x[s] + 1.84) / 0.34 + 0.5) % 1 - 0.5) * 0.34
-    grooves(t, s, step(0.018, 0.012, np.hypot(bolt, z[s] - EAVE - 0.027)), 0.5, -0.004)
-    # Feet of the pillars.
-    s = t["team"] & (y < -1.3) & (z > 0.03) & (z < 0.30)
-    t.col[s] *= 0.86
-    s = t["sand"] & (n[:, 2] > 0.9)
-    grooves(t, s, line(y[s], 0.05, 0.016) * (np.abs(x[s] - 2.30) < 0.09) * (np.abs(y[s] - 0.54) < 0.12) * (z[s] > ROOF + 0.21), 0.7)
-    dirt(t, t["wall frame panel slat team steel post"], 0.26, 0.45)
+def paint(t, variant):
+    import materials as m
+    import materials_gdi as g
+    import numpy as np
+    from paint_lib import noise, rgb, step
+
+    x, y, z = t.p.T
+    if variant.startswith("arc"):
+        m.coat(t, t["strut"], "gdi_brown", -6)
+        m.coat(t, t["steel"], "steel_dark")
+        s = t["spark"]
+        t.col[s], t.glow[s], t.rough[s] = rgb(235, 240, 255), rgb(225, 235, 255), 0.5
+        s = t["halo"]
+        t.col[s], t.glow[s], t.rough[s] = rgb(30, 45, 230), rgb(40, 60, 255), 0.5
+        return
+    g.quiet(t, t["pad"])
+    g.quiet(t, t["roof back drum"] & (z > ROOF - 0.10) & (np.hypot(x - DOME[0], y - DOME[1]) < R + 0.40))
+    g.quiet(t, t["wall roof"] & (np.min([np.abs(x - f) for f in FINS], axis=0) < 0.45) & (y < -1.1))
+    g.quiet(t, t["frame"] & (y < -1.1) | t["back"])
+    t.bend[t["post team"] & (y < -1.3)] = 0
+    g.quiet(t, t["panel window"] & (y > BAY - 0.02) & (x > 2.3), 0.9)
+    g.quiet(t, t["team strut"] & (z > DOME[2] - SKIRT - 0.02) & (y > -1.05), 0.85)
+    t.bend[t["wall frame roof"] & (noise(t.p, 1.5, 2, 340) > 0.47)] = 0  # ink beside the frame only in places
+
+    for part in (paint_walls, paint_roof, paint_steel):
+        part(t)
+    m.coat(t, t["team post"], "team", 0)
+    m.coat(t, t["strut"], "gdi_brown")
+    s = t["post"]
+    m.seam(t, s, np.minimum(np.abs(z[s] - 1.13), np.abs(z[s] - 1.86)), "vehicle")
+    m.smudge(t, s, "stain", 0.22 * step(0.50, 0.68, noise(t.p[s] * np.array((1, 1, 0.22), np.float32), 11, 4, 333)))
+
+    ochre, team, steel = t["wall roof drum back"], t["team post"], t["frame panel steel"]
+    g.hull_light(t, t["roof"], 0.9)
+    g.hull_light(t, team, 0.7, 341)
+    boards = t["wall"] & (y < -1.4)
+    g.hull_wear(t, ochre & ~boards, 342, np.full((ochre & ~boards).sum(), 0.4, np.float32), 0.8)
+    g.hull_wear(t, boards, 345, np.full(boards.sum(), 0.4, np.float32), 0.35)
+    g.hull_wear(t, team, 343, (z[team] < 0.9).astype(np.float32), 0.6)
+    m.weathered(t, team)
+    g.nicks(t, ochre | team, 344)
+    m.foot(t, t["post team"] & (y < -1.3), 0.02, 0.30, k=0.5)
+    m.grime(t, t["wall roof frame panel post"])
+    m.contact(t, ~t["pad window"])
+    m.finish(t, ~t["pad window torn inner"])
+    g.black_openings(t, t["window"] & (y < BAY))
+    paint_dome(t)
+    m.darken(t, t["panel"], -17)
+    m.retint(t, t["panel"], strong=0.35)
+    m.darken(t, t["panel"] & (x > mix(2.555, 2.475, (z - 0.05) / (EAVE - 0.04)) + 0.004) & (z < EAVE), 9)  # the borders of the slots
+    m.darken(t, t["drum"] & (z > ROOF - 0.1), 19)
+    m.retint(t, t["drum"], to=(88, 20))
+    t.metal[steel] = 0.3
+    t.metal[ochre | team | t["strut slat"]] = np.minimum(t.metal[ochre | team | t["strut slat"]], 0.3)
+    s = t["inner"]
+    m.coat(t, s, "machinery", -8)
+    t.rough[s] = 0.95
     if variant == "damaged":
-        wounds(t, t["wall roof frame panel pad team slat post"], ((2.45, 0.10, 0.70, 0.50, 0.85), (2.15, -0.50, 1.06, 0.42, 0.9), (1.64, -0.23, 1.55, 0.48, 0.75), (-0.26, -1.75, 1.45, 0.30, 0.8), (0.49, -1.70, 2.30, 0.16, 0.45),
-                                                             (1.20, -1.62, 0.4, 0.32, 0.6)), 0.8)
+        paint_damage(t)
+
+
+def paint_damage(t):
+    """A nearly black olive inside, soot round the breaks, cracks close to them."""
+    from scipy.spatial import cKDTree
+
+    import materials as m
+    import numpy as np
+    from paint_lib import fractures, noise, step
+
+    y = t.p[:, 1]
+    s = t["torn"]
+    m.coat(t, s, "gdi_shade", 1)
+    m.retint(t, s, to=(100, 14))
+    m.darken(t, s, -5 + 14 * step(0.42, 0.62, noise(t.p[s], 5, 4, 9)))
+    t.rough[s], t.metal[s], t.ao[s] = 0.95, 0, np.maximum(t.ao[s], 0.5)
+    at = s & (t.p[:, 0] > 1.9) & (t.p[:, 2] > 0.1)
+    whole = t["wall roof frame panel slat pad"]
+    d, _ = cKDTree(t.p[at][::7]).query(t.p[whole], distance_upper_bound=0.7, workers=8)
+    d = np.minimum(d, 9)
+    m.wounds(t, whole, d + 0.045)
+    # Dull brown patches on the roof, as in the original.
+    s = t["roof"] & (y < 0.4)
+    m.smudge(t, s, "gdi_shade", 0.45 * step(0.52, 0.62, noise(t.p[s], 3.1, 4, 351)))
+    near = np.zeros(len(t.p), np.float32)
+    near[whole] = step(0.34, 0.10, d)
+    mask = fractures(t.p * 0.66) * step(0.30, 0.55, near)
+    m.cracks(t, slice(None), mask * t["wall roof panel"])
+    # Soot round the hole of the dome.
+    s = t["team strut"] & (t.p[:, 2] > DOME[2]) & (y > -1.05)
+    way = (t.p[s] - np.array(DOME, np.float32)) / R
+    hole = np.array(HOLE) / np.linalg.norm(HOLE)
+    off = np.arccos(np.clip(way @ hole / np.linalg.norm(way, axis=1), -1, 1))
+    m.smudge(t, s, "soot", 0.75 * step(0.78, 0.42, off + 0.30 * (noise(t.p[s], 6, 4, 352) - 0.5)))
