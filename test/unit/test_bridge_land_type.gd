@@ -6,7 +6,7 @@ extends Node
 # resolved land row with the underlying ground terrain figure skipped.
 
 const _RULES_PATH: String = "res://games/ts/global_rules.tres"
-const _GROUND_LOCOMOTORS: Array[String] = ["Foot", "Wheel", "Track", "Amphibious"]
+const _GROUND_LOCOMOTORS: Array[String] = ["Foot", "Wheel", "Track", "Mech", "Amphibious"]
 const HEIGHT_STEP: float = 0.815
 
 ## overlay name -> {kind, end, land} derived from the TS lane model: a rail

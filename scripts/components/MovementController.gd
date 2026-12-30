@@ -6,8 +6,9 @@ signal pathfinding_failed
 ## Emitted before `pathfinding_failed` when an order finds no way because the unit is still
 ## inside a building. Its way out goes on.
 signal order_blocked_inside(target: Vector3)
-## Emitted when the unit starts or stops being in motion (turning included, waiting
-## for a blocked cell not). Unlike `movement_started` it also covers moves the
+## Emitted when the unit starts or stops being in motion (turning before a move included,
+## waiting for a blocked cell not). A turn that only aims counts if the locomotor
+## `steps_to_turn`. Unlike `movement_started` it also covers moves the
 ## controller issues itself, and every way of stopping. Listeners must not start a
 ## move: when one ends, the cell claims are released only after this.
 signal motion_changed(in_motion: bool)
@@ -26,6 +27,10 @@ enum VerticalState { GROUND, ASCENDING, AIR, DESCENDING }
 @export var movement_zone: String = ""
 
 const REPULSION_STRENGTH: float = 0.1
+
+## A unit that turns on the spot after a moving target does so with steps from this speed
+## on, in degrees per second. Below it the feet stay down.
+const MIN_STEPPING_TURN_SPEED: float = 10.0
 
 ## For a crowd that fills all cells within RELOCATION_RADIUS.
 const CROWD_RELOCATION_RADIUS: int = 12
@@ -148,6 +153,20 @@ var _shares_cell: bool = false
 var _stand_upright: bool = false
 var _instant_turn: bool = false
 var _organic_path: bool = false
+var _steps_to_turn: bool = false
+## Steps on the spot, see `Locomotor.steps_to_turn`. Goes on as long as `face_toward` is
+## called and turns.
+var _is_stepping: bool = false:
+    set(value):
+        var was_in_motion := is_in_motion()
+        _is_stepping = value
+        if is_in_motion() != was_in_motion:
+            motion_changed.emit(is_in_motion())
+## Whether `face_toward` was called since the last tick, the yaw it was last called with
+## (NAN after a tick without a call), and how far that yaw has moved without a pause.
+var _is_aiming: bool = false
+var _aim_yaw: float = NAN
+var _aim_drift: float = 0.0
 var _crusher: bool = false
 var _player_id: int = -1
 var _assigned_slot: int = -1
@@ -235,13 +254,34 @@ func face_toward(target_pos: Vector3, delta: float) -> bool:
         return true
     var step := deg_to_rad(rotation_speed) * delta
     var tolerance := maxf(step, deg_to_rad(rotation_angle_threshold))
-    if absf(angle_difference(_rotation_yaw, desired_yaw)) <= tolerance:
+    var is_aligned := absf(angle_difference(_rotation_yaw, desired_yaw)) <= tolerance
+    if _steps_to_turn:
+        _update_stepping(desired_yaw, is_aligned, delta)
+    if is_aligned:
         _rotation_yaw = desired_yaw
         _apply_facing(Vector3(-sin(desired_yaw), 0.0, -cos(desired_yaw)))
         return true
     _rotation_yaw += signf(angle_difference(_rotation_yaw, desired_yaw)) * step
     _apply_facing(Vector3(-sin(_rotation_yaw), 0.0, -cos(_rotation_yaw)))
     return false
+
+
+## Decides whether the unit steps on the spot while `face_toward` turns it. A turn of a few
+## degrees needs no step, and after a moving target the steps go on without a break, so
+## the legs do not twitch.
+func _update_stepping(desired_yaw: float, is_aligned: bool, delta: float) -> void:
+    var drift := 0.0 if is_nan(_aim_yaw) else angle_difference(_aim_yaw, desired_yaw)
+    var is_following := absf(drift) > deg_to_rad(MIN_STEPPING_TURN_SPEED) * delta
+    _aim_drift = _aim_drift + drift if is_following else 0.0
+    _aim_yaw = desired_yaw
+    _is_aiming = true
+    _is_stepping = (
+        not is_aligned
+        or (
+            is_following
+            and (_is_stepping or absf(_aim_drift) > deg_to_rad(rotation_angle_threshold))
+        )
+    )
 
 
 func _ready() -> void:
@@ -308,6 +348,7 @@ func apply_locomotor(data: Locomotor, rules: GlobalRules = null) -> void:
     _stand_upright = data.stand_upright
     _instant_turn = data.instant_turn
     _organic_path = data.organic_path
+    _steps_to_turn = data.steps_to_turn
 
 
 func get_locomotor_data() -> Locomotor:
@@ -592,7 +633,7 @@ func is_moving() -> bool:
 
 
 func is_in_motion() -> bool:
-    return _state == State.MOVING or _state == State.ROTATING
+    return _state == State.MOVING or _state == State.ROTATING or _is_stepping
 
 
 func is_idle() -> bool:
@@ -1432,6 +1473,13 @@ func _physics_process(delta: float) -> void:
         _tick_flight(delta)
         return
 
+    if _is_aiming:
+        _is_aiming = false
+    elif _is_stepping or not is_nan(_aim_yaw):
+        # The target is gone, or a move has begun.
+        _aim_yaw = NAN
+        _is_stepping = false
+
     match _state:
         State.ROTATING:
             _handle_rotating(delta)
@@ -1451,7 +1499,7 @@ func _handle_rotating(delta: float) -> void:
         _state = State.MOVING
         return
 
-    var tangent := _get_spline_tangent(_spline_t)
+    var tangent := _to_next_waypoint() if _steps_to_turn else _get_spline_tangent(_spline_t)
     if tangent.length() < 0.01:
         _state = State.MOVING
         return
@@ -1463,7 +1511,7 @@ func _handle_rotating(delta: float) -> void:
         abs(angle_difference(_rotation_yaw, target_yaw))
         < max(step, deg_to_rad(rotation_angle_threshold))
     ):
-        _spline_t = 0.001
+        _spline_t = maxf(_spline_t, 0.001)
         _state = State.MOVING
     else:
         _rotation_yaw += sign(angle_difference(_rotation_yaw, target_yaw)) * step
@@ -1562,13 +1610,11 @@ func _handle_moving_movement(delta: float) -> void:
     var spline_dir := _get_spline_tangent(_spline_t)
     spline_dir.y = 0.0
     spline_dir = spline_dir.normalized()
-    # Organic paths (infantry) walk straight legs between waypoints — no spline
+    # Organic paths (infantry) and mechs walk straight legs between waypoints — no spline
     # arc, which Catmull-Rom sweeps into a wide curve at sharp corners.
     var steering_dir := spline_dir
-    if _organic_path and _waypoints.size() > 1:
-        var next_wp := _waypoints[mini(_spline_segment() + 1, _waypoints.size() - 1)]
-        var to_next := next_wp - parent_pos
-        to_next.y = 0.0
+    if (_organic_path or _steps_to_turn) and _waypoints.size() > 1:
+        var to_next := _to_next_waypoint()
         if to_next.length() > 0.001:
             steering_dir = to_next.normalized()
     var direction := steering_dir
@@ -1651,7 +1697,10 @@ func _handle_moving_movement(delta: float) -> void:
         * _get_ramp_factor()
         * delta
     )
-    _spline_t += step.length() / seg_length
+    if _steps_to_turn:
+        step = _step_along_legs(step)
+    else:
+        _spline_t += step.length() / seg_length
 
     if _spline_t >= float(_num_segments()):
         _spline_t = float(_num_segments())
@@ -1736,11 +1785,13 @@ func _handle_moving_movement(delta: float) -> void:
         # Organic paths (infantry) steer straight toward each waypoint; the
         # Catmull-Rom spline-position lerp is what dragged them into arcs at
         # corners. Only spline-steered (non-organic) movers lerp toward the curve.
-        if not _organic_path:
+        if not _organic_path and not _steps_to_turn:
             var spline_pos := _get_spline_pos(_spline_t)
             var lerped := _parent.global_position.lerp(spline_pos, 0.2)
             _parent.global_position = Vector3(lerped.x, _parent.global_position.y, lerped.z)
         _snap_to_terrain(delta)
+        if _steps_to_turn and _is_at_corner():
+            _state = State.ROTATING
 
     var new_cell := CellUtil.world_to_cell(_parent.global_position)
     var old_cell := CellUtil.world_to_cell(_last_position)
@@ -1749,6 +1800,49 @@ func _handle_moving_movement(delta: float) -> void:
         if _crusher:
             _try_crush(new_cell)
     _last_position = _parent.global_position
+
+
+## The way to the next waypoint on the ground plane.
+func _to_next_waypoint() -> Vector3:
+    var next := _waypoints[mini(_spline_segment() + 1, _waypoints.size() - 1)]
+    var to_next := next - _parent.global_position
+    to_next.y = 0.0
+    return to_next
+
+
+## For a unit that walks in straight legs: advances the path parameter with the real
+## position and returns the step, which ends on a corner but leads on through a waypoint
+## on a straight line, so the unit keeps its speed there.
+func _step_along_legs(step: Vector3) -> Vector3:
+    var length := step.length()
+    var to_next := _to_next_waypoint()
+    var walked := Vector3.ZERO
+    while to_next.length() <= length:
+        walked += to_next
+        length -= to_next.length()
+        _spline_t = float(_spline_segment() + 1)
+        if _spline_t >= float(_num_segments()) or _is_at_corner():
+            return walked
+        var seg := _spline_segment()
+        to_next = _waypoints[seg + 1] - _waypoints[seg]
+        to_next.y = 0.0
+        step = to_next
+    walked += step.limit_length(length)
+    var seg_length := maxf(_segment_length(_spline_segment()), 0.01)
+    var left := (to_next - step.limit_length(length)).length()
+    _spline_t = float(_spline_segment()) + clampf(1.0 - left / seg_length, 0.001, 0.999)
+    return walked
+
+
+## Whether the unit stands on a waypoint at which its path changes direction.
+func _is_at_corner() -> bool:
+    var seg := _spline_segment()
+    if seg == 0 or _spline_t != float(seg):
+        return false
+    var before := _waypoints[seg] - _waypoints[seg - 1]
+    var after := _waypoints[seg + 1] - _waypoints[seg]
+    var turn := Vector2(before.x, before.z).angle_to(Vector2(after.x, after.z))
+    return absf(turn) > deg_to_rad(rotation_angle_threshold)
 
 
 func _is_in_building() -> bool:

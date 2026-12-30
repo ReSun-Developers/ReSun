@@ -4,7 +4,7 @@ extends Node
 
 const _NEW_LAT_IDS: Array[String] = ["sand", "pavement", "green", "crystal", "mold"]
 const _GROUND_LOCOMOTORS: Array[String] = [
-    "Foot", "Track", "Wheel", "Hover", "Amphibious", "Jumpjet", "Subterranean"
+    "Foot", "Track", "Wheel", "Mech", "Hover", "Amphibious", "Jumpjet", "Subterranean"
 ]
 const _RULES_PATH := "res://games/ts/global_rules.tres"
 
@@ -106,7 +106,16 @@ func test_registered_tres_load():
     if rules == null:
         return
     var lm_ids: Array = [
-        "Foot", "Track", "Wheel", "Hover", "Amphibious", "Fly", "Jumpjet", "Subterranean", "Ship"
+        "Foot",
+        "Track",
+        "Wheel",
+        "Mech",
+        "Hover",
+        "Amphibious",
+        "Fly",
+        "Jumpjet",
+        "Subterranean",
+        "Ship"
     ]
     for lm_id in lm_ids:
         TestHelper.assert_true(rules.get_locomotor(lm_id) != null, "locomotor registered: " + lm_id)

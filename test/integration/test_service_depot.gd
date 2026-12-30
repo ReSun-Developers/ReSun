@@ -332,10 +332,15 @@ func test_far_unit_arrives_after_the_dock_gave_up_waiting() -> void:
     var host := _host(depot)
     var evictions: Array[Node] = []
     host.dock_timeout.connect(func(docker: Node) -> void: evictions.append(docker))
-    host.stale_timeout = 1.0
+    # Shorter than the tank needs for one cell, until the dock has given up once.
+    var timeout := host.stale_timeout
+    host.stale_timeout = 0.3
     _click([tank], depot)
-    _tick(3000)
+    _tick(30)
+    host.stale_timeout = timeout
     TestHelper.assert_true(evictions.size() > 0, "the dock gave the slot away on the way")
+    TestHelper.assert_true(_missing(tank) > 0, "fixture: not repaired yet")
+    _tick(3000)
     TestHelper.assert_eq(_missing(tank), 0, "the tank is repaired all the same")
     _teardown()
 
