@@ -23,7 +23,6 @@ The War Factory is the measure for calm shapes. `gdi_radar`: the code builds an 
 | `gdi_orca_bomber` | 6.7 % | 3.0 cm | 132 % of the recommendation; 23 plates and strips at the bomb doors can be painted |
 | `gdi_orca_transport` | 13.1 % | 2.0 cm | Guard bars 3 to 4 cm at the nose are the smallest structure of the aircraft; 18 plates; make bars 6 cm or fewer |
 | `gdi_radar` | - | - | The model in the game does not come from the code (1,852 against 3,325 triangles): save its source or write it back into assets/gdi_radar.py; masts 1.2 cm at the tip |
-| `nod_attack_buggy` | 4.3 % | 3.2 cm | Front wheels touch nothing (4.7 cm): add an axle; antenna tip 1.0 cm |
 | `nod_devils_tongue` | 0.8 % | 2.0 cm | 130 % of the recommendation, much of it in teeth and links; rods 2.0 cm |
 | `nod_harpy` | 6.6 % | 5.2 cm | Rotor 1.5 cm thick, skids 4.8 cm, 31 % of the triangles in pieces under 6 cm |
 | `nod_helipad` | 5.4 % | 1.8 cm | Hand rail along the bridge (1.8 to 2.6 cm, 26 pieces) is below one pixel in places: thicker posts or paint |
