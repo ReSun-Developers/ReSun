@@ -18,13 +18,13 @@ GROUND = False
 AO_IN_COLOUR, DOUBLE = 0.0, True
 
 DRUM, GALLERY = 0.500, 0.655
-FLOOR = 0.955  # of the gallery
+FLOOR = 0.840  # of the gallery
 NECK = 1.500  # where the head turns
 PLATFORM = 1.665
-WIDTH = 0.44  # half of the reflector
+WIDTH = 0.345  # half of the reflector
 # Section of the reflector as (y, z), from the lower lip to the upper one: hollow towards -Y.
-CURVE = [(-0.560 + 0.30 * (1 - ((i - 3.5) / 3.5) ** 2) + 0.012 * i, 1.690 + 0.118 * i) for i in range(8)]
-RAIL = 0.17
+CURVE = [(-0.500 + 0.235 * (1 - ((i - 3.5) / 3.5) ** 2) + 0.010 * i, 1.965 + 0.094 * i) for i in range(8)]
+RAIL = 0.15
 
 
 def tower(b, damaged):
@@ -33,15 +33,15 @@ def tower(b, damaged):
     b.bone = "tower"
     first = len(b.bm.faces)
     b.lathe((0, 0, 0), [(FOOT, 0.0, "dark"), (FOOT, 0.075, "dark"), (0.515, 0.085, "gold"), (0.525, 0.235, "gold"), (0.505, 0.270, "dark"), (0.475, 0.285, "dark"), (0.475, 0.330, "brown"),
-                        (0.490, 0.560, "brown"), (0.500, 0.790, "dark"), (0.630, 0.835, "olive"), (GALLERY, 0.860, "olive"), (GALLERY, FLOOR + 0.030, "olive"), (0.625, FLOOR + 0.030, "olive"),
+                        (0.490, 0.500, "brown"), (0.500, FLOOR - 0.165, "dark"), (0.630, FLOOR - 0.120, "olive"), (GALLERY, FLOOR - 0.095, "olive"), (GALLERY, FLOOR + 0.030, "olive"), (0.625, FLOOR + 0.030, "olive"),
                         (0.625, FLOOR, "olive"), (0.27, FLOOR, "olive")], segs, back=back)
     if damaged:
         from mathutils import Vector
 
-        spot = Vector((0.36, -0.42, 0.62))
-        burst(b, first, lambda c: ((c - spot) * Vector((1, 1, 0.62))).length < 0.30 and c.z > 0.30, (0, 0, 0.62), 0.05, 0.05, 8)
+        spot = Vector((0.36, -0.42, 0.56))
+        burst(b, first, lambda c: ((c - spot) * Vector((1, 1, 0.62))).length < 0.30 and c.z > 0.30, (0, 0, 0.56), 0.05, 0.05, 8)
         b.lathe((0, 0, 0), [(0.40, 0.25, "torn"), (0.40, FLOOR - 0.02, "torn"), (0, FLOOR - 0.02, "torn")], 12)
-        for p, q in (((0.17, -0.40, 0.30), (0.20, -0.46, 0.70)), ((0.40, -0.24, 0.30), (0.45, -0.25, 0.62)), ((0.33, -0.33, 0.93), (0.45, -0.50, 0.80)), ((0.24, -0.36, 0.93), (0.27, -0.53, 0.86))):
+        for p, q in (((0.17, -0.40, 0.30), (0.20, -0.46, 0.62)), ((0.40, -0.24, 0.30), (0.45, -0.25, 0.56)), ((0.33, -0.33, FLOOR - 0.025), (0.45, -0.50, 0.70)), ((0.24, -0.36, FLOOR - 0.025), (0.27, -0.53, 0.75))):
             b.beam(p, q, 0.034, 0.034, "steel")
     # Ribs under the gallery.
     for i in range(16):
@@ -49,7 +49,7 @@ def tower(b, damaged):
         # The two sides that the player never sees need none.
         if 95 < a < 175 or damaged and 268 < a < 348:
             continue
-        b.ridge((0, 0, 0), a, 0.085, [(0.535, 0.545), (0.555, 0.590), (0.625, 0.830)], [(0.485, 0.545), (0.490, 0.590), (0.500, 0.830)], "sand")
+        b.ridge((0, 0, 0), a, 0.085, [(0.535, FLOOR - 0.375), (0.555, FLOOR - 0.335), (0.625, FLOOR - 0.125)], [(0.485, FLOOR - 0.375), (0.490, FLOOR - 0.335), (0.500, FLOOR - 0.125)], "sand")
     # Railing: thick enough to be seen from the game's height.
     n = 24
     spots = [(0.632 * math.cos(math.radians(360 / n * i + 7.5)), 0.632 * math.sin(math.radians(360 / n * i + 7.5))) for i in range(n)]
@@ -77,8 +77,8 @@ def reflector(b, damaged):
         d = math.hypot(q[0] - p[0], q[1] - p[1])
         rows.append((y, z, y + thick * (q[1] - p[1]) / d, z - thick * (q[0] - p[0]) / d))
     # How far each row reaches to both sides. The left upper corner is the one that stands against the ground in the player's view.
-    right = [WIDTH] * 8 if not damaged else [WIDTH] * 5 + [0.41, WIDTH, 0.33]
-    left = [-WIDTH] * 8 if not damaged else [-WIDTH, -WIDTH, -0.36, -0.40, -0.17, -0.24, 0.02, 0.10]
+    right = [WIDTH] * 8 if not damaged else [WIDTH * k for k in (1, 1, 1, 1, 1, 0.93, 1, 0.75)]
+    left = [-WIDTH] * 8 if not damaged else [-WIDTH * k for k in (1, 1, 0.82, 0.91, 0.39, 0.55, -0.05, -0.23)]
     with solid(b):
         front = [[b.bm.verts.new((x, y, z)) for x in (left[i], right[i])] for i, (y, z, _, _) in enumerate(rows)]
         rear = [[b.bm.verts.new((x, y, z)) for x in (left[i], right[i])] for i, (_, _, y, z) in enumerate(rows)]
@@ -115,17 +115,19 @@ def head(b, damaged):
         b.box((0.20 * s, -0.10, PLATFORM + 0.075), (0.13, 0.19, 0.16), "sand", taper=0.02)
     b.box((0, 0.12, z1 + 0.010), (0.17, 0.20, 0.05), "steel", taper=0.015)
     reflector(b, damaged)
-    # A rib across the back of the reflector, and the box at its lower lip.
-    b.box((0, -0.245, 1.86), (0.70 if not damaged else 0.42, 0.07, 0.07), "gold", floor=True)
-    bevelled(b, [(-0.10, 1.668), (0.24, 1.668), (0.24, 1.785), (-0.10, 1.785)], "y", -0.640, -0.440, "olive", 0.018, 0.016)
+    # A rib across the back of the reflector, the box at its lower lip, and the strut that carries both from the post.
+    b.box((0, -0.222, 2.13), (0.55 if not damaged else 0.34, 0.09, 0.07), "gold", floor=True)
+    bevelled(b, [(-0.13, 1.895), (0.15, 1.895), (0.15, 1.990), (-0.13, 1.990)], "y", -0.560, -0.400, "olive", 0.018, 0.016)
+    for s in (-0.09, 0.09):
+        b.beam((s, -0.12, 1.79), (s, -0.44, 1.925), 0.055, 0.060, "gold")
     # The arm with the feed, left of the middle.
     x = -0.14
-    arm = [(x + 0.10, -0.50, 1.705), (x + 0.04, -0.70, 1.720), (x, -0.815, 1.840), (x, -0.825, 2.010)]
+    arm = [(x + 0.08, -0.46, 1.930), (x + 0.04, -0.63, 1.935), (x, -0.735, 2.030), (x, -0.745, 2.170)]
     if damaged:
-        b.tube(arm[:3] + [(x - 0.03, -0.83, 1.88)], [0.044, 0.042, 0.034, 0.022], 5, "brown", cap=True)
+        b.tube(arm[:3] + [(x - 0.03, -0.75, 2.07)], [0.044, 0.042, 0.034, 0.022], 5, "brown", cap=True)
     else:
         b.tube(arm, [0.052, 0.050, 0.044, 0.040], 5, "sand")
-        with b.at(loc=(x, -0.810, 2.055), rot=(-78, 0, 0)):
+        with b.at(loc=(x, -0.730, 2.215), rot=(-78, 0, 0)):
             b.lathe((0, 0, 0), [(0.0, -0.075, "gold"), (0.062, -0.055, "gold"), (0.074, 0.050, "steel"), (0.054, 0.065, "dark"), (0.018, 0.165, "dark"), (0, 0.170, "dark")], 8)
     if damaged:
         chunks(b, [(0.30, -0.30, PLATFORM, 0.09, 20, "back")])
@@ -165,7 +167,7 @@ def paint(t, variant):
     g.plugin_paint(t)
     r, a = np.hypot(x, y), np.degrees(np.arctan2(y, x))
     # The drum behind the ribs lies in the shade of the gallery: its paint is lighter for that.
-    s = t["brown"] & (z < 0.85)
+    s = t["brown"] & (z < FLOOR - 0.1)
     m.darken(t, s, -20)
     t.ao[s] = 0.45 + 0.55 * t.ao[s]
     # Lower band: closed plates with a gap between them.
@@ -198,9 +200,9 @@ def paint(t, variant):
     # Rain and dust have run down from the upper lip, one panel is duller than the others.
     runs = noise(np.stack([x[s] * 13, h * 1.2, h * 0], 1).astype(np.float32), 1.0, 4, 8)
     t.col[s] = mix(t.col[s], rgb(84, 76, 62), 0.60 * step(0.42, 0.60, runs) * step(0.20, 0.9, h))
-    t.col[s] *= (1 - 0.38 * ((np.abs(x[s]) < 0.147) & (h > 0.5)))[:, None]
+    t.col[s] *= (1 - 0.38 * ((np.abs(x[s]) < WIDTH / 3) & (h > 0.5)))[:, None]
     t.rough[s] += 0.25 * step(0.50, 0.68, runs)
-    g.grooves(t, s, np.maximum(line(x[s] + 0.147, 0.294, 0.010) * (np.abs(x[s]) < 0.3), step(0.012, 0.005, np.abs(h - 0.5) * 0.8)), 0.40, 0.003)
+    g.grooves(t, s, np.maximum(line(x[s] + WIDTH / 3, WIDTH / 1.5, 0.010) * (np.abs(x[s]) < 0.7 * WIDTH), step(0.012, 0.005, np.abs(h - 0.5) * 0.8)), 0.40, 0.003)
     edge = np.minimum(np.minimum(WIDTH - x[s], x[s] + WIDTH), np.minimum(h, 1 - h) * 0.82)
     t.col[s] = mix(t.col[s], rgb(92, 74, 44), 0.92 * step(0.040, 0.033, edge))
     t.metal[s] *= step(0.033, 0.040, edge)
