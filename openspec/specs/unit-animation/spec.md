@@ -10,7 +10,7 @@ An instanced unit whose `ArtData` lists body clips SHALL play them on its MultiM
 
 #### Scenario: Poses match the source
 - **WHEN** a clip of a model with skinned and rigid parts is baked
-- **THEN** its vertices, posed at any time of the clip, match the engine's own playback of that animation
+- **THEN** its vertices, posed at any time of the clip, match the engine's own playback of that animation, apart from the angle at which a turning part starts
 
 #### Scenario: Fast rotor
 - **WHEN** a clip spins a rotor by 60 degrees between two of its keys
@@ -76,3 +76,22 @@ A ground unit that dies in view and has a `DIE` clip SHALL leave its instance be
 #### Scenario: Unit leaves a transport
 - **WHEN** a unit that was taken out of the scene tree is put back
 - **THEN** it is drawn as an instance again and its clips follow its state
+
+### Requirement: Turning parts keep their size and direction in a clip change
+A new clip SHALL blend over from the pose shown before. A part that turns on through a clip, such as a wheel, rotor, drill or barrel, SHALL keep its size and stay on its axle during the blend, and SHALL NOT turn backwards. In a clip that does not turn it, it SHALL stand at the angle at which the move clip stopped, and the next move clip SHALL go on from there. If a new clip has the part at another angle, the part SHALL catch up within the blend in the direction in which it turns. All other parts SHALL blend evenly from pose to pose, including parts that a clip scales to nothing.
+
+#### Scenario: Vehicle stops
+- **WHEN** a vehicle stops with its wheels at any angle
+- **THEN** the wheels stand still at that angle and keep their size
+
+#### Scenario: Vehicle starts
+- **WHEN** a standing vehicle starts to move
+- **THEN** its wheels turn at the speed of the move clip from the first tick on, without a jump
+
+#### Scenario: Shot is interrupted
+- **WHEN** a unit moves off while the fire clip turns its barrel
+- **THEN** the barrel finishes its turn within the blend and keeps its size
+
+#### Scenario: Walker starts
+- **WHEN** a walker starts to walk
+- **THEN** its legs blend from standing to walking, and their joints stay closed

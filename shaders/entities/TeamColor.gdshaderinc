@@ -10,7 +10,8 @@
 //   yzw  body animation state, 0 for a unit without body clips. Only read when
 //        POSE_ANIMATION is defined. Built by UnitClipSet.gd:
 //        y  tick at which the current clip started
-//        z  clip index + phase offset (0..1) as a share of the loop
+//        z  clip index + phase (0..1), a share of the loop: where a looping clip
+//           starts, and where the move clip stopped, which is how wheels stand
 //        w  pose texture row to blend from
 //
 // Node-tree instances have no custom data (the engine passes zero) and use the
