@@ -996,6 +996,20 @@ func test_parts_without_an_axle_go_back_to_their_idle_pose():
     _finish()
 
 
+func test_fan_of_a_unit_without_a_move_clip_stands_during_a_shot():
+    _setup()
+    _use_cart()
+    var unit := _make_unit(Vector3(5, 0, 5), 0, _clips(["idle", "fire"]))
+    for ticks: int in [5, 9, 13]:
+        var turned := _follow(unit, "Fan", ticks, 12.0, "idle")
+        TestHelper.assert_true(absf(turned - 12.0 * ticks) < 2.0, "turns (%.0f)" % turned)
+        _renderer.play_clip(unit, FIRE)
+        turned = _follow(unit, "Fan", TICKS["fire"], 1.0, "shot")
+        TestHelper.assert_true(absf(turned) < 1.0, "stands during the shot (%.1f)" % turned)
+    _teardown()
+    _finish()
+
+
 func test_wheel_of_a_fog_ghost_stands_still():
     _setup()
     _use_cart()

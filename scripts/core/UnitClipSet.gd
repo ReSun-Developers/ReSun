@@ -95,11 +95,12 @@ func _state(role: AnimClipData.Role, phase: float) -> float:
     return role - AnimClipData.Role.IDLE + minf(phase, 0.9999)
 
 
-## Where the move clip is in its loop, or where it stopped.
+## Where the move clip is in its loop, or where it stopped. The idle clip counts as the
+## move clip of a unit that has none.
 func _phase_at(custom: Color, now: float) -> float:
     var phase := fmod(custom.b, 1.0)
     var move := _clip(AnimClipData.Role.MOVE)
-    if int(custom.b) == AnimClipData.Role.MOVE - AnimClipData.Role.IDLE and move.y > 0.0:
+    if _table[int(custom.b)] == move and move.y > 0.0:
         phase = fmod(phase + maxf(now - custom.g, 0.0) * move.z / move.y, 1.0)
     return phase
 
