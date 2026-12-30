@@ -58,14 +58,12 @@ Order of work:
 | `nod_temple_of_nod` | **New texture** | 7 | long brown fibres read as bark, not metal; seven of eight values outside |
 | `nod_advanced_power_plant` | Small fixes | 1 | as power_plant |
 | `nod_construction_yard` | Small fixes | 4 | dark sheet without plates: range 34 L, all bands under target; orange-brown trusses are a one-off |
-| `nod_hand_of_nod` | Small fixes | 5 | white broken edge lines alias at sprite scale; sleeve flat |
 | `nod_helipad` | Small fixes | 2 | three greys without a system; concrete L 63 beside black deck |
 | `nod_radar` | Small fixes | 4 | mound too light (L 54), lilac-grey, no red accent (C95 22) |
 | `nod_refinery` | Small fixes | 4 | cone flat and brownish; orange field too saturated; all bands under target |
 | `nod_stealth_generator` | Small fixes | 4 | glossy ball against camouflage-blotched skirt: two styles in one building; 256 texels/m |
 | `nod_tech_center` | Small fixes | 5 | beige-grey dome is concrete or steel, unclear; bands under target |
 | `nod_tiberium_waste_facility` | Small fixes | 2 | closest Nod building in contrast; brown stains stronger than on the other yards |
-| `nod_war_factory` | Small fixes | 6 | steel the lightest of Nod (L 66), base L 45 against 33 median |
 
 ## Nod walls, defences, deployed units
 
