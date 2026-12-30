@@ -27,7 +27,7 @@ def tower_addon(name, turn):
 
 
 def center_addon(name, turn=0):
-    return {"parts": [[f"gdi_upgrade_center/{p}"] for p in ("body", "dish", "tube")], "addon": [[f"{name}/body", (1.0, -1.62, 0.62), turn]], "slot": (1.0, -1.62, 0.62), "lift": 1.0, "scale": 1.12,
+    return {"parts": [[f"gdi_upgrade_center/{p}"] for p in ("body", "dish", "tube")], "addon": [[f"{name}/body", (0.86, -1.62, 0.62), turn]], "slot": (0.86, -1.62, 0.62), "lift": 1.0, "scale": 1.12,
             "at": (0.42, 0.27), "arrow": (0, 0, 0.12), "dim": 0.28}
 
 

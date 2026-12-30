@@ -29,5 +29,5 @@ model_path = "res://games/ts/assets/models/structures/gdi/gdi_upgrade_center.glb
 damaged_model_path = "res://games/ts/assets/models/structures/gdi/gdi_upgrade_center_damaged.glb"
 is_remappable = true
 placeholder_size = Vector3(4.0, 2.0, 6.0)
-animations = Array[ExtResource("2_clip")]([SubResource("dish"), SubResource("tube"), SubResource("lights"), SubResource("buildup")])
 cameo_path = "res://games/ts/assets/cameos/gdi_upgrade_center_cameo.webp"
+animations = Array[ExtResource("2_clip")]([SubResource("dish"), SubResource("tube"), SubResource("lights"), SubResource("buildup")])
