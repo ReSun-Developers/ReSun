@@ -36,7 +36,7 @@ HarvestComponent SHALL implement `get_order_for_target()`. When target has Resou
 - **THEN** cursor SHALL be ENTER
 
 ### Requirement: Unload credits the refinery owner
-When `DockUnloadComponent` converts cargo into credits, it SHALL attribute the credits to the refinery building's owner (`StatsComponent.player_id` on the unload component's parent entity). The value of each resource SHALL go to the owner's storage of that resource's category; a type without a category counts as the primary one. The docker entity's owner SHALL NOT be consulted. When the refinery has no valid owner id (`< 0` or missing `StatsComponent`), no credits SHALL be granted.
+When `DockUnloadComponent` converts cargo into credits, it SHALL attribute the credits to the refinery building's owner (`StatsComponent.player_id` on the unload component's parent entity). The value of each resource SHALL go to the owner's storage of that resource's category; a type without a category is a category of its own, and one that the rules do not know counts as the primary category. Booking happens in whole credits; only what is left below one credit SHALL wait for the next load. The docker entity's owner SHALL NOT be consulted. When the refinery has no valid owner id (`< 0` or missing `StatsComponent`), no credits SHALL be granted.
 
 #### Scenario: Harvester unloads at own refinery
 - **WHEN** a player 1 harvester unloads cargo at a player 1 refinery
@@ -57,6 +57,14 @@ When `DockUnloadComponent` converts cargo into credits, it SHALL attribute the c
 #### Scenario: Mixed load
 - **WHEN** a harvester unloads green tiberium and veins at a dock that accepts both
 - **THEN** each SHALL be added to its own category
+
+#### Scenario: Full load of tiberium
+- **WHEN** a harvester unloads 28 bales of green tiberium at 25 a bale
+- **THEN** the owner SHALL have 700 credits more as soon as the harvester is empty
+
+#### Scenario: Facility lost while a weed eater unloads
+- **WHEN** the waste facility is sold or destroyed in the middle of the unloading
+- **THEN** the weeds booked so far and the rest of the load SHALL add up to the whole load, and the weed eater SHALL keep the rest until there is another facility
 
 ## ADDED Requirements
 

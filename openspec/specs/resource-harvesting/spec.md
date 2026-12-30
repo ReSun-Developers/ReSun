@@ -80,7 +80,7 @@ A harvester whose cargo is full SHALL not remain idle at a tiberium field. When 
 - **THEN** it SHALL harvest normally and only route to a refinery once full or the field is depleted
 
 ### Requirement: Unload credits the refinery owner
-When `DockUnloadComponent` converts cargo into credits, it SHALL attribute the credits to the refinery building's owner (`StatsComponent.player_id` on the unload component's parent entity). The value of each resource SHALL go to the owner's storage of that resource's category; a type without a category counts as the primary one. The docker entity's owner SHALL NOT be consulted. When the refinery has no valid owner id (`< 0` or missing `StatsComponent`), no credits SHALL be granted.
+When `DockUnloadComponent` converts cargo into credits, it SHALL attribute the credits to the refinery building's owner (`StatsComponent.player_id` on the unload component's parent entity). The value of each resource SHALL go to the owner's storage of that resource's category; a type without a category is a category of its own, and one that the rules do not know counts as the primary category. Booking happens in whole credits; only what is left below one credit SHALL wait for the next load. The docker entity's owner SHALL NOT be consulted. When the refinery has no valid owner id (`< 0` or missing `StatsComponent`), no credits SHALL be granted.
 
 #### Scenario: Harvester unloads at own refinery
 - **WHEN** a player 1 harvester unloads cargo at a player 1 refinery
@@ -101,6 +101,14 @@ When `DockUnloadComponent` converts cargo into credits, it SHALL attribute the c
 #### Scenario: Mixed load
 - **WHEN** a harvester unloads green tiberium and veins at a dock that accepts both
 - **THEN** each SHALL be added to its own category
+
+#### Scenario: Full load of tiberium
+- **WHEN** a harvester unloads 28 bales of green tiberium at 25 a bale
+- **THEN** the owner SHALL have 700 credits more as soon as the harvester is empty
+
+#### Scenario: Facility lost while a weed eater unloads
+- **WHEN** the waste facility is sold or destroyed in the middle of the unloading
+- **THEN** the weeds booked so far and the rest of the load SHALL add up to the whole load, and the weed eater SHALL keep the rest until there is another facility
 
 ### Requirement: Resource cell yield measured in bales
 A harvestable resource cell's amount SHALL be expressed in bales, not a normalized 0-1 health ratio. A ripe tiberium cell SHALL yield exactly 11 collectable bales: tiberium has 12 growth stages (0-11) and the depleted stage yields nothing. Harvesting drains bales continuously (discrete per-stage art is deferred). Per-cell bale capacity SHALL be data-driven per `ResourceType` via `bales_per_cell` (default `1.0` for backward compatibility; `11` for tiberium). `ResourceComponent.get_amount()` SHALL return remaining bales, `get_max_amount()` SHALL return the cell's bale capacity, and `collect(bales)` SHALL remove the requested bales (clamped to what remains) and return the bales actually removed. Health SHALL remain the backing store; bales and health SHALL convert through the cell's bale capacity.

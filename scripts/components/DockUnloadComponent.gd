@@ -104,7 +104,7 @@ func _process(delta: float) -> void:
             if rules:
                 rt = rules.get_resource_type(type_id)
             var value := rt.value if rt else 1.0
-            var category := rt.category if rt else ""
+            var category := rules.get_resource_category(type_id) if rt else ""
             _unbooked[category] = _unbooked.get(category, 0.0) + to_remove * value
             transport.remove_cargo(type_id, to_remove)
             bales_to_unload -= to_remove
@@ -126,7 +126,7 @@ func _process(delta: float) -> void:
 
 
 ## Adds the whole credits of each category to the owner's storage of that category. A type
-## without a category counts as the primary one.
+## that the rules do not know counts as the primary one.
 func _book_value() -> void:
     for category in _unbooked:
         var amount := floori(_unbooked[category] + ROUNDING)
