@@ -8,14 +8,14 @@ import math
 
 def nod_plates(t, sel, u, v, joints, levels=(), base=-6.0, tone=2.5, seed=0):
     """The dark skin of a Nod building: panels that run along the form, barely apart in tone, with few long seams. u: across the form in
-    metres; joints: where a panel ends, in u; levels: (first panel, last panel, v) of the few seams across, which meet them as a T.
+    metres; joints: where a panel ends, in u, empty for one skin without any seam; levels: (first panel, last panel, v) of the few seams across, which meet them as a T.
     In the game: L 34, C 3, hue 97 on the lit front, L 22 to 23, C 5, hue 86 on the shaded side."""
     import materials as m
     import numpy as np
 
     joints = np.asarray(joints, np.float32)
     panel, index = np.searchsorted(joints, u), np.flatnonzero(sel)
-    near = np.min(np.abs(u[:, None] - joints), axis=1)
+    near = np.min(np.abs(u[:, None] - joints), axis=1, initial=9.0)
     part = np.zeros(len(u), int)
     for a, c, at in levels:
         inside = (panel >= a) & (panel <= c)
@@ -31,9 +31,11 @@ def nod_plates(t, sel, u, v, joints, levels=(), base=-6.0, tone=2.5, seed=0):
     return near
 
 
-def nod_grime(t, sel, across, down, k=1.0, seed=0):
+def nod_grime(t, sel, across, down, k=1.0, seed=0, broad=0.0):
     """What lies on Nod's dark steel instead of rust: a little olive and ochre dust in the pores, long narrow streaks along the form.
-    across, down: metres across the form and along it, so that streaks run towards the ground also on cones.
+    across, down: metres across the form and along it, so that streaks run towards the ground also on cones. broad: L up and down of wide
+    soft streaks where a large skin has no seams: 4 to 6. The patches of the paint below them add 6 or 7 L up and down, so look at the lit side
+    and try another seed, here and in nod_plates(), if a dark one lies in its middle; above 6 the two together look like a stain or a burn.
     In the game, on nod_plates: C 3 in the light and 5 in the shade, hue 86 to 97; more is an olive cast."""
     import materials as m
     import numpy as np
@@ -42,6 +44,12 @@ def nod_grime(t, sel, across, down, k=1.0, seed=0):
     m.retint(t, sel, to=(270, 1.5), w=0.8)  # the sun of the game adds the yellow
     q = np.stack([across, down, down * 0], 1).astype(np.float32)
     field = step(0.38, 0.62, noise(q, (1.5, 1.1, 1), 3, 200 + seed))
+    if broad:
+        wave = across + 0.10 * (noise(q, (1.2, 1.6, 1), 3, 205 + seed) - 0.5)
+        run = np.stack([wave, down, down * 0], 1).astype(np.float32)  # both noises are long along the form: a round one leaves blots
+        lane = 0.6 * noise(run, (3.4, 0.42, 1), 3, 206 + seed) + 0.4 * noise(run, (8.0, 0.5, 1), 3, 207 + seed)
+        m.darken(t, sel, broad * (step(0.50, 0.64, lane) - step(0.48, 0.34, lane)))
+        m.smudge(t, sel, "stain", 0.03 * broad * step(0.50, 0.66, noise(q, (5.5, 1.1, 1), 4, 208 + seed)))
     m.smudge(t, sel, "gdi_olive", 0.12 * k * step(0.47, 0.66, noise(q, (10, 3.2, 1), 4, 201 + seed)) * field)
     m.smudge(t, sel, "stain", 0.28 * k * step(0.60, 0.68, noise(q, (26, 15, 1), 3, 202 + seed)) * field)
     m.smudge(t, sel, "gap", 0.38 * k * step(0.50, 0.72, noise(q, (7.5, 0.7, 1), 4, 203 + seed)))
@@ -129,7 +137,7 @@ def nod_team(t, sel, tone=41.0, bites=1.0, seed=0, low=None):
 def nod_steel(t, sel, name="machinery", tone=-6.0, dust=1.0, gloss=0.42):
     """Pipes, housings and frames: neutral dark steel, matt grey dust in ragged fields, bare only where it is rubbed. As paint, not as metal:
     bare metal mirrors the brown ground and looks like wood. name, tone: the paint of the part. In the game:
-    pipes L 23, C 2, hue 99; the lightest parts, housings ("nod_panel", 18), stay at or below L 50, C 2: more reads as white."""
+    pipes L 23, C 2, hue 99; the lightest parts ("nod_panel", 18) stay at or below L 50, C 2: more reads as white. Housings: nod_casing()."""
     import materials as m
     import numpy as np
     from paint_lib import noise, step
@@ -144,20 +152,52 @@ def nod_steel(t, sel, name="machinery", tone=-6.0, dust=1.0, gloss=0.42):
     m.rubbed(t, sel)
 
 
-def nod_hose(t, sel, along, pitch=0.095):
-    """Ribbed rubber hose, black, with a narrow worn light on the crest of its ribs; along: metres from its beginning.
-    In the game: L 23, C 3, hue 86 in the light, L 13, C 4, hue 82 below, both with the lights of the ribs."""
-    import materials as m
-    import numpy as np
-    from paint_lib import mix, noise, rgb, step
+LILAC = (150, 150, 172)  # the cool grey-lilac of Nod's concrete and of the bare metal beside it, as in the sprites
 
-    m.coat(t, sel, "rubber", -9)
-    m.retint(t, sel, to=(270, 1.0))
+
+def _shaded(t, sel, k=0.45):
+    """The part of the baked shadow that lies in the colour; for paint that does not go through finish()."""
+    t.col[sel] *= 1 - k * (1 - t.ao[sel])[:, None]
+
+
+def nod_bare(t, sel, shade=1.0, rust=0.0, name=None):
+    """Cool bare metal, or with name="pipe" brown burnt pipe; worn pale at the edges. rust: strength of the red-brown patches. Without
+    finish(). In the game: metal L 43, C 6, hue 315; pipe L 33, C 12, hue 73."""
+    from paint_lib import RUST, metal, mix, noise, rgb, step
+
+    if name == "pipe":
+        metal(t, sel, rgb(74, 60, 44) * shade, 1.0, 0.6, 0.5)
+    else:
+        metal(t, sel, rgb(*LILAC) * shade, 1.0, 0.5, 0.45)
+    if rust:
+        t.col[sel] = mix(t.col[sel], RUST, rust * step(0.55, 0.72, noise(t.p[sel], 7, 4, 10)))
+    _shaded(t, sel)
+
+
+def nod_casing(t, sel, up, low, high):
+    """Machine housings: cool blue-grey metal with slats across the whole width, so that the sides look ribbed. up: metres above the ground;
+    the slats lie between low and high. Without finish(). In the game: L 40 to 43, C 3 to 6, hue 305 to 330; slats L 20."""
+    import numpy as np
+    from paint_lib import line, metal, rgb
+
+    metal(t, sel, rgb(*LILAC) * 0.80, 0.9, 0.6, 0.4)
+    slat = line(up - low, 0.055, 0.024) * (up > low) * (up < high) * (np.abs(t.n[sel, 2]) < 0.5)
+    t.col[sel] *= 1 - 0.6 * slat[:, None]
+    t.h[sel] -= 0.010 * slat
+    _shaded(t, sel)
+
+
+def nod_hose(t, sel, along, pitch=0.075):
+    """Thick ribbed hose, dark blue-grey; its round ribs catch the light. along: metres from its beginning. Without finish().
+    In the game: L 25, C 1, from 14 between the ribs to 37 on them."""
+    import numpy as np
+    from paint_lib import metal, rgb, step
+
+    metal(t, sel, rgb(46, 46, 54), 0.4, 0.7, 0.1)
     rib = 0.5 + 0.5 * np.cos(along / pitch * math.tau)
-    crest = step(0.86, 0.98, rib) * step(-0.1, 0.5, t.n[sel, 2]) * (0.35 + 0.65 * step(0.40, 0.60, noise(t.p[sel], 5, 3, 220)))
-    t.col[sel] = mix(t.col[sel], rgb(150, 150, 152), 0.75 * crest)
-    t.rough[sel] = 0.55
-    t.h[sel] += 0.012 * rib
+    t.col[sel] *= (0.35 + step(0.25, 0.75, rib))[:, None]
+    t.h[sel] += 0.014 * rib
+    _shaded(t, sel)
 
 
 def nod_flue(t, sel, down, seed=0):
@@ -175,25 +215,40 @@ def nod_flue(t, sel, down, seed=0):
     m.smudge(t, sel, "gap", 0.35 * step(0.50, 0.68, noise(p * np.array((1, 1, 0.25), np.float32), 7, 4, 230)))
 
 
-def nod_slab(t, sel, rim, lee, stains=1.0, seed=0):
-    """Nod's concrete: smooth and nearly without colour, so that the ochre stains carry it; they lie at the rim and where water stands.
-    rim: metres to the outer edge; lee: metres to the foot of what stands on it. In the game:
-    L 64 to 66, C 1 to 3 (no hue); stains L 59, C 26, hue 84 on 10 to 20 % of it."""
-    import materials as m
+def nod_slab(t, sel, rim, lee, joints=None, stains=1.0):
+    """Nod's concrete: cool grey-lilac clouds, strong ochre stains at the rim and where water stands, a pitted rim worn pale. The player chose
+    this look, with its soft joints, over plain concrete. rim: metres to the outer edge; lee: metres to the foot of what stands on it;
+    joints: metres to the nearest joint, None for a slab without any. Without finish(). In the game:
+    L 62, C 9, hue 301; stains L 62 to 66, C 25, hue 82."""
     import numpy as np
-    from paint_lib import mix, noise, step
+    from paint_lib import mix, noise, rgb, step
 
-    m.coat(t, sel, "concrete", 3)
     p = t.p[sel]
-    t.col[sel] = mix(t.col[sel], t.col[sel].mean(0), 0.55)
-    m.darken(t, sel, 5 * (noise(p, 46, 2, 244) - 0.5) + 4 * step(0.52, 0.66, noise(p, 2.2, 5, 243)))
-    m.retint(t, sel, to=(285, 2.5))
-    near = np.maximum(step(0.55, 0.10, rim), 0.8 * step(0.55, 0.05, lee))
-    field = noise(p, 2.6, 5, 241 + seed) + 0.16 * (near - 0.75) + 0.07 * (noise(p, 17, 4, 247) - 0.5)
-    w = np.maximum(step(0.515, 0.625, field), 0.30 * step(0.45, 0.54, field)) * step(0.02, 0.4, near)  # a thin fringe ties a stain to the slab
-    m.smudge(t, sel, "stain", 0.85 * stains * w * (0.6 + 0.4 * step(0.35, 0.6, noise(p, 9, 3, 245))))
-    m.smudge(t, sel, "gap", 0.30 * step(0.16, 0.0, lee + 0.20 * (noise(p, 6, 4, 242) - 0.5)))
-    t.h[sel] += 0.0015 * noise(p, 24, 3, 24)
+    fine = noise(p, 30, 3, 6)
+    c = mix(rgb(122, 122, 142), rgb(172, 172, 196), noise(p, 2.4, 5, 5))
+    where = 0.35 + 0.65 * np.maximum(step(0.40, 0.10, rim), step(0.35, 0.05, lee))
+    stain = stains * where * step(0.50, 0.64, noise(p * np.array((1, 1, 0.4), np.float32), 3.6, 5, 7))
+    c = mix(c, rgb(158, 128, 62), 0.85 * stain)
+    c = mix(c, rgb(112, 106, 88), 0.55 * step(0.55, 0.72, noise(p, 7, 4, 8)))
+    c = mix(c, rgb(66, 64, 70), 0.6 * step(0.16, 0.0, lee + 0.1 * (fine - 0.5)))
+    c = c * (0.86 + 0.28 * fine[:, None])
+    c = mix(c, rgb(206, 206, 218), 0.55 * np.maximum(step(0.065, 0.045, rim), t.edge[sel]) * step(0.35, 0.6, fine))
+    groove = 0.0 if joints is None else step(0.014, 0.006, joints)
+    t.col[sel] = c * (1 - 0.42 * groove * np.ones(len(p)))[:, None]
+    t.rough[sel] = 0.55 + 0.3 * stain
+    t.metal[sel] = 0.35 * (1 - 0.7 * stain)
+    t.h[sel] += 0.002 * fine - 0.004 * groove
+    _shaded(t, sel)
+
+
+def nod_grille(t, sel, u, v, long=0.13, wide=0.19):
+    """Small dark grille without a frame, let into a slab; u: metres along its slits, v: across them, both from its middle."""
+    import numpy as np
+    from paint_lib import line, mix, rgb, step
+
+    w = line(v, 0.095, 0.045) * step(wide, wide - 0.006, np.abs(v)) * step(long, long - 0.006, np.abs(u))
+    t.col[sel] = mix(t.col[sel], rgb(18, 18, 24), 0.9 * w)
+    t.h[sel] -= 0.014 * w
 
 
 def unround(t, reach=0.03):

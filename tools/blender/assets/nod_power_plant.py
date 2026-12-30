@@ -10,7 +10,9 @@ import math
 
 from buildup_poses import Bone, late, mix, ramp
 from kit import prune, solid
-from materials_nod import crack_lines, nod_black, nod_flue, nod_grime, nod_hose, nod_plates, nod_slab, nod_slot, nod_steel, nod_team, unround
+from materials_nod import (
+    crack_lines, nod_bare, nod_black, nod_casing, nod_flue, nod_grille, nod_grime, nod_hose, nod_plates, nod_slab, nod_slot, nod_steel, nod_team, unround,
+)
 
 NAME = "nod_power_plant"
 FOLDER, ART = "structures/nod", "structures/nod/nod_power_plant_art.tres"
@@ -40,13 +42,16 @@ FIN, TOE = 0.13, 0.06  # thickness, height of the blunt tip
 # In the buildup a blade comes out of the upper end of its slot, tip up, and swings out while it slides down: the frame in which its tip
 # shows, and how much higher than its place that is. Three frames later it is down.
 FIN_START = {"far left": (5, 0.70), "left": (7, 1.0), "front": (9, 0.95), "back": (10, 0.0), "right": (11, 0.95)}
-PIPE = [(1.06, 0.27, 0.50), (1.07, 0.30, 0.74), (1.09, 0.44, 0.93), (1.11, 0.66, 1.00), (1.13, 0.90, 1.00), (1.21, 1.06, 1.01), (1.34, 1.15, 1.07)]
-HOSE = [(1.12, 0.72, 0.98), (1.34, 0.77, 0.98), (1.53, 0.76, 0.80), (1.63, 0.68, 0.60), (1.71, 0.46, 0.40), (1.65, 0.14, 0.26), (1.48, -0.18, 0.22), (1.26, -0.42, 0.24)]
-HOSE_R, RIDER = 0.142, 0.042  # the hose and the pale pipe on it
-HOUSINGS = [((0.66, -0.88), -50, (0.44, 0.66, 0.42)), ((-0.70, -0.89), -112, (0.44, 0.56, 0.42))]
+# The player prefers the pipe, the hose, the housings and the concrete of the first model: form and colours are taken from there.
+PIPE = [(1.02, 0.02, 0.58), (1.05, 0.10, 0.82), (1.10, 0.28, 0.96), (1.14, 0.55, 1.0)]
+PIPE_END = (1.225, 1.22, 1.017)  # inside the open mouth
+HOSE = [(1.28, 0.80, 0.98), (1.52, 0.80, 0.98), (1.69, 0.74, 0.84), (1.77, 0.62, 0.60), (1.79, 0.40, 0.36), (1.76, 0.17, 0.20), (1.67, -0.06, 0.16), (1.45, -0.24, 0.17)]
+HOSE_R = 0.125
+BOX = (1.40, -0.30, 0.205)  # stands clear of the front blade, seen by the player
+HOUSINGS = [((0.66, -0.88), -56, (0.42, 0.74, 0.43)), ((-0.70, -0.89), -112, (0.40, 0.56, 0.43))]
 # Lamps that climb the cone: heights of the rows, azimuths of the columns; the last two columns are at the back.
 ROWS, COLUMNS = (1.19, 1.71, 2.13), (-90, -13, 38, 108, 165)
-SLOTS = (-140, -90, -45, -13, 38, 75, 108, 135, 165)  # the long joints of the cone; at their upper ends the blades came out
+SLOTS = (-140, -90, -45, -13, 38, 75, 108, 135, 165)  # azimuths of the slots at the top of the cone, where the blades came out
 DEAD = {(1, 0), (0, 2), (1, 2), (2, 2), (0, 4), (1, 4), (2, 4)}  # (row, column), as in the original
 
 # --- Damaged: the rim of the cone is broken along (azimuth, height of what still stands) ---
@@ -60,9 +65,11 @@ CRACKS = [[(-18, 1.98), (-24, 1.72), (-17, 1.50), (-26, 1.32), (-21, 1.16)], [(-
 BITE = [(162, 1), (163, 0.90), (169, 0.76), (177, 0.82), (184, 0.64), (191, 0.69), (199, 0.56), (207, 0.72), (215, 0.62), (223, 0.80), (230, 0.73), (238, 0.92), (239, 1)]
 SPLITS = [[(1.18, -0.62), (0.95, -0.78), (0.79, -0.60), (0.62, -0.72), (0.44, -0.56), (0.30, -0.62)], [(0.62, -0.72), (0.54, -0.95), (0.66, -1.16)], [(0.95, -0.78), (0.98, -0.98)],
           [(-1.02, -0.38), (-0.80, -0.54), (-0.62, -0.48), (-0.44, -0.72), (-0.22, -0.70)], [(-0.80, -0.54), (-0.84, -0.80), (-0.66, -0.98)], [(-0.44, -0.72), (-0.34, -0.98)]]  # in the dish: x, y
+HOUSING_CRACKS = [[(0.24, 0.42), (0.35, 0.31), (0.31, 0.22), (0.42, 0.12), (0.39, 0.02)], [(0.35, 0.31), (0.48, 0.27), (0.54, 0.16), (0.63, 0.12)], [(0.10, 0.42), (0.04, 0.29), (0.13, 0.18), (0.07, 0.06)]]  # in the left one
 CUT = {"left": 2.16, "front": 1.88, "far left": 1.42}  # where the blades have snapped
 CRUMBS = [(-1.70, -0.84, 0.17, 20), (-1.77, -0.52, 0.11, 70), (-1.48, -1.02, 0.10, 130)]  # what is left of the far left one: x, y, size, turned
-HATCH = ((-0.56, -0.94), (0.24, 0.19))  # shallow hollow in the dish: middle, half-axes towards the player and across
+RING, RAYS = 0.79, 11.25  # joints of the dish: share of its radius, first azimuth of eight
+GRILLE = -152  # azimuth around the middle of the dish, on the ring
 
 
 def polar(radius, azimuth, z, center=TOWER):
@@ -243,44 +250,20 @@ def pipes(b, damaged):
     import numpy as np
 
     b.bone = "pipe"
-    line = smooth(PIPE, 2)
-    b.tube(line, 0.115, 8, "pipe")
-    b.lathe((PIPE[0][0], PIPE[0][1], 0.56), [(0.20, 0.0, "sleeve"), (0.20, 0.08, "sleeve"), (0.165, 0.11, "sleeve"), (0.10, 0.11, "sleeve")], 10)
-    b.tube([(1.115, 0.60, 1.0), (1.13, 0.90, 1.0)], 0.155, 10, "sleeve", cap=True)
-    # The open mouth: a ring with a dark throat.
-    a, c = np.array(PIPE[-2]), np.array(PIPE[-1])
-    d = (c - a) / np.linalg.norm(c - a)
-    tilt, yaw = math.degrees(math.acos(d[2])), math.degrees(math.atan2(d[1], d[0]))
-    with b.at(loc=tuple(c), rot=(0, tilt, yaw)):
-        b.lathe((0, 0, 0), [(0.10, -0.10, "sleeve"), (0.165, -0.08, "sleeve"), (0.175, 0.04, "sleeve"), (0.150, 0.065, "sleeve"), (0.112, 0.055, "mouth"), (0.085, -0.10, "mouth"), (0, -0.10, "mouth")], 12)
-    # The opening in the cone that it comes out of; a patch of its own, because the bare cone of the buildup has none.
-    line = [(0.48, 14.0), (0.88, 14.0), (1.00, 9.0)]
-    rows = [[b.bm.verts.new(polar((cone(z) if z > 0.6 else 1.005) + 0.015, -8 + k * half, z)) for k in (-1, -0.33, 0.33, 1)] for z, half in line]
-    for lo, hi in zip(rows, rows[1:]):
-        for k in range(3):
-            b.face((lo[k], lo[k + 1], hi[k + 1], hi[k]), "mouth")
+    line = [*smooth(PIPE, 3), np.array(PIPE_END)]
+    b.tube(line, 0.115, 14, "pipe")  # 14 sides: with 12 the edges count as sharp
+    b.lathe((PIPE[0][0], PIPE[0][1], 0.60), [(0.19, 0.0, "sleeve"), (0.17, 0.05, "sleeve"), (0.11, 0.06, "sleeve")], 14)
+    along = lambda y: np.array((1.14 + (y - 0.55) * 0.127, y, 1.0 + (y - 0.55) * 0.025))  # noqa: E731
+    b.tube([along(0.56), along(0.98)], 0.155, 14, "sleeve", cap=True)
+    # The open mouth: a pale sleeve with a rust-brown throat.
+    way = along(1.0) - along(0.0)
+    way /= np.linalg.norm(way)
+    with b.at(loc=tuple(along(1.18)), rot=(0, math.degrees(math.acos(way[2])), math.degrees(math.atan2(way[1], way[0])))):
+        b.lathe((0, 0, 0), [(0.10, 0.0, "sleeve"), (0.15, 0.0, "sleeve"), (0.15, 0.225, "sleeve"), (0.115, 0.225, "mouth"), (0.105, 0.08, "mouth"), (0, 0.08, "mouth")], 14)
     b.bone = "hose"
-    b.tube(smooth(HOSE, 5), HOSE_R, 10, "hose")
-    # A pale pipe rides on it, from the sleeve through a flange into the box: along a line beside that of the hose, so that it bends as softly.
-    axis = np.array(smooth(HOSE, 24))
-    way = np.gradient(axis, axis=0)
-    way /= np.linalg.norm(way, axis=1)[:, None]
-    low = np.clip((0.75 - axis[:, 2]) / 0.45, 0, 1)[:, None]  # from the top of the hose to the side that the player sees
-    off = (1 - low) * np.stack([(0.75 - axis[:, 0]) * 0.6, (0.30 - axis[:, 1]) * 0.6, np.ones(len(axis))], 1) + low * np.array((0.62, -0.62, 0.45))
-    off -= way * (off * way).sum(1)[:, None]
-    beside = axis + off / np.linalg.norm(off, axis=1)[:, None] * (HOSE_R + RIDER + 0.016)
-    for _ in range(3):
-        beside[12:-12] = np.mean([beside[k : len(beside) - 24 + k] for k in range(25)], axis=0)
-    beside[:70] += np.outer(np.linspace(0.07, 0, 70), (0.6, 0, 0.8))  # the bend at the top is the sharpest
-    rider = np.array(smooth([(1.13, 0.74, 1.04), (1.20, 0.74, 1.180), *beside[36:-20:27], (1.465, -0.418, 0.345), (1.448, -0.440, 0.345)], 3))
-    b.tube(rider, RIDER, 8, "conduit")
-    face = len(rider) - 4  # where it meets the box
-    for k, back, on, size in ((2, 0.0, 0.05, 0.075), (len(rider) // 2, 0.035, 0.035, 0.060), (face, 0.045, 0.02, 0.078)):
-        way = rider[k + 1] - rider[k - 1]
-        way /= np.linalg.norm(way)
-        b.tube([rider[k] - way * back, rider[k] + way * on], size, 12, "conduit", cap=True)
+    b.tube(smooth(HOSE, 4), HOSE_R, 14, "hose")
     b.bone = "box"
-    b.box((1.20, -0.47, 0.20), (0.44, 0.42, 0.40), "box", yaw=-40, taper=0.03)
+    b.box(BOX, (0.34, 0.36, 0.41), "box", yaw=-45, taper=0.02)
     b.bone = "feed"
     b.tube(smooth([polar(0.86, -72, 0.95), polar(1.04, -72, 0.95), polar(1.14, -72, 0.84), polar(1.16, -72, 0.58)], 2), 0.065, 8, "box")
     b.bone = "conduits"
@@ -308,11 +291,11 @@ def shape(b, variant):
     dish(b, damaged)
     b.bone = "housings"
     for (x, y), yaw, size in HOUSINGS:
-        b.box((x, y, size[2] / 2), size, "housing", yaw=yaw, taper=0.035)
+        b.box((x, y, size[2] / 2), size, "housing", yaw=yaw, taper=0.05)
     fins(b, damaged)
     pipes(b, damaged)
     if damaged:
-        prune(b)
+        prune(b, ("pipe", "hose"))  # with holes their sides overlap in the texture
 
 
 # --- Paint ---
@@ -334,12 +317,12 @@ def paint(t, variant):
         t.ao[t[names]] = np.maximum(t.ao[t[names]], least)
 
     s = t["tower"]
-    u, v = np.radians(azimuth[s]) * 0.80, z[s]  # the same width from top to bottom, so that seams run to one point
-    nod_plates(t, s, u, v, np.radians(SLOTS) * 0.80, [(2, 2, 1.36), (3, 3, 1.62), (4, 4, 1.02), (6, 6, 1.52), (8, 8, 1.10)])
-    nod_grime(t, s, u, -v)
+    u, v = np.radians(azimuth[s]) * 0.80, z[s]  # the same width from top to bottom, so that streaks run to one point
+    nod_plates(t, s, u, v, (), seed=2)  # one skin: the player wants no joints here
+    nod_grime(t, s, u, -v, seed=3, broad=5.0)  # these seeds leave no dark place in the middle of the lit side
     off = np.min([np.abs(turn(azimuth[s], a)) for a in SLOTS], axis=0) * np.radians(1) * radius[s]
-    m.darken(t, s, 6 * step(0.085, 0.02, off) * step(1.45, 1.98, v) * (v < 1.98))
-
+    ragged = off + 0.09 * (noise(np.stack([u, 0.3 * v, u * 0], 1).astype(np.float32), 11, 3, 216) - 0.4)
+    m.darken(t, s, 4 * step(0.12, 0.0, ragged) * step(1.30, 1.98, v) * (v < 1.98))  # soot below the slots, soft
     m.darken(t, s, 5.5 * step(-22, 10, azimuth[s]) * step(150, 110, azimuth[s]))  # the side that the sprite has in the shade
 
     s = t["foot"]
@@ -347,35 +330,35 @@ def paint(t, variant):
     # The part that looks out between dish and hose is darker, with a soft border: in the buildup the ring is seen whole.
     rag = 16 * (noise(t.p[s], 3.0, 4, 215) - 0.5)
     m.darken(t, s, 22 * step(-52, -18, azimuth[s] + rag) * step(72, 38, azimuth[s] + rag))
-    m.seam(t, s, np.abs((azimuth[s] + 11) % 40 - 20) * np.radians(1) * 1.1)
     nod_flue(t, t["inside"], SHELL[RIM][1] - z[t["inside"]])
 
     s = t["dish"]
-    nod_slab(t, s, (1 - share[s]) * 1.4, radius[s] - 1.0)
-    side = s & (t.n[:, 2] < 0.5)
-    m.darken(t, side, 9)
-    # A shallow oval hollow, deepest at its upper border.
-    (hx, hy), (long, wide) = HATCH
-    s = s & (t.n[:, 2] > 0.7) & (np.hypot(x - hx, y - hy) < 0.5)
-    p, q = ((x[s] - hx) - (y[s] - hy)) * 0.7071 / long, ((x[s] - hx) + (y[s] - hy)) * 0.7071 / wide
-    away = np.hypot(p, q) + 0.10 * (noise(t.p[s], 7, 3, 246) - 0.5)
-    m.darken(t, s, step(1.0, 0.86, away) * (10 + 12 * step(0.1, -0.9, p)))
-    t.h[s] -= 0.012 * step(1.0, 0.80, away)
+    turned = np.degrees(np.arctan2((y - DISH[1]) / HALF[1], (x - DISH[0]) / HALF[0]))
+    reach = np.hypot(x - DISH[0], y - DISH[1]) / np.maximum(share, 0.05)  # metres to the rim, this way
+    ray = np.abs((turned[s] + RAYS + 22.5) % 45 - 22.5) * np.radians(1) * share[s] * reach[s]
+    lines = np.minimum(np.where(share[s] < 0.96, ray, 9), np.abs(share[s] - RING) * reach[s])
+    nod_slab(t, s, (1 - share[s]) * reach[s], radius[s] - 1.0, lines)
+    top = s & (t.n[:, 2] > 0.7)
+    bolts = step(0.016, 0.008, np.hypot((share[top] - 0.92) * reach[top], ((turned[top] / 7.5) % 1 - 0.5) * 7.5 * np.radians(1) * 0.92 * reach[top]))
+    m.darken(t, top, 9 * bolts)
+    gx, gy, _ = on_dish(RING, GRILLE, 0)
+    a = math.atan2(gy - DISH[1], gx - DISH[0])
+    nod_grille(t, top, (x[top] - gx) * math.cos(a) + (y[top] - gy) * math.sin(a), (y[top] - gy) * math.cos(a) - (x[top] - gx) * math.sin(a))
 
-    s = t["housing"]
-    nod_steel(t, s, "nod_panel", 18, 1.6)
-    for (hx, hy), yaw, (_, wide, _) in HOUSINGS:
-        a = math.radians(yaw)
-        one = s & (np.hypot(x - hx, y - hy) < 0.5) & (t.n[:, 0] * math.cos(a) + t.n[:, 1] * math.sin(a) > 0.7)
-        side = -(x[one] - hx) * math.sin(a) + (y[one] - hy) * math.cos(a)
-        m.vent(t, one, side, z[one], (0.14 - wide / 2, wide / 2 - 0.14, 0.13, 0.29), 0.028, 0.045)
-    slots = s & (np.abs(t.col - m.P["gap"]).max(1) < 0.02)
-    t.col[slots] = m.shade(np.broadcast_to(m.P["machinery"], (int(slots.sum()), 3)), 9.0)  # the slots are dark grey: black ones make the paint look white
-    nod_steel(t, t["pipe box"])
-    nod_steel(t, t["sleeve"], tone=2)
-    # The pipe on the hose is the palest line of the sprite.
+    nod_casing(t, t["housing"], z[t["housing"]], 0.09, 0.25)
+    (cx, cy), yaw, _ = HOUSINGS[0]
+    a = math.radians(yaw + 90)
+    side = t["housing"] & (np.hypot(x - cx, y - cy) < 0.6) & (t.n[:, 0] * math.cos(a) + t.n[:, 1] * math.sin(a) > 0.7)
+    m.darken(t, side, 12)  # its narrow right side stays in the shade: that gives it depth
+    t.ao[side] *= 0.6
+    feed = t["box"] & (x < 0.8)
+    box = t["box"] & ~feed
+    nod_steel(t, feed)
+    nod_steel(t, box, "nod_dark", -12, 0.8)
+    nod_bare(t, t["pipe"], rust=0.5, name="pipe")
+    nod_bare(t, t["mouth"], 0.75, rust=0.8, name="pipe")
+    nod_bare(t, t["sleeve"], 0.95, rust=0.5)
     nod_steel(t, t["conduit"], "nod_panel", 4, 0.8)
-    m.darken(t, t["conduit"] & (radius > 1.05) & (x > 1.0), -16)
     s = t["hose"]
     path = np.array(smooth(HOSE, 60))
     way = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
@@ -384,29 +367,25 @@ def paint(t, variant):
     m.coat(t, s, "gap", 2)
     m.smudge(t, s, "rust", 0.35 * step(0.54, 0.66, noise(t.p[s], 6, 4, 9)))
 
-    m.chips(t, t["tower foot housing"], size=0.8)
-    m.finish(t, ~t["dish torn fin collar"])
+    m.chips(t, t["tower foot"], size=0.8)
+    m.finish(t, ~t["dish torn fin collar housing pipe sleeve mouth hose"])
     s = t["fin"]
     top = np.interp(share[s], [k for k, _, _ in PLATE[:3:-1]], [h for _, h, _ in PLATE[:3:-1]])
     nod_team(t, s, low=np.where((share[s] < 1) & (z[s] > 0.48), z[s] - top, z[s]))
+    patch_blade(t, "front", 1.87, 0.17)  # a scratch and a chip at one height looked like a break
     nod_team(t, t["collar"], 50, 0.3, seed=3)  # upright and dimmed by its own light
     # What is black stays black: after finish(), which lifts everything a little.
     s = t["tower"]
     off = np.min([np.abs(turn(azimuth[s], a)) for a in SLOTS], axis=0) * np.radians(1) * radius[s]
     nod_slot(t, s, off, np.minimum(z[s] - 1.99, 2.27 - z[s]), 0.048)
-    feed = t["box"] & (x < 0.8)
-    nod_black(t, t["band mouth under"] | (t["box"] & ~feed))
-    # The opening behind the pipe: black above, rusty brown below, with a broken border to the skin of the cone.
-    s = t["mouth"] & (radius < 1.15)
-    p = t.p[s]
-    rim = np.minimum(np.radians(np.interp(z[s], (0.88, 1.0), (14, 9)) - np.abs(azimuth[s] + 8)) * radius[s], np.minimum(z[s] - 0.62, 1.0 - z[s]))
-    rim = rim + 0.07 * (noise(p, 9, 4, 290) - 0.5)
-    t.ao[s] = 0.75
-    m.coat(t, s, "nod_main", -14)
-    m.retint(t, s, to=(80, 3.0))
-    m.smudge(t, s, "rust", 0.45 * step(0.46, 0.62, noise(p, 7, 4, 291)))
-    m.darken(t, s, 12 * step(0.0, 0.03, rim))
-    nod_black(t, s, step(0.01, 0.05, rim) * step(0.70, 0.90, z[s] + 0.10 * (noise(p, 5, 4, 292) - 0.5)))
+    nod_black(t, t["band"])
+    # The box has form: a soft worn light on its upper and its left edge, in places.
+    across, below = (x[box] - BOX[0] + y[box] - BOX[1]) * math.sqrt(0.5) + 0.18, 0.41 - z[box]
+    worn = np.maximum(step(0.07, 0.0, below), 0.8 * step(0.05, 0.0, across)) * step(0.36, 0.58, noise(t.p[box], 9, 3, 218))
+    m.darken(t, box, 8 * (t.n[box, 2] > 0.7) - 7 * worn)
+    t.ao[box & (t.n[:, 2] > 0.7)] *= 0.6  # else the sky makes the top twice as light as the front
+    m.retint(t, box, to=(275, 2.5))  # the ground in front lends it a brown cast
+    nod_black(t, t["under"], 0.45)  # not quite black, so that the box stands out from it
     nod_black(t, t["torn"] & (z > 1.5), 0.8)
     s = t["collar"] & (radius > 0.60) & (radius < 0.71)
     nod_black(t, s, step(0.030, 0.012, np.abs(z[s] - GROOVE)))
@@ -430,7 +409,35 @@ def paint(t, variant):
     s = t["dish"] & (t.n[:, 2] > 0.5)
     rough = 0.05 * np.stack([noise(t.p[s], 9, 3, 36 + i) - 0.5 for i in range(2)], 1)
     mask[s] = np.maximum(mask[s], crack_lines(t.p[s][:, :2] + rough, SPLITS, 0.030))
+    # The housing under the break: its front and its right side unfolded into one plane, metres from the middle of the front.
+    (cx, cy), yaw, (deep, wide, _) = HOUSINGS[1]
+    s = t["housing"] & (np.hypot(x - cx, y - cy) < 0.45)
+    c, k = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+    out, right = (x[s] - cx) * c + (y[s] - cy) * k, -(x[s] - cx) * k + (y[s] - cy) * c
+    rough = 0.03 * np.stack([noise(t.p[s], 12, 3, 38 + i) - 0.5 for i in range(2)], 1)
+    q = np.stack([np.where(right > wide / 2 - 0.05, wide / 2 + deep / 2 - out, right), z[s]], 1) + rough
+    mask[s] = np.maximum(mask[s], crack_lines(q, HOUSING_CRACKS, 0.020) * (right > -0.2))
     m.cracks(t, slice(None), mask)
+
+
+def patch_blade(t, name, at, shift, half=0.07):
+    """Takes one mark out of a blade: paints the strip `at` metres from the axis of the tower with what lies `shift` metres further in."""
+    import numpy as np
+    from paint_lib import mix, step
+    from scipy.spatial import cKDTree
+
+    a = math.radians(FINS[name][0])
+    out = (t.p[:, 0] - TOWER[0]) * math.cos(a) + (t.p[:, 1] - TOWER[1]) * math.sin(a)
+    side = (t.p[:, 1] - TOWER[1]) * math.cos(a) - (t.p[:, 0] - TOWER[0]) * math.sin(a)
+    blade = t["fin"] & (np.abs(side) < FIN) & (out > 0.8)
+    strip, rest = np.flatnonzero(blade & (np.abs(out - at) < half)), np.flatnonzero(blade & (np.abs(out - at) >= half))
+    _, height, start, tip = FINS[name]
+    move = np.array((-shift * math.cos(a), -shift * math.sin(a), 0), np.float32) + np.outer(t.n[strip, 2] > 0.5, (0, 0, shift * (height - TOE) / (tip - start)))
+    n = 0.5 * t.n  # keeps tops and sides apart
+    _, i = cKDTree(np.hstack([t.p[rest], n[rest]])).query(np.hstack([t.p[strip] + move, n[strip]]), workers=8)
+    w = step(half, 0.6 * half, np.abs(out[strip] - at)).astype(np.float32)
+    for field in (t.col, t.team, t.rough, t.metal, t.h):
+        field[strip] = mix(field[strip], field[rest[i]], w)
 
 
 def paint_lamps(t, azimuth, z):
