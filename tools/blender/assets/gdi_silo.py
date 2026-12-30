@@ -17,14 +17,14 @@ import random
 import sys
 
 from buildup_poses import Bone, late, mix, ramp
-from gdi_component_tower import dirt, grooves, plaster, prune, solid, torn, wounds
-from kit import bevelled
+from kit import bevelled, prune, solid
 
 NAME = "gdi_silo"
 FOLDER, ART = "structures/gdi", "structures/gdi/gdi_silo_art.tres"
-SIZE = {"": 1024, "damaged": 1024, "glass": 512, "glass_damaged": 512, "fill": 512, "fill_damaged": 512}
+SIZE = {"": 1536, "damaged": 1536, "glass": 512, "glass_damaged": 512, "fill": 512, "fill_damaged": 512}
 VARIANTS = tuple(SIZE)
-PARTS = ["foot", "drum", "lid", "plate", "team", "cap", "post", "panel", "vent", "edge", "pan", "pipe", "socket", "pit", "lamp", "glass", "shard", "torn", "mass", "top", "crystal", "dark"]
+PARTS = ["foot", "drum", "lid", "plate", "team", "cap", "post", "panel", "vent", "edge", "pan", "pipe", "socket", "pit", "lamp", "glass", "shard", "torn", "mass", "top", "crystal", "dark", "beam"]
+AO_IN_COLOUR, DOUBLE = 0.0, True  # shadow only in the occlusion map; painted at double size
 BEVEL = 0.012
 # All lamps flash together: white, blue, gone. 16 frames of two ticks.
 CHASE = {"seconds": 32 / 15, "steps": 12, "row_delay": 0, "warm": (0.8, 0.8, 0.8), "pale": (0.75, 0.75, 1.0), "flare": (0.55, 0.55, 1.0), "deep": (0.3, 0.3, 1.0)}
@@ -159,7 +159,7 @@ def tank(b, i, damaged):
     def bar(p, q, *pieces, size=0.058):
         at = lambda t: [u + (v - u) * t for u, v in zip(p, q)]  # noqa: E731
         for t0, t1 in pieces or ((0, 1),):
-            strut(b, at(t0), at(t1), size)
+            strut(b, at(t0), at(t1), size, "beam" if pieces else "edge")
 
     if not burst:
         # Dark lining on the inner sides of the side panes, seen from inside only: an empty tank is dark, and through the
@@ -172,7 +172,8 @@ def tank(b, i, damaged):
     bar(low[1], wide[1])
     bar(low[2], wide[2], *((0, 0.46),) * burst)
     bar(wide[1], high[1], *((0, 0.34),) * burst)
-    bar(wide[2], high[2], *((0.86, 1),) * burst)
+    if not burst:
+        bar(wide[2], high[2])
     bar(low[1], low[2])
     bar(wide[1], wide[2], *((0, 0.24),) * burst)
     if not burst:
@@ -181,6 +182,13 @@ def tank(b, i, damaged):
         for ring in (low, wide, high)[: 2 if burst else 3]:
             for u, v in ((0, 1), (3, 2)):
                 bar(ring[u], ring[v], *((0, 0.40),) * (burst and ring is wide and u == 3), size=0.044)
+        # Fittings at the corners of the outer pane, where the bars meet.
+        for ring, size in ((low, 0.074), (wide, 0.088)):
+            for k in (1, 2):
+                if burst:
+                    continue
+                x, y, z = ring[k]
+                b.box((x - 0.006, y, z), (size, size, size), "edge", floor=True, taper=0.010)
     # Cap: from the edge of the glass up under the lid.
     z, r, w = RINGS[2]
     g, back = 0.040, DRUM - 0.03
@@ -226,8 +234,8 @@ def post(b, broken=False):
             for p, q in zip(row, row[1:]):
                 b._seam(p, q)
     plates(b, at, 0.03, 0.10, "vent", 0.018)
-    strut(b, (1.36, -0.08, 0.40), (1.27, -0.09, 0.80), 0.030)
-    strut(b, (1.22, 0.07, 0.45), (1.10, 0.05, 0.73), 0.030)
+    strut(b, (1.36, -0.08, 0.40), (1.27, -0.09, 0.80), 0.030, "beam")
+    strut(b, (1.22, 0.07, 0.45), (1.10, 0.05, 0.73), 0.030, "beam")
 
 
 def fallen(b):
@@ -426,11 +434,7 @@ def shape(b, variant):
                 post(b, damaged and k == 5)
         b.bone = "lid"
         b.lathe((0, 0, 0), [(1.00, 1.262, "dark"), (RIM - 0.03, 1.262, "team"), (RIM, 1.285, "team"), (RIM, 1.325, "team"), (RIM - 0.035, 1.350, "team"), (1.095, 1.352, "team"), (1.090, 1.340, "dark"),
-                            (1.070, 1.340, "dark"), (1.065, 1.362, "plate"), (1.045, 1.374, "plate"), (0.845, 1.380, "plate"), (0.825, 1.368, "plate"), (0.820, 1.346, "dark"), (0.790, 1.346, "dark"), (0.780, 1.352, "lid"), (0.0, 1.366, "lid")], 36)
-        # Hatch with a grille, as on the roofs of the Radar and the Barracks.
-        with b.at(loc=(-0.40, 0.32, 0), rot=(0, 0, 141)):
-            bevelled(b, [(-0.17, -0.13), (0.17, -0.13), (0.17, 0.13), (-0.17, 0.13)], "z", 1.34, 1.420, "plate", 0.025, 0.025)
-            b.prism([(x, y, 1.41) for x, y in ((-0.115, -0.075), (0.115, -0.075), (0.115, 0.075), (-0.115, 0.075))], [(x, y, 1.424) for x, y in ((-0.115, -0.075), (0.115, -0.075), (0.115, 0.075), (-0.115, 0.075))], "vent")
+                            (1.070, 1.340, "dark"), (1.065, 1.362, "plate"), (1.045, 1.374, "plate"), (0.845, 1.380, "plate"), (0.825, 1.368, "plate"), (0.820, 1.346, "dark"), (0.790, 1.346, "dark"), (0.780, 1.352, "lid"), (0.0, 1.366, "lid")], 24)
         for n, (a, r, z) in enumerate(LAMPS):
             if damaged and n in DARK:
                 continue
@@ -451,6 +455,35 @@ def shape(b, variant):
     prune(b, ("lid",))
 
 
+def scraps(b):
+    """Takes away what is left of the cap of the burst tank and hangs in the air: pieces that do not reach the lid any more."""
+    import bmesh
+
+    bm, names = b.bm, {b.ids[p] for p in ("cap", "torn", "beam", "edge")}
+    left, gone = set(bm.verts), []
+    while left:
+        todo = [left.pop()]
+        island = set(todo)
+        while todo:
+            for e in todo.pop().link_edges:
+                for v in e.verts:
+                    if v in left:
+                        left.remove(v)
+                        island.add(v)
+                        todo.append(v)
+        near = [math.hypot(v.co.x, v.co.y) for v in island]
+        turn = math.degrees(math.atan2(sum(v.co.y for v in island), sum(v.co.x for v in island))) % 360
+        if min(v.co.z for v in island) > 1.0 and min(near) > 1.13 and abs(turn - TANKS[BURST]) < 32 and all(f[b.part] in names for v in island for f in v.link_faces):
+            print("scrap", len(island), round(min(near), 2), round(turn))
+            gone += island
+    bmesh.ops.delete(bm, geom=gone, context="VERTS")
+    b.bm = bm.copy()
+    bm.free()
+    b.part = b.bm.faces.layers.int["part"]
+    if b.bones:
+        b._bone = b.bm.faces.layers.int["bone"]
+
+
 def wreck(b):
     """Lid and ring torn open over the burst tank, two segments of the lid fallen in, rubble and Tiberium on the ground."""
     from mathutils import Vector
@@ -458,10 +491,18 @@ def wreck(b):
     b.bone = "lid"
     # What shows under the lid: a dark drum with beams across, two of them broken.
     b.lathe((0, 0, 0), [(1.0, 1.262, "torn"), (0.92, 1.262, "torn"), (0.92, 0.86, "torn"), (0.0, 0.86, "torn")], 24)
-    for a, lo, hi in ((-172, 0.1, 0.94), (-150, 0.1, 0.55), (-128, 0.1, 0.94), (-104, 0.1, 0.94), (-82, 0.55, 0.94), (-60, 0.1, 0.94)):
+    # Direction, from, to, thickness, and how far the middle of it has been bent down and aside.
+    for a, lo, hi, wide, sag, aside in ((-172, 0.1, 0.94, 0.070, 0, 0), (-149, 0.1, 0.55, 0.050, 0, 0), (-126, 0.1, 0.94, 0.078, 0.10, 0.07), (-106, 0.1, 0.94, 0.048, 0, 0), (-80, 0.55, 0.94, 0.066, 0, 0), (-60, 0.1, 0.94, 0.056, 0.07, -0.05)):
         c, d = math.cos(math.radians(a)), math.sin(math.radians(a))
-        strut(b, (lo * c, lo * d, 1.17), (hi * c, hi * d, 1.23), 0.060)
+        p, q, mid = (lo * c, lo * d, 1.17), (hi * c, hi * d, 1.23), 0.45 * lo + 0.55 * hi
+        if sag:
+            bent = (mid * c - aside * d, mid * d + aside * c, 1.20 - sag)
+            strut(b, p, bent, wide, "beam")
+            strut(b, bent, q, wide, "beam")
+        else:
+            strut(b, p, q, wide, "beam")
     hole(b, "cap plate team dark lid", (1.07 * math.cos(math.radians(207)), 1.07 * math.sin(math.radians(207)), 1.29), 0.50, (0, 0, -0.045), 5, 0.15)
+    scraps(b)
     hole(b, "lid", (0.02, -0.46, 1.36), 0.29, (0, 0, -0.035), 11, 0.12, stretch=(1.15, 0.95, 1))
     for at, turn, line in (((-0.10, -0.50, 1.20), (-34, 14, 20), ((-0.17, -0.13), (0.10, -0.16), (0.16, 0.13), (0.02, 0.19), (-0.12, 0.10))),
                            ((0.20, -0.42, 1.16), (22, 40, -30), ((-0.12, -0.15), (0.13, -0.10), (0.09, 0.16), (-0.10, 0.12)))):
@@ -472,7 +513,7 @@ def wreck(b):
         rng = random.Random(4)
         # What is left in the burst tank, and what ran out of it.
         low = section(RINGS[0][0], LESS, DRUM - 0.02)
-        inner, outer = section(0.40, LESS, DRUM - 0.02), section(0.24, LESS, DRUM - 0.02)
+        inner, outer = section(0.44, LESS, DRUM - 0.02), section(0.10, LESS, DRUM - 0.02)
         rim = [inner[0], outer[1], outer[2], inner[3]]
         rows = [[b.bm.verts.new(p) for p in row] for row in (low, rim)]
         for u in range(3):
@@ -480,18 +521,18 @@ def wreck(b):
             for p, q in ((rows[0][u], rows[1][u]), (rows[0][u + 1], rows[1][u + 1]), (rows[0][u], rows[0][u + 1])):
                 b._seam(p, q)
         heap(b, rim, 5, 5, rng, 0.07)
-        for y, x, z in ((-0.12, 1.10, 0.33), (0.10, 1.22, 0.29), (0.22, 1.05, 0.33), (-0.02, 1.36, 0.23)):
-            crystal(b, Vector((x, y, z)), leaning(rng, 10, 45), rng.uniform(0.05, 0.07), rng.uniform(0.13, 0.19))
+        for y, x, z in ((-0.12, 1.08, 0.30), (0.10, 1.20, 0.20), (0.22, 1.05, 0.30), (-0.02, 1.32, 0.10)):
+            crystal(b, Vector((x, y, z)), leaning(rng, 15, 60), rng.uniform(0.030, 0.045), rng.uniform(0.055, 0.095))
         before = len(b.bm.verts)
         b.lathe((1.53, 0.12, 0), [(0.37, 0.0, "top"), (0.31, 0.060, "top"), (0.19, 0.150, "top"), (0.08, 0.215, "top"), (0.0, 0.225, "top")], 11)
         b.bm.verts.ensure_lookup_table()
         for v in b.bm.verts[before:]:
             far = rng.uniform(0.82, 1.10)
             v.co = Vector((1.53 + (v.co.x - 1.53) * far, 0.12 + (v.co.y - 0.12) * far * 1.1, v.co.z * rng.uniform(0.85, 1.12)))
-        for x, y, z in ((1.66, 0.02, 0.09), (1.60, 0.28, 0.09), (1.76, 0.18, 0.03), (1.52, 0.10, 0.17), (1.70, -0.16, 0.02), (1.58, 0.42, 0.02), (1.84, 0.02, -0.01), (1.62, -0.34, -0.01)):
-            crystal(b, Vector((x, y, z)), leaning(rng, 10, 50), rng.uniform(0.035, 0.060), rng.uniform(0.09, 0.16))
+        for x, y, z in ((1.66, 0.02, 0.09), (1.60, 0.28, 0.09), (1.76, 0.18, 0.03), (1.52, 0.10, 0.20), (1.70, -0.16, 0.02), (1.58, 0.42, 0.02), (1.84, 0.02, -0.01), (1.62, -0.34, -0.01)):
+            crystal(b, Vector((x, y, z)), leaning(rng, 20, 65), rng.uniform(0.026, 0.042), rng.uniform(0.045, 0.085))
         # The bar that spanned the widest place.
-        strut(b, (1.80, -0.30, 0.03), (1.86, 0.14, 0.05), 0.050)
+        strut(b, (1.80, -0.30, 0.03), (1.86, 0.14, 0.05), 0.050, "beam")
     with b.at(loc=(1.74 * math.cos(math.radians(247)), 1.74 * math.sin(math.radians(247)), 0.0), rot=(0, -9, 292)):
         fallen(b)
     # Pieces of the ring and of the glass.
@@ -600,7 +641,7 @@ def in_tank(q):
 
 def paint_glass(t, variant):
     import numpy as np
-    from paint_lib import mix, rgb, step
+    from paint_lib import mix, noise, rgb, step
 
     q = local(t.p)
     i, r, side = in_tank(q)
@@ -629,16 +670,21 @@ def paint_glass(t, variant):
             on = (i == k) & outer & ((z > belt) == (zz > belt))
             u, v = side - h, z - zz
             far = np.hypot(u, v)
-            for n in range(9):
-                turn, long = 360 / 9 * n + rng.uniform(-14, 14), rng.uniform(0.14, 0.50)
+            turn = rng.uniform(0, 360)
+            for n in range(6):
+                # Uneven rays, each with its own strength, that fade towards their ends; some fork where they turn.
+                turn, long, strong = turn + rng.uniform(32, 88), rng.choice((0.10, 0.16, 0.24, 0.38, 0.55)) * rng.uniform(0.8, 1.2), rng.uniform(0.35, 1.0)
                 # Each a straight line that turns once.
                 start = np.radians(turn)
                 joint = 0.45 * long
                 jx, jy, bent = joint * np.cos(start), joint * np.sin(start), start + math.radians(rng.choice((-24, -14, 14, 24)))
-                for x0, y0, a0, size in ((0, 0, start, joint), (jx, jy, bent, long - joint)):
+                arms = [(0, 0, start, joint), (jx, jy, bent, long - joint)]
+                if n % 2:
+                    arms.append((jx, jy, start + math.radians(rng.choice((-52, -38, 42, 55))), 0.5 * long))
+                for x0, y0, a0, size in arms:
                     ahead, aside = (u - x0) * np.cos(a0) + (v - y0) * np.sin(a0), np.abs((v - y0) * np.cos(a0) - (u - x0) * np.sin(a0))
-                    crack = np.maximum(crack, step(0.008, 0.003, aside) * (ahead > 0) * (ahead < size) * on)
-            crack = np.maximum(crack, step(0.045, 0.030, far) * on)
+                    crack = np.maximum(crack, step(0.007, 0.002, aside) * (ahead > 0) * (ahead < size) * strong * step(1.05 * long, 0.25 * long, far) * on)
+            crack = np.maximum(crack, 0.8 * step(0.036, 0.018, far + 0.03 * (noise(q, 40, 2, 7) - 0.5)) * on)
         # Bright rims along the breaks.
         for (k, row, u), pieces in SHARDS.items():
             lo, hi = section(RINGS[row][0]), section(RINGS[row + 1][0])
@@ -657,15 +703,23 @@ def paint_glass(t, variant):
                     ex, ey, px, py = (s1 - s0) * wide, (t1 - t0) * tall, (place - s0) * wide, (high - t0) * tall
                     f = np.clip((px * ex + py * ey) / (ex * ex + ey * ey), 0, 1)
                     edge = np.maximum(edge, on * step(0.018, 0.007, np.hypot(px - f * ex, py - f * ey)))
-        t.col[:] = mix(t.col, rgb(226, 230, 240), np.maximum(crack, edge))
-        dense = np.maximum(dense, np.maximum(0.62 * crack, 0.75 * edge))
+        # Only here and there an edge catches the light.
+        edge = edge * (0.10 + 0.26 * step(0.52, 0.64, noise(q, 6, 3, 8)))
+        # Smoke and dust on the panes, thickest at the bottom of each and round the breaks.
+        up = np.where(z > belt, (z - belt) / (top - belt), (z - bottom) / (belt - bottom))
+        dirt = step(0.46, 0.66, 0.65 * noise(q, 4.5, 4, 9) + 0.35 * noise(q, 17, 3, 10) + 0.12 * step(0.5, 0.0, up))
+        dirt = dirt * np.where(np.isin(i, (0, BURST)), 0.34, 0.20)
+        t.rough[:] = mix(t.rough, np.float32(0.7), np.clip(2 * dirt, 0, 1))
+        t.col[:] = mix(t.col, rgb(74, 66, 54), np.clip(1.0 * step(0.02, 0.08, dirt - dense), 0, 1))
+        t.col[:] = mix(t.col, rgb(168, 172, 178), np.clip(step(0.05, 0.25, np.maximum(crack, edge)), 0, 1))
+        dense = np.maximum(np.maximum(dense, dirt), np.maximum(0.42 * crack, edge))
     t.team[:] = 1 - np.clip(dense, 0, 1)
 
-    def save(size, **more):
+    def save(size, *more, **named):
         """The usual files, then the opacity put into the alpha of the base texture."""
         from PIL import Image
 
-        type(t).save(t, size, **more)
+        type(t).save(t, size, *more, **named)
         path = f"{t.folder}/base.png"
         im = np.asarray(Image.open(path)).astype(np.float32)
         im[..., 3] = 255 * (CLEAREST + (DENSEST - CLEAREST) * np.clip(im[..., 3] / 127.5 - 1, 0, 1))
@@ -713,141 +767,335 @@ def ore(t):
     t.h[:] += 0.008 * noise(p, 26, 2, 4) * t["mass top"]
 
 
-SAND = ((112, 92, 52), (168, 142, 86))  # GDI's paint on Rewire's buildings: worn mustard-sand, hue about 41 degrees
-
-
-# Tones of single plates, between those of the Barracks and the War Factory.
-PLATES = ((164, 136, 84), (140, 118, 74), (182, 150, 88), (124, 108, 74), (170, 132, 66), (150, 128, 82), (112, 100, 72))
-
-
-def plated(t, sel, number, near, light=1.0):
-    """GDI's worn plates: a tone for each, a dark joint around it, smears of soot, runs from above, chipped edges.
-    number: which plate; near: metres to its border."""
+def spilt(t):
+    """Tiberium in the open, on the ground and in the burst tank: loose grains with dark gaps, dirt where they meet the ground. Matt, or the
+    sky lies on it as white patches."""
+    import materials as m
     import numpy as np
     from paint_lib import mix, noise, rgb, step
+    from scipy.spatial import cKDTree
 
-    p = t.p[sel]
-    c = np.array([rgb(*q) for q in PLATES], np.float32)[number.astype(int) % len(PLATES)] * light
-    big, mid, fine = noise(p, 2.4, 4, 21), noise(p, 10, 3, 22), noise(p, 40, 3, 23)
-    c = c * (0.80 + 0.36 * big + 0.12 * (fine - 0.5))[:, None]
-    dark = rgb(56, 50, 42)
-    wall = 1 - np.abs(t.n[sel, 2]) ** 2
-    c = mix(c, dark, 0.55 * wall * step(0.54, 0.76, noise(p, (15, 15, 1.7), 4, 24)))
-    c = mix(c, dark, 0.45 * step(0.57, 0.70, noise(p, (5, 5, 8), 4, 25)))
-    c = mix(c, c * 0.34, 0.75 * step(0.55, 0.15, t.ao[sel]))
-    edge = t.edge[sel]
-    c = mix(c, np.minimum(c * 1.5 + 0.04, 1), 0.65 * edge * step(0.34, 0.60, mid))
-    chip = step(0.78, 0.84, fine * 0.55 + 0.45 * edge) * step(0.40, 0.55, mid)
-    c = mix(c, rgb(88, 84, 78), 0.8 * chip)
-    joint = step(0.016, 0.007, near)
-    t.col[sel] = c * (1 - 0.72 * joint)[:, None]
-    t.rough[sel], t.metal[sel] = 0.70 + 0.2 * (big - 0.5), 0.4 * chip
-    t.h[sel] += 0.001 * mid - 0.005 * joint - 0.001 * chip
+    s = t["top"]
+    p, z = t.p[s], t.p[s, 2]
+    low, high = p.min(0) - 0.05, p.max(0) + 0.05
+    seeds = np.random.default_rng(12).uniform(low, high, (int(np.prod(high - low) * 34000), 3))
+    d, i = cKDTree(seeds).query(p + 0.012 * np.stack([noise(p, 40, 2, 21 + k) - 0.5 for k in range(3)], 1), k=2, workers=8)
+    tone = np.random.default_rng(13).random(len(seeds)).astype(np.float32)[i[:, 0]]
+    grain = step(0.001, 0.010, d[:, 1] - d[:, 0])
+    c = mix(rgb(38, 76, 31), rgb(94, 142, 60), tone**1.4)
+    c = mix(rgb(17, 33, 16), c, grain * step(0.30, 0.46, noise(p, 9, 3, 24) + 0.10 * tone))
+    t.col[s] = c * (0.72 + 0.40 * noise(p, 5, 3, 25))[:, None]
+    m.smudge(t, s, "mud", 0.80 * step(0.075, 0.010, z + 0.08 * (noise(p, 12, 4, 26) - 0.5)))
+    t.h[s] = 0.012 * grain * (0.5 + tone)
+    s = t["crystal"]
+    n, z = t.n[s], t.p[s, 2]
+    face = step(-0.7, 0.9, n @ np.array((0.45, -0.60, 0.66), np.float32))
+    t.col[s] = mix(rgb(24, 52, 22), rgb(78, 120, 52), face) * (0.85 + 0.30 * noise(t.p[s], 30, 3, 27))[:, None]
+    m.smudge(t, s, "mud", 0.55 * step(0.06, 0.01, z))
+    s = t["mass"]
+    t.col[s] *= 0.72
+    s = t["mass top crystal"]
+    m.retint(t, s, strong=0.92)
+    t.rough[s], t.metal[s] = 0.88, 0.0
+
+
+# Paint of the plates: round the lid, on the caps of the tanks, on the buttresses (below, above).
+RING = (("gdi_main", 1), ("gdi_dark", 4), ("gdi_sand", 8), ("gdi_main", -2), ("gdi_light", 5), ("gdi_dark", 1), ("gdi_main", 3), ("gdi_sand", 5), ("gdi_dark", 5), ("gdi_main", 0), ("gdi_dark", 2))
+STARTS = (4, 31, 62, 88, 124, 171, 199, 232, 259, 292, 331)  # where these plates begin, degrees; none is as long as the next
+SEAMS = ("roof", "flap", "roof", "vehicle", "roof", "vehicle", "flap", "roof", "vehicle", "roof", "flap")
+CAPS = (("gdi_light", 9), ("gdi_dark", 6), ("gdi_main", 7), ("gdi_main", 2), ("gdi_sand", 8), ("gdi_main", 7))
+WEDGE = (("gdi_dark", 7), ("gdi_sand", 6))
+
+
+def paint_lid(t, r, a):
+    """Twelve sheets of bare steel that differ from each other; round them the ring of plates and the owner's rim."""
+    import materials as m
+    import materials_gdi as g
+    import numpy as np
+    from paint_lib import mix, noise, step
+
+    p = t.p
+    s = t["lid"]
+    seg = ((a + 15) / 30) % 12
+    m.coat(t, s, "steel", 4)
+    t.metal[s] = 0.3
+    g.bare_steel(t, s, 21, down=r[s], streak=0.30, dark=0.22)
+    # Some sheets have a pressed rib or two, worn flat in places; the others are plain.
+    which = np.floor(seg[s]).astype(int) % 12
+    at = np.array((0, 0.47, 0, 0, 0.36, 0, 0.58, 0, 0, 0.42, 0, 0.55), np.float32)[which]
+    rib = np.maximum(step(0.016, 0.006, np.abs(r[s] - at)), step(0.016, 0.006, np.abs(r[s] - at - 0.10))) * (at > 0) * step(0.40, 0.55, noise(p[s], 4, 3, 16))
+    m.darken(t, s, 9 * rib)
+    t.h[s] -= 0.004 * rib
+    # Stains and scrapes in patches of their own, in place of even streaks.
+    m.darken(t, s, 26 * (noise(p[s], 3.2, 5, 17) - 0.5))
+    m.darken(t, s, 11 * step(0.56, 0.62, noise(p[s], 6, 4, 18)))
+    tone = np.array((17, -9, 6, -19, 18, -5, 9, -23, 2, 16, -15, 7), np.float32)[np.floor(seg[s]).astype(int) % 12]
+    m.darken(t, s, -tone)
+    off = np.minimum(seg % 1, 1 - seg % 1) * math.radians(30) * r
+    m.seam(t, s, off[s], "roof")
+    t.col[s] = mix(t.col[s], m.P["steel_light"], 0.55 * step(0.016, 0.006, np.abs(off[s] - 0.032)) * (seg[s] % 1 < 0.5) * step(0.40, 0.55, noise(p[s], 6, 3, 13)))
+    m.smudge(t, s, "stain", 0.20 * step(0.57, 0.70, noise(p[s], 5.0, 5, 14)))
+    m.smudge(t, s, "soot", 0.45 * step(0.25, 0.08, r[s] + 0.10 * (noise(p[s], 7, 3, 15) - 0.5)))
+    s = t["plate"]
+    m.coat(t, s, "gdi_main", -2)
+    ring = s & (r > 0.80)
+    turn, joints = a % 360, np.array(STARTS, np.float32)
+    k = (np.searchsorted(joints, turn) - 1) % len(joints)
+    for i, (name, by) in enumerate(RING):
+        m.coat(t, ring & (k == i), name, by, 3 * i)
+    away = np.abs((turn[:, None] - joints[None] + 180) % 360 - 180) * math.radians(1) * r[:, None]
+    strong = np.array([kind == "roof" for kind in SEAMS])
+    m.settled(t, ring, away[:, strong].min(1)[ring], 0.6)
+    for kind in set(SEAMS):
+        m.seam(t, ring, away[:, [x == kind for x in SEAMS]].min(1)[ring], kind)
+    # A few plates have a flap, two of them a vent.
+    middle = joints + 0.5 * ((np.roll(joints, -1) - joints) % 360)
+    along, across = ((turn - middle[k] + 180) % 360 - 180) * math.radians(1) * r, r
+    for i in (2, 5, 8):
+        one = ring & (k == i)
+        m.hatch(t, one, along[one], across[one], (-0.12, 0.12, 0.885, 1.010), 5, 0.03, "vehicle")
+    for i in (4, 9):
+        one = ring & (k == i)
+        m.vent(t, one, along[one], across[one], (-0.13, 0.13, 0.885, 1.010), 0.028, 0.022)
+    s = t["team"]
+    m.coat(t, s, "team", 17)
+    m.weathered(t, s, 0.04)
+    m.seam(t, s, off[s], "vehicle")
+
+
+def drum(t):
+    """The upright wall behind the tanks. lathe() names a face after the ring where it starts, so most of this wall is part "foot"."""
+    import numpy as np
+
+    q = local(t.p)
+    return t["drum"] | (t["foot"] & (np.hypot(q[:, 0], q[:, 1]) < DRUM + 0.015) & (q[:, 2] > 0.14))
+
+
+def paint_metal(t, variant):
+    """Foot, drum, frames of the tanks, pipe and socket."""
+    import materials as m
+    import materials_gdi as g
+    import numpy as np
+    from paint_lib import mix, noise, step
+
+    x, y, z = local(t.p).T
+    r, a = np.hypot(x, y), np.degrees(np.arctan2(y, x))
+    s = t["foot"]
+    m.coat(t, s, "machinery", -2)
+    t.ao[s] = np.maximum(t.ao[s], 0.45)
+    rib = step(0.42, 0.62, np.abs((a[s] / 4) % 1 - 0.5) * 2) * (r[s] > 1.055) * (z[s] > 0.02) * (z[s] < 0.105)
+    m.darken(t, s, 16 * rib)
+    # Behind the glass of an empty tank the drum has to stay dark.
+    s = drum(t)
+    m.coat(t, s, "machinery", 2)
+    t.ao[s] = np.maximum(t.ao[s], 0.42)
+    # Few things, but large enough to be read through the glass: a wide upright rib, one belt with bolts, a run of rust.
+    i, _, side = in_tank(local(t.p[s]))
+    rib = step(0.075, 0.062, np.abs(side + 0.10))
+    belt = step(0.050, 0.040, np.abs(z[s] - 0.66))
+    m.darken(t, s, -21 * np.maximum(rib, belt))
+    t.ao[s] = np.maximum(t.ao[s], 0.65 * np.maximum(rib, belt))  # else the glass outshines them
+    t.h[s] += 0.014 * np.maximum(rib, belt)
+    m.darken(t, s, 12 * np.maximum(step(0.10, 0.075, np.abs(side + 0.10)) * (1 - rib), step(0.075, 0.050, np.abs(z[s] - 0.65)) * (1 - belt)) * (1 - np.maximum(rib, belt)))
+    m.darken(t, s, 19 * belt * step(0.022, 0.012, np.hypot((side / 0.13 % 1 - 0.5) * 0.13, z[s] - 0.66)))
+    where = np.array((0.16, 0.22, 0.05, 0.18, 0.12, 0.20), np.float32)[i]
+    run = step(0.085, 0.030, np.abs(side - where) + 0.05 * (noise(t.p[s], (9, 9, 3), 3, 58) - 0.5)) * step(1.05, 0.95, z[s]) * step(0.20, 0.62, z[s])
+    rusty(t, s, 0.80 * run * (0.45 + 0.8 * noise(t.p[s], (16, 16, 4), 3, 59)))
+    m.darken(t, s, 8 * step(0.45, 0.12, z[s]))
+    s = t["dark"]
+    m.coat(t, s, "gap", 4)
+    # The grooves of the lid are caked with dirt in places, so that they do not run round as even black rings.
+    m.smudge(t, s, "mud", 0.85 * step(0.42, 0.58, noise(t.p[s], 3.4, 4, 54)))
+    t.h[s] += 0.006 * step(0.42, 0.58, noise(t.p[s], 3.4, 4, 54))
+    m.coat(t, t["pit"], "gap")
+    s = t["edge"]
+    m.coat(t, s, "steel", -2)
+    t.ao[s] = np.maximum(t.ao[s], 0.60)
+    s = t["pan"]
+    m.coat(t, s, "gap", 3)
+    s = s & (t.n[:, 2] > 0.9)
+    t.col[s] = mix(t.col[s], np.array((0.08, 0.125, 0.063), np.float32), 0.6 * step(0.40, 0.66, noise(t.p[s], 7, 3, 21)))
+    s = t["pipe"]
+    m.coat(t, s, "steel", 3)
+    down = np.where(x[s] > 1.45, 2.6 - z[s], x[s])
+    g.bare_steel(t, s, 61, down=down, streak=0.35, dark=0.45)
+    m.smudge(t, s, "stain", 0.40 * step(0.55, 0.68, noise(t.p[s], (9, 9, 3), 4, 12)))
+    along = (x[s] - 1.605) * 0.235 - (z[s] - 1.090) * 0.972
+    for at in (0.02, 0.46):  # couplings of the straight run
+        ring = step(0.045, 0.038, np.abs(along - at)) * (x[s] > 1.50) * (z[s] > 0.3)
+        m.darken(t, s, 17 * ring)
+        t.h[s] += 0.012 * ring
+    ring = step(0.052, 0.046, np.abs(x[s] - 1.17)) * (z[s] > 1.2)
+    m.darken(t, s, 17 * ring)
+    # Socket: slots all round, warning stripes on the foot, a rim of bare steel.
+    s = t["socket"]
+    m.coat(t, s, "gdi_main", 2)
+    q, h = np.degrees(np.arctan2(y[s], x[s] - SOCKET)), z[s]
+    m.stripes(t, s, (q + 90 * h) / 30, step(0.047, 0.045, h), 1.0, 0.45)
+    slot = step(0.52, 0.44, np.abs((q / 18) % 1 - 0.5) * 2) * step(0.078, 0.084, h) * step(0.202, 0.196, h)
+    t.col[s] = mix(t.col[s], m.P["gap"], slot)
+    t.h[s] -= 0.014 * slot
+    rim = np.zeros(len(t.p), bool)
+    rim[np.flatnonzero(s)[h > 0.222]] = True
+    m.coat(t, rim, "steel_dark", 6)
+
+
+def rusty(t, sel, w):
+    """Rust on bare steel, as in gdi_refinery: brown, not the pink that thin red over grey gives in the game."""
+    import materials as m
+    import numpy as np
+    from paint_lib import mix
+
+    c = m.shade(np.broadcast_to(m.P["rust"], (int(sel.sum()), 3)), -3)
+    t.col[sel] = mix(t.col[sel], c * np.array((0.92, 1.0, 0.72), np.float32), np.clip(w * 1.15, 0, 0.92))
+    t.rough[sel] = mix(t.rough[sel], np.float32(0.88), w)
+    t.metal[sel] *= 1 - np.clip(w * 1.3, 0, 1)
+
+
+def paint_frames(t):
+    """The white frames of the drawing, here steel that has stood outside for years: pale where it is rubbed, brown and dark at the nodes and
+    towards the ground. After finish(), which would even it out."""
+    import materials as m
+    import numpy as np
+    from paint_lib import mix, noise, step
+
+    s = t["edge"]
+    p, q = t.p[s], local(t.p[s])
+    i, _, side = in_tank(q)
+    z = q[:, 2]
+    heights, _, widths = zip(*RINGS)
+    # The nodes: corners of the outer pane, at the floor, the belt and the cap.
+    corner = np.abs(np.abs(side) - np.interp(z, heights, widths))
+    node = np.min([np.hypot(corner, z - h) for h in heights], axis=0)
+    m.darken(t, s, -7 + 26 * (noise(p, (7, 7, 5), 4, 51) - 0.5) + 12 * (noise(p, 30, 3, 52) - 0.5))
+    m.darken(t, s, 17 * step(0.62, 0.06, z))
+    m.darken(t, s, 7 * step(0.54, 0.62, noise(p, (12, 12, 7), 4, 55)))
+    m.smudge(t, s, "mud", 0.62 * step(0.17, 0.03, node + 0.16 * (noise(p, 11, 4, 53) - 0.5)))
+    rusty(t, s, 0.62 * step(0.605, 0.655, noise(p, (11, 11, 8), 4, 56) + 0.065 * step(0.16, 0.03, node)))
+    bare = step(0.55, 0.61, noise(p, (13, 13, 9), 4, 57)) * step(0.45, 0.62, z) * step(0.05, 0.10, node)
+    t.col[s] = mix(t.col[s], m.P["steel_light"] * np.array((1.0, 0.985, 0.93), np.float32), 0.75 * bare)
+    t.rough[s] = mix(t.rough[s] + 0.12, np.float32(0.38), bare)
+    s = t["beam"]
+    p = t.p[s]
+    m.coat(t, s, "steel_dark", -20)
+    m.darken(t, s, 22 * (noise(p, 8, 4, 61) - 0.5))
+    rusty(t, s, 0.85 * step(0.45, 0.58, noise(p, 6, 4, 62)))
+    m.smudge(t, s, "soot", 0.75 * step(0.52, 0.66, noise(p, 4.5, 4, 63)))
+    t.col[s] = mix(t.col[s], m.P["steel_dark"], 0.7 * step(0.63, 0.68, noise(p, 12, 3, 64)))
+    t.rough[s], t.metal[s] = 0.8, 0
+
+
+def paint_wedges(t):
+    """Buttresses and caps of the tanks in GDI's paint; on every buttress a field in the owner's colour over a dark vent."""
+    import materials as m
+    import numpy as np
+    from paint_lib import mix, step
+
+    x, y, z = local(t.p).T
+    a = np.degrees(np.arctan2(y, x))
+    s = t["post"]
+    for i in range(6):
+        one = s & (np.round((a + 60) / 60).astype(int) % 6 == i)
+        for low, (name, by) in zip((True, False), WEDGE if i % 2 else (("gdi_main", 2), ("gdi_main", 7))):
+            m.coat(t, one & ((z < 0.74) == low), name, by, 5 * i + low)
+    near = np.minimum(np.abs(z[s] - 0.74), np.abs(z[s] - 0.30))
+    m.settled(t, s, near)
+    m.seam(t, s, near)
+    m.runs(t, s, x[s] + y[s], z[s], np.where(z[s] < 0.74, 0.74 - z[s], 1.24 - z[s]), 0.55)
+    s = t["cap"]
+    i, _, side = in_tank(local(t.p[s]))
+    k = np.zeros(len(t.p), int) - 1
+    k[s] = i
+    for n, (name, by) in enumerate(CAPS):
+        m.coat(t, k == n, name, by, 40 + n)
+    m.seam(t, s, np.abs(side) - 0.20)
+    s = t["panel"]
+    m.coat(t, s, "team", 3)
+    m.weathered(t, s, 0.12)
+    s = t["vent"]
+    m.coat(t, s, "machinery", 8)
+    slot = step(0.40, 0.62, np.abs((z[s] / 0.075) % 1 - 0.5) * 2)
+    t.col[s] = mix(t.col[s], 0.6 * m.P["gap"], slot)
+    t.h[s] -= 0.014 * slot
 
 
 def paint(t, variant):
+    import materials as m
+    import materials_gdi as g
     import numpy as np
-    from paint_lib import line, metal, mix, noise, rgb, step, team_paint
+    from paint_lib import noise, rgb, step
 
     if variant.startswith("glass"):
-        paint_glass(t, variant)
-        return
+        return paint_glass(t, variant)
     if variant.startswith("fill"):
-        ore(t)
-        return
-    p, n = t.p, t.n
-    q = local(p)
+        return ore(t)
+    q = local(t.p)
     x, y, z = q.T
     r, a = np.hypot(x, y), np.degrees(np.arctan2(y, x))
-    # The foot: dark steel with ribs all around.
-    s = t["foot"]
-    metal(t, s, rgb(30, 30, 34), 0.8, 0.75, 0.2)
-    t.ao[s] = np.maximum(t.ao[s], 0.45)
-    rib = step(0.42, 0.62, np.abs((a[s] / 4) % 1 - 0.5) * 2) * (r[s] > 1.055) * (z[s] > 0.02) * (z[s] < 0.105)
-    grooves(t, s, rib, 0.72, 0.012)
-    # Drum: bands of dark steel with deep joints and fine ribs; behind the glass of an empty tank it has to stay dark.
-    s = t["drum"]
-    metal(t, s, rgb(50, 50, 57), 0.6, 0.65, 0.25)
-    t.ao[s] = np.maximum(t.ao[s], 0.35)
-    t.col[s] *= (0.86 + 0.26 * step(0.3, 0.5, line(z[s], 0.052, 0.020)) * (z[s] > 0.16))[:, None]
-    grooves(t, s, np.max([step(0.018, 0.009, np.abs(z[s] - h)) for h in (0.22, 0.44, 0.67, 0.90)], axis=0), 0.78, 0.010)
-    grooves(t, s, step(0.010, 0.004, np.abs((a[s] / 60 + 0.5) % 1 - 0.5) * 60 * math.pi / 180 * r[s]) * (z[s] > 0.16) * (z[s] < 1.10), 0.55, 0.004)
-    # Lid: twelve segments, each with a tone of its own, a bright bead along every joint.
-    s = t["lid"]
-    seg = ((a + 15) / 30) % 12
-    tone = np.array((1.04, 0.74, 0.92, 0.68, 1.10, 0.80, 0.98, 0.66, 0.88, 1.08, 0.72, 0.94), np.float32)[np.floor(seg).astype(int) % 12]
-    metal(t, s, rgb(168, 167, 174), 0.9, 0.48, 0.25)
-    t.col[s] *= tone[s][:, None]
-    off = np.minimum(seg % 1, 1 - seg % 1) * math.radians(30) * r
-    t.col[s] = mix(t.col[s], rgb(200, 201, 210), 0.85 * step(0.018, 0.008, np.abs(off[s] - 0.022)) * (seg[s] % 1 < 0.5))
-    grooves(t, s, step(0.013, 0.005, off[s]), 0.75, 0.006)
-    t.col[s] = mix(t.col[s], rgb(88, 74, 50), 0.40 * step(0.54, 0.74, noise(p[s], 5, 4, 14)))
-    # Around the lid a ring of sand plates, their joints between those of the segments; the hatch is one plate.
-    s = t["plate"]
-    ring = r[s] > 0.80
-    half = (seg[s] + 0.5) % 12
-    gap = np.minimum(half % 1, 1 - half % 1) * math.radians(30) * r[s]
-    plated(t, s, np.where(ring, np.floor(half) * 5 + np.floor(half / 3), 2), np.where(ring, gap, 9.0), 1.04)
-    bolt = np.hypot((np.minimum(half % 1, 1 - half % 1) * math.radians(30) * r[s] - 0.055), np.minimum(np.abs(r[s] - 1.015), np.abs(r[s] - 0.875)))
-    grooves(t, s, ring * step(0.014, 0.008, bolt), 0.6, 0.003)
-    team_paint(t, t["team"], 0.84, 0.70)
-    s = t["team"]
-    grooves(t, s, step(0.012, 0.005, off[s]), 0.6, 0.004)
-    metal(t, t["dark"], rgb(46, 46, 52), 0.6, 0.6, 0.5)
-    # Caps of the tanks: a wide middle plate and two narrow ones.
-    s = t["cap"]
-    i, _, side = in_tank(q[s])
-    third = (side > 0.20).astype(int) - (side < -0.20)
-    plated(t, s, i * 3 + third + 1, np.abs(np.abs(side) - 0.20))
-    # Buttresses: two plates above each other on the slope and the sides, a panel in the owner's colour, a vent with ribs.
-    s = t["post"]
-    k = np.round((a[s] + 60) / 60).astype(int) % 6
-    plated(t, s, k * 2 + (z[s] > 0.74), np.minimum(np.abs(z[s] - 0.74), np.abs(z[s] - 0.30)))
-    s = t["panel"]
-    team_paint(t, s, 0.84, 0.72)
-    t.col[s] *= (1 - 0.45 * step(0.52, 0.72, noise(p[s], (11, 11, 2.2), 4, 24)))[:, None]
-    s = t["vent"]
-    metal(t, s, rgb(66, 66, 68), 0.6, 0.6, 0.5)
-    away = np.where(z[s] > 1.40, 0.77 * x[s] - 0.63 * y[s], z[s])
-    grooves(t, s, step(0.45, 0.70, np.abs((away / 0.062) % 1 - 0.5) * 2), 0.80, 0.012)
-    metal(t, t["edge"], rgb(128, 129, 132), 0.6, 0.45, 0.35)
-    t.ao[t["edge"]] = np.maximum(t.ao[t["edge"]], 0.75)
-    metal(t, t["pan"], rgb(26, 28, 27), 0.6, 0.7, 0.3)
-    s = t["pan"] & (n[:, 2] > 0.9)
-    t.col[s] = mix(t.col[s], rgb(20, 32, 16), 0.6 * step(0.40, 0.66, noise(p[s], 7, 3, 21)))
-    # Pipe: pale steel, brown runs under its joints.
-    s = t["pipe"]
-    metal(t, s, rgb(168, 167, 172), 1.0, 0.45, 0.30)
-    t.col[s] = mix(t.col[s], rgb(120, 104, 78), 0.40 * step(0.50, 0.76, noise(p[s], (20, 20, 6), 4, 12)))
-    # Joint halfway down the straight run.
-    along = (x[s] - 1.605) * 0.235 - (z[s] - 1.090) * 0.972
-    grooves(t, s, step(0.012, 0.005, np.abs(along - 0.46)) * (x[s] > 1.55) * (z[s] > 0.3), 0.6, 0.004)
-    # Socket: sand paint with dark slots all around, warning stripes on its foot, a bare steel rim.
-    s = t["socket"]
-    plaster(t, s, SAND, 1.0, 1.0)
-    sa = np.degrees(np.arctan2(y[s], x[s] - SOCKET))
-    h = z[s]
-    foot = h < 0.046
-    stripes = np.where((((sa + 90 * h) / 15) % 1 < 0.5)[:, None], rgb(180, 142, 52), rgb(34, 32, 30)) * (0.75 + 0.4 * noise(p[s], 18, 3, 8))[:, None]
-    t.col[s] = np.where(foot[:, None], stripes, t.col[s])
-    slot = step(0.30, 0.36, np.abs((sa / 18) % 1 - 0.5) * 2) < 0.5
-    grooves(t, s, (slot & (h > 0.080) & (h < 0.200)).astype(np.float32), 0.82, 0.014)
-    rim = h > 0.222
-    t.col[s] = np.where(rim[:, None], rgb(150, 151, 160) * (0.8 + 0.3 * noise(p[s], 16, 3, 5))[:, None], t.col[s])
-    s = t["pit"]
-    t.col[s], t.rough[s] = rgb(20, 20, 23), 0.9
+    # The strip below the pipe lies open for a while in the buildup: no black shadow baked into it.
+    s = t["lid plate team"] & (np.abs(y) < 0.30) & (x > 0)
+    t.ao[s] = np.maximum(t.ao[s], 0.85)
+    paint_metal(t, variant)
+    paint_lid(t, r, a)
+    paint_wedges(t)
+    paint_, team = t["plate post cap socket"], t["team panel"]
+    top = paint_ & (t.n[:, 2] > 0.8)
+    g.hull_light(t, paint_, 1.1)
+    g.hull_wear(t, paint_, 131, (0.4 + 0.6 * step(0.7, 0.1, z[paint_])).astype(np.float32), 0.9)
+    p = t.p[top]
+    m.darken(t, top, -4 * step(0.53, 0.63, noise(p, (2.2, 2.8, 1), 5, 141)) + 8 * step(0.54, 0.64, noise(p, (3.0, 2.0, 1), 5, 142)))
+    m.smudge(t, top, "gdi_brown", 0.28 * step(0.57, 0.68, noise(p, 3.6, 5, 143)))
+    m.darken(t, paint_, -10)
+    m.flakes(t, paint_, "heavy", size=0.6)
+    some = team.copy()  # the owner's colour is chipped only in a few places, never along a whole edge
+    some[team] = noise(t.p[team], 1.7, 3, 139) > 0.56
+    m.flakes(t, some, k=0.4, size=0.5)
+    m.chips(t, paint_ | some, size=0.55)
+    g.nicks(t, paint_ | some, 151)
+    m.foot(t, t["post socket foot"], 0.0, 0.30, k=0.6)
+    # Dust of Tiberium where the tanks stand and where the pipe goes down: dull, and little of it.
+    s = t["post socket foot"]
+    w = step(0.30, 0.02, z[s] + 0.30 * (noise(t.p[s], 5, 4, 78) - 0.5)) * step(0.45, 0.60, noise(t.p[s], 14, 3, 79))
+    t.col[s] = t.col[s] * (1 - 0.45 * w[:, None]) + np.array((0.24, 0.31, 0.13), np.float32) * 0.45 * w[:, None]
+    m.grime(t, paint_ | t["lid"], 0.40)
+    m.rubbed(t, t["foot vent"])
+    m.contact(t, ~(t["lamp pan"] | drum(t)), 0.40)
+    m.finish(t, ~t["lamp pan pit drum torn shard mass top crystal beam"], 0.6)
+    steel = t["edge pipe lid"]
+    m.retint(t, steel, strong=0.70)
+    t.col[steel] *= np.array((1.015, 1.0, 0.955), np.float32)  # the light of the game is bluish: neutral there
+    t.metal[steel] = 0.3
+    paint_frames(t)
+    t.metal[paint_ | team] = np.minimum(t.metal[paint_ | team], 0.3)
     s = t["lamp"]
-    t.col[s], t.glow[s], t.rough[s] = rgb(206, 208, 226), rgb(110, 112, 150), 0.25
+    t.col[s], t.glow[s], t.rough[s], t.metal[s] = rgb(206, 208, 226), rgb(110, 112, 150), 0.25, 0
     s = t["shard"]
-    t.col[s], t.rough[s] = rgb(168, 176, 196), 0.2
-    torn(t, t["torn"])
-    dirt(t, t["foot post socket"], 0.42, 0.45)
+    t.col[s], t.rough[s], t.metal[s] = rgb(150, 158, 176), 0.2, 0
+    s = t["torn"]
+    m.coat(t, s, "machinery", 0)
+    rusty(t, s, 0.45 * step(0.50, 0.64, noise(t.p[s], 5, 4, 9)))
     if variant == "damaged":
-        c = math.sqrt(0.5)
-        spots = []
-        for u, v, h, size, k in ((-0.95, -0.50, 1.29, 0.70, 0.95), (-1.20, -0.62, 0.60, 0.34, 0.8), (0.02, -0.46, 1.36, 0.46, 0.95), (1.16, 0.0, 1.37, 0.26, 0.9), (1.74, 0.04, 0.60, 0.20, 0.8), (1.60, -1.16, 0.1, 0.20, 0.3),
-                                 (-0.66, -1.14, 0.55, 0.34, 0.9), (0.0, -1.30, 1.22, 0.30, 0.7), (1.0, -0.70, 1.22, 0.24, 0.5), (-0.5, -1.05, 1.27, 0.30, 0.8)):
-            spots.append((MIDDLE[0] + c * (u - v), MIDDLE[1] + c * (u + v), h, size, k))
-        wounds(t, t["lid plate team cap post panel socket pipe edge foot"], spots, 1.0)
+        s = drum(t)  # bare where the burst tank stood: rust and runs
+        m.darken(t, s, -7)
+        rusty(t, s, 0.50 * step(0.52, 0.66, noise(t.p[s], (7, 7, 2.2), 4, 56)))
+        m.darken(t, s, -9 * step(0.54, 0.66, noise(t.p[s], (12, 12, 2.5), 4, 57)))
+        paint_damage(t, q)
+        # Soot and the open tank take light away; the ruin as a whole is to be no darker than the old one.
+        m.darken(t, t["lid plate cap post socket pipe edge foot drum torn"], -5)
         ore(t)
-        t.col[t["mass top crystal"]] *= 0.86
+        spilt(t)
+
+
+def paint_damage(t, q):
+    """Burnt and cracked round what is torn, the rest as in the whole building."""
+    import materials as m
+    import numpy as np
+    from paint_lib import fractures, noise, step
+    from scipy.spatial import cKDTree
+
+    wound = t["torn"] & (q[:, 2] > 0.25)
+    d = np.minimum(cKDTree(t.p[wound][::5]).query(t.p, distance_upper_bound=0.7, workers=8)[0], 9)
+    s = t["lid plate team cap post panel socket pipe edge foot vent"]
+    m.smudge(t, s, "soot", 0.60 * step(0.11, 0.01, d[s] + 0.26 * (noise(t.p[s], 5, 4, 34) - 0.5)))
+    s = t["lid plate team cap post panel"]
+    m.cracks(t, s, fractures(t.p[s]) * step(0.30, 0.06, d[s] + 0.36 * (noise(t.p[s], 3, 3, 35) - 0.5)))
