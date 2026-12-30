@@ -589,3 +589,34 @@ func test_blackout_stops_the_damaged_work() -> void:
     _end_exit()
     _assert_no_work("in the dark")
     _teardown()
+
+
+func test_work_starts_anew_after_a_blackout_cut_it_short() -> void:
+    _setup_work("")
+    _start_exit()
+    _run(0.25)
+    for is_online: bool in [false, true]:
+        for factory: Node3D in [_factory, _intact]:
+            _art(factory)._on_power_state_changed(is_online)
+        _run(0.25)
+        _assert_height("Work", false, 0.5, "stopped, power %s" % is_online)
+    _end_exit()
+    _assert_no_work("the unit is out")
+    _start_exit()
+    _run(0.25)
+    _assert_height("Work", false, 0.5, "next unit")
+    _teardown()
+
+
+func test_work_that_ends_behind_the_buildup_holds_its_last_frame() -> void:
+    _setup_work("", [_clip(AnimClipData.Role.BUILDUP, BUILDUP)])
+    _start_exit()
+    _run(0.25)
+    for factory: Node3D in [_factory, _intact]:
+        _art(factory).play_buildup()
+    TestHelper.assert_true(_seen(_factory, "Work") == null, "fixture: the buildup hides it")
+    _run(SECONDS)
+    _assert_height("Work", false, RISE, "structure is complete, the unit still leaves")
+    _end_exit()
+    _assert_no_work("the unit is out")
+    _teardown()
