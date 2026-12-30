@@ -13,6 +13,7 @@ damaged_model_path = "res://games/ts/assets/models/structures/gdi/gdi_service_de
 script = ExtResource("2_clip")
 role = 7
 model_path = "res://games/ts/assets/models/structures/gdi/gdi_service_depot_arm.glb"
+damaged_model_path = "res://games/ts/assets/models/structures/gdi/gdi_service_depot_arm_damaged.glb"
 clip_name = "extend"
 
 [sub_resource type="Resource" id="lights"]
@@ -24,6 +25,7 @@ damaged_model_path = "res://games/ts/assets/models/structures/gdi/gdi_service_de
 script = ExtResource("2_clip")
 role = 5
 model_path = "res://games/ts/assets/models/structures/gdi/gdi_service_depot_buildup.glb"
+clip_name = "buildup"
 loop = false
 
 [resource]

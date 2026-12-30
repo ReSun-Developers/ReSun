@@ -43,6 +43,11 @@ _subresources={
 "use_external/enabled": true,
 "use_external/fallback_path": "res://games/ts/assets/models/structures/gdi/gdi_service_depot_material.tres",
 "use_external/path": "res://games/ts/assets/models/structures/gdi/gdi_service_depot_material.tres"
+},
+"gdi_service_depot_arm": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://games/ts/assets/models/structures/gdi/gdi_service_depot_arm_material.tres",
+"use_external/path": "res://games/ts/assets/models/structures/gdi/gdi_service_depot_arm_material.tres"
 }
 }
 }
