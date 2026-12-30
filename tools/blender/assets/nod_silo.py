@@ -1,36 +1,41 @@
-"""Nod Tiberium Silo (GASILO), 2x2 cells: five Z-shaped claws hold a see-through dome on a round concrete foot, with an
-outlet box, its hoses and three riser pipes on the player's side. Under the dome lies a dark basin.
+"""Nod Tiberium Silo (GASILO), 2x2 cells, after the original sprite; there is no render of it by Westwood: five Z-shaped claws in the
+owner's colour hold a see-through dome in a black rim on a dark foot, with an outlet box, its hoses and three riser pipes on the player's
+side. Under the dome lies a basin. Measured on the sprite: px = 48 + 12 (x + y), py = 72 - 6 (y - x) - 14.7 z.
 
-After the original sprite; the claws follow Rewire's model. The dome ("glass") and what is in it ("fill") are models of
-their own: "glass" has a transparent material, "fill" is moved by a clip "fill" of one second that is not played but set, as in
-gdi_silo: its position in seconds is the level, 0 empty, 1 full. Here a heap grows until it fills the dome. See own_exports()."""
+The dome ("glass") and what is in it ("fill") are models of their own: "glass" has a transparent material, "fill" is moved by a clip "fill"
+of one second that is not played but set, as in gdi_silo: its position in seconds is the level, 0 empty, 1 full. A heap grows until it
+fills the dome. See own_exports()."""
 import math
 import random
 import sys
 
-from buildup_poses import Bone, disc, late, ramp
-from gdi_component_tower import concrete, dirt, grooves, prune, solid, torn, wounds
+from buildup_poses import Bone, late, ramp
+from kit import prune, solid
+from materials_nod import nod_black, nod_grime, nod_hose, nod_plates, nod_steel, nod_team, unround
 
 NAME = "nod_silo"
 FOLDER, ART = "structures/nod", "structures/nod/nod_silo_art.tres"
 SIZE = {"": 1024, "damaged": 1024, "glass": 512, "glass_damaged": 512, "fill": 512}
 VARIANTS = ("", "damaged", "glass", "glass_damaged", "fill")
-PARTS = ["foot", "slab", "neck", "steel", "dark", "glass", "team", "hub", "box", "hose", "lamp", "basin", "shard", "torn", "mass", "crystal"]
+AO_IN_COLOUR, DOUBLE = 0.0, True  # shadow only in the occlusion map; painted at double size
+PARTS = ["foot", "neck", "rim", "steel", "dark", "glass", "team", "hub", "box", "rib", "pipe", "hose", "lamp", "basin", "shard", "torn", "mass", "crystal"]
 BEVEL = 0.012
+SHARP = 32.0
 # All five lamps flash together: white, blue, gone. 16 frames of two ticks.
 CHASE = {"seconds": 32 / 15, "steps": 12, "row_delay": 0, "warm": (0.8, 0.8, 0.8), "pale": (0.75, 0.75, 1.0), "flare": (0.55, 0.55, 1.0), "deep": (0.3, 0.3, 1.0)}
 
-MIDDLE = (-0.10, 0.10, 0.0)
-CLAWS = {"right": 3, "back right": 69, "back": 138, "left": 226, "front": 291}
-# Side view of a claw as (distance from the middle, height), counter-clockwise: a plain, solid Z. The arm runs straight from
-# the hub to the horn, the middle stroke comes back to the foot, the blade stands on the ground.
-CLAW = [(0.13, 0.955), (0.55, 0.905), (0.95, 0.795), (1.33, 0.60), (1.17, 0.36), (1.50, 0.0), (2.09, 0.0), (2.10, 0.035),
-        (1.53, 0.60), (1.75, 0.84), (1.72, 0.90), (0.50, 1.020), (0.13, 1.035)]
-WIDTH = [(0.0, 0.050), (0.9, 0.062), (1.25, 0.092), (1.6, 0.085), (2.1, 0.030)]
-LAMP = (1.67, 0.885)
-DOME = [(1.27, 0.565, "glass"), (1.17, 0.680, "glass"), (0.93, 0.788, "glass"), (0.58, 0.882, "glass"), (0.20, 0.935, "glass")]
-# Bottom of the contents: the floor of the basin.
-FLOOR = 0.485
+MIDDLE = (-0.165, -0.015, 0.0)
+CLAWS = {"right": (2, 1.0), "back right": (66, 0.95), "back": (147, 0.86), "left": (227, 1.0), "front": (290, 1.0)}  # azimuth, length
+# Side view of a claw as (distance from the middle, height), counter-clockwise: a plain, solid Z. The arm runs straight from the hub to the
+# horn, the middle stroke comes back through the rim of the dome, the blade stands on the ground with its whole length.
+CLAW = [(0.12, 0.845), (0.55, 0.790), (0.95, 0.670), (1.23, 0.500), (1.17, 0.36), (1.22, 0.0), (2.10, 0.0), (2.10, 0.035), (1.45, 0.42), (1.67, 0.775), (0.12, 0.965)]
+WIDTH = [(0.0, 0.055), (0.9, 0.066), (1.25, 0.098), (1.6, 0.090), (2.1, 0.030)]
+LAMP = (1.60, 0.785)
+DOME = [(1.235, 0.495, "glass"), (1.13, 0.600, "glass"), (0.90, 0.710, "glass"), (0.58, 0.805, "glass"), (0.20, 0.860, "glass")]
+FLOOR = 0.420  # bottom of the contents: the floor of the basin
+OUTLET = -48  # azimuth of the outlet box
+WORN = ((0.42, -1.62, 0.25, 0.42), (1.35, 0.03, 0.62, 0.36), (-1.10, -1.00, 0.70, 0.32))  # where the claws are scratched: place, radius
+RISERS = (-21.5, -15.5, -9.5)
 
 
 def shrink(line, d):
@@ -60,9 +65,78 @@ def blade(b, line, part="team", cut=0.022):
         b.loft([ring(small, 1, 0), ring(line, 1, cut), ring(line, -1, cut), ring(small, -1, 0)], part)
 
 
-def hole(b, parts, center, radius, inward, seed=1, fine=0.09, edge="torn", stretch=(1, 1, 1)):
+def tear(p, q, rng, n=3, size=0.035):
+    """Points of an uneven break from p to q, both ends included; the ones between jump to and fro along the first axis."""
+    out = [p]
+    for i in range(1, n + 1):
+        k = (i + rng.uniform(-0.25, 0.25)) / (n + 1)
+        out.append((p[0] + (q[0] - p[0]) * k + (-1) ** i * rng.uniform(0.3, 1.0) * size, p[1] + (q[1] - p[1]) * k))
+    return out + [q]
+
+
+def snapped(b, line, breaks, half, way=(1.0, 0.0), part="team", cut=0.022, torn="torn", seed=0, rough=0.034):
+    """Plate standing on the X axis like blade(), but torn off: breaks are runs of points of the outline (see tear()) that lie on a break.
+    There it has no bevel, runs unevenly through the thickness and gets the part `torn`. way: the direction of the bar in (x, z);
+    half: half of its thickness, a number or a function of x."""
+    rng, n, small = random.Random(900 + seed), len(line), shrink(line, cut)
+    thick = half if callable(half) else (lambda x: half)
+    on = {i: run for run in breaks for i in run}
+    across = (-way[1], way[0])
+    share = (1.0, None, 0.35, -0.35, None, -1.0)  # layers through the thickness; None: where the bevel begins
+    jag = {i: [rng.uniform(-rough, rough) for _ in range(4)] for i in on}
+    rows = []
+    for j, k in enumerate(share):
+        row = []
+        for i, (x, z) in enumerate(line):
+            h = thick(x)
+            y = (h - cut) * (1 if j == 1 else -1) if k is None else k * h
+            if i in on:
+                go = jag[i][min(3, max(0, j - 1))]
+                run = list(on[i])
+                if j in (0, 5) and i in (run[0], run[-1]):  # follows the bevel of the edge it ends
+                    other = line[run[-1] if i == run[0] else run[0]]
+                    side = math.copysign(cut, (other[0] - x) * across[0] + (other[1] - z) * across[1])
+                    x, z = x + across[0] * side, z + across[1] * side
+                x, z = x + way[0] * go, z + way[1] * go
+            elif j in (0, 5):
+                x, z = small[i]
+            row.append(b.bm.verts.new((x, y, z)))
+        rows.append(row)
+    with solid(b):
+        b.face(rows[0], part)
+        b.face(rows[5][::-1], part)
+        for i in range(n):
+            j = (i + 1) % n
+            if i in on and on.get(j) is on[i]:
+                for one, two in zip(rows, rows[1:]):
+                    b.face((one[i], one[j], two[j], two[i]), torn)
+                for k in (i, j):
+                    for one, two in zip(rows, rows[1:]):
+                        if k in (list(on[i])[0], list(on[i])[-1]):
+                            b._seam(one[k], two[k])
+                continue
+            for u in (0, 4):
+                b.face((rows[u][i], rows[u][j], rows[u + 1][j], rows[u + 1][i]), part)
+            there = [rows[u][j] for u in ((1, 2, 3, 4) if j in on else (1, 4))]
+            back = [rows[u][i] for u in ((4, 3, 2, 1) if i in on else (4, 1))]
+            b.face([*there, *back], part)
+        for row in (rows[0], rows[5]):
+            for u, v in zip(row, row[1:] + row[:1]):
+                b._seam(u, v)
+
+
+def thickness(x):
+    """Half of the thickness of a claw at the distance x from the middle."""
+    import numpy as np
+
+    far, wide = zip(*WIDTH)
+    return float(np.interp(x, far, wide))
+
+
+def hole(b, parts, center, radius, inward, seed=1, fine=0.09, edge="torn", stretch=(1, 1, 1), teeth=None):
     """Breaks an opening with a ragged, thick edge into every face of these parts around `center`.
-    inward: where the thickness of the shell goes. Something dark has to be behind it."""
+    inward: where the thickness of the shell goes. Something dark has to be behind it.
+    teeth: puts the points of the rim, sorted around the hole, on an outline of its own."""
     import bmesh
     from mathutils import Vector
 
@@ -108,6 +182,8 @@ def hole(b, parts, center, radius, inward, seed=1, fine=0.09, edge="torn", stret
     bone = {g: g[b._bone] for _, _, g in pairs} if b.bones else {}
     bmesh.ops.delete(bm, geom=gone, context="FACES")
     down, low = Vector(inward), {}
+    if teeth:
+        teeth(sorted({v for p in pairs for v in p[:2]}, key=lambda v: math.atan2(v.co.y - c.y, v.co.x - c.x)), c, radius, rng)
     for v in {v for p in pairs for v in p[:2]}:
         v.co += Vector([rng.uniform(-0.16, 0.16) * fine for _ in range(3)])
         low[v] = bm.verts.new(v.co + down * rng.uniform(0.8, 1.2))
@@ -124,36 +200,57 @@ def hole(b, parts, center, radius, inward, seed=1, fine=0.09, edge="torn", stret
 
 
 def outlet(b, damaged):
-    """Box at the foot towards the player, its grille and the hoses that go into the ground."""
+    """Box at the foot towards the player, its bars and the hoses that go into the ground."""
     b.bone = "box"
-    with b.at(rot=(0, 0, -45)):
-        b.loft([[(1.05, -0.33, 0.03), (1.74, -0.33, 0.03), (1.74, 0.33, 0.03), (1.05, 0.33, 0.03)], [(1.05, -0.33, 0.12), (1.74, -0.33, 0.12), (1.74, 0.33, 0.12), (1.05, 0.33, 0.12)],
-                [(1.05, -0.29, 0.40), (1.55, -0.29, 0.40), (1.55, 0.29, 0.40), (1.05, 0.29, 0.40)], [(1.05, -0.26, 0.43), (1.52, -0.26, 0.43), (1.52, 0.26, 0.43), (1.05, 0.26, 0.43)]], "box", floor=False)
-        for y in (-0.255, -0.128, 0, 0.128, 0.255):
-            b.beam((1.735, y, 0.10), (1.545, y, 0.425), 0.040, 0.050, "steel")
-        b.box((2.13, 0, 0.045), (0.34, 0.50, 0.06), "box", taper=0.02)
-        for y in (-0.16, 0, 0.16):
+    with b.at(rot=(0, 0, OUTLET)):
+        b.loft([[(1.10, -0.35, 0.0), (1.90, -0.35, 0.0), (1.90, 0.35, 0.0), (1.10, 0.35, 0.0)], [(1.10, -0.35, 0.10), (1.90, -0.35, 0.10), (1.90, 0.35, 0.10), (1.10, 0.35, 0.10)],
+                [(1.10, -0.32, 0.36), (1.72, -0.32, 0.36), (1.72, 0.32, 0.36), (1.10, 0.32, 0.36)], [(1.10, -0.29, 0.39), (1.69, -0.29, 0.39), (1.69, 0.29, 0.39), (1.10, 0.29, 0.39)]], "box", floor=False)
+        for y in (-0.29, -0.145, 0, 0.145, 0.29):
+            b.beam((1.915, y, 0.06), (1.725, y, 0.375), 0.062, 0.060, "rib")
+        b.box((2.42, 0, 0.055), (0.26, 0.56, 0.11), "steel", taper=0.03)
+        for y in (-0.18, 0, 0.18):
             if damaged and y > 0:
-                b.tube([(1.66, y, 0.20), (1.80, y, 0.21), (1.88, y + 0.02, 0.24), (1.93, y + 0.05, 0.31)], 0.052, 7, "hose", cap=True)
-                b.tube([(2.12, y, 0.02), (2.11, y, 0.10), (2.10, y + 0.02, 0.13)], 0.052, 7, "hose", cap=True)
+                b.tube([(1.82, y, 0.19), (1.94, y, 0.21), (2.03, y + 0.02, 0.21), (2.10, y + 0.05, 0.16)], 0.062, 10, "hose", cap=True)
+                b.tube([(2.42, y, 0.08), (2.33, y, 0.16), (2.27, y + 0.03, 0.17)], 0.062, 10, "hose", cap=True)
                 continue
-            b.tube([(1.66, y, 0.20), (1.80, y, 0.21), (1.96, y, 0.20), (2.08, y, 0.14), (2.12, y, 0.04)], 0.052, 7, "hose")
-            b.lathe((2.12, y, 0), [(0.075, 0.06, "steel"), (0.075, 0.095, "steel"), (0.045, 0.10, "steel")], 8)
+            b.tube([(1.82, y, 0.19), (1.94, y, 0.225), (2.08, y, 0.235), (2.22, y, 0.205), (2.34, y, 0.13), (2.40, y, 0.06)], 0.062, 10, "hose")
 
 
 def place(a, r, z):
     return r * math.cos(math.radians(a)), r * math.sin(math.radians(a)), z
 
 
-HOLES = ((-46, 1.02, 0.752, 0.25), (-113, 1.07, 0.725, 0.21))  # in the damaged dome: angle, distance, height, size
+HOLES = ((-46, 0.98, 0.672, 0.25), (-113, 1.04, 0.645, 0.20))  # in the damaged dome: angle, distance, height, size
+
+
+def dome(r):
+    """Height of the glass at the distance r from the middle."""
+    r = min(r, max(q for q, _, _ in DOME))
+    for (r0, z0, _), (r1, z1, _) in zip(DOME, DOME[1:]):
+        if r1 <= r <= r0 and r1 < r0:
+            return z0 + (z1 - z0) * (r0 - r) / (r0 - r1)
+    return DOME[-1][1]
+
+
+def splinters(rim, c, radius, rng):
+    """Glass breaks in points: every other place of the rim goes in or out, all on the dome."""
+    for i, v in enumerate(rim):
+        x, y = v.co.x - c.x, v.co.y - c.y
+        r = math.hypot(x, y)
+        want = radius * (rng.uniform(1.00, 1.22) if i % 2 else rng.uniform(0.70, 0.92))
+        k = 1 + (max(-0.055, min(0.055, want - r)) if r > 0.72 * radius else 0.80 * radius - r) / r  # no needle that stands alone in the hole
+        if math.hypot(v.co.x, v.co.y) > DOME[0][0] - 0.03:
+            continue  # stands in the rim of the basin
+        v.co.x, v.co.y = c.x + x * k, c.y + y * k
+        v.co.z = dome(math.hypot(v.co.x, v.co.y))
 
 
 def glass(b, damaged):
     with b.at(loc=MIDDLE):
-        b.lathe((0, 0, 0), DOME, 30)
+        b.lathe((0, 0, 0), DOME, 36)
         if damaged:
             for (a, r, z, size), seed in zip(HOLES, (3, 8)):
-                hole(b, "glass", place(a, r, z), size, (0, 0, -0.03), seed, 0.10, "glass")
+                hole(b, "glass", place(a, r, z), size, (0, 0, -0.03), seed, 0.09, "glass", teeth=splinters)
 
 
 def heap(r):
@@ -190,7 +287,7 @@ def fill(b):
         for i in range(n):
             b.face((rings[-1][i], rings[-1][(i + 1) % n], top), "mass")
         b._seam(rings[0][0], rings[1][0])
-        for r, count in ((0.99, 19), (0.74, 14), (0.44, 8)):
+        for r, count in ((0.99, 9), (0.74, 6), (0.44, 3)):
             for i in range(count):
                 q, a = r * rng.uniform(0.93, 1.06), 360 * (i + rng.uniform(-0.25, 0.25)) / count + 40 * r
                 base = Vector(place(a, q, heap(q) * 0.62))
@@ -228,32 +325,33 @@ def shape(b, variant):
     if variant == "fill":
         fill(b)
         return
-    b.bone = "slab"
     with b.at(loc=MIDDLE):
-        b.lathe((0, 0, 0), [(1.64, 0.0, "slab"), (1.64, 0.030, "slab"), (1.62, 0.045, "slab"), (1.30, 0.045, "slab")], 20)
         b.bone = "foot"
-        b.lathe((0, 0, 0), [(1.46, 0.04, "foot"), (1.44, 0.10, "foot"), (1.14, 0.40, "foot"), (1.10, 0.42, "neck"), (1.08, 0.50, "neck")], 40)
+        b.lathe((0, 0, 0), [(1.53, 0.0, "foot"), (1.50, 0.07, "foot"), (1.12, 0.33, "foot"), (1.08, 0.35, "neck"), (1.08, 0.42, "neck")], 40)
         b.bone = "pan"
-        b.lathe((0, 0, 0), [(1.02, 0.44, "dark"), (1.20, 0.49, "dark"), (1.305, 0.53, "neck"), (1.315, 0.560, "neck"), (1.27, 0.585, "neck"), (1.225, 0.580, "neck")], 40)
+        b.lathe((0, 0, 0), [(1.02, 0.38, "rim"), (1.21, 0.375, "rim"), (1.290, 0.405, "rim"), (1.300, 0.480, "rim"), (1.260, 0.508, "rim"), (1.210, 0.505, "rim")], 40)
         # The basin under the glass, a funnel to the outlet.
-        b.lathe((0, 0, 0), [(1.238, 0.578, "basin"), (1.150, 0.485, "basin"), (0.30, 0.485, "basin"), (0.26, 0.38, "basin"), (0.0, 0.38, "basin")], 20)
-        b.lathe((0, 0, 0), [(0.215, 0.92, "hub"), (0.215, 1.045, "hub"), (0.185, 1.065, "hub"), (0.10, 1.065, "hub"), (0.085, 1.045, "dark"), (0.0, 1.045, "dark")], 16)
+        b.lathe((0, 0, 0), [(1.222, 0.503, "basin"), (1.150, 0.420, "basin"), (0.30, 0.420, "basin"), (0.26, 0.33, "basin"), (0.0, 0.33, "basin")], 24)
+        b.lathe((0, 0, 0), [(0.215, 0.845, "hub"), (0.215, 0.965, "hub"), (0.185, 0.990, "hub"), (0.10, 0.990, "hub"), (0.085, 0.970, "dark"), (0.0, 0.970, "dark")], 18)
         # Riser pipes up the foot.
         b.bone = "box"
-        for i, a in enumerate((-20.5, -14, -7.5)):
+        for i, a in enumerate(RISERS):
             with b.at(rot=(0, 0, a)):
-                top = 0.24 if damaged and i == 2 else 0.42
-                b.tube([(1.56, 0, 0.03), (1.55, 0, 0.085), (1.50, 0, 0.13), (1.50 - (top - 0.13) * 0.98, 0, top)], 0.036, 7, "steel", cap=damaged)
-                b.beam((1.38, -0.07, 0.255), (1.38, 0.07, 0.255), 0.055, 0.03, "dark")
+                if damaged and i == 2:
+                    b.tube([(1.56, 0, 0.0), (1.55, 0, 0.09), (1.51, 0, 0.13)], 0.045, 10, "pipe", cap=True)
+                    continue
+                b.tube([(1.56, 0, 0.0), (1.55, 0, 0.085), (1.50, 0, 0.125), (1.18, 0, 0.395), (1.10, 0, 0.395)], 0.045, 10, "pipe")
+        with b.at(rot=(0, 0, RISERS[1])):
+            b.beam((1.37, -0.22, 0.225), (1.37, 0.22 if not damaged else 0.06, 0.225), 0.06, 0.05, "dark")
         outlet(b, damaged)
-        for name, turn in CLAWS.items():
+        for name, (turn, long) in CLAWS.items():
             b.bone = f"claw {name}"
-            with b.at(rot=(0, 0, turn)):
+            with b.at(rot=(0, 0, turn), scale=(long, 1, 1)):
                 claw(b, name if damaged else "")
         if damaged:
             debris(b)
-    prune(b, ("slab", "foot", "basin"))
-    quarter(b, "slab foot neck dark basin")
+    prune(b, ("foot", "basin"))
+    quarter(b, "foot neck rim basin")
 
 
 def quarter(b, parts):
@@ -261,7 +359,7 @@ def quarter(b, parts):
     ids = {b.ids[p] for p in parts.split()}
     for e in b.bm.edges:
         u, v = ((q.co.x - MIDDLE[0], q.co.y - MIDDLE[1]) for q in e.verts)
-        if min(math.hypot(*u), math.hypot(*v)) < 0.05 or e.link_faces[0][b.part] not in ids:
+        if min(math.hypot(*u), math.hypot(*v)) < 0.05 or not e.link_faces or e.link_faces[0][b.part] not in ids:
             continue
         a, c = (math.degrees(math.atan2(w[1], w[0])) for w in (u, v))
         if abs((a - 45 + 45) % 90 - 45) < 0.5 and abs((c - 45 + 45) % 90 - 45) < 0.5:
@@ -271,60 +369,98 @@ def quarter(b, parts):
 def claw(b, broken):
     if broken == "right":
         # The arm snapped: a stump at the hub, and the blade still stands.
-        blade(b, [(0.13, 0.955), (0.38, 0.93), (0.43, 0.965), (0.40, 0.985), (0.47, 1.01), (0.13, 1.035)])
-        blade(b, [(1.17, 0.36), (1.50, 0.0), (2.09, 0.0), (2.10, 0.035), (1.60, 0.53), (1.52, 0.50), (1.47, 0.58), (1.38, 0.50), (1.30, 0.53)])
+        rng = random.Random(21)
+        rough = tear((0.38, 0.815), (0.55, 0.915), rng)
+        snapped(b, [(0.12, 0.865), *rough, (0.12, 0.965)], [range(1, 1 + len(rough))], thickness, seed=1)
+        rough = tear((1.53, 0.375), (1.19, 0.47), rng, 4, 0.0)
+        rough = [(x, z + 0.045 * (-1) ** i * (0 < i < 5)) for i, (x, z) in enumerate(rough)]
+        snapped(b, [(1.17, 0.36), (1.22, 0.0), (2.10, 0.0), (2.10, 0.035), *rough], [range(4, 4 + len(rough))], thickness, (0.0, 1.0), seed=2)
         return
     if broken == "left":
-        blade(b, CLAW[:5] + [(1.47, 0.03), (1.52, 0.17), (1.62, 0.15), (1.63, 0.29), (1.76, 0.37)] + CLAW[8:])
+        # The blade broke in two: its toe lies a hand's breadth away.
+        rng = random.Random(23)
+        rough = tear((1.48, 0.0), (1.64, 0.307), rng, 4, 0.045)
+        snapped(b, [*CLAW[:6], *rough, *CLAW[8:]], [range(6, 6 + len(rough))], thickness, seed=3)
+        with b.at(loc=(0.10, -0.04, 0.0), rot=(0, 0, -7)):
+            rough = tear((1.75, 0.242), (1.59, 0.0), rng, 3, 0.040)
+            snapped(b, [*rough, (2.10, 0.0), (2.10, 0.035)], [range(len(rough))], thickness, seed=4)
     else:
         blade(b, CLAW)
-    b.lathe((LAMP[0], 0, LAMP[1] - 0.02), [(0.036, 0.0, "lamp"), (0.032, 0.040, "lamp"), (0.0, 0.055, "lamp")], 6)
+    b.lathe((LAMP[0], 0, LAMP[1] - 0.02), [(0.044, 0.0, "lamp"), (0.040, 0.040, "lamp"), (0.0, 0.058, "lamp")], 10)
+
+
+def snapped_pipe(b, start, end, radius, segs, seed):
+    """Straight piece of pipe, both ends torn and hollow."""
+    from mathutils import Vector
+
+    rng, a, c = random.Random(seed), Vector(start), Vector(end)
+    way = (c - a).normalized()
+    side = way.orthogonal().normalized()
+    other = way.cross(side)
+    ends = [[rng.uniform(-0.035, 0.035) for _ in range(segs)] for _ in range(2)]
+
+    def ring(at, r, out, k):
+        return [b.bm.verts.new(at + (side * math.cos(math.tau * i / segs) + other * math.sin(math.tau * i / segs)) * r + way * (k * out[i])) for i in range(segs)]
+
+    rows = [ring(a + way * 0.08, radius * 0.6, ends[0], 0), ring(a, radius * 0.72, ends[0], 1), ring(a, radius, ends[0], 1), ring(c, radius, ends[1], 1), ring(c, radius * 0.72, ends[1], 1), ring(c - way * 0.08, radius * 0.6, ends[1], 0)]
+    for lo, hi, part in zip(rows, rows[1:], ("dark", "torn", "pipe", "torn", "dark")):
+        for i in range(segs):
+            b.face((lo[i], lo[(i + 1) % segs], hi[(i + 1) % segs], hi[i]), part)
+            if part != "pipe":
+                b._seam(lo[i], lo[(i + 1) % segs])
+                b._seam(hi[i], hi[(i + 1) % segs])
+        b._seam(lo[0], hi[0])
+    b.face(rows[0][::-1], "dark")
+    b.face(rows[-1], "dark")
 
 
 def debris(b):
-    b.bone = "slab"
-    # The rest of the arm lies in front of the foot.
-    with b.at(loc=(1.66, -0.78, 0.10), rot=(90, 0, -28)):
-        with b.at(loc=(-1.0, 0, -0.86)):
-            blade(b, [(0.72, 0.80), (0.95, 0.795), (1.22, 0.70), (1.26, 0.80), (1.20, 0.90), (0.95, 0.94), (0.78, 0.96)])
-    for x, y, s, yaw, part in ((-1.52, -1.02, 0.10, 20, "team"), (-1.36, -1.26, 0.07, 65, "team"), (-1.62, -0.78, 0.06, 40, "team"), (1.52, -1.02, 0.07, 10, "steel"), (0.62, -1.58, 0.08, 40, "shard"), (0.42, -1.66, 0.05, 15, "shard")):
-        b.box((x, y, 0.03 + s * 0.25), (s, s * 0.8, s * 0.6), part, yaw=yaw, taper=s * 0.16)
+    b.bone = "box"
+    # The rest of the arm lies in front of the foot, one riser pipe beside it.
+    with b.at(loc=(1.74, -0.86, 0.075), rot=(90, 0, -36)):
+        with b.at(loc=(-0.95, 0, -0.76)):
+            rng = random.Random(25)
+            left, right = tear((0.69, 0.862), (0.56, 0.738), rng), tear((1.20, 0.668), (1.32, 0.782), rng)
+            snapped(b, [*left, (0.95, 0.700), *right, (0.95, 0.830)], [range(len(left)), range(len(left) + 1, len(left) + 1 + len(right))], thickness, seed=5)
+    snapped_pipe(b, (1.62, -0.48, 0.045), (1.97, -0.67, 0.045), 0.045, 10, 6)
+    for x, y, s, yaw, part in ((-1.62, -1.00, 0.09, 20, "team"), (-1.30, -1.36, 0.07, 65, "team"), (0.40, -1.62, 0.09, 40, "shard"), (0.20, -1.70, 0.06, 15, "shard"), (-0.52, -1.55, 0.07, 70, "shard")):
+        b.box((x, y, 0.01 + s * 0.25), (s, s * 0.8, s * 0.6), part, yaw=yaw, taper=s * 0.16)
 
 
 def lights(b, damaged):
-    for name, turn in CLAWS.items():
+    for name, (turn, long) in CLAWS.items():
         if damaged and name == "right":
             continue
         a = math.radians(turn)
-        x, y, z = MIDDLE[0] + LAMP[0] * math.cos(a), MIDDLE[1] + LAMP[0] * math.sin(a), LAMP[1] + 0.02
+        x, y, z = MIDDLE[0] + long * LAMP[0] * math.cos(a), MIDDLE[1] + long * LAMP[0] * math.sin(a), LAMP[1] + 0.02
         b.glow((x + 0.045, y - 0.045, z + 0.035), (0.612, -0.612, 0.5), 0.30, 0.26, 0)
 
 
 def buildup():
     """The dome comes first, then the foot lifts it; the claws swing around from the first one, last the pipes."""
     x, y, _ = MIDDLE
+    low = 0.37
 
     def dome(f):
         s = max(0.05, ramp(f, 1, 4.0, "smooth"))
-        return (0, 0, -0.42 * (1 - ramp(f, 4.0, 6.5, "smooth"))), 0, (s, s, 1)
+        return (0, 0, -low * (1 - ramp(f, 4.0, 6.5, "smooth"))), 0, (s, s, 1)
 
     def swing(start, turn):
-        first = CLAWS["back right"]
+        first = CLAWS["back right"][0]
         way = (turn - first) % 360
 
         def pose(f):
             if f < start:
                 return (0, 0, -30.0), 0, (1, 1, 1)
-            up = 0 if start > 5 else -0.42 * (1 - ramp(f, 4.0, 6.5, "smooth"))
+            up = 0 if start > 5 else -low * (1 - ramp(f, 4.0, 6.5, "smooth"))
             grown = ramp(f, start, start + 1.6)
             return (0, 0, up), -math.radians(way * (1 - ramp(f, start, start + 2.4, "smooth"))) if start > 5 else 0, (max(0.1, grown),) * 3 if start < 5 else (1, 1, 1)
 
         return pose
 
-    table = {"slab": Bone((x, y, 0), disc(5, 7)), "foot": Bone((x, y, 0), late(0.45, 4.0, 6.5)), "pan": Bone((x, y, 0), dome),
-             "box": Bone((x, y, 0), late(0.46, 13.2, 16.5))}
+    table = {"foot": Bone((x, y, 0), late(0.45, 4.0, 6.5)), "pan": Bone((x, y, 0), dome), "box": Bone((x, y, 0), late(0.46, 13.2, 16.5))}
     for name, start in (("back right", 1.6), ("back", 6.8), ("left", 8.2), ("front", 9.8), ("right", 11.4)):
-        table[f"claw {name}"] = Bone((x, y, 0), swing(start, CLAWS[name]), axis="Z")
+        table[f"claw {name}"] = Bone((x, y, 0), swing(start, CLAWS[name][0]), axis="Z")
     return 19, table
 
 
@@ -363,25 +499,8 @@ CLIP_DATA = {"fill": {"clip_name": "fill", "loop": False}}
 NEXT_ROLE = {"fill": "FILL"}
 
 
-def hull(t, sel, colour, grime=1.0):
-    """Nod's worn dark steel, as on the War Factory: soft tones, brown runs, paler edges."""
-    import numpy as np
-    from paint_lib import mix, noise, rgb, step
-
-    q = t.p[sel]
-    fine, runs = noise(q, 24, 3, 2), noise(q, (6, 6, 0.9), 4, 3)
-    c = mix(colour * 0.80, colour * 1.22, noise(q, 1.7, 5, 1))
-    c = mix(c, rgb(88, 74, 46), 0.45 * grime * step(0.52, 0.72, noise(q, (3.0, 3.0, 1.0), 4, 4)))
-    c = mix(c, colour * 0.45, 0.50 * step(0.56, 0.74, runs))
-    c = mix(c, colour * 0.45, 0.55 * step(0.55, 0.15, t.ao[sel]))
-    c = mix(c, np.minimum(colour * 2.1, 1), 0.60 * t.edge[sel] * step(0.38, 0.6, fine))
-    t.col[sel] = c * (0.88 + 0.24 * fine)[:, None]
-    t.rough[sel] = 0.62 + 0.25 * (runs - 0.5)
-    t.metal[sel] = 0.3
-    t.h[sel] += 0.0015 * fine
-
-
 def paint_glass(t, variant):
+    """Cool lilac glass, denser towards the rim, with a few short, angular reflections of the sky as in the sprite."""
     import numpy as np
     from paint_lib import mix, noise, rgb, step
 
@@ -389,40 +508,42 @@ def paint_glass(t, variant):
     x, y = p[:, 0] - MIDDLE[0], p[:, 1] - MIDDLE[1]
     r, a = np.hypot(x, y), np.degrees(np.arctan2(y, x))
     t.ao[:] = 1
-    t.col[:] = mix(rgb(120, 140, 184), rgb(74, 86, 120), step(0.95, 1.24, r))
-    # How dense: a faint veil, more of it at the rim, where one looks through the glass at a flat angle.
-    dense = 0.02 + 0.30 * step(1.00, 1.26, r) + 0.12 * step(0.34, 0.22, r)
-    # Reflections of the sky, one or two in each field, as in the sprite; soft at the sides.
-    for at, wide, r0, r1 in ((-108, 4.5, 0.72, 1.08), (-98, 2.0, 0.80, 1.00), (-50, 3.6, 0.55, 0.80), (-32, 4.5, 0.66, 0.98), (-22, 2.0, 0.74, 0.90), (32, 3.5, 0.76, 1.05), (-160, 4.0, 0.76, 1.05)):
-        off = np.abs(a - at - 14 * (r - r0)) / wide
-        shine = step(1.0, 0.2, off) * step(r0, r0 + 0.10, r) * step(r1, r1 - 0.10, r)
-        t.col[:] = mix(t.col, rgb(214, 220, 240), 0.9 * shine)
-        dense = np.maximum(dense, 0.62 * shine)
-    t.rough[:], t.metal[:] = 0.12, 0.0
+    t.col[:] = mix(rgb(142, 142, 176), rgb(104, 104, 138), step(0.90, 1.24, r))
+    streaks = noise(np.stack([x * 0.7 + y * 0.7, x * 0.7 - y * 0.7, x * 0], 1).astype(np.float32), (2.2, 7, 1), 4, 5)
+    t.col[:] = t.col * (0.86 + 0.28 * streaks)[:, None]
+    dense = 0.01 + 0.30 * step(0.98, 1.24, r) + 0.06 * step(0.34, 0.22, r) + 0.07 * step(0.50, 0.64, streaks)
+    # Glints: broken streaks along the slope, in the fields between the claws.
+    for at, wide, r0, r1 in ((-108, 3.6, 0.74, 1.10), (-99, 1.8, 0.86, 1.06), (-62, 5.0, 0.34, 0.50), (-20, 4.0, 0.50, 0.78), (-13, 2.2, 0.62, 0.84), (32, 2.6, 0.80, 1.02), (-168, 3.0, 0.84, 1.04)):
+        off = np.abs(a - at - 26 * (r - r0) - 7.0 * (noise(p, 7, 3, 15) - 0.5)) / wide
+        shine = step(1.0, 0.50, off) * step(r0, r0 + 0.06, r) * step(r1, r1 - 0.06, r) * step(0.34, 0.42, noise(p, 13, 3, 16))
+        t.col[:] = mix(t.col, rgb(226, 228, 250), 0.95 * shine)
+        dense = np.maximum(dense, 0.85 * shine)
+    t.rough[:], t.metal[:] = 0.16, 0.0
     if variant == "glass_damaged":
-        near = np.min([np.hypot(x - q * math.cos(math.radians(c)), y - q * math.sin(math.radians(c))) - size for c, q, _, size in HOLES], axis=0)
-        # Cracks run out from each hole and thin away; white like broken glass.
+        # Black breaks run out from each hole and thin away, as in the sprite.
         crack = np.zeros(len(p))
         rng = random.Random(6)
         for c, q, _, size in HOLES:
             u, v = x - q * math.cos(math.radians(c)), y - q * math.sin(math.radians(c))
             far, way = np.hypot(u, v), np.degrees(np.arctan2(v, u))
-            for i in range(9):
-                turn, long = 40 * i + rng.uniform(-14, 14), size + rng.uniform(0.12, 0.42)
-                # Straight pieces with kinks, not waves.
-                bend = 13 * (np.abs((far * 3.4 + 0.37 * i) % 1 - 0.5) - 0.25)
+            for i in range(6):
+                turn, long = 60 * i + rng.uniform(-20, 20), size + rng.uniform(0.15, 0.55)
+                bend = 15 * (np.abs((far * 3.0 + 0.37 * i) % 1 - 0.5) - 0.25)
                 off = np.abs((way - turn - bend + 180) % 360 - 180) * math.pi / 180 * far
-                crack = np.maximum(crack, step(0.011, 0.004, off) * (far < long))
-        edge = step(0.10, 0.0, near + 0.04 * (noise(p, 9, 3, 4) - 0.5))
-        t.col[:] = mix(t.col, rgb(206, 214, 230), np.maximum(crack, 0.5 * edge))
-        dense = np.maximum(dense, np.maximum(0.85 * crack, 0.30 * edge))
+                w = 0.016 * np.clip((long - far) / (long - size), 0, 1)
+                crack = np.maximum(crack, step(w + 0.004, w * 0.5, off) * (far < long))
+        t.col[:] = mix(t.col, rgb(24, 24, 34), 0.9 * crack)
+        dense = np.maximum(dense, 0.9 * crack)
+        lip = np.abs(t.n[:, 2]) < 0.6  # the thickness of the glass, seen in the break: a little lighter, never white
+        t.col[:] = mix(t.col, rgb(150, 152, 178) * (0.65 + 0.5 * noise(p, 16, 3, 5))[:, None], lip * 1.0)
+        dense = np.maximum(dense, 0.72 * lip)
     t.team[:] = 1 - np.clip(dense, 0, 1)
 
-    def save(size, **more):
+    def save(size, *args, **more):
         """The usual files, then the opacity put into the alpha of the base texture."""
         from PIL import Image
 
-        type(t).save(t, size, **more)
+        type(t).save(t, size, *args, **more)
         path = f"{t.folder}/base.png"
         im = np.asarray(Image.open(path)).astype(np.float32)
         im[..., 3] = 255 * (CLEAREST + (DENSEST - CLEAREST) * np.clip(im[..., 3] / 127.5 - 1, 0, 1))
@@ -432,7 +553,7 @@ def paint_glass(t, variant):
 
 
 def paint_fill(t):
-    """Raw Tiberium in one calm green, as in gdi_silo but lighter, because the glass here is darker. Light and shade come
+    """Raw Tiberium in one calm green, dull enough to be seen bare where the dome is broken. Light and shade come
     from the scene; nothing glows."""
     import numpy as np
     from paint_lib import mix, noise, rgb, step
@@ -441,10 +562,10 @@ def paint_fill(t):
     t.ao[:] = np.maximum(t.ao, 0.40)
     s = t["mass"]
     lumps, fine = noise(p[s], 9, 3, 3), noise(p[s], 30, 3, 4)
-    t.col[s] = mix(rgb(46, 98, 38), rgb(94, 154, 64), step(0.32, 0.74, lumps)) * (0.66 + 0.66 * fine)[:, None]
+    t.col[s] = mix(rgb(57, 82, 49), rgb(91, 124, 75), step(0.32, 0.74, lumps)) * (0.66 + 0.66 * fine)[:, None]
     t.col[s] = mix(t.col[s], rgb(26, 60, 24), 0.6 * step(0.95, 0.55, t.ao[s]))
     s = t["crystal"]
-    t.col[s] = mix(rgb(84, 146, 60), rgb(128, 184, 88), noise(p[s], 7, 3, 9)) * (0.86 + 0.28 * noise(p[s], 34, 3, 10))[:, None]
+    t.col[s] = mix(rgb(82, 118, 66), rgb(108, 148, 88), noise(p[s], 7, 3, 9)) * (0.86 + 0.28 * noise(p[s], 34, 3, 10))[:, None]
     t.col[s] *= (0.72 + 0.28 * step(0.45, 0.90, t.ao[s]))[:, None]
     t.glow[:] = 0
     t.rough[:], t.metal[:] = 0.50, 0.0
@@ -452,70 +573,154 @@ def paint_fill(t):
     t.h[:] += 0.004 * noise(p, 30, 3, 6)
 
 
-def paint(t, variant):
+def torn_steel(t, sel, much=1.0):
+    """Edges where steel has torn: dull and dark, grey only in spots, some rust; never a pale line. much: how much of it is bare."""
+    import materials as m
     import numpy as np
-    from paint_lib import line, metal, mix, noise, rgb, step, team_paint
+    from paint_lib import mix, noise, rgb, step
+
+    p = t.p[sel]
+    m.coat(t, sel, "gap", 3)
+    bare = step(0.46, 0.62, noise(p, 19, 4, 340)) * (0.55 + 0.45 * noise(p, 60, 2, 341))
+    t.col[sel] = mix(t.col[sel], rgb(96, 92, 86), 0.85 * much * bare)
+    m.smudge(t, sel, "rust", 0.40 * step(0.54, 0.66, noise(p, 7, 4, 9)))
+    t.metal[sel], t.rough[sel] = 0.2 * np.float32(much), 0.8
+
+
+def worn_team(t, sel, tone, spots, seed=0, low=None):
+    """nod_team(), but calm: its scratches and chips only in the given clusters, [(x, y, z, radius)], a few per building. Elsewhere the owner's
+    colour is only faded, scuffed and streaked by rain. In the game with a red owner: L 38 to 46, C 58 to 66."""
+    import materials as m
+    import numpy as np
+    from paint_lib import mix, noise, rgb, step
+
+    fields = ("col", "team", "rough", "h")
+    before = t.h[sel].copy()
+    nod_team(t, sel, tone, 0.8, seed, low)
+    worn = [getattr(t, name)[sel].copy() for name in fields]
+    t.h[sel] = before
+    m.coat(t, sel, "team", tone, seed)
+    m.retint(t, sel, to=(0, 0.0))
+    t.metal[sel], t.rough[sel] = 0, np.clip(t.rough[sel] + 0.18, 0.45, 0.8)
+    p, side = t.p[sel], step(0.8, 0.5, np.abs(t.n[sel, 2]))
+    fade = 12 * step(0.44, 0.60, noise(p, 2.6, 5, 320 + seed)) + 24 * (noise(p, 24, 3, 321 + seed) - 0.5) + 18 * (noise(p, 7, 4, 322 + seed) - 0.5)
+    fade += side * 15 * step(0.55, 0.70, noise(p, (8, 8, 1.3), 4, 323 + seed)) * step(0.44, 0.60, noise(p, 2.7, 3, 327 + seed)) + 16 * step(0.58, 0.68, noise(p, 11, 5, 324 + seed)) + 14 * (noise(p, 55, 2, 326 + seed) - 0.5)
+    m.darken(t, sel, fade)
+    if low is not None:
+        w = 0.5 * step(0.14, 0.0, low + 0.16 * (noise(p, 9, 4, 287) - 0.5))
+        t.col[sel] = mix(t.col[sel], rgb(70, 64, 54), w)
+    w = np.zeros(len(p), np.float32)
+    for *at, far in spots:
+        w = np.maximum(w, step(far, 0.55 * far, np.linalg.norm(p - np.array(at), axis=1) + far * (noise(p, 5, 3, 325 + seed) - 0.5)))
+    for name, field in zip(fields, worn):
+        now = getattr(t, name)
+        now[sel] = mix(now[sel], field, w)
+
+
+FOOT_TONE, TEAM_TONE, BASIN = -19.0, 42.0, (100, 100, 128)
+
+
+def paint(t, variant):
+    import materials as m
+    import numpy as np
+    from paint_lib import line, mix, noise, rgb, step
 
     if variant.startswith("glass"):
-        paint_glass(t, variant)
-        return
+        return paint_glass(t, variant)
     if variant == "fill":
-        paint_fill(t)
-        return
+        return paint_fill(t)
+    damaged = variant == "damaged"
     p, n = t.p, t.n
     x, y, z = p[:, 0] - MIDDLE[0], p[:, 1] - MIDDLE[1], p[:, 2]
     r, a = np.hypot(x, y), np.degrees(np.arctan2(y, x))
-    # The slab lies bare for a while during the buildup.
-    s = t["slab"]
-    t.ao[s] = np.maximum(t.ao[s], 0.55 * step(1.52, 1.44, r[s]))
-    concrete(t, s)
-    t.col[s] *= rgb(196, 196, 204)
+    unround(t)
+    t.ao[t["foot"]] = np.maximum(t.ao[t["foot"]], 0.62)  # the foot is seen bare in the buildup
+
     s = t["foot"]
-    concrete(t, s, 0.6)
-    t.col[s] *= rgb(140, 141, 150)
-    # Dark runs from under the neck, and one seam between the cast sections, under each claw.
-    streak = noise(np.stack([x / np.maximum(r, 0.1) * 9, y / np.maximum(r, 0.1) * 9, z * 0.8], 1).astype(np.float32), 1.0, 4, 3)
-    t.col[s] = mix(t.col[s], rgb(34, 32, 30), 0.55 * step(0.52, 0.74, streak[s]) * step(0.08, 0.36, z[s]))
-    seam = np.min([np.abs((a[s] - c + 180) % 360 - 180) for c in (-39 - 60, -45 - 78, 36, 103, 180)], axis=0) * np.pi / 180 * r[s]
-    grooves(t, s, step(0.012, 0.005, seam) * (z[s] > 0.10), 0.5, 0.004)
-    hull(t, t["neck"], rgb(56, 56, 62), 0.6)
-    metal(t, t["dark"], rgb(26, 26, 30), 0.6, 0.6, 0.5)
-    metal(t, t["steel"], rgb(128, 130, 140), 1.0, 0.45, 0.6)
-    hull(t, t["hub"], rgb(62, 62, 68), 0.5)
-    hull(t, t["box"], rgb(66, 66, 71), 0.8)
-    metal(t, t["hose"], rgb(40, 40, 45), 0.6, 0.6, 0.3)
-    team_paint(t, t["team"], 0.86, 0.68)
-    # Between the neck and the foot: a band of slots.
-    s = t["neck"] & (z < 0.52) & (r < 1.13)
-    grooves(t, s, step(0.3, 0.5, np.abs((a[s] / 6) % 1 - 0.5) * 2) * step(0.415, 0.43, z[s]), 0.75, 0.01)
-    # Basin: nearly black steel, ribs that run down to the outlet, a green tide line.
-    s = t["basin"]
-    t.col[s] = mix(rgb(38, 39, 44), rgb(74, 75, 82), noise(p[s], 3, 4, 9)) * (1 - 0.6 * line(a[s], 30, 2.6) * (r[s] > 0.34))[:, None]
-    t.col[s] = mix(t.col[s], rgb(34, 62, 26), 0.5 * step(0.52, 0.72, noise(p[s], 5, 4, 12)) * step(0.5, 0.9, r[s]))
-    t.col[s] *= (1 - 0.75 * step(0.31, 0.28, r[s]))[:, None]
-    t.rough[s], t.metal[s] = 0.7, 0.3
-    s = t["shard"]
-    t.col[s], t.rough[s] = rgb(112, 124, 154), 0.2
-    # Outlet box: warning stripes on its top edge, dark grille between the bars.
-    u, v = (x - y) * math.sqrt(0.5), (x + y) * math.sqrt(0.5)
-    s = t["box"] & (u < 1.77)
-    face = s & (n[:, 0] - n[:, 1] > 0.9) & (z > 0.10)
-    t.col[face] *= 0.30
-    t.h[face] -= 0.01 * step(0.13, 0.15, z[face])
-    top = s & (n[:, 2] > 0.9)
-    stripe = ((u[top] + v[top]) / 0.10) % 1 < 0.5
-    edge = (u[top] > 1.43)[:, None]
-    t.col[top] = np.where(edge, np.where(stripe[:, None], rgb(176, 130, 38), rgb(24, 23, 22)) * (0.8 + 0.35 * noise(p[top], 18, 3, 8))[:, None], t.col[top])
-    lid = np.maximum(np.abs(u[top] - 1.26) - 0.10, np.abs(v[top]) - 0.17)
-    grooves(t, top & True, step(0.012, 0.005, np.abs(lid)), 0.6)
+    u, down = np.radians(a[s]) * 1.3, -(z[s] * 1.55)
+    nod_plates(t, s, u, -down, (), base=FOOT_TONE, seed=4)
+    nod_grime(t, s, u, down, seed=2, broad=3.0)
+    m.darken(t, s, -9 * step(1.2, 0.1, z[s]))  # takes back the dark foot of finish()
+    # Olive dust that climbs from the ground with a ragged border.
+    dust = step(0.19, 0.05, z[s] + 0.24 * (noise(p[s], 2.8, 5, 31) - 0.5) + 0.06 * (noise(p[s], 15, 3, 32) - 0.5))
+    t.col[s] = mix(t.col[s], mix(rgb(100, 94, 62), rgb(138, 122, 76), noise(p[s], 5, 4, 34)), 0.75 * dust)
+    t.rough[s] = np.clip(t.rough[s] + 0.22 + 0.2 * dust, 0, 0.95)
+    nod_steel(t, t["hub"], "nod_dark", 6)
+    nod_steel(t, t["box"], "nod_dark", 12)
+    nod_steel(t, t["rib"], "nod_panel", 22)
+    nod_steel(t, t["steel"], "nod_panel", 0)
+    nod_steel(t, t["pipe"], "steel", -14, 1.0, 0.36)
+    m.chips(t, t["foot box"], size=0.7)
+    m.finish(t, t["foot hub box rib steel pipe"])
+    s = t["box"]
+    out = x[s] * math.cos(math.radians(OUTLET)) + y[s] * math.sin(math.radians(OUTLET))
+    nod_black(t, s, 0.85 * (out > 1.735 - (z[s] - 0.36) * 0.70 - 0.03) * (z[s] < 0.35) * (np.abs(n[s, 2]) < 0.9))  # behind the bars
     s = t["hose"]
-    grooves(t, s, line(u[s] + z[s], 0.040, 0.014), 0.45, 0.004)
+    nod_hose(t, s, x[s] * math.cos(math.radians(OUTLET)) + y[s] * math.sin(math.radians(OUTLET)) - 0.7 * z[s], 0.062)
+    t.col[s] *= 1.25
+    worn_team(t, t["team"], TEAM_TONE, WORN, 2, z[t["team"]])
+    nod_black(t, t["rim neck dark"], 0.92)
+    # Basin: dull lilac steel, ribs that run down to the outlet, a green tide line. The glass lies over it, so it is painted light.
+    s = t["basin"]
+    c = rgb(*BASIN) * (0.80 + 0.40 * noise(p[s], 2.6, 5, 9))[:, None] * (0.92 + 0.16 * noise(p[s], 22, 3, 10))[:, None]
+    t.col[s] = c * (1 - 0.45 * line(a[s], 30, 2.2) * (r[s] > 0.34))[:, None]
+    t.col[s] = mix(t.col[s], rgb(52, 74, 44), 0.45 * step(0.52, 0.70, noise(p[s], 4, 5, 12)) * step(0.55, 1.0, r[s]))
+    t.col[s] *= (1 - 0.80 * step(0.31, 0.28, r[s]))[:, None]
+    t.rough[s], t.metal[s] = 0.75, 0.0
+    torn_steel(t, t["torn"], 1.0)
+    s = t["shard"]
+    t.col[s], t.rough[s] = rgb(112, 114, 146), 0.2
     s = t["lamp"]
     t.col[s], t.glow[s], t.rough[s] = rgb(206, 208, 226), rgb(110, 112, 150), 0.25
-    torn(t, t["torn"])
-    dirt(t, t["foot steel hose box team"], 0.20, 0.45)
-    if variant == "damaged":
-        spots = []
-        for c, q, h, size, k in ((-46, 1.20, 0.60, 0.30, 0.6), (-113, 1.22, 0.58, 0.28, 0.6), (3, 1.35, 0.62, 0.34, 0.8), (226, 1.62, 0.25, 0.26, 0.7)):
-            spots.append((MIDDLE[0] + q * math.cos(math.radians(c)), MIDDLE[1] + q * math.sin(math.radians(c)), h, size, k))
-        wounds(t, t["foot slab team"], spots, 1.0)
+    if damaged:
+        ruined(t, x, y, z)
+
+
+SPLITS = [[(-128, 0.34), (-124, 0.24), (-129, 0.16), (-122, 0.06), (-126, 0.0)], [(-124, 0.24), (-117, 0.18), (-116, 0.08)], [(-74, 0.34), (-71, 0.22), (-76, 0.12), (-73, 0.0)], [(-2, 0.34), (4, 0.20), (-3, 0.10)]]  # azimuth, height
+
+
+def r_of(x, y):
+    import numpy as np
+
+    return np.hypot(x, y)
+
+
+def ruined(t, x, y, z):
+    """Breaks in the foot under the holes of the dome, soot where the arm and the blade have snapped."""
+    import materials as m
+    import numpy as np
+    from materials_nod import crack_lines
+    from paint_lib import mix, noise, rgb, step
+    from scipy.spatial import cKDTree
+
+    # What one sees through a hole lies behind it, away from the player: there the floor is bare, burnt steel with ribs that stand out.
+    s = t["basin"]
+    here = np.full(int(s.sum()), 9.0)
+    for c, q, h, size in HOLES:
+        hx, hy, back = q * math.cos(math.radians(c)), q * math.sin(math.radians(c)), (h - FLOOR) / math.tan(math.radians(30)) * math.sqrt(0.5)
+        k = np.clip(((x[s] - hx) * -back + (y[s] - hy) * back) / (2 * back * back), 0, 1.25)
+        here = np.minimum(here, np.hypot(x[s] - hx + k * back, y[s] - hy - k * back) - 1.15 * size)
+    w = step(0.13, 0.03, here + 0.07 * (noise(t.p[s], 7, 4, 41) - 0.5))
+    a = np.degrees(np.arctan2(y[s], x[s]))
+    rib = step(2.6, 1.9, np.abs((a + 7.5) % 15 - 7.5)) * (r_of(x[s], y[s]) > 0.34)
+    groove = step(1.4, 0.5, np.abs((a + 5.0) % 15 - 7.5 + 4.2)) * (r_of(x[s], y[s]) > 0.34)
+    floor = rgb(37, 36, 35) * (0.75 + 0.5 * noise(t.p[s], 8, 4, 42))[:, None]
+    floor = mix(floor, rgb(78, 74, 70), 0.85 * rib * (0.6 + 0.4 * noise(t.p[s], 20, 3, 43))) * (1 - 0.55 * groove * (1 - rib))[:, None]
+    floor *= (1 - 0.55 * step(0.31, 0.28, r_of(x[s], y[s])))[:, None]
+    t.col[s] = mix(t.col[s], floor, w)
+    t.h[s] += 0.012 * rib * w
+    s = t["foot"]
+    rough = 0.05 * np.stack([noise(t.p[s], 9, 3, 36 + i) - 0.5 for i in range(2)], 1)
+    q = np.stack([np.arctan2(y[s], x[s]) * 1.28, z[s] * 1.5], 1) + rough
+    mask = np.zeros(len(z), np.float32)
+    mask[s] = crack_lines(q, [[(math.radians(c) * 1.28, h * 1.5) for c, h in one] for one in SPLITS], 0.034)
+    m.cracks(t, slice(None), 1.2 * mask)
+    s = t["foot"]  # soot where the arm came down
+    near = np.sqrt((x[s] - 1.36) ** 2 + (y[s] - 0.05) ** 2 + (z[s] - 0.30) ** 2)
+    m.smudge(t, s, "soot", 0.6 * step(0.24, 0.05, near + 0.12 * (noise(t.p[s], 8, 3, 40) - 0.5)))
+    s = t["team pipe"]
+    d, _ = cKDTree(t.p[t["torn"]][::3]).query(t.p[s], distance_upper_bound=0.4, workers=8)
+    w = step(0.10, 0.01, np.minimum(d, 9) + 0.10 * (noise(t.p[s], 11, 4, 48) - 0.5))
+    t.col[s] = mix(t.col[s], rgb(24, 22, 21), 0.93 * step(0.0, 0.55, w))
+    t.team[s] *= 1 - step(0.55, 0.95, w)  # the owner's colour ends where it is dark already, else a pale fringe shows
+    t.rough[s] = mix(t.rough[s], np.float32(0.88), w)
