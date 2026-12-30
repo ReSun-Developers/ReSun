@@ -7,6 +7,7 @@
 script = ExtResource("2_clip")
 role = 3
 model_path = "res://games/ts/assets/models/structures/gdi/gdi_service_depot_floor_lights.glb"
+damaged_model_path = "res://games/ts/assets/models/structures/gdi/gdi_service_depot_floor_lights_damaged.glb"
 
 [sub_resource type="Resource" id="arm"]
 script = ExtResource("2_clip")
@@ -32,5 +33,5 @@ model_path = "res://games/ts/assets/models/structures/gdi/gdi_service_depot.glb"
 damaged_model_path = "res://games/ts/assets/models/structures/gdi/gdi_service_depot_damaged.glb"
 is_remappable = true
 placeholder_size = Vector3(6.0, 2.0, 6.0)
-animations = Array[ExtResource("2_clip")]([SubResource("floor_lights"), SubResource("arm"), SubResource("lights"), SubResource("buildup")])
 cameo_path = "res://games/ts/assets/cameos/gdi_service_depot_cameo.webp"
+animations = Array[ExtResource("2_clip")]([SubResource("floor_lights"), SubResource("arm"), SubResource("lights"), SubResource("buildup")])
