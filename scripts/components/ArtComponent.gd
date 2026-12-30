@@ -58,6 +58,8 @@ var _clips: Array[Dictionary] = []
 var _clips_built: bool = false
 ## Role -> share of its clip that is on display, see pose_clip(). 0 when not set.
 var _poses: Dictionary[AnimClipData.Role, float] = {}
+## Role -> how full the loads in its clips are, see pose_clip(). 1 when not set.
+var _pose_loads: Dictionary[AnimClipData.Role, float] = {}
 ## Clip lengths in seconds by "path::clip name", for the whole session.
 static var _clip_lengths: Dictionary = {}
 var _health: HealthComponent = null
@@ -519,6 +521,15 @@ func _register_with_renderer(instance: Node3D) -> void:
         _apply_team_color(instance)
         return
     _connect_body_clips()
+    var transport := _entity_root.get_node_or_null("TransportComponent") as TransportComponent
+    if transport and transport.is_harvester():
+        if not transport.cargo_changed.is_connected(_on_cargo_changed):
+            transport.cargo_changed.connect(_on_cargo_changed.bind(transport))
+        UnitMeshRenderer.set_load(_entity_root, transport.get_cargo_share())
+
+
+func _on_cargo_changed(_total: float, _size: int, _type: String, hold: TransportComponent) -> void:
+    UnitMeshRenderer.set_load(_entity_root, hold.get_cargo_share())
 
 
 func _register(instance: Node3D) -> bool:
@@ -733,6 +744,7 @@ func _build_clips() -> void:
                 record["damaged_node"] = damaged.get("node")
                 (record["damaged_node"] as Node3D).visible = false
                 record["damaged_player"] = damaged.get("player")
+                record["damaged_loads"] = damaged.get("loads")
                 record["damaged_anim_name"] = _configure_player(damaged.get("player"), entry, true)
         var node: Node3D = record.get("node")
         if is_instance_valid(node):
@@ -765,7 +777,10 @@ func _instantiate_clip(entry: AnimClipData, raw_path: String) -> Dictionary:
     _apply_team_color(node)
     ModelLights.cap_ranges(node)
     var player := _find_animation_player(node)
-    return {"entry": entry, "node": node, "player": player}
+    var loads: Array[LoadPart] = []
+    if entry.role == AnimClipData.Role.PRE_PRODUCTION:
+        loads = LoadPart.find_all(node)
+    return {"entry": entry, "node": node, "player": player, "loads": loads}
 
 
 ## Playing time of a clip in seconds, or 0.0 when it cannot play (no such model or
@@ -1244,27 +1259,37 @@ func _on_named_clip_finished(anim_name: StringName, record: Dictionary) -> void:
 
 
 ## Holds every clip of `role` at a share of its length, from 0 (first frame) to 1 (last
-## frame). Damaged models are posed along unseen, so a swap keeps the pose. Costs
-## nothing while the share stays the same.
-func pose_clip(role: AnimClipData.Role, share: float) -> void:
-    if _poses.get(role, 0.0) == share:
+## frame). Damaged models are posed along unseen, so a swap keeps the pose. `load_level`
+## is how full a load in the clip is, from 0 to 1. Costs nothing while both stay the same.
+func pose_clip(role: AnimClipData.Role, share: float, load_level: float = 1.0) -> void:
+    var is_posed: bool = _poses.get(role, 0.0) == share
+    if is_posed and _pose_loads.get(role, 1.0) == load_level:
         return
     _poses[role] = share
+    _pose_loads[role] = load_level
     for record in _clips:
         if (record["entry"] as AnimClipData).role == role:
-            _apply_pose(record)
+            _apply_pose(record, is_posed)
 
 
-func _apply_pose(record: Dictionary) -> void:
-    var share: float = _poses.get((record["entry"] as AnimClipData).role, 0.0)
+func _apply_pose(record: Dictionary, loads_only: bool = false) -> void:
+    var role := (record["entry"] as AnimClipData).role
+    var share: float = _poses.get(role, 0.0)
+    var load_level: float = _pose_loads.get(role, 1.0)
     for prefix: String in ["", "damaged_"]:
         var player: AnimationPlayer = record.get(prefix + "player")
         var anim_name: String = record.get(prefix + "anim_name", "")
         if player == null or anim_name.is_empty():
             continue
-        player.play(anim_name)
-        player.seek(share * player.get_animation(anim_name).length, true)
-        player.pause()
+        var loads: Array[LoadPart] = record.get(prefix + "loads", [] as Array[LoadPart])
+        for part in loads:
+            part.raise()
+        if not loads_only:
+            player.play(anim_name)
+            player.seek(share * player.get_animation(anim_name).length, true)
+            player.pause()
+        for part in loads:
+            part.sink(load_level)
 
 
 ## Seconds that the clip of `role` takes, or 0 when there is none on display: no such

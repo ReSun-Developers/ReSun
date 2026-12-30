@@ -84,7 +84,7 @@ func get_cargo() -> float:
 func set_cargo(type_id: String, bales: float) -> void:
     var transport := get_parent().get_node_or_null("TransportComponent") as TransportComponent
     if transport:
-        transport.cargo[type_id] = maxf(0.0, bales)
+        transport.set_cargo(type_id, bales)
         cargoing_changed.emit(transport.get_cargo_total(), _get_storage_capacity())
 
 
