@@ -35,7 +35,7 @@ model_path = "res://games/ts/assets/models/vehicles/gdi/gdi_mammoth_mk2_rocket.g
 [sub_resource type="Resource" id="socket_chaingun"]
 script = ExtResource("3_socket")
 id = "chaingun"
-pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.19, -1.48)
+pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.12, -1.48)
 barrel_length = 0.52
 model_path = "res://games/ts/assets/models/vehicles/gdi/gdi_mammoth_mk2_chaingun.glb"
 

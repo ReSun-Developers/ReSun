@@ -95,11 +95,9 @@ Order of work:
 | `gdi_drop_pod` | Small fixes | 6 | dark (L 35) and 45 % grey; blue-green window is a one-off |
 | `gdi_hover_mlrs` | Small fixes | 6 | no darks (2 %), range 43 L, medium detail missing |
 | `gdi_hunter_seeker` | Small fixes | 6 | 370 texels/m; no medium-size shape (band 4-8 px 1.4), reads as noise |
-| `gdi_mammoth_mk2` | Small fixes | 4 | speckles; too few darks (7 %) |
 | `gdi_mcv` | Small fixes | 3 | three finishes on one hull (speckles, stripes, clean orange) |
 | `gdi_mobile_sensor_array` | Small fixes | 5 | lightest hull (L 69, family 52-58) and cleanest; more seams, wear, darker tone |
 | `gdi_wolverine` | Small fixes | 6 | speckles replace structure: band 2-4 px 2.9 (4.0-6.6 wanted), range 41 L |
-| `gdi_mammoth_tank` | Fits | 4 | best member of the family; darks and 1-4 px bands inside the range |
 
 ## Nod vehicles
 

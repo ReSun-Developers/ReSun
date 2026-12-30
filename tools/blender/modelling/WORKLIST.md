@@ -21,7 +21,6 @@ The War Factory is the measure for calm shapes. `gdi_radar`: the code builds an 
 | `gdi_hover_mlrs` | 6.2 % | 3.6 cm | 19 plates on the rocket boxes cover 31 % of the turret; coaming can stay, faces should be painted |
 | `gdi_hunter_seeker` | 2.3 % | 1.4 cm | Struts 1.4 cm, tips 0.8 cm; twin of the Nod one although the factions should differ |
 | `gdi_kodiak` | 5.9 % | 2.6 cm | 46 plates, most of them hatches and windows for paint; 8 intake slats touch nothing (6.8 cm) |
-| `gdi_mammoth_mk2` | 5.5 % | 4.0 cm | About 4,830 triangles with both rail pods, both rocket boxes and chin gun, 193 % of the recommendation; pistons 6 cm; the shape itself fits (thick legs) |
 | `gdi_mcv` | 5.7 % | 2.0 cm | 0.74 m2 of hull, dark parts and team strips in one plane (x = +-0.6): flicker; 1,551 triangles leave room for real wheels or tracks |
 | `gdi_mobile_sensor_array` | 22.6 % | 5.5 cm | 28 plates (23 %) on hull and mast box: paint them |
 | `gdi_orca_bomber` | 6.7 % | 3.0 cm | 132 % of the recommendation; 23 plates and strips at the bomb doors can be painted |
