@@ -353,9 +353,9 @@ It SHALL come down only on a cell inside the play area that no unit or structure
 - **THEN** the cell is not blocked, and it is blocked once the aircraft has landed on it
 
 ### Requirement: Mech locomotion
-A unit whose locomotor has `steps_to_turn` SHALL walk in straight legs from waypoint to waypoint. It SHALL cover the same distance in every tick of a leg from the first one on, without easing at the ends of the path, and SHALL stop on its target at once. The tick that reaches a corner or the target SHALL cover only what is left. At a waypoint where the path changes direction by more than `rotation_angle_threshold` it SHALL stop, turn on the spot at its rotation speed, and walk on. A waypoint on a straight line SHALL NOT slow it down. The slowdown behind other units and the wait for a taken cell SHALL apply as for every ground unit.
+A unit whose locomotor has `steps_to_turn` SHALL walk in straight legs from waypoint to waypoint. It SHALL cover the same distance in every tick of a leg from the first one on, without easing at the ends of the path, and SHALL stop on its target at once. The tick that reaches a corner or the target SHALL cover only what is left. At a waypoint where the path changes direction by more than `rotation_angle_threshold` it SHALL stop, turn on the spot at its rotation speed, and walk on. A waypoint on a straight line SHALL NOT slow it down. The slowdown behind other units and the wait for a taken cell SHALL apply as for every ground unit. Other units SHALL NOT push it off its leg.
 
-While such a unit turns on the spot without a move, to aim its body, it SHALL count as in motion until it is aligned or its target is gone. A correction within `rotation_angle_threshold` SHALL NOT count. While its target moves around it, the unit SHALL stay in motion without a break, as long as the direction to the target changes by more than 10 degrees per second and has changed by more than the threshold in total. A turret that turns alone SHALL NOT count. Units of all other locomotors SHALL NOT count as in motion while they only aim.
+While such a unit turns on the spot without a move, to aim its body, it SHALL count as in motion until it is aligned, its target is gone, or a carryall has lifted it. A correction within `rotation_angle_threshold` SHALL NOT count. While its target moves around it, the unit SHALL stay in motion without a break, as long as the direction to the target changes by more than 10 degrees per second and has changed by more than the threshold in total. A turret that turns alone SHALL NOT count. Units of all other locomotors SHALL NOT count as in motion while they only aim.
 
 The Tiberian Sun `Mech` locomotor SHALL be used by the Titan, the Wolverine and the Mammoth Mk. II. It SHALL set `steps_to_turn` and `stand_upright`, SHALL NOT set `accelerate` or `decelerate`, and SHALL pass the same land types as `Track`, all at a speed of `1.0` and without slope factors. Whether a unit crushes others is up to its `EntityData.crusher`.
 
@@ -366,6 +366,10 @@ The Tiberian Sun `Mech` locomotor SHALL be used by the Titan, the Wolverine and 
 #### Scenario: Corner
 - **WHEN** the path of a walker goes on in another direction
 - **THEN** the walker stops at the corner, turns on the spot, and walks on at full speed, and it is in motion all the time
+
+#### Scenario: Walkers pass close to each other
+- **WHEN** the ways of two walkers cross and both are there at the same time
+- **THEN** each one stays on the line of its leg and faces along it
 
 #### Scenario: Turn to aim
 - **WHEN** an idle walker turns its body to a target behind it

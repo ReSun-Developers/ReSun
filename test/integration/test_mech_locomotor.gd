@@ -154,6 +154,41 @@ func test_a_walker_stops_at_a_corner_to_turn() -> void:
     _teardown()
 
 
+## At this speed next to nothing is left of the first leg for its last tick.
+func test_a_walker_faces_along_its_leg_up_to_the_corner() -> void:
+    _setup()
+    var unit := _spawn(WALKER, START)
+    var mover := _mover(unit)
+    var target := START + Vector2i(9, 4)
+    mover._speed_jitter = 1.0
+    mover.move_to(CellUtil.cell_to_world(target))
+    var corner := Vector3.INF
+    for i in range(1, mover._waypoints.size() - 1):
+        var before := (mover._waypoints[i] - mover._waypoints[i - 1]).normalized()
+        if before.dot((mover._waypoints[i + 1] - mover._waypoints[i]).normalized()) < 0.99:
+            corner = mover._waypoints[i]
+            break
+    TestHelper.assert_true(corner.is_finite(), "fixture: a corner")
+    var leg := corner - unit.global_position
+    leg.y = 0.0
+    var left := 0.0005
+    mover.move_speed = (leg.length() - left) / (80.0 * DT)
+    var short_ticks := 0
+    for entry in _walk(unit, target):
+        var way: Vector2 = entry["way"]
+        if way.length() < 0.00001:
+            continue
+        var forward := Vector2(entry["forward"].x, entry["forward"].z)
+        var along := Vector2(leg.x, leg.z)
+        if absf(way.angle_to(along)) > 0.5 and way.length() > left * 2.0:
+            break
+        short_ticks += 1 if way.length() < left * 2.0 else 0
+        var off := absf(rad_to_deg(forward.angle_to(along)))
+        TestHelper.assert_true(off < 1.0, "faces along the leg, not %.0f degrees off" % off)
+    TestHelper.assert_eq(short_ticks, 1, "fixture: a tiny last step")
+    _teardown()
+
+
 func test_a_tracked_unit_drives_through_a_corner() -> void:
     _setup()
     var unit := _spawn(TANK, START)
@@ -165,6 +200,45 @@ func test_a_tracked_unit_drives_through_a_corner() -> void:
         if has_started and stands and entry["in_motion"]:
             stops += 1
     TestHelper.assert_eq(stops, 0, "no stop on the way")
+    _teardown()
+
+
+## Two walkers that cross close to each other. Neither may leave the line of its leg, and none
+## may swing round without a stop to get back to it.
+func test_a_walker_is_not_pushed_off_its_way() -> void:
+    _setup()
+    var units: Array[Node3D] = [_spawn(WALKER, START), _spawn(WALKER, START + Vector2i(5, -4))]
+    var ends: Array[Vector2i] = [START + Vector2i(10, 0), START + Vector2i(5, 5)]
+    for i in 2:
+        _mover(units[i])._speed_jitter = 1.0
+        _mover(units[i]).move_to(CellUtil.cell_to_world(ends[i]))
+    var legs: Array[Vector3] = [Vector3.RIGHT, Vector3.BACK]
+    var nearest := INF
+    var most_off := 0.0
+    var most_turned := 0.0
+    for tick in 600:
+        _sh._physics_process(DT)
+        for i in 2:
+            var mover := _mover(units[i])
+            var was_walking := mover.get_state() == MovementController.State.MOVING
+            var before := units[i].global_position
+            mover.tick(DT)
+            var way := units[i].global_position - before
+            way.y = 0.0
+            if was_walking and way.length() > 0.00001:
+                most_off = maxf(most_off, (way - way.project(legs[i])).length())
+                var forward := -units[i].global_basis.z
+                most_turned = maxf(most_turned, rad_to_deg(forward.angle_to(legs[i])))
+        if _mover(units[0]).is_in_motion() and _mover(units[1]).is_in_motion():
+            nearest = minf(nearest, units[0].global_position.distance_to(units[1].global_position))
+        if _mover(units[0]).is_idle() and _mover(units[1]).is_idle():
+            break
+    TestHelper.assert_true(nearest < 1.5, "fixture: they come close, %.2f" % nearest)
+    TestHelper.assert_true(most_off < SAME, "both stay on their line, off by %.3f" % most_off)
+    TestHelper.assert_true(most_turned < 1.0, "and face along it, not %.0f degrees" % most_turned)
+    for i in 2:
+        var cell := CellUtil.world_to_cell(units[i].global_position)
+        TestHelper.assert_eq(cell, ends[i], "walker %d arrives" % i)
     _teardown()
 
 
@@ -351,7 +425,7 @@ func test_a_walker_that_waits_for_its_place_stands_still() -> void:
     _teardown()
 
 
-func test_a_walker_stays_upright_on_a_slope() -> void:
+func test_a_walker_stays_upright_and_fast_on_a_slope() -> void:
     for id: String in [WALKER, TANK]:
         _setup()
         # A plateau one level up, with a ramp towards the start.
@@ -359,14 +433,19 @@ func test_a_walker_stays_upright_on_a_slope() -> void:
             for y in range(START.y - 5, START.y + 6):
                 _ts.set_vertex(x, y, 1)
         var unit := _spawn(id, START)
+        var full := _mover(unit).move_speed * _mover(unit)._speed_jitter * DT
         var steepest := 0.0
-        for entry in _walk(unit, START + Vector2i(5, 0)):
+        var log := _walk(unit, START + Vector2i(5, 0))
+        for entry in log:
             steepest = maxf(steepest, rad_to_deg(entry["up"].angle_to(Vector3.UP)))
         TestHelper.assert_true(unit.global_position.y > 0.1, "fixture: %s is on the hill" % id)
         if id == TANK:
             TestHelper.assert_true(steepest > 5.0, "fixture: a tank leans, got %.1f" % steepest)
         else:
             TestHelper.assert_true(steepest < 0.1, "upright, got %.1f degrees" % steepest)
+            var ways := _distances(log)
+            ways.pop_back()
+            TestHelper.assert_true(absf(ways.min() - full) < SAME, "not slower uphill")
         _teardown()
 
 

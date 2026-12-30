@@ -306,6 +306,12 @@ func _exit_tree() -> void:
         DebugVisualizer.clear_path(get_path())
 
 
+func _notification(what: int) -> void:
+    # Lifted by a carryall in the middle of a turn: no tick comes that could end the steps.
+    if what == NOTIFICATION_DISABLED and _is_stepping:
+        _is_stepping = false
+
+
 func _resolve_locomotor() -> void:
     if not _rules or locomotor.is_empty():
         return
@@ -1617,6 +1623,9 @@ func _handle_moving_movement(delta: float) -> void:
         var to_next := _to_next_waypoint()
         if to_next.length() > 0.001:
             steering_dir = to_next.normalized()
+        elif _steps_to_turn:
+            # As good as there. The curve already leans into the next leg here.
+            steering_dir = Vector3(-sin(_rotation_yaw), 0.0, -cos(_rotation_yaw))
     var direction := steering_dir
 
     var final_pos := _waypoints[_waypoints.size() - 1]
@@ -1652,7 +1661,13 @@ func _handle_moving_movement(delta: float) -> void:
                 if to_neighbor.dot(steering_dir) > 0.0 and neighbor_dist < min_neighbor_dist_ahead:
                     min_neighbor_dist_ahead = neighbor_dist
 
-                if neighbor_dist < cell_radius * 2.0 and neighbor_dist > 0.01:
+                # A walker that is pushed off its leg would have to swing round to get to
+                # the waypoint, so it only slows down.
+                if (
+                    not _steps_to_turn
+                    and neighbor_dist < cell_radius * 2.0
+                    and neighbor_dist > 0.01
+                ):
                     var push_away: Vector3 = (
                         (parent_pos - entity_parent.global_position).normalized()
                         / squaref(neighbor_dist)
