@@ -80,7 +80,6 @@ Order of work:
 |---|---|---|---|
 | `nod_icbm` | **New texture** | 6 | bare tube: bands 1.5-1.6 (2.1-5.3 wanted), range 25 L |
 | `nod_hunter_seeker` | Small fixes | 6 | 357 texels/m, 41 % metal pixels; flat |
-| `nod_subterranean_apc` | Small fixes | 3 | shell L 38-50, too light for the family but plates are right |
 | `nod_weed_eater` | Small fixes | 4 | hull L 49, family 23-30 |
 | `nod_mobile_repair_vehicle` | Fits | 2 | only two values outside; best contrast of the Nod vehicles |
 | `nod_stealth_tank` | Fits | 4 | bands nearly inside the range, clear plates |
