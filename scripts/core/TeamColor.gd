@@ -8,6 +8,7 @@ class_name TeamColor
 
 const SHADER: Shader = preload("res://shaders/entities/TeamColor.gdshader")
 const ANIMATED_SHADER: Shader = preload("res://shaders/entities/AnimatedTeamColor.gdshader")
+const MOVING_SHADER: Shader = preload("res://shaders/entities/MovingTeamColor.gdshader")
 const BUILDUP_SHADER: Shader = preload("res://shaders/entities/Buildup.gdshader")
 
 ## Encoded value that leaves a model untinted.
@@ -57,10 +58,25 @@ static func shared_material(material: Material) -> Material:
     return _shared[source]
 
 
-## A new material that looks like `material` and can also play body clips. Unlike
-## shared_material() it converts materials without a mask too, because only this
-## shader reads poses. Null when the material cannot be converted.
+## A new material that looks like `material` and can also play body clips and move parts.
+## Null when the material cannot be converted.
 static func animated_material(material: Material) -> ShaderMaterial:
+    return _instanced_material(material, ANIMATED_SHADER)
+
+
+## The same for a model that has moving parts but no clips. A material that cannot be
+## converted is returned as is.
+static func moving_material(material: Material) -> Material:
+    var moving := _instanced_material(material, MOVING_SHADER)
+    if moving == null:
+        push_warning("TeamColor: '%s' cannot move" % material.resource_name)
+        return material
+    return moving
+
+
+## Unlike shared_material() this converts materials without a mask too, because only the
+## shaders for instances read poses and moving parts.
+static func _instanced_material(material: Material, shader: Shader) -> ShaderMaterial:
     var shared := shared_material(material) as ShaderMaterial
     var animated: ShaderMaterial = null
     if shared != null and shared.shader == SHADER:
@@ -75,7 +91,7 @@ static func animated_material(material: Material) -> ShaderMaterial:
         # Alpha means "team mask" in this shader, and there is none here.
         animated.set_shader_parameter("base_color", Color(source.albedo_color, 1.0))
     if animated != null:
-        animated.shader = ANIMATED_SHADER
+        animated.shader = shader
     return animated
 
 

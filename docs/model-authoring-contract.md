@@ -105,8 +105,8 @@ In Blender:
 - The engine recognises such a part and keeps its size and angle when the clip changes. A wheel that turns
   only in `move` stops where it is, so do not count on its angle in `idle`. Only the turning counts, not the
   angle at which a clip starts. A part that turns in several clips needs its keys in each of them.
-- The links of a track belt are no turning parts, because they turn at the ends of the belt only. They go back
-  to their `idle` pose.
+- Do not animate track belts, name them: see [Track belts](#track-belts). Links that are animated one by one are
+  no turning parts, because they turn at the ends of the belt only. They go back to their `idle` pose.
 - A part that a clip hides by scaling it to 0, such as a muzzle flash, needs its normal size in the scene when
   you export. The engine takes its shape from there.
 - At most 4 bones per vertex; the engine keeps the 4 strongest. For machines, give each part one bone, or
@@ -122,6 +122,28 @@ than the role, and `speed_scale` changes the speed.
 
 Animated units always use the team-colour shader, also without a mask, so their material must be opaque and
 follow the rules below. Each clip change blends over about 0.13 seconds.
+
+### Track belts
+
+The engine moves the texture along a belt as far as the unit really drives, on each side for itself. The belt is part of
+the model like any other: same mesh or an object of its own, same material, no clip needed.
+
+- **Name:** the object or the bone of the belt is called `belt__` and the length of one repeat of its texture in whole
+  millimetres: `belt__150` repeats every 0.15 m. All belts of a model have the same repeat. What Blender adds to the
+  second one (`belt__150.001`) does not matter. One object or bone may hold both sides: left is x < 0, right is x > 0.
+- **Only the belt** may be in it: the band with its links and lugs. Wheels, pods and mudguards belong to other parts.
+- **UVs:** unfold the belt with one texel density, best as one straight strip. It may lie in any direction. Nothing else
+  has to be set, because the engine finds out in which direction the belt runs.
+- **Texture:** after one repeat it must look the same again, in colour, normals and all other channels. So paint no mud,
+  light or wear into it that differs from repeat to repeat, or it jumps back with every repeat. The length of
+  the belt should be a whole number of repeats.
+- **Ends of the strip:** the texture slides by up to one repeat. Where the strip is cut, let its pattern go on for one
+  repeat beyond the end, on both ends, and put the cut where nobody sees it, under the vehicle.
+- **Length of the repeat:** at least 0.02 m per point of `EntityData.speed`, for example 0.14 m at speed 7. That is
+  twice the way in one frame at 60 frames a second. With a shorter one the belt seems to stand or to run backward,
+  like the wheels of a coach in a film. If the links are shorter than that, make some of them look different, such as
+  every third one, and count the whole group as one repeat.
+- Only the picture moves, not the shape. Keep lugs that stand out of the band low, or paint them.
 
 ## Buildup and sell clips
 

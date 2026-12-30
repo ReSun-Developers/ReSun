@@ -14,6 +14,9 @@
 //           starts, and where the move clip stopped, which is how wheels stand
 //        w  pose texture row to blend from
 //
+// A model with moving parts, such as track belts, also has the MultiMesh instance colour,
+// see MovingParts.gdshaderinc.
+//
 // Node-tree instances have no custom data (the engine passes zero) and use the
 // `team_color` instance uniform with the same encoding instead.
 
@@ -40,6 +43,9 @@ varying flat vec3 team_tint;
 #ifdef POSE_ANIMATION
 #include "UnitPose.gdshaderinc"
 #endif
+#ifdef MOVING_PARTS
+#include "MovingParts.gdshaderinc"
+#endif
 #ifdef EXIT_CLIP
 #include "ExitClip.gdshaderinc"
 #endif
@@ -55,6 +61,9 @@ void vertex() {
         uvec3 rgb = (uvec3(code - 1u) >> uvec3(16u, 8u, 0u)) & uvec3(255u);
         team_tint = srgb_to_linear(vec3(rgb) / 255.0);
     }
+#ifdef MOVING_PARTS
+    UV = moving_part_uv(UV, CUSTOM0, COLOR);
+#endif
 #ifdef POSE_ANIMATION
     mat4 pose = unit_pose(INSTANCE_CUSTOM, BONE_INDICES, BONE_WEIGHTS);
     VERTEX = (pose * vec4(VERTEX, 1.0)).xyz;

@@ -43,7 +43,9 @@ class Job:
     ## The model that finish_model() frees, null when the caller owns it.
     var instance: Node3D = null
     var poses: PoseBaker = null
-    ## One per source surface: {primitive, arrays, material, rig, flags, node, xform}.
+    ## Null when no part of the model moves by itself.
+    var parts: MovingParts = null
+    ## One per source surface: {primitive, arrays, material, rig, flags, node, xform, belts}.
     var sources: Array[Dictionary] = []
     ## One per baked surface: {primitive, arrays, lods, material, format}.
     var surfaces: Array[Dictionary] = []
@@ -142,6 +144,8 @@ static func merge_job(job: Job) -> void:
     for source in job.sources:
         var arrays: Array = source["arrays"]
         _transform_arrays(arrays, source["xform"], source["primitive"])
+        if job.parts:
+            source["flags"] = job.parts.bind_surface(arrays, source["flags"], source["belts"])
         if poses:
             poses.bind_surface(arrays, source["node"], source["xform"])
         # The surface name only serves as a merge key.
@@ -170,9 +174,13 @@ static func finish_job(job: Job) -> Dictionary:
             surface["primitive"], surface["arrays"], [], surface["lods"], surface["format"]
         )
         var material: Material = surface["material"]
-        mesh.surface_set_material(
-            s, job.clip_set.animate_material(material) if job.clip_set else material
-        )
+        if job.clip_set:
+            material = job.clip_set.animate_material(material)
+        elif job.parts:
+            material = TeamColor.moving_material(material)
+        mesh.surface_set_material(s, material)
+    if job.parts:
+        job.parts.attach(mesh)
     var remappable := PackedInt32Array()
     if job.is_remappable:
         remappable = PackedInt32Array(range(mesh.get_surface_count()))
@@ -193,6 +201,9 @@ static func _collect_mesh_instance(mi: MeshInstance3D, xform: Transform3D, job: 
     var src := mi.mesh
     if src == null:
         return
+    var belts := MovingParts.find_belts(mi)
+    if job.parts == null and not belts.is_empty():
+        job.parts = MovingParts.new()
     for s in src.get_surface_count():
         var arrays := src.surface_get_arrays(s)
         var vertices: Variant = arrays[Mesh.ARRAY_VERTEX]
@@ -221,6 +232,7 @@ static func _collect_mesh_instance(mi: MeshInstance3D, xform: Transform3D, job: 
             "flags": flags,
             "node": mi,
             "xform": xform,
+            "belts": belts,
         }
         job.sources.append(source)
 
