@@ -11,6 +11,7 @@ import math
 
 from buildup_poses import Bone, disc, late, mix, ramp
 from kit import prune, solid
+from materials_gdi import framed_bay, only, patchwork, ragged_holes
 
 NAME = "gdi_barracks"
 FOLDER, ART = "structures/gdi", "structures/gdi/gdi_barracks_art.tres"
@@ -35,13 +36,13 @@ HALLS = {"front short": (FRONT, (-1.52, -0.58), (-1.66, -0.50), None), "front lo
 PORTAL, CHEEK, RAMP = (0.13, 0.73), 0.13, (0.85, 1.13)
 DOOR_Y, LANDING = -1.17, 0.21
 TUBES = (-1.00, 0.78)
-# Sunken fields of the south walls: (from, to along the wall, from, to up it, colour, tone); team = the owner's panels. The low ones lie.
-FIELDS = {"front short": ((0.055, 0.270, 0.10, 0.52, "gdi_main", -4), (0.055, 0.270, 0.60, 0.88, "team", 0), (0.315, 0.830, 0.09, 0.47, "team", 0), (0.315, 0.575, 0.55, 0.88, "gdi_dark", 6),
-                          (0.625, 0.945, 0.55, 0.88, "gdi_main", -2)),
-          "back short": ((0.055, 0.300, 0.13, 0.52, "gdi_dark", 4), (0.055, 0.300, 0.60, 0.88, "team", 0), (0.350, 0.700, 0.13, 0.88, "gdi_main", -2), (0.750, 0.945, 0.13, 0.52, "gdi_dark", 4),
-                         (0.750, 0.945, 0.60, 0.88, "team", 0)),
-          "back long": ((0.045, 0.420, 0.14, 0.50, "team", 0), (0.045, 0.200, 0.58, 0.88, "gdi_dark", 4), (0.240, 0.420, 0.58, 0.88, "gdi_main", -2), (0.470, 0.710, 0.13, 0.88, "gdi_dark", 5),
-                        (0.755, 0.960, 0.13, 0.88, "gdi_main", -3))}
+# Sunken fields of the south walls: (from, to along the wall, from, to up it, in the owner's colour or not). The low ones lie.
+FIELDS = {"front short": ((0.055, 0.270, 0.10, 0.52, False), (0.055, 0.270, 0.60, 0.88, True), (0.315, 0.830, 0.09, 0.47, True), (0.315, 0.575, 0.55, 0.88, False),
+                          (0.625, 0.945, 0.55, 0.88, False)),
+          "back short": ((0.055, 0.300, 0.13, 0.52, False), (0.055, 0.300, 0.60, 0.88, True), (0.350, 0.700, 0.13, 0.88, False), (0.750, 0.945, 0.13, 0.52, False),
+                         (0.750, 0.945, 0.60, 0.88, True)),
+          "back long": ((0.045, 0.420, 0.14, 0.50, True), (0.045, 0.200, 0.58, 0.88, False), (0.240, 0.420, 0.58, 0.88, False), (0.470, 0.710, 0.13, 0.88, False),
+                        (0.755, 0.960, 0.13, 0.88, False))}
 SLOTS = [(0.05, 0.965, 0.375, 0.460), (0.05, 0.965, 0.765, 0.850)]  # two long slits in the west part of the front long hall
 MAST, MAST2, POLE = (-0.15, -0.80), (-0.28, 1.05), (1.36, 0.10)
 LAMPS = ((PORTAL[0] + CHEEK / 2, -1.40, 0.47), (PORTAL[1] - CHEEK / 2, -1.40, 0.47))
@@ -93,9 +94,11 @@ def panelled(b, corners, holes, part, rim, back, deep):
         ring = [(u, v0) for u in us if u0 <= u <= u1] + [(u, v1) for u in us[::-1] if u0 <= u <= u1]
         around = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
         middle = at((u0 + u1) / 2, (v0 + v1) / 2)
+        # The upper side is undercut by 4 degrees: square to the front walls the game camera would see it as a sliver, a row of dark dots.
+        low = lambda u, v: at(u, v + (0.07 * deep / np.linalg.norm(c[3] - c[0]) if v == v1 else 0), deep)  # noqa: E731
         for p, q in zip(around, around[1:] + around[:1]):
-            quad(b, [at(*p), at(*q), at(*q, deep), at(*p, deep)], rim, middle - (at(*p) + at(*q)) / 2)
-        quad(b, [at(u, v, deep) for u, v in around], back, n)
+            quad(b, [at(*p), at(*q), low(*q), low(*p)], rim, middle - (at(*p) + at(*q)) / 2)
+        quad(b, [low(u, v) for u, v in around], back, n)
         for p, q in zip(ring, ring[1:] + ring[:1]):
             b._seam(grid[p], grid[q])
 
@@ -116,7 +119,7 @@ def point(b, name):
     import numpy as np
 
     (fs, rs, rn, fn), (_, x1), (_, fx), (tx, ty) = HALLS[name]
-    p1, p3, tip = (fx - 0.01, fs + 0.015, LIP), (fx - 0.01, fn - 0.015, LIP), (tx - 0.02, ty, LIP)
+    p1, p3, tip = (fx - 0.012, fs + 0.015, LIP - 0.002), (fx - 0.012, fn - 0.015, LIP - 0.002), (tx - 0.02, ty, LIP - 0.002)  # the corners of the walls: no slit
     t1, t3 = (x1 - OVER, rs + OVER, EAVE + 0.01), (x1 - OVER, rn - OVER, EAVE + 0.01)
     for tri, toward in (((p1, tip, t1), (1, -1, 0.6)), ((tip, t3, t1), (1, 0, 0.6)), ((tip, p3, t3), (1, 1, 0.6))):
         o = [np.array(q, float) for q in tri]
@@ -434,7 +437,7 @@ def wreck(b):
             for a, c in ((mix(p[0], p[1], 0.78), mix(p[1], p[3], 0.55)), (mix(p[3], p[4], 0.5), p[1]), (mix(p[1], p[4], 0.45), mix(p[1], p[3], 0.45))):
                 b.beam(a + in_, c + in_, 0.06, 0.06, "backing")
         elif tip:
-            p1, tp, p3 = (fx - 0.01, fs + 0.015, LIP), (tip[0] - 0.02, tip[1], LIP), (fx - 0.01, fn - 0.015, LIP)
+            p1, tp, p3 = (fx - 0.012, fs + 0.015, LIP - 0.002), (tip[0] - 0.02, tip[1], LIP - 0.002), (fx - 0.012, fn - 0.015, LIP - 0.002)
             t1, t3 = (x1 - OVER, rs + OVER, EAVE + 0.01), (x1 - OVER, rn - OVER, EAVE + 0.01)
             for tri in ((p1, tp, t1), (tp, t3, t1), (tp, p3, t3)):
                 o = [np.array(q) for q in tri]
@@ -676,67 +679,132 @@ def old_red(t, sel, seed=0, high=EAVE, sound=0.0):
     t.rough[sel] = np.where(bare > 0.3, 0.55, np.maximum(t.rough[sel], 0.8))
 
 
-def only(t, sel, inside):
-    """Selection within a selection."""
+def bolts(t, sel, u, v, at, size=0.026):
+    """Single bolt heads in a dirty ring: at = [(u, v)]. Two or four at a plate, never a row round everything."""
+    import materials as m
     import numpy as np
+    from paint_lib import step
 
-    out = np.zeros(len(t.p), bool)
-    out[np.flatnonzero(sel)[inside]] = True
-    return out
+    for x, y in at:
+        d = np.hypot(u - x, v - y)
+        m.darken(t, sel, 20 * step(size * 0.95, size * 0.55, d) * step(size * 0.30, size * 0.45, d) + 7 * step(size * 0.45, size * 0.3, d))
+        t.h[sel] += 0.006 * step(size * 0.55, size * 0.35, d)
+
+
+# Plates of the roofs (x, x, y, y) and of the south walls (along from the left end, up from the foot; metres).
+ROOF_PLATES = {
+    "front short": [(-9, 9, -9, 9, "khaki"), (-9, -1.13, -0.70, 9, "drab"), (-1.02, 9, -9, -0.83, "khaki", 2), (-1.13, -0.98, -0.60, 9, "dirty", 4), (-0.98, -0.72, -0.62, 9, "ochre"), (-0.86, -0.63, -1.02, -0.70, "cream"),
+                    (-1.12, -0.94, -0.99, -0.88, "ochre", -3), (-1.46, -1.20, -0.62, -0.53, "sand"), (-1.12, -0.86, -9, -1.050, "cream", -3), (-1.10, -0.86, -0.735, -0.703, "sand", 2), (-0.632, -0.60, -0.98, -0.74, "sand")],
+    "front long": [(-9, 9, -9, 9, "khaki"), (-9, 0.02, -9, -0.78, "drab"), (0.02, 0.28, -0.80, 9, "drab", 2), (0.66, 9, -9, -0.92, "dirty", 5), (0.70, 9, -0.60, 9, "khaki", 3), (0.22, 0.63, -1.00, -0.745, "cream"),
+                   (0.30, 0.61, -0.745, -0.60, "ochre"), (-0.09, -0.03, -0.70, -0.52, "sand"), (-0.26, -0.17, -9, -0.96, "sand"), (0.28, 0.60, -1.082, -1.050, "sand", 3), (-0.10, 0.20, -1.075, -1.043, "cream", -2),
+                   (0.678, 0.710, -0.88, -0.60, "cream", -4), (0.02, 0.28, -0.832, -0.80, "ochre", 2)],
+    "back short": [(-9, 9, -9, 9, "khaki"), (-1.00, 9, 0.72, 9, "drab", 2), (-0.84, -0.70, 0.86, 1.02, "dirty", 5), (-1.40, -1.10, 0.52, 0.66, "cream", -3), (-0.98, -0.72, 0.61, 0.75, "ochre"), (-0.74, 9, 0.51, 0.60, "sand"),
+                   (-1.10, -0.84, 0.91, 9, "cream"), (-1.42, -1.12, 1.05, 9, "ochre", -2), (-0.64, -0.608, 0.66, 0.96, "cream", -4), (-1.10, -0.84, 0.858, 0.890, "sand")],
+    "back long": [(-9, 9, -9, 9, "khaki"), (-9, 0.00, 0.80, 9, "drab"), (0.44, 9, -9, 0.80, "drab", 3), (-0.12, 0.05, 0.94, 9, "dirty", 5), (0.00, 0.42, 0.56, 0.81, "cream"), (0.10, 0.40, 0.81, 0.95, "ochre"),
+                  (-0.24, -0.15, 0.56, 0.76, "sand"), (0.30, 0.62, 1.050, 1.083, "sand", 3), (0.442, 0.474, 0.56, 0.84, "cream", -4), (-0.22, 0.04, 0.842, 0.874, "ochre", 2), (0.56, 0.70, 0.52, 0.60, "ochre", -3)]}
+BLOCK_PLATES = {"front long": [(-9, 9, -9, 9, "khaki"), (-9, 0.90, -9, 9, "drab", -2), (1.14, 9, -1.04, -0.84, "cream", -2), (0.86, 1.04, -9, -0.98, "sand"), (1.16, 9, -0.62, 9, "ochre", -2)],
+                "back long": [(-9, 9, -9, 9, "khaki", 2), (-9, 0.82, 0.70, 9, "dirty", 6), (0.84, 1.02, 0.98, 9, "cream", -2), (1.04, 9, 0.52, 0.68, "sand"), (1.06, 9, 0.90, 9, "drab")]}
+WALL_LONG = 0.66  # from foot to eaves along the slope
+WALL_PLATES = {
+    "front short": [(-9, 9, -9, 9, "khaki"), (0.30, 0.72, 0.30, 9, "drab"), (-9, 0.24, 0.585, 9, "cream", -3), (0.62, 9, 0.585, 9, "sand", -2), (-9, 0.05, 0.10, 0.34, "drab"), (0.28, 0.345, 0.38, 0.585, "ochre"), (0.625, 0.69, 0.34, 0.585, "sand"),
+                    (1.02, 9, 0.02, 0.30, "ochre", -3), (0.05, 0.30, -9, 0.058, "sand"), (0.46, 0.70, -9, 0.058, "cream", -4), (0.80, 1.02, 0.312, 0.36, "ochre")],
+    "back short": [(-9, 9, -9, 9, "khaki"), (-9, 0.36, 0.585, 9, "sand"), (0.36, 0.60, 0.585, 9, "drab"), (0.60, 9, 0.585, 9, "cream", -3), (-9, 0.06, 0.14, 0.44, "ochre"), (0.30, 0.38, 0.26, 0.585, "sand", -2), (0.72, 0.80, -9, 0.34, "drab"),
+                   (0.98, 9, 0.20, 0.50, "sand", -3), (0.10, 0.34, -9, 0.08, "cream", -4)],
+    "back long": [(-9, 9, -9, 9, "khaki"), (0.66, 0.72, 0.585, 9, "drab"), (-9, 0.66, 0.585, 9, "cream", -3), (0.72, 1.06, 0.585, 9, "sand"), (0.60, 0.70, 0.10, 0.42, "ochre"), (0.29, 0.32, 0.34, 0.585, "sand"),
+                  (1.02, 1.12, 0.30, 0.585, "sand", -3), (1.02, 1.12, -9, 0.30, "drab"), (1.40, 9, 0.05, 0.56, "cream", -5), (0.10, 0.44, 0.028, 0.053, "ochre")],
+    "front long": [(-9, 9, -9, 9, "drab"), (-9, 0.10, 0.30, 0.48, "sand", -2), (0.05, 0.16, 0.02, 0.20, "ochre", -3), (0.22, 0.42, 0.07, 0.18, "cream", -5), (0.10, 0.34, 0.560, 0.590, "cream", -4),
+                   (1.05, 9, -9, 9, "khaki", 6), (1.30, 9, 0.27, 9, "sand"), (1.38, 9, 0.05, 0.24, "cream", -4)]}
+# What stands in the fields that are not the owner's: (hall, number of the field) -> plates, measured like those of the walls.
+FIELD_PLATES = {
+    ("front short", 0): [(-9, 9, -9, 9, "drab"), (-9, 9, 0.24, 9, "sand", -4), (-9, 0.20, -9, 0.115, "khaki", 2)],
+    ("front short", 3): [(-9, 9, -9, 9, "khaki"), (0.50, 9, -9, 0.49, "cream", -6), (-9, 0.46, 0.53, 9, "drab", -3)],
+    ("front short", 4): [(-9, 9, -9, 9, "drab"), (0.84, 9, 0.44, 9, "sand"), (0.70, 0.84, 0.36, 0.46, "ochre", -2)],
+    ("back short", 0): [(-9, 9, -9, 9, "drab"), (0.17, 9, 0.20, 9, "ochre", -3)],
+    ("back short", 2): [(-9, 9, -9, 9, "khaki"), (-9, 0.60, 0.36, 9, "sand", -2)],
+    ("back short", 3): [(-9, 9, -9, 9, "khaki", -2), (0.90, 9, -9, 0.22, "sand", -4)],
+    ("back long", 1): [(-9, 9, -9, 9, "khaki", 2), (0.17, 9, 0.47, 9, "sand"), (-9, 0.17, -9, 0.44, "drab", -4)],
+    ("back long", 2): [(-9, 9, -9, 9, "drab"), (0.46, 9, -9, 0.50, "cream", -5)],
+    ("back long", 3): [(-9, 9, -9, 9, "drab"), (0.86, 9, 0.30, 9, "ochre", -2), (-9, 0.86, 0.44, 9, "sand", -3)],
+    ("back long", 4): [(-9, 9, -9, 9, "khaki"), (1.20, 9, 0.34, 9, "cream", -5), (-9, 1.34, 0.10, 0.20, "drab")]}
+# Black holes and bolts of roofs and walls, in the same measures.
+ROOF_HOLES = {"front short": [(-0.92, -0.80, 0.030)], "front long": [(0.14, -0.62, 0.040), (0.20, -0.67, 0.028)], "back short": [(-1.05, 0.84, 0.035)], "back long": [(0.09, 0.72, 0.045), (0.60, 0.92, 0.030)]}
+ROOF_BOLTS = {"front short": [(-0.84, -0.99), (-0.655, -0.99), (-0.655, -0.73)], "front long": [(0.25, -0.97), (0.60, -0.97), (0.60, -0.775), (0.33, -0.63)], "back short": [(-1.07, 0.95), (-0.87, 0.95)],
+              "back long": [(0.03, 0.59), (0.39, 0.59), (0.39, 0.78)]}
+WALL_HOLES = {"front short": [(0.33, 0.605, 0.050), (0.70, 0.27, 0.030), (1.09, 0.33, 0.035)], "back short": [(0.36, 0.60, 0.050), (0.84, 0.37, 0.035)], "back long": [(0.665, 0.51, 0.045), (1.10, 0.60, 0.035)],
+              "front long": [(0.17, 0.110, 0.035), (1.28, 0.50, 0.035)]}
 
 
 def paint_roofs(t):
-    """Few large plates in close tones of tan, small ones let into their corners, dark edges below, a pair of panes in every hall."""
+    """Dull large plates with groups of pale and ochre ones set into them, a vent with two dark panes on every hall, dark edges below."""
     import materials as m
     import numpy as np
-    from paint_lib import noise, step
 
     x, y, _ = t.p.T
-    layout = {"front short": [(-9, -1.18, -9, -0.74, "gdi_main", -2), (-9, -1.18, -0.74, 9, "gdi_dark", 1), (-1.18, 9, -9, -0.92, "gdi_light", -8), (-1.18, -0.86, -0.92, 9, "gdi_main", -4), (-0.86, 9, -0.92, 9, "gdi_main", 1),
-                              (-0.86, -0.70, -0.92, -0.72, "gdi_light", -3)],
-              "front long": [(-9, 0.12, -9, 9, "gdi_main", 2), (0.12, 0.46, -9, -0.70, "gdi_dark", 5), (0.12, 0.46, -0.70, 9, "gdi_light", -3), (0.46, 9, -9, -0.88, "gdi_light", 0), (0.46, 9, -0.88, 9, "gdi_main", -1),
-                             (-0.04, 0.12, -0.66, -0.42, "gdi_light", 0), (0.12, 0.32, -0.86, -0.70, "gdi_main", 3), (0.46, 0.68, -1.04, -0.88, "gdi_dark", 6)],
-              "back short": [(-9, -1.05, -9, 9, "gdi_light", -2), (-1.05, 9, -9, 0.78, "gdi_main", 0), (-1.05, 9, 0.78, 9, "gdi_light", 2), (-1.05, -0.84, 0.78, 0.95, "gdi_main", -1)],
-              "back long": [(-9, 0.02, -9, 0.84, "gdi_main", 4), (-9, 0.02, 0.84, 9, "gdi_dark", 5), (0.02, 0.38, -9, 9, "gdi_light", 0), (0.38, 9, -9, 0.72, "gdi_dark", 6), (0.38, 9, 0.72, 9, "gdi_main", 1),
-                            (0.02, 0.20, 0.58, 0.84, "gdi_main", 2), (0.22, 0.38, 0.90, 1.06, "gdi_dark", 7), (-0.13, 0.02, 0.84, 1.00, "gdi_light", -3)]}
-    for name, plates in layout.items():
+    for i, (name, plates) in enumerate(ROOF_PLATES.items()):
         s = t["roof"] & of_hall(t, name)
-        m.plates(t, s, x[s], y[s], plates, "flap")
-        near = np.full(s.sum(), 9.0)  # the joints are open in some places and closed by paint in others
-        for u0, u1, v0, v1, *_ in plates:
-            near = np.minimum(near, np.abs(m.box(x[s], y[s], u0, u1, v0, v1)))
-        m.darken(t, s, 8 * step(0.034, 0.012, near) * step(0.44, 0.60, noise(t.p[s], 3.1, 3, 71)))
-    m.coat(t, t["fallen"], "gdi_main", 2, 9)
+        patchwork(t, s, x[s], y[s], plates, seed=3 + i)
+        ragged_holes(t, s, x[s], y[s], ROOF_HOLES[name], i, run=0)
+        bolts(t, s, x[s], y[s], ROOF_BOLTS[name])
+        if name in BLOCK_PLATES:
+            s = t["block"] & of_hall(t, name)
+            patchwork(t, s, x[s], y[s], BLOCK_PLATES[name], seed=13 + i)
+    s = t["fallen"]
+    patchwork(t, s, *m.flat(t, s), [(-9, 9, -9, 9, "khaki"), (-0.40, 9, -9, 9, "drab"), (-0.20, 0.10, -9, 9, "sand")], seed=21)
     m.coat(t, t["eave"], "gdi_shade", -5)
-    m.coat(t, t["block"], "gdi_light", -2, 4)
     top = t.n[:, 2] > 0.9
     for name, cx, cy, part in (("front long", 1.05, -0.79, "block"), ("back long", 0.96, 0.80, "block"), ("front short", -1.30, -0.90, "roof"), ("back short", -1.28, 0.94, "roof")):
         s = t[part] & of_hall(t, name) & top
         long = part == "block"
         u, v = (y[s] - cy, x[s] - cx) if long else (x[s] - cx, y[s] - cy)
-        m.raised(t, s, u, v, (-0.175, 0.175, -0.105, 0.105), -7, 0.012, 0.03, rim=0.02)
+        frame = (-0.175, 0.175, -0.105, 0.105)
+        patchwork(t, only(t, s, m.box(u, v, *frame, 0.03) > 0), *(c[m.box(u, v, *frame, 0.03) > 0] for c in (u, v)), [(*frame, "sand")], seed=31, dirt=0.8)
+        m.raised(t, s, u, v, frame, 0, 0.012, 0.03, rim=0.02)
         for k in (-0.080, 0.080):
-            m.hole(t, s, u, v, (k - 0.056, k + 0.056, -0.064, 0.064), "glass", 0.02, 0)
+            w = m.hole(t, s, u, v, (k - 0.056, k + 0.056, -0.064, 0.064), "gap", 0.02, 0)
+            t.ao[s] = np.minimum(t.ao[s], 1 - 0.8 * w)
 
 
-def fields(t):
-    """The sunken fields of the south walls: (selection, colour, tone, seed)."""
-    for name, all_ in FIELDS.items():
-        here = t["bay"] & of_hall(t, name) & (t.p[:, 1] < HALLS[name][0][1] + 0.1)
-        u, v = on_wall(name, t.p[here])
-        for k, (u0, u1, v0, v1, kind, tone) in enumerate(all_):
-            yield only(t, here, (u > u0 - 0.02) & (u < u1 + 0.02) & (v > v0 - 0.03) & (v < v1 + 0.03)), kind, tone, k + 1
+def field_of(t, name, k):
+    """One sunken field of a south wall: selection, and along and up the wall in metres."""
+    u0, u1, v0, v1, _ = FIELDS[name][k]
+    here = t["bay"] & of_hall(t, name) & (t.p[:, 1] < HALLS[name][0][1] + 0.1)
+    u, v = on_wall(name, t.p[here])
+    near = (u > u0 - 0.02) & (u < u1 + 0.02) & (v > v0 - 0.05) & (v < v1 + 0.02)  # the field lies 0.027 lower; its last texels count too
+    return only(t, here, near), u[near] * wall_metres(name), (v[near] + 0.027) * WALL_LONG  # it lies 22 mm deeper, along the normal
+
+
+def wall_metres(name):
+    """Mean length of a south wall."""
+    _, (x0, x1), (fx0, fx1), _ = HALLS[name]
+    return (fx1 - fx0 + x1 - x0) / 2 - OVER - 0.012
 
 
 def paint_walls(t):
-    """Brown walls with sunken fields; the red and the owner's colour follow in paint_colours()."""
+    """The same patchwork on the south walls, whose sunken fields have pale worn frames; the red and the owner's colour follow in
+    paint_colours()."""
     import materials as m
 
     m.coat(t, t["wall"], "gdi_main", -15)
     m.coat(t, t["plinth"], "gdi_dark", 3)
-    for sel, kind, tone, seed in fields(t):
-        m.coat(t, sel, "gdi_main" if kind == "team" else kind, tone - 18, seed)
+    south = t["wall"] & (t.n[:, 1] < -0.5)
+    for i, (name, plates) in enumerate(WALL_PLATES.items()):
+        s = south & of_hall(t, name)
+        long = wall_metres(name)
+        u, v = on_wall(name, t.p[s])
+        patchwork(t, s, u * long, v * WALL_LONG, plates, seed=41 + i, tone=WALL_TONE, dirt=0.7)
+        for k, (u0, u1, v0, v1, owners) in enumerate(FIELDS.get(name, ())):
+            field, a, c = field_of(t, name, k)
+            if owners:
+                m.coat(t, field, "gdi_main", -18, k + 1)
+            else:
+                patchwork(t, field, a, c, FIELD_PLATES[name, k], seed=51 + 7 * i + k, tone=(WALL_TONE[0] - 1, WALL_TONE[1] - 1), dirt=0.6)
+            rect = (u0 * long, u1 * long, v0 * WALL_LONG, v1 * WALL_LONG)
+            framed_bay(t, s, field, u * long, v * WALL_LONG, a, c, rect, ("sand", "khaki", "cream", "sand", "ochre")[(k + i) % 5], WALL_TONE[1] - 2, 0.028, 0 if owners else 0.050, k + 5 * i, None if owners else 14)
+        ragged_holes(t, s, u * long, v * WALL_LONG, WALL_HOLES[name], 7 + i)
     m.coat(t, t["frame"], "gdi_main", 2)
+
+
+WALL_TONE = (-10, 0)  # the walls lean to the sun, which would lift the dull plates to the level of the roofs
 
 
 def paint_colours(t, damaged):
@@ -753,7 +821,7 @@ def paint_colours(t, damaged):
     old_red(t, only(t, s, (u > 0.845) & (z[s] < 0.33) & (z[s] > 0.05)), 3)
     s = t["wall"] & of_hall(t, "front long") & (y < -1.0) & (x < PORTAL[0] + 0.05)
     u, v = on_wall("front long", t.p[s])
-    m.darken(t, s, 18)
+    m.darken(t, s, 7)
     band = only(t, s, (v > 0.50) & (v < 0.725) | (v > 0.89) & (x[s] > -0.08))
     old_red(t, band, 5, sound=0.035)
     m.retint(t, band, strong=1.35)  # small and in full sun, which bleaches it
@@ -762,15 +830,21 @@ def paint_colours(t, damaged):
     for _, _, v0, v1 in SLOTS:
         one = only(t, s, np.abs(v - (v0 + v1) * 0.33) < (v1 - v0) * 0.33 + 0.022)
         m.coat(t, one, "gdi_shade", -6)
+        m.retint(t, one, to=(98, 13))
     m.coat(t, t["slot"], "gap", -4)
     t.ao[t["slot"]], t.rough[t["slot"]] = 0.05, 1
+    lip = t["slot"] & (t.n[:, 1] > 0.3)  # the lower side of the slot catches light: that shows how deep it is
+    m.coat(t, lip, "gdi_olive", -6)
+    t.ao[lip] = 0.7
     old_red(t, t["rail"] & (x < RAMP[0] + 0.06) & (y > -1.84), 7)
-    for sel, kind, *_ in fields(t):
-        if kind == "team":
-            low = z[sel].mean() < 0.3 and of_hall(t, "front short")[sel].mean() > 0.5  # the lying field of the short front hall
-            strong(t, sel, "team", GOLD[1] - 13 * low, rough=0.6)
-            worn(sel)
-            scratches(t, sel, 100, "gdi_shade", 0.22, 0.55)
+    for name, all_ in FIELDS.items():
+        for k, (_, _, v0, _, owners) in enumerate(all_):
+            if owners:
+                sel = field_of(t, name, k)[0]
+                low = name == "front short" and v0 < 0.3
+                strong(t, sel, "team", GOLD[1] - 7 * low, rough=0.95 if low else 0.8)  # the large one leans to the sun
+                worn(sel)
+                scratches(t, sel, 100, "gdi_shade", 0.22, 0.55)
     s = t["ramp"]
     strong(t, s, "team", GOLD[2], rough=0.5)
     way = np.hypot(y[s] + 1.17, z[s] - 0.505)
@@ -815,18 +889,23 @@ GOLD = (1, -8, -1)  # points, wall fields, ramp
 POINT_RED = {"front long": 0.63, "back long": 0.56}
 
 
+# Along Y and up; the light ones are the caps of the cheeks and a mended piece at their lower end.
+CHEEK_PLATES = ([(-9, 9, -9, 9, "khaki"), (-9, -1.78, -9, 9, "sand"), (-1.52, -1.36, -9, 9, "ochre", -3)], [(-9, 9, -9, 9, "drab", 2), (-1.86, -1.62, -9, 9, "cream", -4), (-1.36, 9, -9, 9, "sand", -4)])
+
+
 def paint_portal(t):
     """Cheeks with light tops, worn steps, the plain grey door with cut corners, the ramp."""
     import materials as m
     import numpy as np
 
     x, y, z = t.p.T
-    m.coat(t, t["cheek"], "gdi_main", 5)
-    m.coat(t, t["cheek"] & (t.n[:, 2] > 0.3), "gdi_light", 5)
+    for x0, seed in ((PORTAL[0], 71), (PORTAL[1] - CHEEK, 72)):
+        s = t["cheek"] & (np.abs(x - x0 - CHEEK / 2) < CHEEK)
+        patchwork(t, s, y[s], z[s], CHEEK_PLATES[seed == 72], seed=seed, tone=(-3, -1))
     m.coat(t, t["stairs"], "gdi_main", 4)
     m.coat(t, t["stairs"] & (np.abs(t.n[:, 1]) > 0.5), "gdi_shade", 0)
-    m.coat(t, t["rail"], "gdi_main", 0)
-    m.coat(t, t["rail"] & (y < -1.80), "gdi_light", 2)
+    s = t["rail"]
+    patchwork(t, s, y[s], x[s], [(-9, 9, -9, 9, "khaki", -2), (-1.90, -1.80, -9, 0.98, "cream", -2), (-9, -1.90, 0.94, 9, "ochre"), (-1.62, -1.40, 1.05, 9, "sand")], seed=73)
     m.coat(t, t["ramp"], "gdi_main", 0)
 
 
@@ -1043,10 +1122,10 @@ def paint(t, variant):
     m.flakes(t, paint_ & ~t["wall bay"], size=0.5)  # not along the fields of the walls, they would get a light outline
     m.chips(t, t["roof block cheek"] & (z > 0.2), size=0.5)
     s = t["wall bay"] & (y < 0.6)
-    m.smudge(t, s, "primer", 0.6 * step(0.735, 0.745, noise(t.p[s], (9, 9, 14), 5, 72) + 0.10 * noise(t.p[s], 1.7, 2, 73)))
+    m.smudge(t, s, "primer", 0.35 * step(0.735, 0.745, noise(t.p[s], (9, 9, 14), 5, 72) + 0.10 * noise(t.p[s], 1.7, 2, 73)))
     s = t["wall bay plinth frame cheek"]
-    scratches(t, s, 110, "gdi_sand", 0.30, 0.50)
-    scratches(t, s & ~t["cheek"], 120, "gdi_shade", 0.38, 0.50)
+    scratches(t, s, 110, "gdi_sand", 0.26, 0.52)
+    scratches(t, s & ~t["cheek"], 120, "gdi_shade", 0.34, 0.52)
     s = t["wall bay"]
     m.runs(t, s, m.flat(t, s)[0] * 2.2, z[s] * 1.5, (EAVE - z[s]) * 1.5, 0.45)
     p = t.p[s]
@@ -1054,7 +1133,6 @@ def paint(t, variant):
     m.rubbed(t, t["pole eave"])
     m.foot(t, t["wall bay plinth frame cheek stairs rail"], SLAB, 0.25)
     m.grime(t, paint_, 0.55)
-    m.retint(t, t["roof block fallen"], strong=0.80)  # tan rather than mustard, as in the original
     m.contact(t, ~t["lamp pad"], 0.35)
     m.coat(t, t["inner"], "gap", -4)
     m.finish(t, ~t["pad lamp torn inner beam tube collar debris"], 0.6)  # small halls: the ink of a big building would fill their walls

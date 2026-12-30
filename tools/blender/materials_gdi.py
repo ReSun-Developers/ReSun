@@ -1,4 +1,4 @@
-"""Materials of GDI, on top of materials.py: old mustard armour with chalky lights, rain and pits, light bare steel, burnt barrels, caked mud.
+"""Materials of GDI, on top of materials.py: old mustard armour with chalky lights, rain and pits, light bare steel, burnt barrels, caked mud; mended plates for buildings.
 
 Made for the Titan after Westwood's renders and measured in the game; every function says what it should give there. None of them knows a
 vehicle: places come in as arguments, in metres. t is the painter, sel its texels, k a strength (1 is the normal one). at: positions for the noise,
@@ -263,3 +263,167 @@ def black_openings(t, sel):
     gap = sel & ((t.col * 255).max(1) < 40)
     t.col[gap] *= 0.45
     t.rough[gap] = 0.95
+
+
+# --- Buildings: mended plates, framed bays, holes. Made for the barracks. ---
+# Mended plates as in Westwood's renders. Use them only on buildings whose render shows them (barracks and the like), only on their dull
+# parts, never on the owner's colour, the construction yard or the war factory: otherwise all of GDI becomes one quilt.
+# kind: (material, L up or down, hue and strength).
+#   In the game, L C h      cream      sand       ochre      khaki      drab       dirty
+#   flat roof               70 24 87   64 28 86   55 35 83   51 23 88   47 20 87   40 19 84
+#   wall that leans to the
+#   sun, tone=(-10, 0)      49 21 84   47 23 84   44 22 84   34 15 82   36 13 84   not used   (pale ones set 2 to 5 L darker in the layout)
+MENDED = {"cream": ("gdi_sand", 16, (90, 15)), "sand": ("gdi_sand", 6, (88, 19)), "ochre": ("gdi_light", 0, (83, 26)), "khaki": ("gdi_main", 1, (88, 14)), "drab": ("gdi_olive", -2, (88, 12)),
+          "dirty": ("gdi_dark", -4, (84, 12))}
+PALE = ("cream", "sand", "ochre")  # the kinds that are set into the dull ones
+
+
+def only(t, sel, inside):
+    """Selection within a selection: inside has one value for every texel of sel."""
+    import numpy as np
+
+    out = np.zeros(len(t.p), bool)
+    out[np.flatnonzero(sel)[inside]] = True
+    return out
+
+
+def patchwork(t, sel, u, v, layout, seed=0, tone=(0, 0), dirt=1.0, joint=0.010, grain="u"):
+    """Plates of very different brightness and size: [(u0, u1, v0, v1, kind of MENDED[, L up or down])]. A later one lies over the earlier
+    ones: begin with a few large dull ones, set the pale kinds into them in groups and leave long quiet areas.
+
+    Sizes: one big plate of 0.09 to 0.11 m2 on a roof of 1.6 m, two or three strips of 0.03 x 0.25 to 0.35 m along eaves or joints,
+    few middle ones. The 90 % area must be at least 5 times the 10 % area and at most half of the plates nearly square (sides below
+    1.5 to 1), or it looks like a mosaic: with six or more pale plates the function checks this and prints a warning.
+
+    u, v and the layout in metres. The plates are rectangles along u and v: for round or slanted walls give unrolled coordinates.
+    grain: "u" or "v", the way the sheet was rolled. tone: L up or down for the dull and for the pale kinds: (0, 0) on flat roofs,
+    (-10, 0) on walls that lean to the sun, or these get as light as the roofs. dirt: 0 to 1.5. joint: half its width, 0.008 to 0.014.
+    Every side has a joint of its own: one open (L 32 in the game), the others half filled or painted over, only along a part.
+    In the game, L at 10 / 50 / 90 %: four roofs 36 / 50 / 68, sunlit walls with their fields 30 / 41 / 57 (Westwood 36 / 55 / 75 and 40 / 61 / 82)."""
+    import materials as m
+    import numpy as np
+    from paint_lib import mix as blend, noise, step
+
+    rng = np.random.default_rng(seed)
+    p, index = t.p[sel], np.flatnonzero(sel)
+    if not len(index):
+        return
+    owner = np.full(len(u), -1)
+    for i, (u0, u1, v0, v1, *_) in enumerate(layout):
+        owner[(u >= u0) & (u < u1) & (v >= v0) & (v < v1)] = i
+    sides = np.array([(min(q[1], u.max()) - max(q[0], u.min()), min(q[3], v.max()) - max(q[2], v.min())) for q in layout if q[4] in PALE])
+    if len(sides) > 5 and (sides > 0).all():
+        few, many = np.percentile(sides.prod(1), (10, 90))
+        square = (sides.max(1) < 1.5 * sides.min(1)).mean()
+        if round(many / few, 1) < 5 or square > 0.5:
+            print(f"WARNING patchwork, seed {seed}: 90 % area {many / few:.1f} times the 10 % area (at least 5), {100 * square:.0f} % nearly square (at most 50)")
+    dark, soft, lift = (np.zeros(len(u), np.float32) for _ in range(3))
+    fine, broad = noise(p, 26, 4, 201 + seed), noise(p, 7, 4, 202 + seed)
+    along_, across = (u, v) if grain == "u" else (v, u)
+    rolled = noise(np.stack([along_ * 7, across * 45, u * 0 + 0.37 * seed], 1).astype(np.float32), 1, 3, 203)
+    for i, (u0, u1, v0, v1, kind, *more) in enumerate(layout):
+        mine = owner == i
+        name, up, to = MENDED[kind]
+        one = np.zeros(len(sel), bool)
+        one[index[mine]] = True
+        if not mine.any():
+            continue
+        m.coat(t, one, name, tone[kind in PALE] + up + (more[0] if more else 0.0) + rng.uniform(-2, 2), 1 + 17 * seed + i)
+        m.retint(t, one, to=to, w=0.85)
+        lift[mine] = rng.uniform(0, 0.004)
+        # Stains: from one corner of the plate, in spots, and along the grain of the sheet.
+        corner = np.hypot(u[mine] - rng.choice((u0, u1)), (v[mine] - rng.choice((v0, v1))) * 1.4)
+        reach = min(u1 - u0, v1 - v0, 0.35) * rng.uniform(0.5, 1.3)
+        w = 0.65 * step(1.0, 0.1, corner / reach + 1.6 * (broad[mine] - 0.5)) + 0.45 * step(0.56, 0.68, 0.5 * broad[mine] + 0.5 * fine[mine])
+        w = w + 0.08 * step(0.50, 0.70, rolled[mine])  # more of it looks like wood
+        m.smudge(t, one, "mud", (dirt * rng.uniform(0.4, 1.0) * np.clip(w, 0, 0.8)).astype(np.float32))
+        # Joints: drawn on the plate and on what lies below it, not on what lies above. One open joint at most, or it gets an outline.
+        forces = rng.permutation((0.2, 0.45, 0.75, 1.0))
+        for k, (force, (off, along, a0, a1)) in enumerate(zip(forces, ((u - u0, v, v0, v1), (u - u1, v, v0, v1), (v - v0, u, u0, u1), (v - v1, u, u0, u1)))):
+            near = (np.abs(off) < 0.06) & (along > a0 - 0.004) & (along < a1 + 0.004) & (owner <= i)
+            if not near.any():
+                continue
+            share = rng.uniform(0.38, 0.54)
+            q = np.stack([along[near] * 5 + 17 * rng.random(), off[near] * 0, off[near] * 0], 1).astype(np.float32)
+            here = 0.15 + 0.85 * step(share, share + 0.10, noise(q, 1, 3, 204 + 31 * seed + 4 * i + k))
+            wide = joint * (0.55 + 0.65 * force) * (0.7 + 0.6 * fine[near])
+            d = np.abs(off[near])
+            dark[near] = np.maximum(dark[near], force * here * step(wide, wide * 0.45, d))
+            soft[near] = np.maximum(soft[near], force * here * step(0.055, 0.0, d + 0.09 * (broad[near] - 0.40)))
+    t.h[sel] += lift - 0.005 * dark
+    m.smudge(t, sel, "gdi_shade", 0.60 * dirt * soft)  # soot would look blue beside the yellow
+    t.col[sel] = blend(t.col[sel], m.P["gap"], 0.88 * dark)
+
+
+def framed_bay(t, wall, field, wu, wv, fu, fv, rect, light="sand", tone=0.0, wide=0.030, round_=0.050, seed=0, upper=None):
+    """Worn frame of a sunken field whose edges are mesh: a band in a paler paint on the wall round it, worn through in places, and in the
+    corners of the field a filling with an inner radius. The field gets dirt in the lower corners and under the upper edge.
+
+        s, field = t["wall"] & ..., t["bay"] & ...
+        rect = (0.30, 0.55, 0.10, 0.34)  # metres along and up the wall
+        patchwork(t, s, *metres(s), WALL, tone=(-10, 0))
+        patchwork(t, field, *metres(field), FIELD, tone=(-11, -1))
+        framed_bay(t, s, field, *metres(s), *metres(field), rect, "sand", tone=-2, seed=4)
+
+    wall, field: selections (field with its narrow sides); wu, wv, fu, fv: their coordinates in metres; light: kind of MENDED for the
+    frame; tone: its L up or down. round_: the inner radius; 0 leaves the corners as they are, for a field that gets the owner's
+    colour later, which would cover the filling and leave only its bump. upper: L up or down of the narrow side that looks down, painted like
+    the frame; None leaves it dark. If the game camera sees that side as a sliver, it breaks into a row of dark dots, and paint is not
+    enough, as it lies in full shade (tried with +14): undercut it by 4 degrees in the mesh, as panelled() of the barracks does.
+    In the game, on a wall that leans to the sun: frame L 58, where it is worn through 28; dull plates in the field 36, pale ones 48."""
+    import materials as m
+    import numpy as np
+    from paint_lib import noise, step
+
+    name, up, to = MENDED[light]
+    p = t.p[wall]
+    out = -m.box(wu, wv, *rect)
+    q = np.stack([wu * 3.1 + 9 * seed, wv * 3.1, wu * 0], 1).astype(np.float32)
+    there = step(0.40, 0.52, noise(q, 1, 2, 221)) * step(0.66, 0.60, noise(p, 15, 4, 222))
+    one = only(t, wall, (out > -0.02) & (out < wide) & (there > 0.5))
+    m.coat(t, one, name, up + tone, seed)
+    m.retint(t, one, to=to, w=0.85)
+    t.h[wall] += 0.006 * step(wide + 0.006, wide - 0.006, out)
+    m.darken(t, wall, 9 * step(0.012, 0.004, np.abs(out - wide)) * step(0.46, 0.58, noise(p, 4.0, 3, 223 + seed)))
+    # Rounded corners.
+    a = np.minimum(fu - rect[0], rect[1] - fu)
+    c = np.minimum(fv - rect[2], rect[3] - fv)
+    over = np.where((a < round_) & (c < round_), np.hypot(round_ - a, round_ - c) - round_, -1.0)
+    fill = only(t, field, over > 0)
+    m.coat(t, fill, name, up + tone - 2, seed)
+    m.retint(t, fill, to=to, w=0.85)
+    d = np.where(over > -0.5, -over, np.minimum(a, c))
+    p = t.p[field]
+    rag = noise(p, 9, 4, 224 + seed) - 0.5
+    low = step(0.11, 0.0, c + 0.6 * np.maximum(a - 0.05, 0) + 0.20 * rag) * (fv < (rect[2] + rect[3]) / 2)
+    m.smudge(t, field, "gdi_shade", np.clip(0.55 * low + 0.25 * step(0.030, 0.0, d + 0.06 * rag), 0, 0.7).astype(np.float32) * (over <= 0))
+    m.darken(t, field, 12 * step(0.011, 0.003, np.abs(over)) * (over > -0.5))
+    t.h[field] += 0.012 * step(-0.006, 0.006, over) * (round_ > 0)
+    if upper is not None:
+        rim = field & (t.n[:, 2] < -0.3)
+        m.coat(t, rim, name, up + tone + upper, seed)
+        m.retint(t, rim, to=to, w=0.85)
+        t.ao[rim], t.bend[rim] = 1, 0
+
+
+def ragged_holes(t, sel, u, v, at, seed=0, run=1.0):
+    """Small black holes with a torn, dirty edge: at = [(u, v, size)], size 0.03 to 0.07 across, two or three on a wall. run: strength of
+    the dark streak towards smaller v, that is downwards on a wall; 0 on roofs, where nothing runs.
+    In the game: L 16 to 24, on roofs and on walls."""
+    import materials as m
+    import numpy as np
+    from paint_lib import mix as blend, noise, step
+
+    q = np.stack([u, v, u * 0 + seed], 1).astype(np.float32)
+    a, c = u + 0.045 * (noise(q, 22, 3, 231) - 0.5), v + 0.045 * (noise(q, 22, 3, 232) - 0.5)
+    dirt, open_ = np.zeros(len(u), np.float32), np.zeros(len(u), np.float32)  # the strongest hole counts: near ones do not add up
+    for i, (x, y, size) in enumerate(at):
+        d = np.hypot(a - x, (c - y) * (0.8 + 0.5 * (i % 2))) - size / 2 + size * 1.3 * (noise(q, 38, 2, 233 + i) - 0.5)
+        streak = step(size * 0.5, size * 0.1, np.abs(a - x)) * step(y - min(3.2 * size, 0.10), y - size * 0.3, v) * (v < y)
+        dirt = np.maximum(dirt, np.maximum(0.55 * step(size * 0.9, 0.0, d), 0.50 * run * streak))
+        open_ = np.maximum(open_, step(0.003, -0.003, d))
+        t.h[sel] -= 0.012 * step(0.006, -0.008, d)
+    m.smudge(t, sel, "gdi_shade", dirt.astype(np.float32))  # soot would look blue beside the yellow
+    t.col[sel] = blend(t.col[sel], 0.4 * m.P["gap"], open_)
+    t.rough[sel] = blend(t.rough[sel], np.float32(0.9), open_)
+    t.ao[sel] = np.minimum(t.ao[sel], 1 - 0.9 * open_)
