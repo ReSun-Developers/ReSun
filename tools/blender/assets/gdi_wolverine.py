@@ -1,7 +1,7 @@
 """GDI Wolverine: an armoured suit, 1.55 m high without its antenna. Front is +Y.
 
-Shapes after Westwood's render of the firing suit: separate plates over dark joints. Overall size after the sprite (SMECH). It walks 4.8 m/s,
-three times its height: with legs of 0.75 m that is a heavy run, in which either foot stays where it is while it is down."""
+Shapes after Westwood's render of the firing suit: separate plates over dark joints. Overall size after the sprite (SMECH). It goes 4.8 m/s,
+three times its height a second, and still walks: very long, low steps, one foot always on the ground, hips calm."""
 import math
 
 from materials_gdi import bare_steel, black_openings, burnt_barrel, caked_mud, hull_light, hull_wear, nicks, rain_runs
@@ -211,12 +211,18 @@ def joints():
 
 
 JOINTS = joints()
-# 8 cells of speed are 4.8 m/s. A cycle of 14 frames; a foot is down for FLAT metres with its whole sole and for ROLL more on its toes.
-SPEED, SECONDS = 4.8, 14 / 30
-AHEAD, FLAT, ROLL = 0.350, 0.620, 0.340  # metres before the hip where it lands
-DOWN = (FLAT + ROLL) / (SPEED * SECONDS)  # share of the cycle
-TILT, LIFT, DROP = 38, 0.110, 0.115  # degrees of the foot when it leaves the ground, height of the swing, how far the hips sink
-TOE = 0.350 * 1.2  # from the ankle to the tip of the toes
+# The walk. 8 cells of speed are 4.8 m/s, more than five times the length of a leg each second. So that it walks and does not run, every step is as
+# long as the legs allow: the foot lands on its heel far in front, lies flat, and stays down behind until the leg is stretched and lifts the heel.
+# For DOWN of the cycle a foot is on the ground, more than half of it, so that both are down at each change. That is 9 of the 16 frames of the
+# clip, and touchdown and lift-off fall on frames: between two of them a planted foot does not slip.
+SPEED, SECONDS, DOWN = 4.8, 16 / 30, 9 / 16
+TRAVEL = SPEED * SECONDS * DOWN  # metres that the body goes while a foot is down
+LAND = 0.582  # how far before the hip the flat foot would be at touchdown
+TOE, HEEL = 0.350 * 1.2, 0.310 * 1.2  # from the ankle to the tip of the toes and to the end of the heel
+TOES_UP, SLAP = 14, 0.22  # degrees at touchdown; share of the contact after which the sole is flat
+STRETCH = 0.985 * (HIP - ANKLE) * LEG  # longest distance from hip to ankle, with the knee a little bent
+DROP, BOB, CLEAR = 0.120, 0.008, 0.045  # how far the hips sink, how far they go up and down, height of the swing
+TURN = 4.0  # degrees that the body turns with the legs
 
 
 def smooth(a, b, x):
@@ -224,36 +230,62 @@ def smooth(a, b, x):
     return x * x * (3 - 2 * x)
 
 
-def on_toes(y, tilt):
-    """Ankle (forward, lift) while the heel is up by `tilt` degrees and the tip of the toes stands at y."""
-    a, high = math.radians(tilt), ANKLE * LEG
-    return y - TOE * math.cos(a) + high * math.sin(a), TOE * math.sin(a) + high * math.cos(a) - high
+def hips(t):
+    """How far the hips are down, and how far the hip of a foot that lands at t = 0 is forward. Highest over the standing foot."""
+    a = math.tau * (t - 0.5 * DOWN)
+    return DROP - BOB * math.cos(2 * a), -LEG_X * math.sin(math.radians(TURN * math.sin(a)))
 
 
-def run(t):
-    """One foot: down flat, over the toes, then a swing forward; returns forward, lift and how far its nose points down."""
+def tipped(nose):
+    """Ankle (forward, lift) of a foot that stands on its toes (nose down, degrees) or on its heel (below zero), against the flat foot."""
+    a, high, arm = math.radians(abs(nose)), ANKLE * LEG, TOE if nose > 0 else HEEL
+    forward = arm - arm * math.cos(a) + high * math.sin(a)
+    return forward if nose > 0 else -forward, arm * math.sin(a) + high * math.cos(a) - high
+
+
+def planted(g):
+    """A foot on the ground at share g of its contact: forward, lift, nose down in degrees. Its point of contact goes back as fast as the ground."""
+    nose = -TOES_UP * max(0.0, 1 - g / SLAP) ** 1.5
+    drop, ahead = hips(g * DOWN)
+    flat = LAND - TRAVEL * g
+
+    def far(tilt):
+        y, z = tipped(tilt)
+        return math.hypot(flat + y - ahead, (HIP - ANKLE) * LEG - drop - z)
+
+    if g > 0.3:
+        low, high = 0.0, 60.0
+        while far(0.0) > STRETCH and high - low > 1e-6:
+            mid = (low + high) / 2
+            low, high = (mid, high) if far(mid) > STRETCH else (low, mid)
+        nose = high if low else 0.0
+    y, z = tipped(nose)
+    return flat + y, z, nose
+
+
+def tread(t):
+    """One foot over the whole cycle; it is down from t = 0 to DOWN, then swings low over the ground."""
     t %= 1.0
     if t < DOWN:
-        gone = t * SPEED * SECONDS
-        tilt = TILT * max(0.0, (gone - FLAT) / ROLL) ** 1.5
-        y, lift = on_toes(AHEAD - gone + TOE, tilt)
-        return y, lift, tilt
-    s = (t - DOWN) / (1 - DOWN)
-    y0, z0 = on_toes(AHEAD - FLAT - ROLL + TOE, TILT)
-    # Cubic from the speed of the ground to the speed of the ground, so that the foot neither jerks nor brushes over it.
-    back = -SPEED * SECONDS * (1 - DOWN)
-    y = (2 * s**3 - 3 * s**2 + 1) * y0 + (s**3 - 2 * s**2 + s) * back * 0.4 + (3 * s**2 - 2 * s**3) * AHEAD + (s**3 - s**2) * back * 0.55
-    lift = z0 * (1 - s) ** 2 * (1 + 2 * s) + LIFT * math.sin(math.pi * s ** 0.85) ** 1.2
-    return y, lift, TILT * (1 - smooth(0.05, 0.60, s)) - 10 * smooth(0.45, 0.75, s) * (1 - smooth(0.80, 1.0, s))
+        return planted(t / DOWN)
+    s, d = (t - DOWN) / (1 - DOWN), 1e-3
+    y0, y1 = planted(1.0)[0], planted(0.0)[0]
+    # The curve leaves and meets the ground with a part of the speed that the foot has there.
+    pace = (1 - DOWN) / DOWN / d
+    v0, v1 = (y0 - planted(1.0 - d)[0]) * pace * 0.5, (planted(d)[0] - y1) * pace * 0.5
+    y = (2 * s**3 - 3 * s**2 + 1) * y0 + (s**3 - 2 * s**2 + s) * v0 + (3 * s**2 - 2 * s**3) * y1 + (s**3 - s**2) * v1
+    nose = planted(1.0)[2] * (1 - smooth(-0.10, 0.64, s)) / (1 - smooth(-0.10, 0.64, 0)) - TOES_UP * smooth(0.55, 1.0, s)
+    return y, tipped(nose)[1] + CLEAR * math.sin(math.pi * s) ** 0.7, nose
 
 
-def legs(pose, feet, drop, side_shift=0.0):
-    """feet: {side: (forward, lift, nose down in degrees)}"""
+def legs(pose, feet, drop, side_shift=0.0, hips=None):
+    """feet: {side: (forward, lift, nose down in degrees)}; hips: how far each hip is forward while the body turns"""
     from rig_lib import leg
 
     for side, (forward, lift, tilt) in feet.items():
-        thigh, shin, foot = leg(forward, lift, (HIP - KNEE) * LEG, (KNEE - ANKLE) * LEG, drop)
-        pose[f"thigh_{side}"] = ((side_shift, 0, -drop), (thigh, 0, 0))
+        ahead = (hips or {}).get(side, 0.0)
+        thigh, shin, foot = leg(forward - ahead, lift, (HIP - KNEE) * LEG, (KNEE - ANKLE) * LEG, drop)
+        pose[f"thigh_{side}"] = ((side_shift, ahead, -drop), (thigh, 0, 0))
         pose[f"shin_{side}"] = ((0, 0, 0), (shin, 0, 0))
         pose[f"foot_{side}"] = ((0, 0, 0), (foot - tilt, 0, 0))
     return pose
@@ -267,14 +299,14 @@ def idle(t):
 
 
 def move(t):
-    # Lowest when a foot is under the body, highest between two steps.
-    drop = DROP + 0.022 * math.cos(2 * math.tau * (t - 0.5 * DOWN))
+    t += 4 / 16  # begins with the right foot flat under the body and the left one passing it: near to standing
     a = math.tau * (t - 0.5 * DOWN)
-    sway, swing = math.cos(a), math.sin(a)  # the right foot is under the body at a = 0
-    pose = {"torso": ((0.020 * sway, 0, -drop), (-5 - 1.2 * math.cos(2 * a), 1.8 * sway, 5 * swing)),
-            "arm_r": ((0, 0, 0), (12 * swing, 0, 0)), "arm_l": ((0, 0, 0), (-12 * swing, 0, 0)),
-            "forearm_r": ((0, 0, 0), (9 + 4 * swing, 0, 0)), "forearm_l": ((0, 0, 0), (9 - 4 * swing, 0, 0))}
-    return legs(pose, {"r": run(t), "l": run(t + 0.5)}, drop, 0.020 * sway)
+    sway, swing = math.cos(a), math.sin(a)  # 1: over the right foot; 1: right leg behind
+    drop, reach = hips(t)
+    pose = {"torso": ((0.028 * sway, 0, -drop), (-2.0, 1.5 * sway, -TURN * swing)),
+            "arm_r": ((0, 0, 0), (5 * swing, 0, 0)), "arm_l": ((0, 0, 0), (-5 * swing, 0, 0)),
+            "forearm_r": ((0, 0, 0), (3 + 2 * swing, 0, 0)), "forearm_l": ((0, 0, 0), (3 - 2 * swing, 0, 0))}
+    return legs(pose, {"r": tread(t), "l": tread(t + 0.5)}, drop, 0.028 * sway, {"r": reach, "l": -reach})
 
 
 def fire(t):
