@@ -79,7 +79,6 @@ Order of work:
 | Asset | Verdict | Values outside | What is wrong |
 |---|---|---|---|
 | `nod_icbm` | **New texture** | 6 | bare tube: bands 1.5-1.6 (2.1-5.3 wanted), range 25 L |
-| `nod_devils_tongue` | Small fixes | 3 | hull L 6 black, tracks L 48 khaki: both far outside the family; 99 texels/m |
 | `nod_hunter_seeker` | Small fixes | 6 | 357 texels/m, 41 % metal pixels; flat |
 | `nod_subterranean_apc` | Small fixes | 3 | shell L 38-50, too light for the family but plates are right |
 | `nod_weed_eater` | Small fixes | 4 | hull L 49, family 23-30 |

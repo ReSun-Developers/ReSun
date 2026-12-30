@@ -20,6 +20,6 @@ script = ExtResource("1_script")
 id = "NOD_DEVILS_TONGUE"
 model_path = "res://games/ts/assets/models/vehicles/nod/nod_devils_tongue.glb"
 is_remappable = true
-primary_fire_offset = Vector3(-0.8, 0.385, -0.59)
+primary_fire_offset = Vector3(-0.842, 0.392, -0.985)
 placeholder_size = Vector3(1.5, 1.0, 2.0)
 animations = Array[ExtResource("2_clip")]([SubResource("idle"), SubResource("move"), SubResource("fire")])
