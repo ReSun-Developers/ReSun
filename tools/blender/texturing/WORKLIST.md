@@ -68,8 +68,6 @@ Order of work:
 | Asset | Verdict | Values outside | What is wrong |
 |---|---|---|---|
 | `nod_deployed_icbm` | **New texture** | 6 | as icbm |
-| `nod_deployed_tick_tank` | **New texture** | 6 | as tick_tank; adds an earth mound no other asset has |
-| `nod_deployed_artillery` | Small fixes | 5 | as artillery |
 | `nod_emp_cannon` | Small fixes | 1 | olive-green skirt (h 97), hardly any red (C95 15) |
 | `nod_gate_a` | Small fixes | 2 | pale grey wings L 47 and khaki stripes: a different material from nod_wall |
 | `nod_gate_b` | Small fixes | 1 | as gate_a |
@@ -97,8 +95,6 @@ Order of work:
 | Asset | Verdict | Values outside | What is wrong |
 |---|---|---|---|
 | `nod_icbm` | **New texture** | 6 | bare tube: bands 1.5-1.6 (2.1-5.3 wanted), range 25 L |
-| `nod_tick_tank` | **New texture** | 6 | flattest hull with the icbm: range 23 L (41-69 wanted), bands half of target |
-| `nod_artillery` | Small fixes | 4 | flat, but white barrel and red give it shape; needs plate tones |
 | `nod_attack_buggy` | Small fixes | 6 | hull too dark and flat (range 26 L); brown tyre treads are good |
 | `nod_attack_cycle` | Small fixes | 5 | teal fairing is a one-off; 247 texels/m |
 | `nod_devils_tongue` | Small fixes | 3 | hull L 6 black, tracks L 48 khaki: both far outside the family; 99 texels/m |
