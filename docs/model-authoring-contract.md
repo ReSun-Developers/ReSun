@@ -130,8 +130,12 @@ the model like any other: same mesh or an object of its own, same material, no c
 
 - **Name:** the object or the bone of the belt is called `belt__` and the length of one repeat of its texture in whole
   millimetres: `belt__150` repeats every 0.15 m. All belts of a model have the same repeat. What Blender adds to the
-  second one (`belt__150.001`) does not matter. One object or bone may hold both sides: left is x < 0, right is x > 0.
-- **Only the belt** may be in it: the band with its links and lugs. Wheels, pods and mudguards belong to other parts.
+  second one (`belt__150.001`) does not matter. An object without a mark that is parented to a marked bone is a belt too.
+  One object or bone may hold both sides: left is x < 0, right is x > 0.
+- **Only the belt** may be in it: a band round the wheels, open at the sides. Wheels, pods, mudguards and plates that
+  close its sides belong to other parts.
+- **One connected band per belt.** Its edges may have a thickness. Links or lugs that are boxes of their own do not work,
+  because the engine takes each one for a small belt and its sides run the wrong way.
 - **UVs:** unfold the belt with one texel density, best as one straight strip. It may lie in any direction. Nothing else
   has to be set, because the engine finds out in which direction the belt runs.
 - **Texture:** after one repeat it must look the same again, in colour, normals and all other channels. So paint no mud,
@@ -139,10 +143,11 @@ the model like any other: same mesh or an object of its own, same material, no c
   the belt should be a whole number of repeats.
 - **Ends of the strip:** the texture slides by up to one repeat. Where the strip is cut, let its pattern go on for one
   repeat beyond the end, on both ends, and put the cut where nobody sees it, under the vehicle.
-- **Length of the repeat:** at least 0.02 m per point of `EntityData.speed`, for example 0.14 m at speed 7. That is
-  twice the way in one frame at 60 frames a second. With a shorter one the belt seems to stand or to run backward,
+- **Length of the repeat:** at least 0.04 m per point of `EntityData.speed`, for example 0.28 m at speed 7. In one frame
+  at 60 frames a second a new unit drives 0.01 m per point, a veteran of the highest rank 0.016 m, and a little more
+  downhill or on the outside of a curve. From half a repeat per frame on, the belt seems to flicker or to run backward,
   like the wheels of a coach in a film. If the links are shorter than that, make some of them look different, such as
-  every third one, and count the whole group as one repeat.
+  every fourth one, and count the whole group as one repeat.
 - Only the picture moves, not the shape. Keep lugs that stand out of the band low, or paint them.
 
 ## Buildup and sell clips

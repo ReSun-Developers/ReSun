@@ -8,7 +8,7 @@
 //   w    -1 on a left belt, 1 on a right one
 //
 // MultiMesh instance colour, written by UnitMeshRenderer. White without one. The engine multiplies
-// it with the vertex colour, which these models must not have. 32-bit floats, so four values:
+// it with the vertex colour, which MovingParts.gd takes out. 32-bit floats, so four values:
 //   x    way of the left belts, as a share of one repeat (0..1)
 //   y    the same for the right belts
 //   zw   not used

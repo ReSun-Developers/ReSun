@@ -37,6 +37,9 @@ static func of(mesh: Mesh) -> MovingParts:
 ## one for a node without a skin. Empty when none of it is a belt.
 static func find_belts(node: MeshInstance3D) -> PackedFloat32Array:
     var own := _belt_length(node.name)
+    var attachment := node.get_parent() as BoneAttachment3D
+    if attachment != null:
+        own = maxf(own, _belt_length(attachment.bone_name))
     var repeats := PackedFloat32Array([own])
     var skeleton := node.get_node_or_null(node.skeleton) as Skeleton3D
     if node.skin != null and skeleton != null:
@@ -60,7 +63,8 @@ static func _belt_length(part_name: String) -> float:
     return digits.to_int() / 1000.0
 
 
-## Adds the channel to a surface, in place, and returns its new format flags. The vertices
+## Adds the channel to a surface, in place, and returns its new format flags. Vertex colours
+## go, because the engine multiplies them with the instance colour. The vertices
 ## must be in model space and the bone indices those of the skin. `belts` is what
 ## find_belts() said about the node. Every surface of a model needs the channel, or the
 ## ones with a belt could not merge with the others.
@@ -73,6 +77,7 @@ func bind_surface(arrays: Array, flags: int, belts: PackedFloat32Array) -> int:
         else:
             _bind_belts(arrays, _repeats_of(arrays, belts), channel)
     arrays[Mesh.ARRAY_CUSTOM0] = channel
+    arrays[Mesh.ARRAY_COLOR] = null
     return flags & ~_CHANNEL_MASK | _CHANNEL_FORMAT
 
 

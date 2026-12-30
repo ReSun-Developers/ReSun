@@ -483,6 +483,53 @@ func test_marks_in_the_names():
     _teardown()
 
 
+## An object that hangs from a bone needs no mark of its own when the bone has one. The
+## importer puts it below a BoneAttachment3D.
+func test_belt_that_hangs_from_a_marked_bone():
+    _setup()
+    for bone_name: String in ["pod", BELT_NAME + ".001"]:
+        var root := Node3D.new()
+        var skeleton := Skeleton3D.new()
+        skeleton.name = "Rig"
+        root.add_child(skeleton)
+        skeleton.owner = root
+        skeleton.add_bone(bone_name)
+        var attachment := BoneAttachment3D.new()
+        attachment.name = "Attachment"
+        skeleton.add_child(attachment)
+        attachment.owner = root
+        attachment.bone_name = bone_name
+        _mesh_node("TrackRight", _belt_mesh(1.0), attachment, root)
+        _use(_pack(root))
+        var parts := MovingParts.of(ModelBaker.bake_model(SCENE_PATH, false)["mesh"])
+        TestHelper.assert_eq(parts != null, bone_name != "pod", "belt on bone %s" % bone_name)
+        if parts != null:
+            TestHelper.assert_true(is_equal_approx(parts.belt_repeat, REPEAT), "with its repeat")
+    _teardown()
+
+
+## The engine multiplies the vertex colour with the instance colour, so a painted belt would
+## run slower than the ground.
+func test_vertex_colours_do_not_slow_a_belt():
+    _setup()
+    var root := Node3D.new()
+    var arrays := _belt_mesh(1.0).surface_get_arrays(0)
+    var colors := PackedColorArray()
+    colors.resize(arrays[Mesh.ARRAY_VERTEX].size())
+    colors.fill(Color(0.5, 0.5, 0.5))
+    arrays[Mesh.ARRAY_COLOR] = colors
+    var mesh := ArrayMesh.new()
+    mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+    _mesh_node(BELT_NAME, mesh, root, root)
+    _use(_pack(root))
+    var baked: ArrayMesh = ModelBaker.bake_model(SCENE_PATH, false)["mesh"]
+    TestHelper.assert_true(MovingParts.of(baked) != null, "belt found")
+    TestHelper.assert_eq(
+        baked.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR, 0, "no vertex colour left"
+    )
+    _teardown()
+
+
 ## Named, but nothing to move: the unit drives all the same.
 func test_belt_without_a_uv_map_stands():
     _setup()
