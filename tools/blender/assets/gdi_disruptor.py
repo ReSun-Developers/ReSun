@@ -1,184 +1,207 @@
-"""GDI Disruptor (sonic tank), 2.8 m long and 1.5 m wide. Front is +Y.
+"""GDI Disruptor (sonic tank): 2.8 m long and 1.5 m wide. Front is +Y.
 
-Shapes after Westwood's press renders: deep, heavy nose as wide as the space between the tracks, undercut below the lamps,
-with two blocks of six lamps far apart and a grille between them; above the hood a low row of windows under a lip, and a
-roof that falls to one side and to the back; four track pods with skirts widest at the top; on a striped round platform the
-emitter that shoots into a glowing dish of two lobes. Sizes after the voxel model (SONIC). The platform (variant "turret") sits 0.5 m behind
-the middle, as TurretOffset=-64 says."""
+Shapes after Westwood's press renders: a tall, blunt nose between the tracks, undercut below two far-apart blocks with six lamps each, a sunk
+grille between them, a row of windows under a lip, a roof that is high on the right and falls to the left and to the back; four boat-shaped
+track pods with broad skirts; on a striped platform two heavy posts, thick tubes that run forward to the emitter, and the dish of two lobes
+into which it shoots. Sizes after the voxel model (SONIC); the owner's colour lies where it is gold there: on the covers over the tracks.
+The platform (variant "turret") sits 0.5 m behind the middle, as TurretOffset=-64 says."""
 import math
 
-from gdi_hover_mlrs import BROWN, OLIVE, coat, field, owner, sign
-from gdi_titan import boxed, darken, metals, mud, plate, print_on, warning
+from kit import prune, solid
+from materials_gdi import bare_steel, black_openings, caked_mud, hull_light, hull_wear, nicks, rain_runs
 
 NAME = "gdi_disruptor"
 FOLDER, ART = "vehicles/gdi", "vehicles/gdi_disruptor_art.tres"
-SIZE = {"": 1024, "turret": 1024}
-GRADE = (4, 0.85, 1.06)  # see paint_lib.grade
+SIZE = {"": 1024, "turret": 512}
+AO_IN_COLOUR = 0.0  # shadow only in the occlusion map
+BEVEL = 0.007
+SHARP = 24
 VARIANTS = ("", "turret")
-PARTS = ["hull", "limb", "team", "steel", "dark", "gun", "track", "lamp", "tail", "glass", "mouth", "dish", "cap", "stripe", "deck"]
+PARTS = ["track", "skirt", "lid", "core", "flank", "cab", "glass", "block", "panel", "grille", "roller", "steel", "layer", "deck", "exhaust", "bumper",
+         "tail", "antenna", "rim", "plate", "post", "tube", "hose", "axle", "arm", "emitter", "clamp", "cap", "dish", "shell", "lip"]
 
-RING = (0, -0.50, 0.700)
-MUZZLE = 0.46
-SOCKETS = [("main", "turret", RING, MUZZLE, True, (0, 0, 0.2))]
-POD_X, POD_Y = 0.600, 0.665
+RING = (0, -0.50, 0.735)
+# The wave leaves the middle of the dish.
+MUZZLE, DISH_Z = 0.06, 0.530
+SOCKETS = [("main", "turret", RING, MUZZLE, True, (0, 0, DISH_Z))]
+POD_X, POD_Y = 0.600, 0.620
 PODS = {"fr": (1, 1), "fl": (-1, 1), "rr": (1, -1), "rl": (-1, -1)}
-
-
 W = 0.468  # half width of the nose, between the tracks
-
-
-def half_skirt(z):
-    """Half length of a skirt at a height: widest at the top."""
-    return 0.335 + 0.220 * (z - 0.045) / 0.310
+LID = 0.470  # top of the covers over the tracks
+# Track seen from the side: half length at the ground and at the widest place.
+FOOT, WIDEST = 0.355, 0.560
+SKIRT = ((0.052, 0.365), (0.395, 0.552))  # height and half length of its lower and upper edge
 
 
 def pod(b, name):
     side, along = PODS[name]
     x = POD_X
     b.bone = f"pod_{name}"
-    with b.at(loc=(0, POD_Y * along, 0), mirror=side < 0), b.at(scale=(1, along, 1)):
-        tread = [(-0.355, 0.0), (0.355, 0.0), (0.405, 0.018), (0.595, 0.270), (0.602, 0.335), (0.575, 0.375), (-0.575, 0.375), (-0.602, 0.335), (-0.595, 0.270), (-0.405, 0.018)]
-        plate(b, tread, x - 0.120, x + 0.095, 0.012, "track")
-        # Massive skirt in the owner's colour: a trapeze that leans inwards to the ground.
+    with b.at(mirror=side < 0), solid(b):
+        put = lambda u, line: [(u, along * (POD_Y + y), z) for y, z in line]  # noqa: E731
+        half = [(FOOT, 0.0), (FOOT + 0.035, 0.022), (WIDEST - 0.010, 0.290), (WIDEST, 0.345), (WIDEST - 0.040, 0.400)]
+        tread = half + [(-y, z) for y, z in half[::-1]]
+        b.loft([put(u, tread) for u in (x - 0.120, x + 0.095)], "track", floor=True)
+        # Broad skirt, widest at the top, that leans in towards the ground.
         rows = []
-        for out, d in ((0.060, 0.0), (0.135, 0.0), (0.155, 0.018)):
-            edge = [(-half_skirt(0.045), 0.045), (half_skirt(0.045), 0.045), (half_skirt(0.355), 0.355), (half_skirt(0.355), 0.385), (-half_skirt(0.355), 0.385), (-half_skirt(0.355), 0.355)]
-            k = [(1, 1), (-1, 1), (-1, -0.6), (-1, -1), (1, -1), (1, -0.6)]
-            rows.append([(x + out - 0.045 * (1 - z / 0.385), y + d * a, z + d * c) for (y, z), (a, c) in zip(edge, k)])
-        b.loft(rows, "team", floor=False)
-        # Fender: flat lid with a flap that hangs down in front.
-        lid = [(-0.610, 0.332), (-0.570, 0.378), (0.575, 0.378), (0.642, 0.285), (0.682, 0.318), (0.608, 0.450), (-0.565, 0.450), (-0.628, 0.382)]
-        plate(b, lid, x - 0.125, x + 0.168, 0.018, "hull")
-        b.box((x + 0.01, 0.060, 0.460), (0.170, 0.420, 0.028), "limb", taper=0.012)
+        for out, d in ((0.080, 0.0), (0.126, 0.0), (0.143, 0.016)):
+            (z0, y0), (z1, y1) = SKIRT
+            edge = [(-y0 + d, z0 + d), (y0 - d, z0 + d), (y1 - d, z1), (-y1 + d, z1)]
+            rows.append([(x + out - 0.040 * (1 - z / z1), along * (POD_Y + y), z) for y, z in edge])
+        b.loft(rows, "skirt", floor=False)
+        # Cover: level on top, with a broad slope in front and a small one behind; it hangs over the skirt.
+        lid = [(-0.606, 0.380), (0.640, 0.342), (0.652, 0.362), (0.578, LID), (-0.562, LID), (-0.606, 0.430)]
+        inner = [(-0.590, 0.396), (0.622, 0.360), (0.634, 0.372), (0.568, LID - 0.018), (-0.552, LID - 0.018), (-0.590, 0.424)]
+        b.loft([put(x - 0.128, lid), put(x + 0.147, lid), put(x + 0.166, inner)], "lid")
     if along < 0:
         with b.at(mirror=side < 0):
-            with b.at(loc=(x + 0.02, -POD_Y - 0.635, 0.384), rot=(-31, 0, 0)):
-                b.box((0, 0, 0), (0.130, 0.040, 0.050), "tail", floor=True)
-    # Mirroring along Y turned the faces of the rear pods inside out.
-    if along < 0:
-        import bmesh
+            b.box((x + 0.020, -POD_Y - 0.611, 0.408), (0.125, 0.030, 0.046), "tail", floor=True)
 
-        layer = b.bm.faces.layers.int["bone"]
-        me = b.bones.index(b.bone)
-        tail = b.ids["tail"]
-        bmesh.ops.reverse_faces(b.bm, faces=[f for f in b.bm.faces if f[layer] == me and f[b.part] != tail])
+
+def relabel(b, first, rule):
+    """Gives faces made since number `first` another part: rule(middle, normal) returns its name or None."""
+    b.bm.faces.ensure_lookup_table()
+    b.bm.normal_update()
+    for f in b.bm.faces[first:]:
+        name = rule(f.calc_center_median(), f.normal)
+        if name:
+            f[b.part] = b.ids[name]
 
 
 def body(b):
-    from asset_lib import rect
-
-    def ring(y, low, mid, top, w0, w1, w2):
-        """Six-cornered cross-section."""
-        return [(w0, y, low), (-w0, y, low), (-w1, y, mid), (-w2, y, top), (w2, y, top), (w1, y, mid)]
+    from asset_lib import rect, rect_y
 
     b.bone = "hull"
-    b.loft([ring(-1.340, 0.260, 0.400, 0.500, 0.300, 0.400, 0.360), ring(-1.280, 0.185, 0.400, 0.560, 0.360, 0.450, 0.410), ring(0.960, 0.125, 0.400, 0.560, 0.400, 0.460, 0.430)], "hull")
     for y in (POD_Y, -POD_Y):
-        b.box((0, y, 0.255), (1.02, 0.420, 0.170), "dark", floor=True)
+        b.box((0, y, 0.250), (1.02, 0.400, 0.180), "core", floor=True)
+    b.loft([[(x, y, z) for x, z in ((-0.36, 0.150), (0.36, 0.150), (0.455, 0.260), (0.455, 0.480), (-0.455, 0.480), (-0.455, 0.260))] for y in (-1.300, 1.000)][::-1], "core")
 
-    # Cab and hood in one: upright flanks, a roof that is high on the right, falls to the left and to the back.
-    def cross(y, right, left, roof, top, half=0.405, low=0.420):
-        return [(W, y, low), (-W, y, low), (-W, y, right), (-half, y, left), (-0.080, y, top), (half, y, roof), (W, y, right)]
+    # Nose: upright flanks, a roof that is high on the right and falls to the left and to the back; its end leans.
+    def cross(low_y, top_y, low, right, roof, left):
+        mid = (low_y + top_y) / 2
+        return [(W, low_y, low), (W, mid, right), (0.415, top_y, roof), (-0.070, top_y, roof), (-W, mid, left), (-W, low_y, low)]
 
-    b.loft([cross(-0.040, 0.570, 0.590, 0.645, 0.650), cross(1.085, 0.632, 0.655, 0.705, 0.710), cross(1.165, 0.600, 0.612, 0.622, 0.624, 0.425), cross(1.350, 0.538, 0.548, 0.551, 0.551, 0.435, 0.524)],
-           ["hull", "glass", "hull"])
-    # Lip over the windows with a cheek at its side, and the small window at the left.
-    b.prism([(-0.105, 0.990, 0.695), (0.430, 0.990, 0.690), (0.430, 1.135, 0.690), (-0.105, 1.135, 0.695)], [(-0.090, 1.000, 0.729), (0.412, 1.000, 0.726), (0.412, 1.130, 0.720), (-0.090, 1.130, 0.722)], "hull", floor=True)
-    b.prism([(0.405, 1.070, 0.600), (0.432, 1.070, 0.600), (0.432, 1.155, 0.610), (0.405, 1.155, 0.610)], [(0.405, 1.070, 0.695), (0.428, 1.070, 0.695), (0.428, 1.130, 0.695), (0.405, 1.130, 0.695)], "hull")
-    with b.at(loc=(-0.265, 1.160, 0.636), rot=(38, 0, 0)):
-        b.box((0, 0, 0), (0.270, 0.060, 0.072), "glass", floor=True, taper=0.008)
-    # Two heavy blocks for the lamps, cut back below; between them a sunk panel with the grille on top, and the roller below.
-    block = [(0.930, 0.112), (1.115, 0.112), (1.400, 0.372), (1.388, 0.532), (1.300, 0.576), (0.930, 0.576)]
-    for s in (-1, 1):
-        with b.at(mirror=s < 0):
-            plate(b, block, 0.185, 0.462, 0.032, "hull")
-            b.box((0.330, 1.262, 0.225), (0.045, 0.080, 0.050), "steel", floor=True, taper=0.010)
-    for part, outline in (("hull", [(0.930, 0.130), (1.060, 0.130), (1.318, 0.375), (1.315, 0.400), (0.930, 0.400)]), ("mouth", [(1.000, 0.400), (1.290, 0.400), (1.280, 0.545), (1.000, 0.545)])):
-        b.loft([[(x, y, z) for y, z in outline] for x in (-0.190, 0.190)], part, floor=False, cap=False)
-    b.tube([(-0.310, 1.020, 0.108), (0.310, 1.020, 0.108)], 0.046, 8, "gun", cap=True)
-    # Roof: hatch, ventilators behind the lip, two antennas.
-    b.lathe((0.170, 0.420, 0.664), [(0.115, 0.0, "limb"), (0.115, 0.030, "limb"), (0.095, 0.044, "limb"), (0, 0.044, "limb")], 12)
-    b.lathe((-0.270, 0.560, 0.628), [(0.080, 0.0, "limb"), (0.080, 0.034, "limb"), (0.064, 0.044, "limb"), (0, 0.044, "limb")], 10)
-    for x, h in ((0.070, 0.034), (0.150, 0.026), (0.225, 0.034)):
-        b.box((x, 0.930, 0.700 + h / 2), (0.055, 0.075, h), "dark", taper=0.006)
-    for x, y, top in ((0.330, 0.780, 1.300), (0.370, 0.700, 1.020)):
-        b.tube([(x, y, 0.675), (x, y, 0.735), (x, y - 0.030, top)], [0.016, 0.008, 0.005], 4, "gun", cap=True)
-    # Stepped layers that carry the platform.
+    first = len(b.bm.faces)
+    with solid(b):
+        b.loft([cross(-0.260, -0.020, 0.420, 0.625, 0.675, 0.605), cross(1.020, 1.020, 0.420, 0.745, 0.800, 0.672), cross(1.150, 1.150, 0.420, 0.666, 0.692, 0.638),
+                cross(1.350, 1.350, 0.540, 0.592, 0.616, 0.592)], ["cab", "glass", "cab"], floor=True)
+    relabel(b, first, lambda c, n: "flank" if abs(n.x) > 0.75 or n.y < -0.5 or n.z < -0.3 else "cab" if c.y > 1.02 and c.x < -0.08 else None)
+    # Lip over the windows with a cheek at its open end, and the small window on the left.
+    with solid(b):
+        b.loft([[(-0.100, y, z), (0.440, y, z), (0.440, y, z + 0.034), (-0.100, y, z + 0.034)] for y, z in ((0.940, 0.784), (1.045, 0.778))], "lip")
+        b.prism([(-0.100, 1.000, 0.690), (-0.068, 1.000, 0.690), (-0.068, 1.120, 0.690), (-0.100, 1.120, 0.690)],
+                [(-0.100, 1.000, 0.780), (-0.068, 1.000, 0.780), (-0.068, 1.042, 0.780), (-0.100, 1.042, 0.780)], "lip")
+        b.loft([[(x, y, z) for x, y, z in ((-0.405, 1.090, z0), (-0.150, 1.090, z0 + 0.018), (-0.150, 1.185, z1 + 0.014), (-0.405, 1.185, z1))] for z0, z1 in ((0.630, 0.600), (0.706, 0.660))], "panel")
+    # Two heavy blocks for the lamps, cut back below; between them a sunk panel with the grille above it, and the roller below.
+    front = [(0.900, 0.110), (1.125, 0.110), (1.386, 0.352), (1.397, 0.375), (1.397, 0.570), (1.340, 0.624), (0.900, 0.624)]
+    small = [(0.900, 0.126), (1.118, 0.126), (1.368, 0.358), (1.378, 0.380), (1.378, 0.562), (1.331, 0.606), (0.900, 0.606)]
+    with solid(b):
+        for s in (-1, 1):
+            b.loft([[(s * x, y, z) for y, z in o] for x, o in ((0.186, front), (W - 0.018, front), (W + 0.002, small))], "block")
+            b.box((0.330 * s, 1.262, 0.215), (0.050, 0.090, 0.055), "steel", floor=True, taper=0.012)
+        middle = [(0.950, 0.124), (1.105, 0.124), (1.240, 0.262), (1.240, 0.372), (1.334, 0.376), (1.334, 0.400), (1.320, 0.404), (1.320, 0.588), (1.345, 0.592), (1.345, 0.614), (0.950, 0.614)]
+    first = len(b.bm.faces)
+    b.loft([[(x, y, z) for y, z in middle] for x in (-0.190, 0.190)], "panel", floor=False, cap=False)
+    relabel(b, first, lambda c, n: "grille" if c.y > 1.2 and (0.41 < c.z < 0.59 and c.y < 1.33 or 0.262 < c.z < 0.374) else None)
+    b.tube([(-0.300, 1.065, 0.104), (0.300, 1.065, 0.104)], 0.052, 10, "roller", cap=True)
+    # Roof: a flat hatch and two antennas.
+    b.lathe((0.180, 0.420, 0.700), [(0.118, 0.0, "cab"), (0.118, 0.052, "cab"), (0.100, 0.064, "cab"), (0, 0.064, "cab")], 14)
+    for x, y, top in ((0.330, 0.800, 1.340), (0.330, 0.690, 1.120)):
+        b.tube([(x, y, 0.740), (x, y, 0.830), (x, y - 0.030, top)], [0.024, 0.015, 0.008], 5, "antenna", cap=True)
+
+    # Stepped layers below the platform.
     y = RING[1]
-    b.loft([rect(0, y, 0.560, 0.390, 0.400, 0.12), rect(0, y, 0.618, 0.390, 0.400, 0.12)], "dark")
-    b.loft([rect(0, y, 0.612, 0.440, 0.350, 0.12), rect(0, y, 0.655, 0.440, 0.350, 0.12), rect(0, y, 0.668, 0.420, 0.330, 0.12)], "hull")
-    b.lathe((0, y, 0), [(0.300, 0.660, "dark"), (0.300, 0.710, "dark"), (0, 0.710, "dark")], 14)
-    # Engine box at the back with a row of exhaust blocks, bumper.
-    b.loft([rect(0, -1.070, 0.545, 0.370, 0.215, 0.03), rect(0, -1.070, 0.650, 0.355, 0.200, 0.03), rect(0, -1.070, 0.672, 0.330, 0.175, 0.03)], "limb", floor=False)
-    for k in range(4):
-        b.box((0.165 * (k - 1.5), -1.330, 0.430), (0.095, 0.075, 0.150), "limb", floor=True, taper=0.012)
-    b.box((0, -1.350, 0.300), (0.740, 0.060, 0.060), "steel", floor=True, taper=0.010)
+    b.loft([rect(0, y, 0.470, 0.440, 0.410, 0.13), rect(0, y, 0.595, 0.440, 0.410, 0.13)], "core", floor=False)
+    b.loft([rect(0, y, 0.560, 0.466, 0.372, 0.12), rect(0, y, 0.632, 0.466, 0.372, 0.12), rect(0, y, 0.655, 0.442, 0.348, 0.12)], "layer")
+    b.lathe((0, y, 0), [(0.360, 0.640, "core"), (0.360, 0.745, "core")], 16)
+    # Engine deck behind, a row of exhaust blocks, bumper; a pipe on either side.
+    b.loft([rect(0, -1.045, 0.450, 0.440, 0.262, 0.03), rect(0, -1.045, 0.575, 0.430, 0.252, 0.03), rect(0, -1.045, 0.624, 0.385, 0.207, 0.03)], "deck", floor=False)
+    with solid(b):
+        for k in range(4):
+            x = 0.178 * (k - 1.5)
+            b.loft([[(x + u, y, z) for y, z in ((-1.270, 0.360), (-1.392, 0.360), (-1.392, 0.420), (-1.330, 0.530), (-1.270, 0.545))] for u in (-0.058, 0.058)], "exhaust")
+        b.loft([rect_y(0, y, 0.315, 0.430, h, 0.014) for y, h in ((-1.400, 0.036), (-1.386, 0.046), (-1.290, 0.046))], "bumper")
     for s in (-1, 1):
-        with b.at(mirror=s < 0):
-            b.tube([(0.490, -0.010, 0.500), (0.490, -1.100, 0.500)], 0.028, 6, "steel", cap=True)
-            b.box((0.485, -0.260, 0.560), (0.120, 0.300, 0.075), "limb", floor=True, taper=0.010)
+        b.tube([(0.468 * s, -0.120, 0.535), (0.468 * s, -0.980, 0.535), (0.440 * s, -1.060, 0.535)], 0.036, 8, "steel", cap=True)
     for name in PODS:
         pod(b, name)
 
 
-def lobe(b, z, side):
-    """One half of the dish: a shallow trough along an arc, with round ends."""
-    rings = []
-    for u, h in ((-1.0, 0.050), (-0.955, 0.090), (-0.86, 0.116), (-0.55, 0.126), (-0.2, 0.128), (0.2, 0.128), (0.55, 0.126), (0.86, 0.116), (0.955, 0.090), (1.0, 0.050)):
-        x, y = 0.580 * u, 0.170 * u * u
-        a = math.atan(2 * 0.170 * u / 0.580)
-        ring = []
-        e = min(1.0, (1 - abs(u)) / 0.30)  # thin at the ends
-        back, deep = -0.062 * (0.15 + 0.85 * e), 0.024 - 0.038 * e
-        for d, k in ((back, -0.62), (0.024, -1.0), (deep, -0.55), (deep, 0.55), (0.024, 1.0), (back, 0.62)):
-            ring.append((x - d * math.sin(a), y + d * math.cos(a), z + k * h))
-        rings.append(ring)
-    b.loft(rings, "dish")
+def dish(b):
+    """Two lobes on one arc, bulging in front and closed behind."""
+    wide, bow, half = 0.560, 0.150, 0.126
+    with solid(b):
+        for middle in (0.121, -0.121):
+            rings = []
+            for u, h in ((-1.0, 0.030), (-0.965, 0.078), (-0.88, 0.108), (-0.60, half), (-0.2, half + 0.004), (0.2, half + 0.004), (0.60, half), (0.88, 0.108), (0.965, 0.078), (1.0, 0.030)):
+                x, y, a = wide * u, bow * u * u, math.atan(2 * bow * u / wide)
+                e = min(1.0, (1 - abs(u)) / 0.25)  # thin at the ends
+                back, deep = -0.030 - 0.045 * e, 0.026 + 0.022 * e
+                rings.append([(x - d * math.sin(a), y + d * math.cos(a), middle + k * h) for d, k in ((back, -0.55), (0.012, -1.0), (0.026, -0.90), (deep, 0.0), (0.026, 0.90), (0.012, 1.0), (back, 0.55))])
+            b.loft(rings, "shell")
+    b.bm.faces.ensure_lookup_table()
+    b.bm.normal_update()
 
 
 def turret(b):
     """Origin on the ring."""
     from asset_lib import rect_y
 
-    b.lathe((0, 0, 0), [(0.330, -0.020, "dark"), (0.455, 0.004, "stripe"), (0.470, 0.022, "stripe"), (0.470, 0.056, "stripe"), (0.450, 0.074, "stripe"), (0.400, 0.074, "deck"), (0, 0.074, "deck")], 20)
-    # Housing with the coils behind the dish.
-    b.loft([rect_y(0, -0.330, 0.165, 0.180, 0.092, 0.03), rect_y(0, -0.290, 0.175, 0.200, 0.105, 0.03), rect_y(0, 0.060, 0.175, 0.200, 0.105, 0.03), rect_y(0, 0.110, 0.150, 0.160, 0.075, 0.03)], "dark")
-    b.loft([rect_y(0, -0.250, 0.290, 0.090, 0.035, 0.01), rect_y(0, -0.080, 0.290, 0.090, 0.035, 0.01)], "steel")
-    for s in (-1, 1):
-        with b.at(mirror=s < 0):
-            # Side posts, pins and pushrods.
-            post = [(-0.210, 0.060), (0.030, 0.060), (0.040, 0.230), (-0.015, 0.325), (-0.130, 0.325), (-0.210, 0.200)]
-            plate(b, post, 0.290, 0.395, 0.016, "limb")
-            b.tube([(0.180, -0.060, 0.235), (0.300, -0.060, 0.235)], 0.040, 8, "steel")
-            b.tube([(0.180, -0.150, 0.150), (0.300, -0.150, 0.150)], 0.032, 7, "gun")
-            b.tube([(0.390, -0.085, 0.235), (0.420, -0.085, 0.235)], 0.045, 8, "steel", cap=True)
-            b.beam((0.335, -0.075, 0.330), (0.335, -0.105, 0.430), 0.060, 0.050, "steel")
-            # Striped arms and hoses to the emitter.
-            b.beam((0.200, 0.060, 0.110), (0.185, 0.330, 0.105), 0.040, 0.050, "stripe")
-            b.beam((0.185, 0.315, 0.085), (0.175, 0.300, 0.300), 0.040, 0.050, "stripe")
-            b.beam((0.190, 0.300, 0.275), (0.065, 0.300, 0.275), 0.030, 0.030, "steel")
-            b.tube([(0.110, 0.080, 0.150), (0.120, 0.210, 0.125), (0.050, 0.300, 0.215)], 0.026, 6, "gun")
+    b.lathe((0, 0, 0), [(0.400, -0.022, "rim"), (0.462, 0.002, "rim"), (0.482, 0.022, "rim"), (0.482, 0.050, "rim"), (0.455, 0.070, "rim"), (0.420, 0.070, "plate"), (0, 0.070, "plate")], 24)
+    with solid(b):
+        for s in (-1, 1):
+            # Heavy post with a slanted back, a collar in front of it, the thick tube and the hose to the emitter.
+            post = [(-0.330, 0.060), (-0.030, 0.060), (-0.030, 0.250), (-0.075, 0.300), (-0.190, 0.300), (-0.330, 0.170)]
+            cut = [(-0.314, 0.060), (-0.046, 0.060), (-0.046, 0.243), (-0.082, 0.284), (-0.183, 0.284), (-0.314, 0.163)]
+            b.loft([[(s * x, y, z) for y, z in o] for x, o in ((0.206, cut), (0.222, post), (0.362, post), (0.378, cut))], "post")
+            b.tube([(0.292 * s, -0.050, 0.190), (0.292 * s, 0.000, 0.190)], 0.078, 10, "axle", cap=True)
+            b.tube([(0.292 * s, -0.020, 0.205), (0.262 * s, 0.075, 0.205), (0.070 * s, 0.205, 0.215)], 0.046, 8, "tube")
+            b.tube([(0.292 * s, -0.020, 0.128), (0.250 * s, 0.090, 0.112), (0.150 * s, 0.185, 0.115), (0.050 * s, 0.235, 0.165)], 0.034, 7, "hose")
+            # Pin and lever that carry the dish.
+            b.tube([(0.378 * s, -0.130, 0.235), (0.408 * s, -0.130, 0.235)], 0.045, 8, "axle", cap=True)
+            b.tube([(0.080 * s, -0.115, 0.330), (0.300 * s, -0.115, 0.330)], 0.026, 7, "axle")
+            b.loft([rect_y(0.300 * s, y, z, 0.034, 0.050, 0.012) for y, z in ((-0.160, 0.330), (-0.075, 0.345))], "post")
+            # Striped arms: two legs that meet at the rim of the platform.
+            for y in (0.150, 0.325):
+                b.beam((0.200 * s, 0.245, 0.055), (0.200 * s, y, 0.250), 0.034, 0.046, "arm")
+            b.tube([(0.215 * s, 0.322, 0.247), (0.060 * s, 0.322, 0.247)], 0.017, 6, "axle", cap=True)
+        b.loft([rect_y(0, -0.330, 0.180, 0.110, 0.095, 0.02), rect_y(0, -0.290, 0.190, 0.130, 0.130, 0.02), rect_y(0, -0.060, 0.215, 0.110, 0.155, 0.02), rect_y(0, -0.045, 0.215, 0.095, 0.140, 0.02)], "post")
+        b.beam((0, -0.215, 0.330), (0, -0.180, 0.580), 0.170, 0.080, "post")
     # Emitter: lies on its arms and points back and up into the dish.
-    with b.at(loc=(0, 0.300, 0.275), rot=(-25, 0, 0)):
+    with b.at(loc=(0, 0.285, 0.232), rot=(-27, 0, 0)):
         with b.at(rot=(90, 0, 0)):
-            b.lathe((0, 0, 0), [(0, -0.175, "cap"), (0.052, -0.165, "cap"), (0.060, -0.140, "steel"), (0.086, -0.130, "steel"), (0.086, -0.075, "steel"), (0.070, -0.065, "gun"),
-                                (0.070, 0.070, "gun"), (0.080, 0.080, "steel"), (0.080, 0.130, "steel"), (0.052, 0.145, "gun"), (0.045, 0.190, "cap"), (0.030, 0.215, "cap"), (0, 0.222, "cap")], 12)
-        for a in (0, 120, 240):
-            c, k = math.cos(math.radians(a + 90)), math.sin(math.radians(a + 90))
-            b.beam((0.082 * c, 0.075, 0.082 * k), (0.082 * c, -0.080, 0.082 * k), 0.024, 0.024, "steel")
-    with b.at(loc=(0, -0.110, 0.520), rot=(9, 0, 0)):
-        lobe(b, 0.112, 1)
-        lobe(b, -0.112, -1)
-        # Ribs on the back of the dish.
-        for x in (-0.300, 0, 0.300):
-            y = 0.170 * (x / 0.58) ** 2 - 0.062
-            b.box((x, y - 0.012, 0), (0.050, 0.050, 0.380), "steel", floor=True, taper=0.008)
-        b.beam((-0.330, -0.055, 0), (0.330, -0.055, 0), 0.055, 0.060, "dark")
+            b.lathe((0, 0, 0), [(0, -0.176, "cap"), (0.054, -0.166, "cap"), (0.062, -0.140, "emitter"), (0.088, -0.128, "emitter"), (0.088, -0.066, "emitter"), (0.074, -0.056, "emitter"),
+                                (0.074, 0.084, "emitter"), (0.058, 0.100, "emitter"), (0.052, 0.172, "cap"), (0.050, 0.205, "cap"), (0.030, 0.226, "cap"), (0, 0.230, "cap")], 14)
+        for a in (30, 150, 270):
+            c, k = math.cos(math.radians(a)), math.sin(math.radians(a))
+            b.beam((0.088 * c, 0.105, 0.088 * k), (0.088 * c, -0.090, 0.088 * k), 0.030, 0.030, "clamp")
+    with b.at(loc=(0, -0.085, DISH_Z), rot=(8, 0, 0)):
+        first = len(b.bm.faces)
+        dish(b)
+        relabel(b, first, lambda c, n: "dish" if n.y > 0.35 else None)
 
 
 def shape(b, variant):
+    import bmesh
+
     (turret if variant else body)(b)
+    if variant:
+        for v in b.bm.verts:
+            v.co.z += RING[2]
+        prune(b, turns=24, ups=(8, 30, 60))
+        for v in b.bm.verts:
+            v.co.z -= RING[2]
+    else:
+        prune(b, turns=24, ups=(4, 14, 30, 60))
+    # Warped faces are cut before the exporter sees them.
     b.bm.normal_update()
+    quads = [f for f in b.bm.faces if len(f.verts) == 4 and sum(abs((f.verts[i].co - f.verts[0].co).dot(f.normal)) for i in (2, 3)) > 0.0005]
+    bmesh.ops.triangulate(b.bm, faces=quads, quad_method="BEAUTY")
+    b.bm.normal_update()
+    # Every hard edge is a border in the texture too; else one row of texels there belongs to both faces and draws a line.
+    for e in b.bm.edges:
+        if len(e.link_faces) == 2 and e.calc_face_angle(0) > math.radians(SHARP):
+            e.seam = True
 
 
 # The hull turns around the platform's ring, so the platform, which plays no clips, keeps its place on it.
@@ -194,159 +217,419 @@ def idle(t):
 
 def move(t):
     a = math.tau * t
-    pose = {"hull": ((0, 0, 0.003 * math.sin(a)), (0.35 * math.sin(a + 0.6), 0.3 * math.sin(a), 0))}
+    pose = {"hull": ((0, 0, 0.003 * math.sin(a)), (0.35 * math.sin(a + 0.6), 0.15 * math.sin(a), 0))}
     for i, (n, (_, along)) in enumerate(PODS.items()):
         # The pods follow the ground one after the other; no pod sinks into it.
-        rock = 1.2 * math.sin(a + (0 if along > 0 else -1.8) + 1.2 * (i % 2))
+        rock = 1.0 * math.sin(a + (0 if along > 0 else -1.8) + 1.2 * (i % 2))
         pose[f"pod_{n}"] = ((0, 0, 0.36 * math.sin(math.radians(abs(rock)))), (rock, 0, 0))
     return pose
 
 
 def fire(t):
     shake = (1 - t) * min(1, t * 6)
-    return {"hull": ((0, 0, 0), (0.45 * shake * math.sin(math.tau * 9 * t) + 0.5 * shake, 0.3 * shake * math.cos(math.tau * 8 * t), 0))}
+    return {"hull": ((0, 0, 0), (0.45 * shake * math.sin(math.tau * 9 * t) + 0.5 * shake, 0.15 * shake * math.cos(math.tau * 8 * t), 0))}
 
 
 CLIPS = {"idle": (2.0, idle), "move": (0.7, move), "fire": (0.8, fire)}
 
+# --- Paint. Materials, seams and wear from materials.py and materials_gdi.py; here only the layout.
 
-def paint(t, variant):
-    from paint_lib import line, metal, mix, noise, rgb, stamp, step, text_mask
+WARM, AMBER, RED = ((0.97, 0.93, 0.84), (0.62, 0.55, 0.41)), ((0.96, 0.62, 0.14), (0.55, 0.28, 0.04)), ((0.52, 0.07, 0.05), (0.30, 0.035, 0.02))
+
+
+def field_(t, sel, w):
+    """Colour and share of the owner after a pale field of weight w, old and dusty."""
+    from paint_lib import mix, noise
+
+    import materials as m
+    import numpy as np
+
+    old = m.shade(np.broadcast_to(m.P["gdi_pale"], (int(sel.sum()), 3)), 7.0 + 14 * (noise(t.p[sel], 9, 4, 58) - 0.5))
+    w = 0.94 * w * (1 - 0.6 * (noise(t.p[sel], 26, 4, 59) > 0.66))
+    return mix(t.col[sel], old, w), t.team[sel] * (1 - w)
+
+
+def letters(t, sel, text, u, v, high, k=0.92, worn=0.12, plate=True):
+    """Stencil around (0, 0), `high` metres high, worn like the paint below it, on a pale worn field: dark signs vanish on a dark owner."""
+    from paint_lib import mix, noise, stamp, step, text_mask
+
+    import materials as m
+    import numpy as np
+
+    mask = text_mask(text)
+    wide = high * mask.shape[1] / mask.shape[0]
+    d = np.minimum(wide / 2 + 0.16 * high - np.abs(u), high / 2 + 0.14 * high - np.abs(v)) + 0.030 * (noise(t.p[sel], 16, 4, 57) - 0.5)
+    if plate:
+        t.col[sel], t.team[sel] = field_(t, sel, step(0.0, 0.005, d))
+    ink = stamp(mask, 0.5 + u / wide, 0.5 + v / high) * step(worn, worn + 0.10, noise(t.p[sel], 24, 3, 55)) * k
+    t.col[sel] = mix(t.col[sel], m.P["gap"], ink)
+    t.team[sel] *= 1 - ink
+    t.rough[sel] = mix(t.rough[sel], np.float32(0.6), ink)
+
+
+def emblem(t, sel, u, v, size):
+    """The official emblem: dark disc, light fields."""
+    from paint_lib import gdi_disc, gdi_emblem, mix, noise, stamp, step
+
+    import materials as m
+    import numpy as np
+
+    t.col[sel], t.team[sel] = field_(t, sel, step(0.5 * size + 0.018, 0.5 * size + 0.012, np.hypot(u, v)))
+    kept = step(0.12, 0.22, noise(t.p[sel], 24, 3, 56))
+    disc = 0.92 * kept * stamp(gdi_disc(), 0.5 + u / size, 0.5 + v / size)
+    t.col[sel] = mix(t.col[sel], m.P["gap"], disc)
+    t.team[sel] *= 1 - disc
+    t.col[sel] = mix(t.col[sel], m.shade(m.P["gdi_pale"][None], 8)[0], 0.95 * kept * stamp(gdi_emblem(), 0.5 + u / size, 0.5 + v / size))
+
+
+def lens(t, sel, u, v, half, colour, glow):
+    """Lit window: bright in the middle, darker towards its rim."""
+    from paint_lib import mix, step
 
     import numpy as np
+
+    w = step(-0.003, 0.003, np.minimum(half[0] - np.abs(u), half[1] - np.abs(v)))
+    lit = 1 - 0.55 * step(0.3, 1.1, np.hypot(u / half[0], v / half[1]))
+    t.col[sel] = mix(t.col[sel], np.array(colour, np.float32) * lit[:, None], w)
+    t.glow[sel] += np.array(glow, np.float32) * (w * lit)[:, None]
+    t.rough[sel] = mix(t.rough[sel], np.float32(0.2), w)
+    t.metal[sel] *= 1 - w
+
+
+def hazard(t, sel, along, inside, period, lift=8.0):
+    """Warning stripes whose light half is a clear yellow."""
+    import materials as m
+
+    m.stripes(t, sel, along, inside, period, 0.25)
+    light = sel.copy()
+    light[sel] = (inside > 0.5) & (t.col[sel].max(1) > 0.42)
+    m.darken(t, light, -lift)
+    m.retint(t, light, 6, 1.06)
+
+
+def dress(t, layout, painted, metal, tones, wear, soil=None, high=0.55, light=0.45, calm_part=None):
+    """Everything after the layout, the same for every vehicle: two tones of old paint, wear, earth, dirt, borders. painted, metal: names of parts, or
+    functions that return masks; tones: (parts, "top" | "side" | "all", L darker, share of the colour strength that stays);
+    light: strength of the fields of old paint, whose size suits larger vehicles; calm_part: a small part without flakes."""
+    import materials as m
+    import numpy as np
+    from paint_lib import noise, step
+
+    on, baked = np.ones(len(t.p), bool), t.ao
+    # Small plates: less grain of rolled sheets, half of the clouds; the detail comes from the wear.
+    kinds, patches, seams = m.KIND, m.PATCH, m.SEAM
+    m.KIND = {**kinds, **{k: (0.5 * kinds[k][0], 0.45 * kinds[k][1], *kinds[k][2:]) for k in ("gdi", "team", "steel")}}
+    m.PATCH = {k: (0.5 * a, 0.5 * b) for k, (a, b) in patches.items()}
+    m.SEAM = {**seams, "flap": (0.013, 9.0, 0.002), "vehicle": (0.022, 10.0, 0.003)}  # fine joints, no drawn lines
+    t.ao = 0.55 + 0.45 * baked
+    layout(t)
+    quiet = t.glow.max(1) < 0.01
+    painted = (painted(t) if callable(painted) else t[painted]) & quiet
+    metal = (metal(t) if callable(metal) else t[metal]) & quiet
+    ours = painted & (t.team < 0.5)
+    flaking = painted & ~t[calm_part] if calm_part else painted
+    m.retint(t, ours, 3.5, 0.99)
+    top = t.n[:, 2] > 0.45
+    for part, where, by, strong in tones:
+        s = t[part] & {"top": top, "side": ~top, "all": on}[where] & painted
+        # Only the paint gets lighter: signs, vents and seams on it stay dark.
+        m.darken(t, s, by * step(0.16, 0.34, t.col[s].max(1)) if by < 0 else by)
+        m.retint(t, s, 0, strong)
+    hull_light(t, painted, light)
+    m.flakes(t, ours & flaking, k=0.40, size=0.60)
+    m.flakes(t, painted & (t.team > 0.5), k=0.30, size=0.60)
+    m.weathered(t, painted & (t.team > 0.5))
+    # Chamfers stay calm: streaks side by side on them look like corrugated iron.
+    calm, before = painted & (np.abs(t.n[:, 2]) > 0.3) & (np.abs(t.n[:, 2]) < 0.93), t.col.copy()
+    wear(t)
+    t.col[calm] = before[calm] + 0.35 * (t.col[calm] - before[calm])
+    nicks(t, flaking, 60, 0.5)
+    nicks(t, metal, 64, 0.5)
+    if soil:
+        soil(t)
+    # The hull stays an olive mustard like the Titan's, below the owner's parts; signs and vents on it keep their tone.
+    m.darken(t, ours, 8 * step(0.16, 0.34, t.col[ours].max(1)))
+    m.retint(t, ours, 0, 0.84)
+    m.grime(t, painted, 0.5)
+    m.contact(t, on, 0.3)
+    m.finish(t, quiet, 0.4)
+    # No white glints along bevels.
+    t.rough[painted] = np.maximum(t.rough[painted], 0.55)
+    t.rough[metal] = np.maximum(t.rough[metal], 0.46)
+    m.darken(t, quiet, -5 * (noise(t.p[quiet], 1.1, 3, 97) - 0.5))  # half of its clouds taken back
+    # Bare steel shows its own light tone: as full metal it would only mirror the dark sky and ground.
+    t.metal[painted | metal] *= 0.30
+    black_openings(t, quiet & (t.rough > 0.40))  # not the glass
+    m.KIND, m.PATCH, m.SEAM = kinds, patches, seams
+    t.ao = 1 - high + high * baked
+
+
+# Last change of tone, measured in the game: parts, faces, L darker, share of the colour strength that stays.
+TONES = {"": (("lid", "top", -8, 1.04), ("lid", "side", -2, 1.06), ("cab", "all", -9, 1.12), ("lip", "all", -2, 1.10), ("deck", "all", -2, 1.12), ("flank", "all", -16, 1.12), ("block panel", "all", -7, 1.10), ("exhaust", "all", 0, 1.05),
+              ("skirt", "all", -7, 1.10)),
+         "turret": (("post", "all", 1, 1.05),)}
+
+
+def paint_body(t):
+    import materials as m
+    import numpy as np
+    from paint_lib import line, mix, noise, rgb, step
+
+    p, n = t.p, t.n
+    x, y, z = p.T
+    ax, ay = np.abs(x), np.abs(y)
+    local, steep = ay - POD_Y, np.abs(n[:, 0]) > 0.7
+
+    # Covers of the tracks in the owner's colour: a flap in front, a vent behind.
+    s = t["lid"]
+    m.coat(t, s, "team")
+    f = s & (n[:, 2] > 0.9) & (y > 0)
+    m.seam(t, f, y[f] - 0.350, "flap")
+    m.hatch(t, f, ax[f], y[f], (0.520, 0.690, 0.560, 0.860), 5, 0.03, seams="flap")
+    f = s & (n[:, 2] > 0.9) & (y < 0)
+    m.seam(t, f, y[f] + 0.360, "flap")
+    m.vent(t, f, ax[f], y[f], (0.525, 0.690, -1.020, -0.780), 0.030, 0.026)
+
+    # Skirts, duller and darker: the slot low down that turns up along both ends, two seams, and an access flap.
+    s = t["skirt"]
+    m.coat(t, s, "gdi_main", 2)
+    f = s & steep
+    u, v = local[f], z[f]
+    end = np.interp(v, (0.052, 0.395), (0.365, 0.552)) - 0.075 - np.abs(u)
+    slot = np.maximum(step(0.011, 0.007, np.abs(v - 0.118)) * (end > -0.009), step(0.011, 0.007, np.abs(end)) * (v > 0.115) * (v < 0.330))
+    m.darken(t, f, 40 * slot)
+    t.h[f] -= 0.008 * slot
+    m.seam(t, f, np.where(v > 0.130, u - 0.150, 9), "flap")
+    m.hatch(t, f, u, v, (-0.200, 0.020, 0.190, 0.320), 4, 0.02, seams="flap")
+
+    # Nose: roof of three plates with the round hatch, hood with a bolted flap, worn flanks with emblem and number.
+    s = t["cab"]
+    m.coat(t, s, "gdi_light", 2)
+    f = s & (n[:, 2] > 0.7) & (y < 1.02)
+    m.plates(t, f, x[f], y[f], [(-0.070, 9, -9, 0.150, "gdi_main", 9), (-0.070, 9, 0.150, 0.640, "gdi_light", 2), (-0.070, 9, 0.640, 9, "gdi_light", 6), (-9, -0.070, -9, 0.480, "gdi_main", 4),
+                                (-9, -0.070, 0.480, 9, "gdi_light", 0)], "vehicle")
+    r = np.hypot(x[f] - 0.180, y[f] - 0.420)
+    m.darken(t, f, 12 * step(0.150, 0.118, r))
+    m.seam(t, f, np.where(r < 0.090, y[f] - 0.395, 9), "flap")
+    m.vent(t, f, x[f], y[f], (-0.330, -0.170, 0.600, 0.800), 0.028, 0.024)
+    m.vent(t, f, x[f], y[f], (0.060, 0.260, 0.740, 0.880), 0.026, 0.022)
+    f = s & (n[:, 2] > 0.7) & (y < 0.55) & (x < -0.075)
+    letters(t, f, "R8", x[f] + 0.250, y[f] - 0.240, 0.170, plate=False)
+    m.coat(t, t["lip"], "gdi_light", 2)
+    f = s & (y > 1.155) & (n[:, 2] > 0.5)
+    m.darken(t, f, 7)  # the hood stays below the covers in the owner's colour
+    m.seam(t, f, x[f] + 0.120, "vehicle")
+    m.hatch(t, f, x[f], y[f], (0.030, 0.300, 1.185, 1.300), 4, 0.02, seams="flap")
+    du, dv = np.abs(np.abs(x[f] - 0.165) - 0.115), np.abs(np.abs(y[f] - 1.2425) - 0.042)
+    m.darken(t, f, 22 * step(0.011, 0.008, np.hypot(du, dv)))
+    s = t["flank"]
+    m.coat(t, s, "gdi_main", 7)
+    f = s & steep & (y > -0.03)
+    u, v = y[f], z[f]
+    m.plates(t, f, u, v, [(-9, 0.335, -9, 9, "gdi_main", 4), (0.335, 0.605, -9, 9, "gdi_main", 9), (0.605, 9, -9, 9, "gdi_main", 6)], "flap")
+    m.hole(t, f, u, v, (0.200, 0.290, 0.525, 0.575), frame=0, deep=0.010)
+    m.vent(t, f, u, v, (0.020, 0.130, 0.500, 0.580), 0.020, 0.016)
+    side = np.sign(x[f])
+    emblem(t, f, (u - 0.745) * side, v - 0.590, 0.180)
+    letters(t, f, "R8", (u - 0.465) * side, v - 0.570, 0.120)
+    # Dark raked panes in a painted frame, below the lip; the small window is a slot in its hood.
+    s = t["glass"]
+    m.coat(t, s, "gdi_main", 2)
+    f = s & (x > -0.075) & (x < 0.415)
+    pane = step(0.030, 0.034, np.abs((x[f] - 0.170) / 0.096 - np.rint((x[f] - 0.170) / 0.096)) * -0.096 + 0.078) * (n[f, 1] > 0.3)
+    m.coat(t, f, "glass")
+    streak = noise(p[f] @ np.array([[1, 0, 0], [0.5, 0, 0], [0, 0, 0]], np.float32), 24, 3, 51)
+    t.col[f] = mix(rgb(14, 20, 25), rgb(70, 84, 92), step(0.56, 0.78, streak))
+    m.darken(t, f, 45 * (1 - pane))
+    t.rough[f] = 0.30  # smoother panes would mirror the grey sky
+    s = t["panel"]
+    m.coat(t, s, "gdi_main", 7)
+    f = s & (y > 1.09) & (x < -0.12) & (z > 0.59) & (n[:, 2] > 0.4)
+    m.hole(t, f, x[f], y[f], (-0.378, -0.178, 1.112, 1.152), "glass", 0, 0.01, deep=0.004)
+
+    # Lamp blocks: two rows of three in a sunk dark box, the outer lower one amber; a seam and the hook below.
+    s = t["block"]
+    m.coat(t, s, "gdi_light", 5)
+    f = s & (n[:, 1] > 0.8) & (z > 0.37)
+    u, v = ax[f] - 0.327, z[f] - 0.474
+    m.hole(t, f, u, v, (-0.108, 0.108, -0.068, 0.068), "gap", 0.012, 0.014, deep=0.012)
+    for i in range(3):
+        for k in (0, 1):
+            lens(t, f, u - 0.068 * (i - 1), v - 0.058 * (k - 0.5), (0.028, 0.023), *(AMBER if (i, k) == (2, 0) else WARM))
+    f = s & (n[:, 2] < -0.3)
+    m.coat(t, f, "gdi_main", 6)
+    m.seam(t, f, z[f] - 0.290, "flap")
+    f = s & (n[:, 2] > 0.6)
+    m.seam(t, f, y[f] - 1.200, "flap")
+    s = t["panel"] & (ax < 0.195) & (z < 0.46)
+    m.coat(t, s, "gdi_main", 10)
+    f = s & (n[:, 2] < -0.3) & (y > 1.10)
+    letters(t, f, "R8", -x[f], z[f] - 0.195, 0.075, plate=False)
+    m.coat(t, s & (n[:, 2] > 0.6) & (y > 1.20), "gap")
+    s = t["grille"]
+    m.coat(t, s, "gap")
+    mesh = np.maximum(line(x[s], 0.036, 0.009), line(z[s], 0.032, 0.008)) * (z[s] > 0.39)
+    m.darken(t, s, -15 * mesh)
+    t.h[s] += 0.008 * mesh
+    m.coat(t, t["core"], "machinery", -4)
+    m.coat(t, t["roller"], "machinery", 4)
+    m.coat(t, t["steel"], "steel", -14)
+    m.coat(t, t["antenna"], "gap", -4)
+
+    # Behind: layers below the platform, engine deck with its grille, exhaust blocks, bumper.
+    s = t["layer"]
+    m.coat(t, s, "gdi_brown", 2)
+    f = s & (n[:, 2] < 0.3) & (z > 0.575)
+    m.darken(t, f, 16 * step(0.20, 0.24, np.abs((np.where(np.abs(n[f, 0]) > 0.7, y[f], x[f]) / 0.155) % 1 - 0.5) - 0.05))
+    s = t["deck"]
+    m.coat(t, s, "gdi_main", 6)
+    f = s & (n[:, 2] > 0.8)
+    m.vent(t, f, ax[f], y[f], (0.050, 0.330, -1.180, -1.010), 0.034, 0.028)
+    m.seam(t, f, ax[f] - 0.0, "flap")
+    m.seam(t, f, y[f] + 0.955, "flap")
+    s = t["exhaust"]
+    m.coat(t, s, "gdi_light", 5)
+    f = s & (n[:, 1] < -0.3) & (z > 0.40)
+    v = np.abs((ax[f] / 0.178) % 1 - 0.5) * 0.178
+    m.darken(t, f, 42 * step(0.040, 0.036, v) * step(0.500, 0.494, z[f]) * step(0.424, 0.430, z[f]))
+    m.coat(t, t["bumper"], "steel", -10)
+    s = t["tail"]
+    m.coat(t, s, "machinery")
+    f = s & (n[:, 1] < -0.7)
+    lens(t, f, ax[f] - POD_X - 0.020, z[f] - 0.408, (0.050, 0.015), *RED)
+
+    # Tracks: wide links with one worn cleat each.
+    s = t["track"]
+    m.coat(t, s, "machinery", -3)
+    over = np.abs(local) - FOOT
+    way = np.where(over > 0, FOOT + np.hypot(over, z), np.abs(local))
+    belt = np.abs(n[s, 0]) < 0.6
+    cleat = step(0.10, 0.17, np.abs((way[s] / 0.078) % 1 - 0.5))
+    m.darken(t, s, np.where(belt, 9 - 24 * cleat, 12))
+    t.h[s] += 0.014 * cleat * belt
+    t.metal[s] = 0.5 * cleat * belt
+
+
+def paint_turret(t):
+    import materials as m
+    import numpy as np
+    from paint_lib import line, mix, noise, rgb, step
 
     p, n = t.p, t.n
     x, y, z = p.T
     ax = np.abs(x)
-    # Fenders, cab with the lamp blocks, and the hull below in tones of their own.
-    fender = t["hull"] & (ax > W + 0.003)
-    front = t["hull"] & ~fender & (y > -0.05) & ((z > 0.415) | (y > 0.93))
-    coat(t, fender, (168, 132, 62))
-    coat(t, front, (180, 144, 74))
-    coat(t, t["hull"] & ~fender & ~front, OLIVE)
-    coat(t, t["limb"], BROWN)
-    metals(t)
-    owner(t, t["team"])
-    s = t["mouth"]
-    t.col[s], t.rough[s], t.metal[s] = rgb(24, 24, 27), 0.75, 0.3
+    # Striped rim round a steel plate, striped arms.
+    s = t["rim"]
+    m.coat(t, s, "machinery")
+    r = np.hypot(x[s], y[s])
+    hazard(t, s, np.arctan2(y[s], x[s]) * 0.470 + 0.8 * (z[s] - 0.03), step(0.425, 0.432, r) * (z[s] > -0.012), math.tau * 0.470 / 26, 11.0)
+    s = t["plate"]
+    m.coat(t, s, "steel_dark", -6)
+    r = np.hypot(x[s], y[s])
+    m.seam(t, s, r - 0.345, "flap")
+    bolts = np.hypot(r - 0.384, ((np.degrees(np.arctan2(y[s], x[s])) + 15) % 30 - 15) / 57.3 * 0.384)
+    m.darken(t, s, 22 * step(0.013, 0.009, bolts))
+    s = t["arm"]
+    m.coat(t, s, "machinery")
+    hazard(t, s, y[s] + 0.9 * z[s], np.ones(s.sum(), np.float32), 0.105, 9.0)
+    # Posts in the dull paint of the hull; axles, collars and tubes steel, hoses with their folds.
+    s = t["post"]
+    m.coat(t, s, "gdi_olive", 4)
+    f = s & (np.abs(n[:, 0]) > 0.7) & (ax > 0.33)
+    m.seam(t, f, y[f] + 0.225, "flap")
+    f = s & (n[:, 1] < -0.6) & (ax < 0.11)
+    m.vent(t, f, x[f], z[f], (-0.075, 0.075, 0.125, 0.230), 0.022, 0.018)
+    m.coat(t, t["axle"], "steel", -6)
+    m.coat(t, t["tube"], "steel", -20)
+    s = t["hose"]
+    m.coat(t, s, "machinery", 2)
+    fold = step(0.12, 0.30, np.abs(((ax[s] + y[s]) / 0.032) % 1 - 0.5))
+    m.darken(t, s, 10 - 18 * fold)
+    t.h[s] += 0.008 * fold
+    # Emitter: light steel with rings, dark clamps, red ends.
+    s = t["emitter"]
+    m.coat(t, s, "steel", 4)
+    c, k = math.cos(math.radians(27)), math.sin(math.radians(27))
+    along = (y - 0.285) * c - (z - 0.232) * k
+    m.darken(t, s, 26 * line(along[s], 0.040, 0.012))
+    m.coat(t, t["clamp"], "machinery", 4)
+    s = t["cap"]
+    m.coat(t, s, "gdi_red")
+    t.col[s] = rgb(150, 34, 26)
+    m.darken(t, s, 14 * step(0.48, 0.64, noise(p[s], 24, 3, 71)))
+    # Dish: a glowing face, white in the middle, blue with mauve clouds outside, thin joints; pale metal behind.
+    s = t["shell"]
+    m.coat(t, s, "steel", -12)
+    f = s & (n[:, 1] < -0.6)
+    m.darken(t, f, 14 * np.maximum.reduce([line(x[f] - v, 9, 0.012) for v in (-0.30, 0.0, 0.30)]))
+    s = t["dish"]
+    m.coat(t, s, "steel", 6)
+    q = p[s]
+    up = (z[s] - DISH_Z) - 0.14 * (y[s] + 0.085)
+    lobe = np.abs(np.abs(up) - 0.115) / 0.125
+    cloud = noise(q, (26, 26, 9), 4, 81)
+    mid = np.exp(-((x[s] / 0.24) ** 2) - (up / 0.26) ** 2)
+    c = mix(rgb(98, 142, 188), rgb(158, 206, 232), step(0.28, 0.66, cloud))
+    c = mix(c, rgb(116, 118, 150), 0.55 * step(0.50, 0.72, noise(q, (16, 16, 7), 4, 82)) * (1 - 0.7 * mid))
+    c = mix(c, rgb(214, 232, 244), 0.70 * mid * step(0.30, 0.55, cloud))
+    edge = (1 - 0.55 * step(0.62, 1.0, lobe)) * (1 - 0.6 * step(0.47, 0.54, ax[s]))  # each lobe is round
+    t.col[s] = c * edge[:, None]
+    g = mix(rgb(32, 62, 98), rgb(58, 100, 136), step(0.28, 0.66, cloud)) + rgb(84, 98, 106) * (mid * (0.45 + 0.55 * step(0.30, 0.60, cloud)))[:, None]
+    t.glow[s] = g * edge[:, None] ** 2
+    m.darken(t, s, 22 * np.maximum.reduce([line(x[s] - v, 9, 0.008) for v in (-0.27, 0.27)]))
+    t.rough[s], t.metal[s] = 0.28, 0
+
+
+def soiled(t):
+    """Earth: thick on the tracks and the feet of the skirts, a little on nose and covers."""
+    import numpy as np
+    from paint_lib import noise, step
+
+    sel = t["track skirt lid block panel roller core flank bumper"]
+    run, skirt, cover, mid = t["track"][sel], t["skirt"][sel], t["lid"][sel], t["block panel roller core flank bumper"][sel]
+    p = t.p[sel]
+    x, y, z = p.T
+    share = np.where(run, 0.22, 0.0)
+    share = np.where(skirt, np.interp(z, (0.06, 0.13, 0.21, 0.30), (0.62, 0.40, 0.10, 0.0)), share)
+    share = np.where(cover, 0.22 * step(0.45, 0.36, z) * step(0.95, 1.20, np.abs(y)), share)
+    share = np.where(mid, np.interp(z, (0.10, 0.22, 0.36, 0.45), (0.60, 0.34, 0.06, 0.0)), share)
+    closed = run * step(0.05, 0.0, z + 0.05 * (noise(p, 16, 3, 81) - 0.5)) * 0.4
+    side = np.sign(x)
+    groups = [part & (side == k) & (np.sign(y) == a) for part in (run, skirt, cover) for k in (1, -1) for a in (1, -1)] + [mid]
+    caked_mud(t, sel, share, 80, groups, closed, 0.26)
+
+
+def worn_body(t):
+    import numpy as np
+    from paint_lib import step
+
+    x, y, z = t.p.T
+    for i, (part, low, k) in enumerate((("lid", 0.5 + 0 * z, 0.9), ("skirt", step(0.36, 0.10, z), 1.0), ("cab deck", 0.6 + 0 * z, 1.0), ("flank block panel exhaust layer", step(0.70, 0.40, z), 1.0))):
+        hull_wear(t, t[part], 200 + 30 * i, np.clip(low[t[part]], 0, 1), 0.6 * k)
+    nicks(t, t["lip"] & (y > 1.0), 66, 0.35)  # a few chips along its front edge, or it reads as a rag
+    steep = np.abs(t.n[:, 2]) < 0.30
+    top = np.where(x > 0, np.interp(y, (-0.02, 1.02), (0.625, 0.745)), 0.64)
+    for i, (part, under, k, long) in enumerate((("skirt", 0.385 - z, 0.55, 0.17), ("flank", top - z, 0.75, 0.20), ("deck layer exhaust", 0.60 - z, 0.5, 0.12))):
+        s = t[part] & steep
+        rain_runs(t, s, np.maximum(under[s], 0), k, 340 + 4 * i, long)
+    for i, (part, streak, dark) in enumerate((("steel", 0.7, 0.5), ("bumper", 0.5, 0.5))):
+        bare_steel(t, t[part], 360 + 15 * i, None, streak, dark)
+
+
+def worn_turret(t):
+    import numpy as np
+
+    x, y, z = t.p.T
+    s = t["post"]
+    hull_wear(t, s, 200, 0.6 + 0 * z[s], 0.7)
+    s = s & (np.abs(t.n[:, 2]) < 0.30)
+    rain_runs(t, s, np.maximum(0.30 - z[s], 0), 0.6, 340, 0.14)
+    for i, (part, down, streak, dark) in enumerate((("plate", y, 0.4, 0.7), ("axle tube emitter", None, 0.5, 0.5), ("shell", None, 0.5, 0.4))):
+        bare_steel(t, t[part], 360 + 15 * i, None if down is None else down[t[part]], streak, dark)
+
+
+def paint(t, variant):
     if variant:
-        s = t["cap"]
-        t.col[s], t.rough[s], t.glow[s] = rgb(176, 34, 28), 0.3, rgb(120, 18, 14)
-        # Striped rim and arms.
-        coat(t, t["stripe"])
-        s = t["stripe"]
-        rim = np.hypot(x[s], y[s]) > 0.385
-        ang = np.arctan2(y[s], x[s]) * 0.46
-        warning(t, s, np.where(rim, ang + 0.5 * z[s], y[s] + z[s]), np.ones(s.sum(), bool), np.where(rim, math.tau * 0.46 / 30, 0.070))
-        # Tread plate on the platform.
-        s = t["deck"]
-        metal(t, s, rgb(118, 116, 114), 0.8, 0.55, 0.6)
-        r = np.hypot(x[s], y[s])
-        bolts = (np.hypot(r - 0.375, ((np.degrees(np.arctan2(y[s], x[s])) + 15) % 30 - 15) / 57.3 * 0.375) < 0.012).astype(np.float32)
-        darken(t, s, np.maximum(bolts, line(r - 0.345, 9, 0.010)), 0.7, 0.004)
-        # Glowing face of the dish: pale blue with slow, streaky clouds; steel back.
-        s = t["dish"]
-        metal(t, s, rgb(150, 152, 158), 0.8, 0.4, 0.75)
-        q = p[s]
-        face = step(0.52, 0.66, n[s, 1])
-        cloud = step(0.36, 0.66, noise(q, (17, 17, 7), 4, 81))
-        mid = np.exp(-(x[s] / 0.30) ** 2)
-        c = mix(rgb(70, 88, 116), rgb(136, 188, 218), cloud)
-        c = mix(c, rgb(220, 240, 250), 0.50 * mid)
-        t.col[s] = mix(t.col[s], c, face)
-        t.rough[s], t.metal[s] = mix(t.rough[s], 0.25, face), t.metal[s] * (1 - face)
-        g = mix(rgb(8, 20, 44), rgb(30, 74, 118), cloud) + rgb(74, 98, 110) * mid[:, None]
-        t.glow[s] = g * face[:, None]
-        darken(t, s, np.maximum.reduce([line(x[s] - v, 9, 0.007) for v in (-0.30, 0.0, 0.30)]) * face, 0.45, 0.002)
-        # Rings on the emitter, folds of the hoses.
-        s = t["gun"] & (z > 0.09) & (y > 0.06)
-        darken(t, s, line(y[s] + z[s], 0.026, 0.010), 0.6, 0.004)
-        field(t, t["stripe limb"], RING[2], 1.2)
-        s = t["dark"] & (z > 0.08)
-        darken(t, s, line(y[s], 0.050, 0.018) * (y[s] < 0.06) * (np.abs(n[s, 1]) < 0.5) * (z[s] > 0.11) * (z[s] < 0.25), 0.7, 0.008)
-        return
-    # Windows: a long one below the lip, a small one in a frame at the left.
-    s = t["glass"]
-    u, v, w = x[s], y[s], z[s]
-    c, k = math.cos(math.radians(38)), math.sin(math.radians(38))
-    small = np.maximum(np.abs(u + 0.265) - 0.112, np.abs((w - 0.636) * c - (v - 1.160) * k) - 0.019)
-    small = np.where((n[s, 1] > 0.6) & ((v - 1.160) * c + (w - 0.636) * k > 0.020), small, 1)
-    long_ = np.where(n[s, 2] > 0.3, np.maximum(np.abs(u - 0.163) - 0.226, np.abs(v - 1.126) - 0.033), 1)
-    pane = np.minimum(small, long_) < 0
-    idx = np.flatnonzero(s)
-    rest, clear = np.zeros(len(p), bool), np.zeros(len(p), bool)
-    rest[idx[~pane]], clear[idx[pane]] = True, True
-    coat(t, rest, (180, 144, 74))
-    q = p[clear]
-    streak = noise(q @ np.array([[1, 0, 0], [0.5, 0, 0], [0, 0, 0]], np.float32), 26, 3, 51)
-    t.col[clear] = mix(rgb(34, 46, 56), rgb(146, 166, 178), step(0.38, 0.68, streak))
-    t.rough[clear], t.metal[clear], t.h[clear] = 0.15, 0.0, -0.006
-    t.col[idx[~pane & (np.minimum(small, long_) < 0.009)]] *= 0.35
-    # Lamps far out in their blocks: two rows of three, the outer lower one amber, in a sunk dark box.
-    s = t["hull"] & (n[:, 1] > 0.9) & (y > 1.375) & (ax > 0.19)
-    a, w = ax[s] - 0.325, z[s] - 0.455
-    bezel = step(0.098, 0.092, np.abs(a)) * step(0.058, 0.053, np.abs(w))
-    t.col[s] = mix(t.col[s], rgb(26, 25, 25), bezel)
-    cell = (np.abs((a + 0.087) % 0.058 - 0.029) < 0.024) & (np.abs(a) < 0.087) & (np.abs(np.abs(w) - 0.0245) < 0.0195)
-    amber = cell & (w < 0) & (a > 0.029)
-    t.col[s] = np.where(cell[:, None], np.where(amber[:, None], rgb(255, 170, 40), rgb(255, 250, 228)), t.col[s])
-    t.glow[s] = np.where(cell[:, None], np.where(amber[:, None], rgb(235, 128, 16), rgb(255, 242, 204)), 0)
-    t.h[s] -= 0.006 * bezel
-    # Undercut front: one seam below the lamps, number on the sunk panel.
-    s = t["hull"] & (n[:, 1] > 0.3) & (n[:, 2] < -0.3) & (y > 1.10)
-    darken(t, s, line(z[s] - 0.285, 9, 0.009) * (ax[s] > 0.19), 0.6, 0.003)
-    darken(t, s, step(0.150, 0.144, ax[s]) * step(0.014, 0.010, np.abs(z[s] - 0.205)), 0.9, 0.010)
-    print_on(t, s, stamp(text_mask("13"), 0.5 - x[s] / 0.150, (z[s] - 0.258) / 0.090) * (ax[s] < 0.18))
-    # Grille between them, under a painted lid.
-    coat(t, t["mouth"] & (n[:, 1] < 0.5), (180, 144, 74))
-    s = t["mouth"] & (n[:, 1] > 0.5)
-    mesh = np.maximum(line(x[s], 0.030, 0.010), line(z[s], 0.027, 0.010))
-    t.col[s] = mix(rgb(12, 12, 13) * np.ones((s.sum(), 1), np.float32), rgb(50, 46, 39), mesh)
-    t.h[s] += 0.006 * mesh
-    # Emblem and number on the flanks of the nose, a hatch and louvres behind them.
-    s = t["hull"] & (np.abs(n[:, 0]) > 0.7) & (ax < W + 0.003) & (z > 0.42) & (y > -0.05) & (y < 1.30)
-    side = np.sign(x[s])
-    darken(t, s, line(boxed(y[s] - 0.250, z[s] - 0.515, 0.130, 0.052, 0.015), 9, 0.008), 0.6)
-    darken(t, s, step(0.045, 0.040, np.abs(y[s] - 0.060)) * step(0.040, 0.036, np.abs(z[s] - 0.510)) * line(z[s], 0.022, 0.011), 0.85, 0.006)
-    sign(t, s, (y[s] - 0.900) * side, z[s] - 0.533, 0.165)
-    print_on(t, s, stamp(text_mask("13"), 0.5 + (y[s] - 0.640) * side / 0.150, (z[s] - 0.474) / 0.108))
-    # Roof of the cab, engine box, exhausts.
-    s = t["hull"] & (n[:, 2] > 0.9) & (z > 0.64) & (y < 0.98) & (y > -0.05) & (ax < W) & (x > -0.08)
-    print_on(t, s, stamp(text_mask("13"), 0.5 + (x[s] - 0.170) / 0.210, (y[s] - 0.170) / 0.190 + 0.5))
-    darken(t, s, line(y[s] - 0.620, 9, 0.009), 0.6)
-    s = t["limb"] & (n[:, 2] > 0.8) & (y < -0.85) & (z > 0.66)
-    darken(t, s, line(y[s], 0.044, 0.020) * step(0.265, 0.257, ax[s]) * step(0.025, 0.030, ax[s]), 0.88, 0.010)
-    s = t["limb"] & (n[:, 1] < -0.8) & (z < 0.52)
-    darken(t, s, line(z[s], 0.030, 0.013), 0.8, 0.006)
-    s = t["limb"] & (n[:, 2] > 0.8) & (ax > 0.5) & (z < 0.50)
-    darken(t, s, line(y[s], 0.050, 0.020) * step(0.062, 0.056, np.abs(ax[s] - POD_X - 0.01)), 0.8, 0.006)
-    # Tracks: wide links, as in the render.
-    s = t["track"]
-    metal(t, s, rgb(70, 65, 59), 1.2, 0.7, 0.35)
-    local = np.where(y[s] > 0, y[s] - POD_Y, -(y[s] + POD_Y))
-    around = np.where(np.abs(n[s, 2]) > 0.85, local, z[s] * 1.25)
-    belt = np.abs(n[s, 0]) < 0.5
-    darken(t, s, line(around, 0.072, 0.020) * belt, 0.75, 0.012)
-    darken(t, s, ~belt * np.ones(s.sum(), np.float32), 0.45, 0)
-    # Skirts: slot, bolts, number in front and badge behind.
-    s = t["team"] & (np.abs(n[:, 0]) > 0.8)
-    local, v = np.where(y[s] > 0, y[s] - POD_Y, -(y[s] + POD_Y)), z[s]
-    # As in the render: a dark slot low down that turns up along both slanting ends.
-    end = half_skirt(v) - 0.085 - np.abs(local)
-    slot = np.maximum(step(0.010, 0.007, np.abs(v - 0.082)) * (end > -0.007), step(0.010, 0.007, np.abs(end)) * (v > 0.082))
-    darken(t, s, slot, 0.80, 0.008)
-    bolt = np.hypot(np.abs(local) - 0.375, v - 0.335) < 0.012
-    darken(t, s, bolt.astype(np.float32), 0.55, -0.003)
-    along = np.where(y[s] > 0, y[s] - POD_Y, y[s] + POD_Y) * np.sign(x[s])
-    m = stamp(text_mask("13"), 0.5 + along / 0.215, (v - 0.142) / 0.170) * (y[s] > 0)
-    print_on(t, s, m)
-    t.team[s] *= 1 - 0.9 * m
-    s = s & (y < 0)
-    sign(t, s, (y[s] + POD_Y) * np.sign(x[s]), z[s] - 0.232, 0.268)
-    # Stripes on the points of the front fenders.
-    s = t["hull"] & (ax > W + 0.003) & (y > 1.20) & (n[:, 1] > 0.3)
-    warning(t, s, x[s] + 0.6 * z[s], z[s] > 0.325, 0.085)
-    field(t, t["hull limb"] | rest, 0, 1.0, 0.56)
-    field(t, t["team"], 0, 0.75, 0.40)
-    mud(t, t["track dark"], 0.24, 0.6)
-    mud(t, t["team"], 0.20, 0.45)
+        dress(t, paint_turret, "post", "rim plate axle tube emitter shell cap arm clamp hose", TONES[variant], worn_turret)
+    else:
+        dress(t, paint_body, "lip lid skirt cab flank block panel layer deck exhaust", "steel bumper track grille core tail roller", TONES[variant], worn_body, soiled, calm_part="lip")
