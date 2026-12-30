@@ -1,96 +1,157 @@
 """Nod Laser Turret, 1x1 cell. The gun looks along +Y.
 
-After Westwood's large render of two turrets firing: thin triangular plate, truncated cone, grey ring, black dome with a wavy
-belt in the owner's colour. Everything above the ring turns: the dome belongs to the turret. The gun sits on two pairs of fan-like joint discs with a toothed arc between them: barrel under a long,
-angular shell with a red lamp, two side cylinders, rods that carry the emitter ring, a heavy drooping tail and two loose cables.
+After Westwood's large render of two turrets firing: triangular plate, truncated cone, a black block that leans back, with a wavy belt
+in the owner's colour. The gun sits on two drums with fan-like faces, a toothed arc between them: barrel under a long, angular shell
+with a red lamp, two side cylinders, rods that carry the emitter ring, a heavy drooping tail and two loose cables. The sprite shows only the foot,
+as a leaning red and black block, and the gun as a voxel model; from there come the pale drums and the share of red.
+The player ruled: everything above the grey ring turns, so the block belongs to the turret; the plate fills the cell.
 The origin of the turret lies over the middle of the ring, but on the axis of the barrel, so that the muzzle of the game is the
-emitter ring. The buildup clip can only show parts of the body, so the body holds a dome of its own: CORE of the full size, out of
-sight inside the turning one. The clip draws it at full size."""
+emitter ring. The buildup clip can only show parts of the body, so the body holds a block of its own: CORE of the full size, out of
+sight inside the turning one. The clip lets it rise inside the ring and then draws it at full size."""
 import math
 
-from buildup_poses import Bone, disc as spread, late, rise
+from buildup_poses import Bone, disc as spread, late, mix, ramp, rise
+from kit import prune, solid
 
 NAME = "nod_laser_turret"
 FOLDER, ART = "structures/nod", "structures/nod/nod_laser_turret_art.tres"
-SIZE = {"": 1024, "damaged": 1024, "turret": 1024}
+SIZE = {"": 512, "damaged": 512, "turret": 512}
 VARIANTS = ("", "damaged", "turret")
-PARTS = ["black", "team", "stone", "steel", "gun", "dark", "glow", "hose", "torn", "fins", "barrel"]
+AO_IN_COLOUR, DOUBLE = 0.0, True  # shadow only in the occlusion map; painted at double size
+PARTS = ["black", "team", "stone", "steel", "gun", "spout", "dark", "glow", "hose", "torn", "fins", "ball", "barrel", "rib", "rim", "hot"]
 AXIS = 1.24  # height of the barrel
 RING = (0.0, 0.0, AXIS)
 SOCKETS = [("main", "turret", RING, 1.42)]
 LOW, HIGH = (0.0, 0.93), (-0.22, 1.35)  # y and z of the two joints
-
-# Dome: radius and height of its rings, and which part starts there.
-DOME = [(0.372, 0.266), (0.364, 0.460), (0.327, 0.600), (0.267, 0.735), (0.200, 0.835), (0.172, 0.855)]
+R_LOW, R_HIGH = 0.185, 0.160
 RING_TOP = 0.262
-CORE = 0.78
+CORE = 0.74
+ROUND = 24  # sides of cone and belt
+CONE = (0.446, 0.045), (0.382, 0.205)  # radius, height
 # Plate: its middle and the distance of its corners. It fills the cell; the turret stands in the middle of the cell.
-PLATE, REACH = (-0.055, -0.055), 1.13
+PLATE, REACH, TOP = (-0.055, -0.055), 1.13, 0.05
 # Bite out of the edge towards the player: share of the edge, depth.
-BITE = [(0.36, 0.0), (0.385, 0.085), (0.44, 0.060), (0.475, 0.155), (0.53, 0.075), (0.575, 0.110), (0.60, 0.0)]
+BITE = [(0.33, 0.0), (0.355, 0.12), (0.42, 0.08), (0.465, 0.23), (0.52, 0.13), (0.575, 0.19), (0.61, 0.05), (0.63, 0.0)]
+# What is left of the cone: (azimuth, height).
+BREAK = [(-92, 0.205), (-86, 0.125), (-74, 0.150), (-66, 0.085), (-52, 0.075), (-43, 0.120), (-32, 0.090), (-24, 0.165), (-18, 0.205)]
 
 
 def belt(a):
-    """Height of the lower edge of the belt at the angle a (radians)."""
-    return 0.332 + 0.046 * math.cos(2 * a + 0.6) + 0.030 * math.cos(a + 2.4)
+    """Lower and upper edge of the belt at the angle a (radians): highest on both sides, it drops towards the back."""
+    low = 0.350 + 0.055 * math.sin(a)
+    return low, low + 0.135 + 0.055 * math.cos(a) ** 2 - 0.020 * math.sin(a)
 
 
-def dome(b, segs, n):
-    """Dome with the belt in the owner's colour and its pale upper rim."""
-    b.lathe((0, 0, 0), [(0.300, DOME[0][1], "black")] + [(r, z, "black" if k < 4 else "steel") for k, (r, z) in enumerate(DOME)] + [(0, DOME[-1][1], "steel")], segs)
+# Slices of the block: middle in y, height, half width, half depth, cut corner. Upright in front with a small ledge, sloping behind.
+BLOCK = [(-0.010, 0.266, 0.335, 0.335, 0.130), (0.000, 0.520, 0.345, 0.345, 0.130), (-0.020, 0.550, 0.325, 0.315, 0.120), (0.030, 0.745, 0.255, 0.205, 0.090), (0.140, 0.895, 0.150, 0.065, 0.030)]
+
+
+def block(b, n):
+    """Leaning block with cut corners and the belt around it."""
+    from asset_lib import rect
+
+    rows = [rect(0, y, z, wide, deep, cut) for y, z, wide, deep, cut in BLOCK]
+    for i, (low, high) in enumerate(zip(rows, rows[1:])):  # each on its own: hard edges, as on the render
+        b.loft([low, high], "black", floor=False, cap=i == len(rows) - 2)
     ring = []
     for i in range(n):
         a = math.tau * i / n
-        z, c, s = belt(a), math.cos(a), math.sin(a)
-        ring.append([b.bm.verts.new((r * c, r * s, z + h)) for r, h in ((0.360, 0.005), (0.414, 0.0), (0.425, 0.030), (0.416, 0.140), (0.408, 0.165), (0.350, 0.180))])
+        (low, top), c, s = belt(a), math.cos(a), math.sin(a)
+        ring.append([b.bm.verts.new((r * c, r * s, z)) for r, z in ((0.330, low + 0.02), (0.420, low), (0.435, top - 0.035), (0.415, top), (0.310, top + 0.020))])
     for i in range(n):
         j = (i + 1) % n
-        for k, part in enumerate(("black", "team", "team", "steel", "steel")):
+        for k, part in enumerate(("black", "team", "steel", "steel")):
             b.face((ring[i][k], ring[j][k], ring[j][k + 1], ring[i][k + 1]), part)
-        for k in (1, 3):
+        for k in (1, 2):
             b._seam(ring[i][k], ring[j][k])
+    for u, v in zip(ring[0], ring[0][1:]):
+        b._seam(u, v)
+
+
+def cone(b, damaged):
+    (r0, z0), (r1, z1) = CONE
+    b.lathe((0, 0, 0), [(0.331 if damaged else r1, z1 - (0.012 if damaged else 0), "steel"), (0.331, z1 + 0.003, "steel"), (0.331, RING_TOP, "steel"), (0, RING_TOP, "steel")][0 if not damaged else 1:], ROUND)
+    if not damaged:
+        b.lathe((0, 0, 0), [(r0, z0, "black"), (r1, z1, "black")], ROUND)
+        return
+    given = dict(BREAK)
+    angles = sorted({*given, *(a for a in (360 / ROUND * i - 180 for i in range(ROUND)) if not -98 < a < -12)})
+    rows = []
+    for a in angles:
+        top = given.get(a, z1)
+        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+        r = r0 + (r1 - r0) * (top - z0) / (z1 - z0)
+        rows.append([b.bm.verts.new((q * c, q * s, h)) for q, h in ((r0, z0), (r, top), (r - 0.055, top - 0.004), (0.325, z0))])
+    for i, row in enumerate(rows):
+        other = rows[(i + 1) % len(rows)]
+        whole = angles[i] not in given and angles[(i + 1) % len(rows)] not in given
+        for k, part in enumerate(("black", "black" if whole else "torn", "dark")):
+            if k < 2 or not whole:
+                b.face((row[k], other[k], other[k + 1], row[k + 1]), part)
+            b._seam(row[k + 1], other[k + 1])
+    # The bare drum behind the hole.
+    b.lathe((0, 0, 0), [(0.318, z0, "dark"), (0.318, z1 + 0.003, "dark"), (0.331, z1 + 0.003, "dark")], ROUND)
+
+
+def shard(b, x, y, size, turned, part, thick=0.05):
+    """A flat ragged piece that lies on the ground."""
+    outline = [(-0.70, -0.30), (-0.25, -0.42), (0.10, -0.28), (0.62, -0.50), (0.72, 0.05), (0.30, 0.22), (0.12, 0.55), (-0.30, 0.30)]
+    with b.at(loc=(x, y, 0.62 * thick), rot=(7, -8, turned)), solid(b):
+        b.loft([[(size * u, size * v, z) for u, v in outline] for z in (-thick / 2, thick / 2)], "torn", top=part)
 
 
 def pedestal(b, damaged):
     b.bone = "plate"
     corners = [(math.cos(math.radians(a)), math.sin(math.radians(a))) for a in (-135, -15, 105)]
-    # Thin plate with blunt corners.
-    out = []
+    # Thin plate with blunt corners and a worn slope around it.
+    out, whole = [], []
     for i, (x, y) in enumerate(corners):
         for other in (corners[i - 1], corners[(i + 1) % 3]):
             out.append((REACH * (x * 0.96 + other[0] * 0.04), REACH * (y * 0.96 + other[1] * 0.04)))
+            whole.append(True)
     if damaged:
         (x0, y0), (x1, y1) = out[1:3]
         d = math.hypot(x1 - x0, y1 - y0)
         out[2:2] = [(x0 + (x1 - x0) * t - (y1 - y0) / d * deep, y0 + (y1 - y0) * t + (x1 - x0) / d * deep) for t, deep in BITE]
+        whole[2:2] = [False] * len(BITE)
+    n = len(out)
     with b.at(loc=(*PLATE, 0)):
-        b.prism([(x, y, 0) for x, y in out], [(x, y, 0.030) for x, y in out], "stone")
-        b.prism([(x * 0.94, y * 0.94, 0.030) for x, y in out], [(x * 0.93, y * 0.93, 0.048) for x, y in out], "stone")
-        for a in range(3):
-            with b.at(rot=(0, 0, -135 + 120 * a)):
-                b.box((0.80, 0, 0.062), (0.12, 0.09, 0.05), "steel", taper=0.012)
+        rows = [[b.bm.verts.new((x * k, y * k, z)) for (x, y), k in zip(out, ks)] for z, ks in ((0, [1.0] * n), (TOP, [0.965 if w else 0.995 for w in whole]))]
+        for i in range(n):
+            j = (i + 1) % n
+            b.face((rows[0][i], rows[0][j], rows[1][j], rows[1][i]), "stone" if whole[i] or whole[j] else "torn")
+            for row in rows:
+                b._seam(row[i], row[j])
+            b._seam(rows[0][i], rows[1][i])
+        b.face(rows[1], "stone")
     b.bone = "base"
-    b.lathe((0, 0, 0), [(0.446, 0.045, "black"), (0.382, 0.205, "black"), (0.331, 0.208, "steel"), (0.331, RING_TOP, "steel"), (0, RING_TOP, "steel")], 20)
+    cone(b, damaged)
     if not damaged:
         b.bone = "dome"
-        with b.at(loc=(0, 0, DOME[0][1] * (1 - CORE)), scale=CORE):
-            dome(b, 10, 14)
+        with b.at(loc=(0, 0, 0.266 * (1 - CORE)), scale=CORE):
+            block(b, ROUND)
         return
-    from nod_hand_of_nod import wound
-
-    wound(b, (0.245, -0.325, 0.135), 0.175, 0.085, ("black",), seed=4, away=(-0.55, 0.75, -0.2), squash=(1.15, 1.0, 0.8), cuts=2)
     b.bone = "plate"
-    for x, y, s, yaw, part in ((0.395, -0.500, 0.130, 20, "black"), (0.300, -0.800, 0.110, 65, "team"), (0.640, -0.300, 0.070, 10, "steel"), (0.020, -0.690, 0.060, 40, "black"), (0.520, -0.700, 0.055, 15, "team")):
-        b.box((x, y, (0.048 if s > 0.12 or part == "steel" else 0.0) + s * 0.22), (s, s * 0.75, s * 0.45), part, yaw=yaw, taper=s * 0.16)
-    # Sheet of the cone, bent out of the hole.
-    b.prism([(0.330, -0.470, 0.045), (0.215, -0.500, 0.045), (0.235, -0.530, 0.050), (0.335, -0.500, 0.050)], [(0.350, -0.560, 0.150), (0.255, -0.590, 0.125), (0.260, -0.600, 0.130), (0.352, -0.572, 0.156)], "black")
+    for x, y, size, turned, part in ((0.34, -0.66, 0.20, 20, "stone"), (0.10, -0.82, 0.12, 75, "team"), (0.56, -0.56, 0.12, 140, "black"), (0.44, -0.82, 0.08, 40, "team")):
+        shard(b, x, y, size, turned, part)
 
 
-def disc(b, y, z, r, x0, x1):
-    """Joint disc on both sides, between x0 and x1 from the middle: rim, flat face, ball. The fins are paint."""
-    for side in (-1, 1):
-        with b.at(loc=(0, y, z), rot=(0, 90 * side, 0)):
-            b.lathe((0, 0, 0), [(r, x0, "dark"), (r, x1 - 0.030, "steel"), (r * 0.93, x1, "fins"), (r * 0.36, x1 - 0.010, "steel"), (r * 0.26, x1 + 0.032, "steel"), (0, x1 + 0.042, "steel")], 14)
+def drum(b, y, z, r, half):
+    """Joint: one drum through the gun, on both ends a dished face with painted fins and a bright ball."""
+    with b.at(loc=(0, y, z), rot=(0, 90, 0)):
+        end = [(r, half, "rim"), (0.86 * r, half + 0.014, "fins"), (0.44 * r, half - 0.012, "ball"), (0.33 * r, half + 0.040, "ball"), (0, half + 0.056, "ball")]
+        b.lathe((0, 0, 0), [(q, -h, end[i - 1][2] if i else "dark") for i, (q, h, _) in enumerate(end)][::-1] + end, 16)
+
+
+def smooth(line, steps):
+    """Points along a rounded line through the given ones (Catmull-Rom)."""
+    p = [tuple(2 * u - v for u, v in zip(line[0], line[1])), *line, tuple(2 * u - v for u, v in zip(line[-1], line[-2]))]
+    out = []
+    for q in zip(p, p[1:], p[2:], p[3:]):
+        for i in range(steps):
+            t = i / steps
+            out.append(tuple(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t**3) for a, b, c, d in zip(*q)))
+    return [*out, line[-1]]
 
 
 def along(b, x, z, profile, segs, tilt=0.0, y=0.0):
@@ -99,156 +160,248 @@ def along(b, x, z, profile, segs, tilt=0.0, y=0.0):
         b.lathe((0, 0, 0), profile, segs)
 
 
-def cable(b, points, radius=0.021):
-    """Hose through the points, rounded between them."""
-    q = [points[0], *points, points[-1]]
-    path = []
-    for i in range(1, len(q) - 2):
-        for t in (0.0, 0.5):
-            path.append(tuple(0.5 * (2 * q[i][k] + (q[i + 1][k] - q[i - 1][k]) * t + (2 * q[i - 1][k] - 5 * q[i][k] + 4 * q[i + 1][k] - q[i + 2][k]) * t**2
-                                     + (3 * q[i][k] - q[i - 1][k] - 3 * q[i + 1][k] + q[i + 2][k]) * t**3) for k in range(3)))
-    b.tube(path + [points[-1]], radius, 5, "hose")
-
-
 def turret(b):
     from asset_lib import rect, rect_y
 
-    dome(b, 14, 24)
-    b.box((0.0, -0.365, 0.560), (0.150, 0.060, 0.080), "steel", taper=0.012)
-    # Swivel and lower joint, the toothed arc that lifts the gun, the arm to the upper joint.
-    b.loft([rect(0, 0, 0.850, 0.150, 0.150, 0.05), rect(0, 0, 0.880, 0.150, 0.150, 0.05), rect(0, -0.005, 0.950, 0.075, 0.115, 0.03), rect(0, -0.020, 1.060, 0.070, 0.090, 0.02)], "dark")
-    disc(b, *LOW, 0.180, 0.066, 0.205)
-    disc(b, *HIGH, 0.152, 0.100, 0.215)
-    teeth = []
-    count = 6
+    block(b, ROUND)
+    # Lower drum, the toothed arc that lifts the gun, the arm to the upper drum.
+    drum(b, *LOW, R_LOW, 0.190)
+    drum(b, *HIGH, R_HIGH, 0.205)
+    teeth, count = [], 4
     for i in range(count):
-        for a, r in ((0, 0.292), (0.28, 0.292), (0.5, 0.325), (0.78, 0.325)):
-            t = math.radians(-2 + 66 * (i + a) / count)
+        for a, r in ((0, 0.285), (0.30, 0.285), (0.5, 0.335), (0.80, 0.335)):
+            t = math.radians(2 + 60 * (i + a) / count)
             teeth.append((LOW[0] + r * math.cos(t), LOW[1] + r * math.sin(t)))
-    b.slab([(0.0, 0.90)] + teeth + [(0.0, 1.22)], "x", -0.030, 0.030, "steel")
-    b.beam((0, LOW[0] - 0.02, LOW[1]), (0, HIGH[0] + 0.02, HIGH[1] - 0.12), 0.120, 0.150, "gun")
-    # Barrel: coil at the back, sleeve with grooves, two rings in the owner's colour, hot muzzle.
-    along(b, 0, AXIS, [(0.070, -0.260, "dark"), (0.070, -0.010, "barrel"), (0.092, 0.000, "barrel"), (0.092, 0.080, "barrel"), (0.100, 0.090, "barrel"), (0.100, 0.810, "team"), (0.116, 0.812, "team"),
-                       (0.116, 0.850, "barrel"), (0.090, 0.856, "barrel"), (0.090, 1.020, "team"), (0.106, 1.026, "team"), (0.104, 1.064, "team"), (0.060, 1.072, "glow"), (0, 1.050, "glow")], 14)
-    # Side cylinders with a hot front, and the rods to the emitter ring.
+    b.slab([(0.0, 0.92)] + teeth + [(0.0, 1.22)], "x", -0.045, 0.045, "steel")
+    b.beam((0, LOW[0] - 0.02, LOW[1]), (0, HIGH[0] + 0.02, HIGH[1] - 0.12), 0.150, 0.170, "gun")
+    # Barrel: spring at the back, sleeve with grooves, two rings in the owner's colour, hot muzzle.
+    along(b, 0, AXIS, [(0.092, -0.020, "rib"), (0.092, 0.165, "barrel"), (0.104, 0.170, "barrel"), (0.104, 0.780, "team"), (0.124, 0.790, "team"), (0.124, 0.840, "barrel"),
+                       (0.096, 0.850, "barrel"), (0.096, 1.010, "team"), (0.118, 1.020, "team"), (0.112, 1.070, "team"), (0.066, 1.078, "glow"), (0, 1.030, "glow")], 12)
+    # Side cylinders of steel with collars; their front third is hot. And the rods to the emitter ring.
     for s in (-1, 1):
-        along(b, 0.128 * s, 1.128, [(0, -0.130, "barrel"), (0.050, -0.128, "barrel"), (0.050, 0.060, "dark"), (0.043, 0.064, "dark"), (0.043, 0.080, "barrel"), (0.053, 0.084, "barrel"), (0.053, 0.200, "team"),
-                                    (0.050, 0.250, "glow"), (0.034, 0.262, "glow"), (0.020, 0.300, "steel"), (0, 0.330, "steel")], 10)
-        b.beam((0.120 * s, 0.240, 1.120), (0.066 * s, 1.345, 1.150), 0.024, 0.034, "dark")
-    b.beam((0, 0.760, 1.372), (0, 1.345, 1.352), 0.034, 0.030, "dark")
-    along(b, 0, AXIS, [(0.076, 1.420, "dark"), (0.072, 1.330, "dark"), (0.092, 1.302, "steel"), (0.118, 1.312, "team"), (0.146, 1.372, "team"), (0.142, 1.420, "steel"), (0.112, 1.436, "steel"), (0.076, 1.420, "steel")], 16)
-    # Shell over the barrel: high hump over the upper joint, long flat front with four hoops.
-    b.loft([rect_y(0, -0.560, 1.330, 0.085, 0.050, 0.02), rect_y(0, -0.500, 1.345, 0.108, 0.105, 0.03), rect_y(0, -0.260, 1.420, 0.122, 0.190, 0.045), rect_y(0, -0.060, 1.395, 0.122, 0.150, 0.045),
-            rect_y(0, 0.300, 1.385, 0.112, 0.125, 0.045), rect_y(0, 0.400, 1.365, 0.108, 0.090, 0.04)], "gun")
-    b.loft([rect_y(0, 0.395, 1.340, 0.098, 0.062, 0.03), rect_y(0, 0.640, 1.342, 0.096, 0.050, 0.03), rect_y(0, 0.830, 1.360, 0.074, 0.028, 0.02)], "dark")
-    for k in range(4):
-        b.loft([rect_y(0, 0.432 + 0.056 * k, 1.342, 0.106, 0.075, 0.035), rect_y(0, 0.460 + 0.056 * k, 1.342, 0.106, 0.073, 0.035)], "gun")
-    for s in (-1, 1):  # flanks that reach down beside the barrel
-        b.prism([(0.106 * s, y, z) for y, z in ((-0.10, 1.250), (0.62, 1.300), (0.62, 1.345), (-0.10, 1.350))][::s],
-                [(0.134 * s, y, z) for y, z in ((-0.08, 1.262), (0.56, 1.306), (0.56, 1.338), (-0.08, 1.342))][::s], "gun")
-    along(b, 0, 1.545, [(0, -0.140, "barrel"), (0.040, -0.130, "barrel"), (0.044, 0.140, "steel"), (0.052, 0.144, "steel"), (0.052, 0.176, "glow"), (0.044, 0.180, "glow"), (0.034, 0.222, "glow"), (0, 0.240, "glow")], 10)
-    for s in (-1, 1):
-        b.box((0.050 * s, -0.565, 1.330), (0.034, 0.030, 0.040), "glow")
-    # Heavy tail that hangs down behind, ribs in the owner's colour on its back.
-    along(b, 0, 1.160, [(0, -0.660, "steel"), (0.080, -0.655, "team"), (0.112, -0.640, "team"), (0.116, -0.600, "gun"), (0.130, -0.592, "gun"), (0.130, -0.530, "gun"), (0.122, -0.520, "gun"), (0.132, -0.200, "gun"),
-                        (0.128, 0.020, "gun"), (0.080, 0.080, "gun")], 14, tilt=13, y=-0.16)
+        along(b, 0.140 * s, 1.118, [(0, -0.150, "rim"), (0.062, -0.150, "rim"), (0.062, -0.118, "barrel"), (0.053, -0.116, "barrel"), (0.053, 0.078, "hot"),
+                                    (0.053, 0.232, "dark"), (0.061, 0.238, "dark"), (0.058, 0.266, "hot"), (0, 0.308, "hot")], 12)
+        b.beam((0.128 * s, 0.230, 1.112), (0.085 * s, 1.345, 1.160), 0.050, 0.050, "dark")
+    b.beam((0, 0.740, 1.385), (0, 1.345, 1.355), 0.050, 0.050, "dark")
+    along(b, 0, AXIS, [(0.080, 1.430, "dark"), (0.076, 1.315, "steel"), (0.122, 1.310, "team"), (0.158, 1.370, "team"), (0.150, 1.420, "steel"), (0.080, 1.430, "steel")], 16)
+    # Shell over the barrel: peak over the upper drum, long flat back, hooped spout in front.
+    b.loft([rect_y(0, -0.500, 1.290, 0.090, 0.060, 0.03), rect_y(0, -0.440, 1.335, 0.115, 0.125, 0.04), rect_y(0, -0.215, 1.420, 0.130, 0.190, 0.05), rect_y(0, -0.040, 1.390, 0.130, 0.135, 0.05),
+            rect_y(0, 0.330, 1.380, 0.122, 0.120, 0.05), rect_y(0, 0.400, 1.360, 0.110, 0.085, 0.04)], "gun")
+    b.loft([rect_y(0, 0.390, 1.335, 0.112, 0.080, 0.035), rect_y(0, 0.690, 1.335, 0.108, 0.072, 0.035), rect_y(0, 0.840, 1.365, 0.080, 0.030, 0.02)], "spout")
+    along(b, 0, 1.530, [(0, -0.120, "barrel"), (0.050, -0.110, "barrel"), (0.050, 0.120, "steel"), (0.056, 0.165, "glow"), (0.040, 0.215, "glow"), (0, 0.235, "glow")], 8)
+    for s in (-1, 1):  # two small red bulbs at the back
+        along(b, 0.034 * s, 1.300, [(0, -0.531, "glow"), (0.024, -0.518, "glow"), (0.027, -0.480, "glow")], 6)
+    # Heavy tail that hangs down behind, a ribbed ridge in the owner's colour on its back.
+    along(b, 0, 1.160, [(0, -0.670, "steel"), (0.088, -0.665, "team"), (0.116, -0.640, "team"), (0.120, -0.590, "gun"), (0.146, -0.580, "gun"), (0.150, -0.180, "gun"), (0.120, 0.060, "gun")], 12, tilt=13, y=-0.16)
     with b.at(loc=(0, -0.16, 1.160), rot=(13, 0, 0)):
-        for k in range(6):
-            b.box((0, -0.470 + 0.052 * k, 0.126), (0.092, 0.034, 0.030), "team", taper=0.008)
-    along(b, 0, 1.262, [(0, -0.660, "steel"), (0.052, -0.640, "barrel"), (0.056, -0.500, "barrel")], 10)
-    cable(b, [(0.05, -0.42, 1.02), (0.07, -0.44, 0.82), (0.05, -0.56, 0.68), (-0.02, -0.56, 0.60), (-0.05, -0.43, 0.575), (-0.05, -0.33, 0.58)])
-    cable(b, [(-0.04, -0.60, 0.98), (-0.07, -0.72, 0.84), (-0.06, -0.77, 0.72), (0.00, -0.68, 0.655), (0.05, -0.49, 0.62), (0.05, -0.33, 0.59)])
+        b.box((0, -0.370, 0.148), (0.110, 0.380, 0.050), "team", taper=0.014)
+    for path in ([(0.06, -0.40, 1.04), (0.08, -0.46, 0.80), (0.03, -0.58, 0.64), (-0.04, -0.44, 0.565), (-0.05, -0.30, 0.57)],
+                 [(-0.05, -0.60, 0.98), (-0.09, -0.76, 0.80), (-0.04, -0.72, 0.655), (0.05, -0.50, 0.60), (0.06, -0.30, 0.58)]):
+        b.tube(smooth(path, 3), 0.024, 6, "hose")
 
 
 def shape(b, variant):
     if variant == "turret":
         with b.at(loc=(0, 0, -AXIS)):
             turret(b)
+        prune(b, turns=20, ups=(0, 12, 32, 60))
     else:
         pedestal(b, variant == "damaged")
 
 
 def buildup():
-    up = late(1.0, 9, 20)
+    up = late(1.0, 9, 16)
 
     def full(f):
-        return *up(f)[:2], (1 / CORE,) * 3
+        """Rises small, so that it fits through the ring, and opens out once it stands clear of the rim."""
+        return *up(f)[:2], (mix(1, 1 / CORE, ramp(f, 15.5, 20, "smooth")),) * 3
 
-    return 20, {"plate": Bone((0, 0, 0), spread(1, 6)), "base": Bone((0, 0, 0), rise(0.30, 5, 10)), "dome": Bone((0, 0, DOME[0][1]), full)}
+    return 20, {"plate": Bone((0, 0, 0), spread(1, 6)), "base": Bone((0, 0, 0), rise(0.30, 5, 10)), "dome": Bone((0, 0, 0.266), full)}
+
+
+def worn_team(t, sel, tone, seed=0):
+    """The owner's colour without scratches: faded fields, rain on the sides, short ragged chips at the edges."""
+    import materials as m
+    import numpy as np
+    from paint_lib import mix, noise, step
+
+    m.coat(t, sel, "team", tone, seed)
+    m.retint(t, sel, to=(0, 0.0))
+    t.metal[sel], t.rough[sel], t.ao[sel] = 0, np.clip(t.rough[sel] + 0.16, 0.42, 0.8), np.maximum(t.ao[sel], 0.85)
+    p, d, side = t.p[sel], m.edge_distance(t)[sel], step(0.8, 0.5, np.abs(t.n[sel, 2]))
+    fade = 9 * step(0.47, 0.55, noise(p, 3.1, 5, 260 + seed)) + 8 * step(0.53, 0.60, noise(p, 5.5, 5, 263 + seed)) + (20 + 10 * side) * (noise(p, 22, 3, 264 + seed) - 0.5)
+    fade += 14 * (noise(p, 52, 2, 268 + seed) - 0.5) + side * 13 * step(0.54, 0.64, noise(p, (17, 17, 1.6), 3, 266 + seed)) * step(0.42, 0.58, noise(p, 2.4, 2, 267 + seed))
+    m.darken(t, sel, fade * (0.72 + 0.5 * side))
+    chip = 0.55 * noise(p, 17, 5, 284 + seed) + 0.45 * noise(p, 46, 2, 285 + seed) + 0.18 * step(0.030, 0.0, d) * step(0.46, 0.58, noise(p, 2.9, 3, 283 + seed)) - 0.02
+    bare = step(0.640, 0.675, chip) * step(0.034, 0.022, d)
+    t.col[sel] = mix(t.col[sel], m.shade(np.broadcast_to(m.P["primer"], (len(p), 3)), -15 + 14 * (noise(p, 26, 3, 286) - 0.5)), bare)
+    t.team[sel] = 1 - bare
+    t.rough[sel] = mix(t.rough[sel], np.float32(0.8), bare)
+    t.h[sel] -= 0.002 * bare
 
 
 def paint(t, variant):
-    from paint_lib import armour, fractures, line, metal, mix, noise, rgb, step, team_paint
-
+    import materials as m
     import numpy as np
+    from materials_nod import crack_lines, nod_black, nod_grime, nod_plates, nod_steel, unround
+    from paint_lib import line, mix, noise, rgb, step
+    from scipy.spatial import cKDTree
 
+    turning, damaged = variant == "turret", variant == "damaged"
+    if turning:
+        t.p[:, 2] += AXIS
     p, n = t.p, t.n
     x, y, z = p.T
-    turning = variant == "turret"
+    unround(t)
+    gun = z > 0.86
+    # The floor of the ring lies open while the buildup runs.
+    floor = t["steel"] & (z < CONE[1][1] + 0.08) & (np.hypot(x, y) < 0.345)
+    if not turning:
+        t.ao[floor], t.bend[floor] = 1, 0
 
-    def groove(sel, mask, amount=0.6, depth=0.004):
-        t.col[sel] *= 1 - amount * mask[:, None]
-        t.h[sel] -= depth * mask
-
-    armour(t, t["black"], rgb(56, 54, 54), 1.1, 0.6)
-    armour(t, t["gun"], rgb(92, 85, 76), 1.0, 0.8)
-    team_paint(t, t["team"], 0.84, 0.72)
-    metal(t, t["steel"], rgb(150, 148, 146), 1.0, 0.40, 0.7)
-    metal(t, t["barrel"], rgb(118, 110, 98), 1.0, 0.36, 0.75)
-    metal(t, t["dark"], rgb(58, 57, 58), 1.0, 0.5, 0.6)
-    metal(t, t["fins"], rgb(112, 108, 102), 0.6, 0.5, 0.6)
-    metal(t, t["hose"], rgb(34, 34, 38), 0.4, 0.6, 0.1)
-    # Brushed streaks as on the render: down the dome, across the gun.
+    # Leaning block: near black. Cone: a little lighter. Broad streaks run down on both, as on the render.
     s = t["black"]
-    a = np.arctan2(y[s], x[s])
-    run = noise(np.stack([np.cos(a) * 9, np.sin(a) * 9, z[s] * 0.8], 1).astype(np.float32), 1.6, 4, 51)
-    t.col[s] = t.col[s] * (0.70 + 0.65 * run)[:, None]
-    if turning:
-        height = z + AXIS
-        s = t["gun"]
-        t.col[s] *= (0.72 + 0.56 * noise(p[s], (3, 42, 3), 3, 52))[:, None]
-        tail = s & (height < 1.29) & (y < -0.16)
-        groove(tail, line(y[tail] * 0.974 + (height[tail] - 1.16) * 0.225, 0.050, 0.010) * (np.abs(n[tail, 1]) < 0.7), 0.45)
-        shell = s & (height > 1.29) & (np.abs(n[:, 0]) > 0.7)
-        groove(shell, line(height[shell] - 1.352 + 0.16 * y[shell], 9, 0.010) * (y[shell] < 0.30) * (y[shell] > -0.02), 0.65)
-        # Fins of the joint discs.
-        for cy, cz in (LOW, HIGH):
-            s = t["fins"] & (np.hypot(y - cy, height - cz) < 0.17)
-            fan = line(np.degrees(np.arctan2(height[s] - cz, y[s] - cy)) + 40 * np.hypot(y[s] - cy, height[s] - cz) / 0.17, 22.5, 11)
-            groove(s, fan, 0.88, 0.010)
-        # Grooves of the sleeve, coil behind it.
-        s = t["barrel"] & (np.hypot(x, height - AXIS) < 0.106) & (y > 0.10) & (y < 0.80)
-        a = np.degrees(np.arctan2(height[s] - AXIS, x[s]))
-        slot = line(a + 15, 45, 13) * np.maximum((np.abs(y[s] - 0.66) < 0.085), (np.abs(y[s] - 0.44) < 0.075))
-        groove(s, slot, 0.75, 0.006)
-        s = t["barrel dark"] & (np.hypot(x, height - AXIS) < 0.094) & (y < 0.0) & (y > -0.26)
-        t.col[s] = rgb(158, 152, 142) * (1 - 0.85 * line(y[s], 0.028, 0.013))[:, None]
-        t.h[s] -= 0.006 * line(y[s], 0.028, 0.013)
-        # The barrel glows with heat near the joints and at its muzzle.
-        s = t["barrel"] & (height < 1.36)
-        heat = np.exp(-((y[s] - 0.17) / 0.13) ** 2) + 0.7 * step(0.94, 1.02, y[s])
-        t.glow[s] = rgb(170, 34, 14) * (0.55 * heat)[:, None]
-        t.col[s] = mix(t.col[s], rgb(190, 80, 54), 0.45 * np.clip(heat, 0, 1))
-    # Plate under the turret: dark metal with worn, stained edges.
+    around = np.arctan2(y[s], x[s]) * 0.38
+    nod_plates(t, s, around, z[s], (), base=-40.0 if turning else -38.0, seed=2)
+    nod_grime(t, s, around, -z[s], 0.25, broad=5.5)
+    m.retint(t, s, to=(60, 2.0), w=0.6)
+    t.metal[s], t.rough[s] = 0, np.maximum(t.rough[s], 0.62)  # paint, not metal: else its flat faces mirror the sky
+    # Shell and tail: streaks across, plates in two tones.
+    s = t["gun"]
+    nod_steel(t, s, "nod_dark", -26, 0.7, gloss=0.62)
+    q = np.stack([y[s] * 24 + 2 * noise(p[s], 3, 3, 401), z[s] * 1.5, x[s] * 1.5], 1).astype(np.float32)
+    m.darken(t, s, 15 * (noise(q, 1.0, 3, 402) - 0.5) - 4 * step(0.5, 0.9, n[s, 2]))
+    nod_steel(t, t["spout"], "nod_dark", -25, 0.6, gloss=0.6)
+    nod_steel(t, t["dark"], "machinery", -9)
+    nod_steel(t, t["barrel"], "steel_dark", -20, 0.8, gloss=0.42)
+    m.coat(t, t["rib"], "steel_dark", -4)
+    m.coat(t, t["steel"], "steel_dark", -8)
+    m.coat(t, t["rim"], "steel_dark", -2)
+    m.coat(t, t["ball"], "steel", -2)
+    m.coat(t, t["fins"], "steel", -4)
+    m.coat(t, t["torn"], "machinery", -6)
     s = t["stone"]
-    c = mix(rgb(82, 80, 78), rgb(116, 112, 104), noise(p[s], 3, 5, 5))
-    c = mix(c, rgb(120, 92, 54), 0.50 * step(0.54, 0.72, noise(p[s], 4.5, 5, 7)))
-    c = mix(c, rgb(150, 146, 138), 0.6 * t.edge[s])
-    t.col[s] = c * (0.82 + 0.34 * noise(p[s], 32, 3, 6))[:, None]
-    t.rough[s], t.metal[s] = 0.75, 0.25
-    s = t["glow"]
-    t.col[s], t.glow[s], t.rough[s] = rgb(214, 36, 22), rgb(255, 40, 18), 0.25
-    s = t["torn"]
-    t.col[s] = rgb(58, 50, 46) * (0.4 + noise(p[s], 14, 4, 9))[:, None]
-    t.rough[s] = 0.95
-    low = t["black steel team"]
-    dust = step(0.32, 0.05, z[low] + AXIS * turning + 0.25 * (noise(p[low], 7, 4, 42) - 0.5))
-    t.col[low] = mix(t.col[low], rgb(112, 98, 76), 0.40 * dust * (1 - 0.8 * t.team[low]))
-    if variant == "damaged":
-        crack = fractures(p * 1.6) * t["team black stone"] * step(0.46, 0.56, noise(p, 1.8, 2, 32))
-        t.col *= 1 - 0.85 * crack[:, None]
-        t.h -= 0.006 * crack
-        hole = np.sqrt((x - 0.28) ** 2 + (y + 0.40) ** 2 + (z - 0.12) ** 2)
-        soot = step(0.42, 0.16, hole + 0.22 * (noise(p, 9, 4, 33) - 0.5))
-        t.col[:] = mix(t.col, rgb(24, 23, 25), 0.85 * soot)
-        t.rough[:] = np.maximum(t.rough, 0.9 * soot)
+    t.ao[s] = np.maximum(t.ao[s], 0.8)  # lies bare first during the buildup
+    paint_plate(t, s)
+    if turning:
+        # The flap of the shell, the hoops of its spout, the slits of the sleeve, the spring, the ribs of the tail.
+        s = t["gun"] & (z > 1.27) & (np.abs(n[:, 0]) > 0.7)
+        m.seam(t, s, np.where((y[s] > -0.04) & (y[s] < 0.33), z[s] - 1.350 + 0.16 * y[s], 9), "flap")
+        s = t["gun"] & (z < 1.33) & (y < -0.12)
+        rib = line((y[s] + 0.16) * 0.974 + (z[s] - 1.16) * 0.225, 0.062, 0.018)
+        m.darken(t, s, 16 * rib - 9)
+        t.h[s] -= 0.010 * rib
+        s = t["spout"] & (y < 0.72)
+        hoop = line(y[s] - 0.43, 0.075, 0.036)
+        m.darken(t, s, 18 * hoop - 4)
+        t.h[s] -= 0.010 * hoop
+        s = t["barrel"] & (np.hypot(x, z - AXIS) < 0.12) & (np.hypot(x, z - AXIS) > 0.099) & (y > 0.2) & (y < 0.77)
+        a = np.degrees(np.arctan2(z[s] - AXIS, x[s]))
+        slot = line(a + 15, 45, 14) * np.maximum(np.abs(y[s] - 0.68) < 0.07, np.abs(y[s] - 0.50) < 0.07)
+        m.darken(t, s, 24 * slot)
+        t.h[s] -= 0.006 * slot
+        s = t["rib"]
+        coil = line(y[s] + 0.010 * np.cos(np.arctan2(z[s] - AXIS, x[s])), 0.034, 0.017)
+        m.darken(t, s, 46 * coil)
+        t.h[s] -= 0.010 * coil
+        blades = []
+        for (cy, cz), r in ((LOW, R_LOW), (HIGH, R_HIGH)):
+            s = t["fins"] & (np.hypot(y - cy, z - cz) < r * 0.96)
+            way = np.hypot(y[s] - cy, z[s] - cz) / r
+            fan = line(np.degrees(np.arctan2(z[s] - cz, y[s] - cy)) + 26 * way, 30, 15) * step(0.84, 0.80, way)
+            blades.append((s, 0.95 * fan))
+            t.h[s] -= 0.010 * fan
+    m.rubbed(t, t["black gun"] & (m.edge_distance(t) < 0.02))
+    keep = t["team glow hot hose torn stone ball rim"] | floor
+    m.finish(t, ~keep, 0.45)
+    t.metal[t["rim barrel steel ball fins rib"]] = 0.3  # painted steel: bare metal mirrors the ground
+    if turning:
+        for s, w in blades:  # black between the blades
+            nod_black(t, s, w)
+    dim = t["black"]
+    t.ao[dim] = np.minimum(t.ao[dim], 0.34 if turning else 0.55)  # the sky lifts black paint: takes most of it away
+    t.rough[dim] = np.maximum(t.rough[dim], 0.86)
+    s = t["gun spout"]
+    t.ao[s] = np.minimum(t.ao[s], 0.72)
+    s = t["hose"]
+    m.coat(t, s, "rubber", -4)
+    nod_black(t, s, 0.35)
+    m.rubbed(t, t["dark barrel"])
+    s = t["team"]
+    worn_team(t, s, 44, seed=4)
+    if turning:
+        s = t["team"] & gun & (y < -0.25) & (y > -0.70) & (n[:, 2] > 0.3)
+        gap = line((y[s] + 0.16) * 0.974 + (z[s] - 1.16) * 0.225, 0.064, 0.026)
+        nod_black(t, s, 0.8 * gap)
+        t.h[s] -= 0.010 * gap
+        # Heat: the sleeve in front of the spring, its muzzle, and the front third of the side cylinders. Dark steel that glows by itself;
+        # pale paint under the glow looks like milky glass.
+        s = t["barrel"] & (np.hypot(x, z - AXIS) < 0.13)
+        hot(t, s, 0.72 * np.exp(-(((y[s] - 0.30) / 0.10) ** 2)) + 0.45 * step(0.94, 1.01, y[s]))
+        s = t["barrel"] & (np.abs(x) > 0.08) & (z < 1.19)
+        hot(t, s, 0.5 * step(-0.02, 0.09, y[s]))
+        for at in (0.020, 0.062):  # two collars
+            s = t["barrel hot"] & (np.abs(x) > 0.08) & (z < 1.19)
+            collar = step(0.017, 0.012, np.abs(y[s] - at))
+            m.darken(t, s, 22 * step(0.026, 0.018, np.abs(y[s] - at)) * (1 - collar) - 10 * collar)
+            t.h[s] += 0.006 * collar
+        s = t["hot"]
+        m.coat(t, s, "steel_dark", -20)
+        hot(t, s, 0.22 + 0.55 * step(0.07, 0.21, y[s]) + 0.25 * step(0.262, 0.28, y[s]))
+        s = t["glow"]
+        t.col[s], t.glow[s], t.rough[s], t.metal[s] = rgb(120, 16, 10), rgb(190, 22, 10), 0.35, 0
+        # What looks down lies in the shade of the gun.
+        nod_black(t, t["black"] & (n[:, 2] < -0.5), 0.6)
+        return
+    if not damaged:
+        return
+    s = t["stone black steel team"]
+    d, _ = cKDTree(p[t["torn"] & (np.hypot(x, y) < 0.47)][::2]).query(p[s], distance_upper_bound=0.5, workers=8)
+    d2, _ = cKDTree(p[t["torn"]][::3]).query(p[s], distance_upper_bound=0.5, workers=8)
+    m.wounds(t, s, np.minimum(np.minimum(d, 9) * 1.7, np.minimum(d2, 9) * 2.8) + 0.045)
+    # Burnt out behind the hole: dark red-brown, blackened towards the ground.
+    s = (t["torn"] & (np.hypot(x, y) < 0.47)) | (t["dark"] & (z > 0.05))
+    cloud = noise(p[s], 9, 4, 61)
+    t.col[s] = mix(rgb(24, 12, 9), rgb(104, 30, 14), step(0.36, 0.62, cloud) * step(0.05, 0.12, z[s]))
+    t.rough[s], t.metal[s], t.ao[s] = 0.9, 0, np.maximum(t.ao[s], 0.5)
+    t.glow[s] = rgb(70, 12, 4) * step(0.52, 0.70, cloud)[:, None]
+    s = t["black"]
+    d, _ = cKDTree(p[t["torn"] & (np.hypot(x, y) < 0.47)][::2]).query(p[s], distance_upper_bound=0.3, workers=8)
+    t.col[s] = mix(t.col[s], rgb(70, 24, 13), 0.75 * step(0.10, 0.0, np.minimum(d, 9) + 0.08 * (noise(p[s], 12, 4, 62) - 0.5)))
+    mask = np.zeros(len(z), np.float32)
+    s = t["stone"] & (n[:, 2] > 0.5)
+    rag = 0.03 * np.stack([noise(p[s], 14, 3, 35 + i) - 0.5 for i in range(2)], 1)
+    mask[s] = crack_lines(p[s][:, :2] + rag, CRACKS, 0.024)
+    m.cracks(t, slice(None), mask)
+
+
+def hot(t, sel, k):
+    """Steel that glows with heat; k: 0 to about 1.5."""
+    import numpy as np
+    from paint_lib import mix, rgb
+
+    k = np.asarray(k, np.float32)
+    t.col[sel] = mix(t.col[sel], rgb(70, 20, 8), 0.9 * np.clip(1.4 * k, 0, 1))
+    t.glow[sel] = np.clip(rgb(150, 44, 14) * k[:, None], 0, 1)
+    t.rough[sel] = mix(t.rough[sel], np.float32(0.6), np.clip(k, 0, 1))
+    t.metal[sel] *= 1 - np.clip(k, 0, 1)
+
+
+CRACKS = [[(0.02, -0.50), (-0.14, -0.62), (-0.26, -0.52), (-0.44, -0.66)], [(-0.26, -0.52), (-0.34, -0.36), (-0.52, -0.30)], [(0.52, -0.30), (0.66, -0.16), (0.60, -0.04), (0.74, 0.06)], [(0.30, -0.58), (0.44, -0.46), (0.40, -0.36)]]
+
+
+def paint_plate(t, s):
+    """Dark worn metal with ochre stains and a pale rubbed rim, the look of the first model."""
+    import materials as m
+    import numpy as np
+    from paint_lib import noise, step
+
+    p, d = t.p[s], m.edge_distance(t)[s]
+    lee = np.hypot(p[:, 0], p[:, 1]) - 0.446
+    m.coat(t, s, "nod_panel", -11)
+    m.retint(t, s, to=(80, 2.0))
+    m.darken(t, s, 12 * (noise(p, 3, 5, 405) - 0.5) * 1.6 + 9 * step(0.56, 0.68, noise(p, 9, 4, 406)))
+    m.smudge(t, s, "stain", 0.62 * step(0.50, 0.66, noise(p, 4.2, 5, 407)) * (0.45 + 0.55 * np.maximum(step(0.10, 0.02, d), step(0.30, 0.05, lee))))
+    m.smudge(t, s, "soot", 0.40 * step(0.12, 0.0, lee + 0.12 * (noise(p, 8, 4, 408) - 0.5)))
+    m.darken(t, s, -9 * step(0.035, 0.008, d + 0.04 * (noise(p, 14, 4, 409) - 0.5)) * step(0.52, 0.66, noise(p, 3.4, 3, 410)))
+    m.flakes(t, s, k=0.25, size=0.7)
