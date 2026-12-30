@@ -4,7 +4,7 @@ Sizes and places after Westwood's front view (sizes2) and the voxel gun, traced 
 (hi_res_titans, medmechsidebar): faceted carapace over a dark gap, two boat-shaped pods with a lamp in front that run into tail
 blocks, all in the owner's colour, a steel gun under an armoured arm with a bulging disc, a bowl as belly with a thick shield before
 it, steel drums from hip to knee with an armour box, shins that widen to a spur behind and a skirt over the foot, feet like wedges
-with two broad toes. Gait, joints, ring, socket and clip names are those of the first version.
+with two broad toes. Joints, ring, socket and clip names are those of the first version. It walks with long, heavy steps, both feet down at each change.
 The turning variant "turret" is everything above the waist ring; belly and legs are the body. The turret plays no clips, so the belly
 moves little and a dark column hides the gap. Behind every ankle a steel spike hangs from the spur of the greave, with a hinge of its
 own, so that its tip stays above the ground. Out of the renders on purpose: hoses, rods, hand rails, the beacon (thin or loose)."""
@@ -288,9 +288,15 @@ for _side, _s in (("r", 1), ("l", -1)):
     JOINTS[f"foot_{_side}"] = (f"shin_{_side}", (LEG_X * _s, *ANKLE))
     JOINTS[f"toe_{_side}"] = (f"foot_{_side}", (LEG_X * _s, *TOE))
     JOINTS[f"spike_{_side}"] = (f"shin_{_side}", (LEG_X * _s, *SPIKE[0]))
-# 6 cells of speed are 3.6 m/s; two steps of 0.9 m take half a second.
-STEP, SECONDS = 0.90, 0.5
-ROLL, ROLL_AT, HANG, DROOP = 27, 0.16, 38, 15  # degrees; share of the step
+# The walk. 6 cells of speed are 3.6 m/s. A foot is on the ground for DOWN of the cycle, more than half of it, so that both are down at each change.
+# The steps are long and few: the heel lands first, the foot stays flat behind until the leg is stretched or the greave would touch the toes, and
+# leaves over the toe joint, while the toe plate stays level on the ground.
+SPEED, SECONDS, DOWN = 3.6, 18 / 30, 0.555
+TRAVEL = SPEED * SECONDS * DOWN  # metres that the body goes while a foot is down
+LAND = 0.470  # how far before its place at rest the flat foot would be at touchdown
+TOES_UP, SLAP = 6, 0.16  # degrees at touchdown; share of the contact after which the sole is flat
+STRETCH = 0.985 * (UPPER + LOWER)  # longest distance from hip to ankle
+DROP, BOB, CLEAR, DROOP = 0.060, 0.008, 0.060, 8  # how far the hips sink and move up and down, height of the swing, how far the toes hang in it
 
 
 def legs(pose, feet, drop=0.0):
@@ -325,28 +331,69 @@ def smooth(a, b, x):
     return x * x * (3 - 2 * x)
 
 
-def walk(t):
-    """One foot: even on the ground, rolling off over the toes, then a swing forward in which the foot hangs from the leaning shin, so
-    that greave and toes stay apart; it comes level for the landing."""
-    from rig_lib import stride
+def hips(t):
+    """How far the hips are down; highest over the standing foot, which landed at t = 0."""
+    return DROP - BOB * math.cos(2 * math.tau * (t - 0.5 * DOWN))
 
+
+def tipped(nose):
+    """Ankle (forward, lift) of a foot that is up on its toe joint (nose down, degrees) or on its heel (below zero), against the flat foot."""
+    a = math.radians(nose)
+    pivot = TOE if nose > 0 else (HEEL, 0)
+    y, z = ANKLE[0] - pivot[0], ANKLE[1] - pivot[1]
+    return y * math.cos(a) + z * math.sin(a) - y, z * math.cos(a) - y * math.sin(a) - z
+
+
+def space(forward, lift, nose, droop, drop):
+    """Side view: how far the lower edge of the greave is above foot and toes."""
+    shin = math.radians(bend((HIP[0], HIP[1] - drop), (ANKLE[0] + forward, ANKLE[1] + lift))[1] - REST[1])
+
+    def turned(p, about, a):
+        y, z = p[0] - about[0], p[1] - about[1]
+        return y * math.cos(a) - z * math.sin(a), y * math.sin(a) + z * math.cos(a)
+
+    foot = -math.radians(nose)
+    joint = turned(TOE, ANKLE, foot)
+    hang = foot + math.radians(max(0.0, nose) - droop)
+    tops = [[turned(p, ANKLE, foot) for p in ((-0.235, 0.150), (0.165, 0.122), (0.190, 0.060))],
+            [(joint[0] + y, joint[1] + z) for y, z in (turned(p, TOE, hang) for p in ((0.241, 0.055), (0.255, 0.118), (0.470, 0.100), (0.610, 0.028)))]]
+    edge = [turned((y, z), ANKLE, shin) for y, z in ((0.222, 0.212), (0.110, 0.215), (0.0, 0.219), (-0.115, 0.222))]
+    out = []
+    for line in tops:
+        for (y0, z0), (y1, z1) in zip(line, line[1:]):
+            out += [z - (z0 + (z1 - z0) * (y - y0) / (y1 - y0)) for y, z in edge if min(y0, y1) <= y <= max(y0, y1) and abs(y1 - y0) > 0.01]
+    return min(out, default=1.0)
+
+
+def planted(g):
+    """A foot on the ground at share g of its contact: forward, lift, nose down in degrees. Its point of contact goes back as fast as the ground."""
+    nose, flat, drop = -TOES_UP * max(0.0, 1 - g / SLAP) ** 1.5, LAND - TRAVEL * g, hips(g * DOWN)
+    if g > 0.3:
+        for i in range(500):
+            nose = i / 10
+            y, z = tipped(nose)
+            far = math.hypot(ANKLE[0] + flat + y - HIP[0], HIP[1] - drop - ANKLE[1] - z)
+            if far <= STRETCH and space(flat + y, z, nose, 0, drop) >= 0.012:
+                break
+    y, z = tipped(nose)
+    return flat + y, z, nose
+
+
+def walk(t):
+    """One foot over the whole cycle: forward, lift, pitch, droop. It is down from t = 0 to DOWN, then swings low over the ground."""
     t %= 1.0
-    y, lift = stride(t, STEP, 0.17)
-    y -= 0.05
-    if t < 0.5:
-        pitch, droop = -ROLL * smooth(ROLL_AT, 0.52, t), 0.0
-    else:
-        s = 2 * t - 1
-        pitch = -ROLL - (HANG - ROLL) * smooth(0.0, 0.30, s) + (HANG + 6) * smooth(0.36, 0.86, s) - 6 * smooth(0.80, 1.0, s)
-        droop = DROOP * smooth(0.05, 0.30, s) * (1 - smooth(0.45, 0.75, s))
-    if pitch < 0:
-        # The heel goes up around the toe joint, which stays where it is.
-        dy, dz = ANKLE[0] - TOE[0], ANKLE[1] - TOE[1]
-        r, a = math.hypot(dy, dz), math.atan2(dz, dy) + math.radians(pitch)
-        y, lift = y + r * math.cos(a) - dy, lift + r * math.sin(a) - dz
-    else:
-        lift += 0.30 * math.sin(math.radians(pitch))
-    return y, lift, pitch, droop
+    if t < DOWN:
+        y, lift, nose = planted(t / DOWN)
+        return y, lift, -nose, 0.0
+    s, d = (t - DOWN) / (1 - DOWN), 1e-2
+    y0, y1 = planted(1.0)[0], planted(0.0)[0]
+    # The curve leaves and meets the ground with a part of the speed that the foot has there.
+    pace = (1 - DOWN) / DOWN / d
+    v0, v1 = (y0 - planted(1.0 - d)[0]) * pace * 0.5, (planted(d)[0] - y1) * pace * 0.5
+    y = (2 * s**3 - 3 * s**2 + 1) * y0 + (s**3 - 2 * s**2 + s) * v0 + (3 * s**2 - 2 * s**3) * y1 + (s**3 - s**2) * v1
+    nose = planted(1.0)[2] * (1 - smooth(0.10, 0.86, s)) - TOES_UP * smooth(0.60, 1.0, s)
+    droop = DROOP * smooth(0.0, 0.25, s) * (1 - smooth(0.45, 0.80, s))
+    return y, tipped(nose)[1] + 0.395 * math.sin(math.radians(droop)) + CLEAR * math.sin(math.pi * s) ** 0.8, -nose, droop
 
 
 def idle(t):
@@ -356,14 +403,15 @@ def idle(t):
 
 
 def move(t):
-    drop = 0.060 + 0.012 * math.cos(2 * math.tau * t)
-    pose = {"pelvis": ((0, 0, -drop), (0, 1.5 * math.sin(math.tau * t), 0))}
+    t += 0.5 * DOWN  # begins with the right foot flat under the body and the left one passing it: near to standing
+    drop = hips(t)
+    pose = {"pelvis": ((0, 0, -drop), (0, 1.5 * math.cos(math.tau * (t - 0.5 * DOWN)), 0))}
     legs(pose, {"r": walk(t), "l": walk(t + 0.5)}, drop)
     # The spikes begin to give way before the ground asks for it, and come back slowly.
     for side, late in (("r", 0.0), ("l", 0.5)):
         back = 0.0
         for d in (i / 100 for i in range(-20, 21)):
-            ask = legs({}, {side: walk(t + late + d)}, 0.060 + 0.012 * math.cos(2 * math.tau * (t + d)))[f"spike_{side}"][1][0]
+            ask = legs({}, {side: walk(t + late + d)}, hips(t + d))[f"spike_{side}"][1][0]
             back = min(back, ask * (1 - smooth(0.03, 0.20, abs(d))))
         pose[f"spike_{side}"] = ((0, 0, 0), (back, 0, 0))
     return pose
@@ -646,12 +694,12 @@ def used(t, variant, true):
     s = t["shell"]
     front = step(0.35, 0.45, y[s])
     number = step(0.24, 0.17, np.abs(x[s])) * step(0.075, 0.035, np.abs(z[s] - 1.765)) * front  # stays legible, without a border
-    hull_wear(t, s, 200, np.clip(1.15 * (top - z)[s] / (top - foot)[s] + 0.5 * front, 0, 1), 1.0 + 0.25 * front - 0.85 * number)
-    rain_runs(t, s, (top - z)[s], 0.50 - 0.10 * front - 0.25 * number, 340, 0.24)
+    hull_wear(t, s, 200, np.clip(1.15 * (top - z)[s] / (top - foot)[s] + 0.5 * front, 0, 1), 0.62 + 0.15 * front - 0.50 * number)
+    rain_runs(t, s, (top - z)[s], 0.34 - 0.06 * front - 0.18 * number, 340, 0.20)
     s = t["roof cupola"]
-    hull_wear(t, s, 230, 0.45 + 0.45 * step(-0.2, 0.4, y[s]), 1.05)
+    hull_wear(t, s, 230, 0.45 + 0.45 * step(-0.2, 0.4, y[s]), 0.70)
     s = t["pod"]
-    hull_wear(t, s, 260, np.clip(step(1.60, 1.30, z[s]) + 0.4 * (y[s] > 0.45), 0, 1), 1.1)
+    hull_wear(t, s, 260, np.clip(step(1.60, 1.30, z[s]) + 0.4 * (y[s] > 0.45), 0, 1), 0.80)
     lid = np.interp(y, (-0.815, -0.53, -0.185, -0.145), (1.425, 1.54, 1.56, 1.622))
     rain_runs(t, s, (lid - z)[s], 0.55, 344, 0.17)
     s = s & (y > -0.13)
@@ -666,10 +714,15 @@ def used(t, variant, true):
         bare_steel(t, t[part], 360 + 15 * i, None, streak, dark)
 
 
+# Last change of tone of the upper part, measured in the game: parts, faces, L darker, share of the colour strength that stays.
+TONES = (("shell", "top", -8, 1.06), ("shell", "side", -11, 1.08), ("roof", "top", -5, 1.06), ("cupola", "top", -8, 1.06), ("cupola", "side", -8, 1.06), ("disc arm", "top", -7, 1.06),
+         ("disc arm", "side", -9, 1.08), ("pod sensor", "top", -5, 1.04), ("pod sensor", "side", -6, 1.04))
+
+
 def paint(t, variant):
     import materials as m
     import numpy as np
-    from paint_lib import noise
+    from paint_lib import noise, step
 
     on = np.ones(len(t.p), bool)
     baked, place, true = t.ao, t.p[:, 0].copy(), t.p.copy()
@@ -696,7 +749,12 @@ def paint(t, variant):
     # Its small plates take more of the brown patches than a wall does: turned back to the hue of the
     # buildings, and stronger, since the sprite of the Titan is more saturated than that of the MCV.
     m.retint(t, painted & (t.team < 0.5), 3.5 if variant else 4.5, 1.06)
-    hull_light(t, painted, at=true[painted])
+    # The upper part stands out from the ground: its paint is lifted part by part, while openings, signs and joints stay dark.
+    for part, where, by, strong in TONES if variant else ():
+        s = t[part] & ((t.n[:, 2] > 0.45) == (where == "top"))
+        m.darken(t, s, by * step(0.16, 0.34, t.col[s].max(1)))
+        m.retint(t, s, 0, strong)
+    hull_light(t, painted, 0.45 if variant else 1.0, at=true[painted])
     # Used, finer than on buildings; earth from the soles up to the knee.
     toes = t["toe"] if not variant else ~on
     m.flakes(t, painted & (t.team < 0.5) & ~toes, k=0.75, size=0.45)
