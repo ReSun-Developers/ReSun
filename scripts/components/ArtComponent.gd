@@ -732,6 +732,9 @@ func _build_clips() -> void:
             if not damaged.is_empty():
                 record["damaged_node"] = damaged.get("node")
                 (record["damaged_node"] as Node3D).visible = false
+                # Its player has its turn first. When the intact clip ends and the next one
+                # starts at once, the damaged one would get a frame more after it.
+                move_child(record["damaged_node"], (record["node"] as Node).get_index())
                 record["damaged_player"] = damaged.get("player")
                 record["damaged_anim_name"] = _configure_player(damaged.get("player"), entry, true)
         var node: Node3D = record.get("node")
@@ -918,6 +921,8 @@ func _apply_clip_state(record: Dictionary, stops_offline: bool = false) -> void:
             _show_variant(record, true)
         if not powered and not is_same(record, _cover):
             if stops_offline and one_shot != null and one_shot.is_playing():
+                # One that has just started shows its first frame, not the pose before it.
+                one_shot.advance(0.0)
                 one_shot.pause()
         elif powered and record.has("playing"):
             _set_player_running(one_shot, record["playing"], true)
@@ -1060,9 +1065,10 @@ func _set_door_open(open: bool) -> void:
         _sync_damaged_clip(record)
 
 
-## Puts the damaged model of a door or production clip where the intact one is and lets it
-## run on in the same time, whatever the length of its own animation is. The intact one
-## leads, also while it is hidden, so ExitClip and `clip_finished` do not depend on the damage.
+## Puts the damaged model of a clip in PAIRED_ROLES where the intact one is and lets it run
+## on in the same time, whatever the length of its own animation is. The intact one leads,
+## also while it is hidden, so ExitClip and `clip_finished` do not depend on the damage.
+## Without the animation of the intact one it holds its pose.
 func _sync_damaged_clip(record: Dictionary) -> void:
     var player: AnimationPlayer = record.get("player")
     var damaged: AnimationPlayer = record.get("damaged_player")
@@ -1077,9 +1083,11 @@ func _sync_damaged_clip(record: Dictionary) -> void:
         return
     var animation := player.get_animation(player.assigned_animation)
     var damaged_name := String(player.assigned_animation)
-    if damaged_name == record["anim_name"]:
+    # A SPECIAL clip has several animations, so another name is another movement.
+    if role != AnimClipData.Role.SPECIAL and damaged_name == record["anim_name"]:
         damaged_name = record["damaged_anim_name"]
     if not damaged.has_animation(damaged_name) or animation.length <= 0.0:
+        damaged.pause()
         return
     # The first frame after play() does not move a clip. seek() below uses that frame up for
     # the damaged one, which would then run one frame ahead.

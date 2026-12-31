@@ -267,6 +267,20 @@ On other factories a `PRODUCTION` clip is hidden, except while a unit leaves, an
 it repairs. There `damaged_model_path` matters when the clip covers a part of the body that is broken in the damaged
 one: a floor light without it closes the hole in the floor of a damaged depot for as long as it repairs.
 
+## Service depot arm
+
+A part that is always there and has several animations is one GLB with the role `SPECIAL`, such as the hood, drum
+and arm of a service depot. Leave it out of the body and out of its damaged model. The depot plays `extend` once,
+`work` in a loop and `retract` once. `extend` has to end in the first frame of `work`, and `retract` in the first
+frame of `extend`, which is the rest pose.
+
+In the structure's `ArtData`, add one `AnimClipData`: `role = SPECIAL`, `model_path`, `clip_name` (`"extend"`, the
+animation of the rest pose) and `loop = false`. `damaged_model_path` is the part shown at half health. It is optional:
+without it the same part stands on the damaged body. It needs every animation of the intact one, under the same names
+and with the same poses, because the two swap at any moment. If a length differs, the engine fits the damaged one to
+the intact one. Without one of the animations it stands still for that long. A structure can have several `SPECIAL`
+entries. Each one plays only the animations that it has.
+
 ## Charging weapons
 
 The glow of a weapon that charges, such as the crystal of the Obelisk, is a scene of its own: a thin shell just
