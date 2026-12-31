@@ -27,7 +27,7 @@ POD = 1.12  # middle of a pod, from there
 TICK = 900 / 350 / 15  # seconds per picture of the original's lamps
 NAME_MIDDLE, NAME_GAP = 2.16, 0.185  # of the lettering on the neck; from there to the seam in it
 SENSOR = (-3.04, 0.0, 1.565)
-SCAN_AXIS = np.array((0.24, math.sqrt(1 - 0.24 ** 2), 0.0))
+SCAN_AXIS = np.array((0.0, 1.0, 0.0))  # athwartships, normal to the bow axis
 RAKE = math.tan(math.radians(19))  # intake brow projects ahead of the sill
 STROBE = (-0.60, 1.20, 0.985)
 BOW_LAMP = (2.89, -0.425, 0.275)
@@ -160,7 +160,7 @@ def tower(b, damaged):
                (x - 0.15, z + 0.11), (x - 0.20, z + 0.055)], -0.19, 0.19, "arm")
     for sign in (-1, 1):
         blade(b, sign)
-        b.beam((x - 0.11, sign * 0.13, z + 0.08), (x - 0.20, sign * 0.13, z + 0.51), 0.038, 0.038, "aerial")
+        b.box((x - 0.11, sign * 0.13, z + 0.295), (0.038, 0.038, 0.43), "aerial")
 
 
 def blade(b, sign):

@@ -3,6 +3,8 @@ two leaning fins.
 
 Places, sizes, owner's colour, lamps, lightning and the order of the buildup are measured on the original sprite; the bent plate over the cap and the trestles are
 clearest in frames 7 to 15 of its buildup. The ribbed cap, the plates of the crater and the ports come from the older model.
+The review identifies the cap as an inverted bowl and the isolated foot as the arm's outrigger. The taller yellow saddles
+carry the two triangular fins. The pivot drum and twin hydraulic cylinders follow the previous arm.
 Built in metres of the footprint; crater, ring and cap stand on the axis (CX, 0)."""
 import math
 import random
@@ -36,12 +38,12 @@ CELL_AT = -10
 PORTS = (244, 225, 206, 187)
 FIN_Y = (-0.26, 0.84)
 TRESTLE_Y = (-0.37, 0.73)
-FIN = [(-2.20, 0.09), (-1.17, 0.09), (-1.12, 0.62), (-2.08, 1.44), (-2.20, 1.51), (-2.42, 1.51), (-2.54, 1.40), (-2.54, 1.28)]
-SLOPE = math.degrees(math.atan2(1.44 - 0.62, -2.08 + 1.12))  # of its bright face
-ARM_Y = 0.13
-SHOULDER, ELBOW = (-1.80, 1.27), (-0.17, 2.38)
+FIN = [(-2.01, 0.18), (-1.25, 0.18), (-1.10, 0.665), (-2.32, 1.48), (-2.49, 1.48), (-2.56, 1.385), (-2.10, 0.68)]
+SLOPE = math.atan2(FIN[3][1] - FIN[2][1], FIN[3][0] - FIN[2][0])
+ARM_Y = 0.16
+SHOULDER, ELBOW = (-1.72, 1.39), (-0.17, 2.35)
 CAP = 1.54  # underside of the cap
-LAMPS = [(-2.32, y - 0.10, 1.52) for y in FIN_Y]
+LAMPS = [(-2.405, y - 0.10, 1.49) for y in FIN_Y]
 PAD = [(-1.90, -2.02), (1.74, -2.02), (2.97, -0.80), (2.93, 1.02), (1.88, 2.02), (0.26, 2.02), (-0.46, 1.31), (-2.58, 1.31), (-2.58, -1.42)]
 BITE = [(-1.90, -2.02), (1.74, -2.02), (2.97, -0.80), (2.93, 1.02), (1.88, 2.02), (0.26, 2.02), (-0.46, 1.31), (-2.58, 1.31), (-2.58, 0.34), (-2.41, 0.22), (-2.44, 0.02), (-2.24, -0.10),
         (-2.33, -0.33), (-2.20, -0.52), (-2.36, -0.70), (-2.27, -0.92), (-2.48, -1.02), (-2.45, -1.24), (-2.22, -1.40), (-2.24, -1.62), (-2.06, -1.68), (-1.98, -1.93)]
@@ -173,6 +175,8 @@ def trestle(b, i, y, broken):
     if broken:
         line = [(-2.355, 0.31), (-2.24, 0.24), (-2.16, 0.35), (-2.03, 0.27), (-1.92, 0.38), (-1.80, 0.33), (-1.68, 0.47), (-1.54, 0.47), (-1.47, 0.06), (-0.92, 0.06), (-0.965, 0.60), (-1.01, 0.665), (-1.60, 0.615), (-1.69, 0.52),
                 (-1.78, 0.56), (-1.86, 0.46), (-1.95, 0.59), (-2.13, 0.575), (-2.195, 0.52)]
+    # Broaden the root in both directions. The original sprite shows the side brace entering the gap.
+    line = [(-1.65 + 1.075 * (x + 1.65), 0.06 + 1.18 * (z - 0.06)) for x, z in line]
     first = len(b.bm.faces)
 
     def ring(half, drop):
@@ -183,13 +187,13 @@ def trestle(b, i, y, broken):
         return out
 
     with solid(b):
-        b.loft([ring(-0.255, 0.045), ring(-0.215, 0), ring(0.215, 0), ring(0.255, 0.045)], "team")
+        b.loft([ring(-0.31, 0.045), ring(-0.27, 0), ring(0.27, 0), ring(0.31, 0.045)], "team")
     if broken:
         b.bm.faces.ensure_lookup_table()
         for f in b.bm.faces[first:]:
             c = f.calc_center_median()
             f.normal_update()
-            if (c.x < -1.72 and c.z < 0.44 and f.normal.z < -0.3) or (-1.97 < c.x < -1.62 and c.z < 0.66 and f.normal.z > 0.2):
+            if (c.x < -1.72 and c.z < 0.51 and f.normal.z < -0.3) or (-1.97 < c.x < -1.62 and c.z < 0.78 and f.normal.z > 0.2):
                 f[b.part] = b.ids["torn"]
 
 
@@ -212,17 +216,23 @@ def machine(b):
     """What stands between the fins and carries the arm."""
     y = (FIN_Y[0] + FIN_Y[1]) / 2
     b.bone = "house"
-    bevelled(b, [(-2.06, 0.06), (-1.26, 0.06), (-1.22, 0.86), (-1.95, 0.86)], "y", y - 0.33, y + 0.33, "dark", 0.02, 0.02)
-    bevelled(b, [(-2.02, 0.80), (-1.36, 0.80), (-1.10, 1.02), (-1.10, 1.17), (-1.60, 1.62), (-2.02, 1.62), (-2.24, 1.42), (-2.24, 1.02)], "y", y - 0.345, y + 0.345, "house", 0.05, 0.045)
+    bevelled(b, [(-2.05, 0.06), (-1.26, 0.06), (-1.18, 0.87), (-1.38, 1.32), (-2.00, 1.32), (-2.14, 1.08)], "y", y - 0.335, y + 0.335, "house", 0.045, 0.045)
+    # Shoulder drum and end bearings, the visible pivot of the arm.
+    with b.at(loc=(SHOULDER[0], y, SHOULDER[1]), rot=(90, 0, 0)):
+        b.lathe((0, 0, 0), [(0, -0.37, "steel"), (0.17, -0.37, "steel"), (0.17, -0.29, "steel"), (0.275, -0.255, "dark"),
+                            (0.275, 0.255, "steel"), (0.17, 0.29, "steel"), (0.17, 0.37, "steel"), (0, 0.37, "steel")], 12)
     b.bone = "arm"
-    pts = [along(SHOULDER, ELBOW, s, u) for s, u in ((0.18, -0.20), (0.62, -0.17), (0.62, 0.18), (0.18, 0.22))]
-    bevelled(b, pts, "y", ARM_Y - 0.23, ARM_Y + 0.23, "house", 0.04, 0.035)
-    pts = [along(SHOULDER, ELBOW, s, u) for s, u in ((0.05, -0.12), (0.98, -0.12), (0.98, 0.13), (0.05, 0.13))]
-    bevelled(b, pts, "y", ARM_Y - 0.165, ARM_Y + 0.165, "arm", 0.03, 0.03)
-    # One thick ram below it.
-    p, m, q = (-1.36, 1.02), (-0.86, 1.52), (-0.36, 2.04)
-    b.tube([(p[0], ARM_Y, p[1]), (m[0], ARM_Y, m[1])], 0.085, 8, "arm", cap=True)
-    b.tube([(m[0], ARM_Y, m[1]), (q[0], ARM_Y, q[1])], 0.052, 8, "steel", cap=True)
+    for start, end, width, tall, part in ((-0.06, 0.61, 0.21, 0.19, "steel"), (0.565, 1.0, 0.16, 0.13, "arm")):
+        pts = [along(SHOULDER, ELBOW, s, u) for s, u in ((start, -tall), (end, -tall * 0.83), (end, tall * 0.83), (start, tall))]
+        bevelled(b, pts, "y", ARM_Y - width, ARM_Y + width, part, 0.035, 0.03)
+    # Both jacks reach from the shoulder to the elbow, with their rods seated in the sleeves.
+    for side in (-1, 1):
+        v = ARM_Y + side * 0.235
+        def pin(s):
+            px, pz = along(SHOULDER, ELBOW, s, -0.265 + 0.24 * s)
+            return px, v, pz
+        b.tube([pin(0.01), pin(0.52)], 0.075, 8, "dark", cap=True)
+        b.tube([pin(0.49), pin(0.91)], 0.046, 8, "steel", cap=True)
 
 
 def head(b):
@@ -236,13 +246,15 @@ def head(b):
     for s in (-1, 1):
         y = ARM_Y + s * 0.165
         bevelled(b, [(ex + 0.02, ez - 0.16), (0.44, 2.02), (0.60, 2.02), (0.56, 2.17), (ex + 0.22, ez + 0.02)], "y", y - 0.065, y + 0.065, "steel", 0.015, 0.015)
-    bevelled(b, [(0.30, 1.98), (0.86, 1.98), (0.86, 2.24), (0.74, 2.30), (0.42, 2.30), (0.30, 2.20)], "y", ARM_Y - 0.32, ARM_Y + 0.30, "arm", 0.03, 0.03)
-    # Thick bent plate: a small flat top and four slopes that end over the edge of the cap.
-    rings = [rect(CX + 0.01, -0.01, z, hx, hy, c) for z, hx, hy, c in ((1.975, 0.63, 0.63, 0.05), (1.985, 0.68, 0.68, 0.05), (2.050, 0.68, 0.68, 0.05), (2.235, 0.44, 0.38, 0.04))]
+    bevelled(b, [(0.34, 2.025), (0.72, 2.025), (0.72, 2.265), (0.61, 2.31), (0.41, 2.31), (0.34, 2.20)], "y", ARM_Y - 0.255, ARM_Y + 0.235, "arm", 0.035, 0.03)
+    # The small bent hand grips the crown, leaving the round shoulder visible.
+    rings = [rect(CX, 0, z, hx, hy, c) for z, hx, hy, c in ((1.99, 0.54, 0.48, 0.075), (2.065, 0.54, 0.48, 0.075), (2.295, 0.32, 0.28, 0.04))]
     b.loft(rings, "hood")
     b.bone = "cap"
-    b.lathe((CX, 0, CAP), [(0, 0.03, "emitter"), (0.40, 0.03, "emitter"), (0.43, -0.03, "dark"), (0.66, -0.03, "dark"), (0.72, 0.01, "cap"), (0.87, 0.07, "cap"), (0.930, 0.19, "cap"), (0.935, 0.33, "cap"), (0.86, 0.43, "cap"),
-                           (0.66, 0.455, "cap"), (0, 0.455, "cap")], 36)
+    # The widest part is the lower lip. An inward return leads up into the emitter underneath.
+    b.lathe((CX, 0, CAP), [(0, 0.025, "emitter"), (0.415, 0.025, "dark"), (0.765, -0.025, "steel"), (0.91, -0.025, "cap"),
+                           (0.95, 0.045, "cap"), (0.92, 0.20, "cap"), (0.868, 0.355, "cap"), (0.705, 0.475, "cap"),
+                           (0.48, 0.565, "cap"), (0.28, 0.595, "cap"), (0, 0.595, "cap")], 28)
 
 
 def body(b, damaged):
@@ -258,11 +270,13 @@ def body(b, damaged):
     b.bone = "hoses"
     for y in (0.07, 0.29):
         b.tube([(-1.30, y, 0.42), (-1.02, y, 0.34), (-0.84, y, 0.20), (-0.62, y, 0.17), (-0.44, y, 0.20)], 0.075, 8, "dark")
-    b.bone = "buoy"
+    b.bone = "brace"
+    # A raked steel leg takes the side load from the saddle to a broad toe on the slab.
     if damaged:
         b.lathe((-1.62, -1.26, GROUND - 0.03), [(0.20, 0.0, "torn"), (0.18, 0.06, "torn"), (0.10, 0.045, "torn"), (0, 0.035, "torn")], 9)
     else:
-        b.lathe((-1.62, -1.26, 0.03), [(0.235, 0, "steel"), (0.235, 0.10, "steel"), (0.18, 0.12, "dark"), (0.18, 0.20, "steel"), (0.13, 0.28, "steel"), (0, 0.29, "steel")], 14)
+        b.lathe((-1.62, -1.26, 0.055), [(0.225, 0.0, "dark"), (0.225, 0.085, "steel"), (0.18, 0.13, "steel"), (0, 0.13, "steel")], 10)
+        bevelled(b, [(-1.38, 0.13), (-1.12, 0.13), (-0.35, 0.55), (-0.47, 0.685), (-0.76, 0.56)], "x", -1.705, -1.515, "steel", 0.028, 0.024)
     if damaged:
         b.bone = "pad"
         for x, y, s, yaw, part in ((-2.24, -0.86, 0.17, 25, "team"), (-1.98, -0.98, 0.11, 60, "team"), (-2.02, -1.52, 0.10, 15, "torn"), (-2.40, 0.12, 0.13, 40, "pad"), (-2.52, -0.44, 0.15, 20, "pad"),
@@ -412,7 +426,7 @@ def buildup():
         go, a, k = place(f)
         return go, a, (k, k, k)
 
-    top = (CX, 0, 2.06)
+    top = (CX, 0, 2.135)
 
     def capped(f):
         if f < 11.8:
@@ -427,7 +441,7 @@ def buildup():
         s = mix(0.16, 1, ramp(f, 4.6, 10.4, "smooth"))
         return (0, 0, 0), 0, (s, s, s)
 
-    table = {"pad": Bone((CX * 0.6, 0, 0), disc(0.6, 4.8)), "crater": Bone((CX, 0, 0.02), spread), "hoses": Bone((0, 0, 0), late(0.6, 11, 13)), "buoy": Bone((-1.62, -1.26, 0.03), grow(12.5, 14.5, 0.05, 0.6)),
+    table = {"pad": Bone((CX * 0.6, 0, 0), disc(0.6, 4.8)), "crater": Bone((CX, 0, 0.02), spread), "hoses": Bone((0, 0, 0), late(0.6, 11, 13)), "brace": Bone((-1.62, -1.26, 0.03), grow(9.1, 11.1)),
              "house": Bone((-1.70, 0.30, 0.03), grow(6.2, 8.8)), "arm": Bone((sx, ARM_Y, sz), beam), "head": Bone((ex, ARM_Y, ez), headed), "cap": Bone(top, capped)}
     for i in (0, 1):
         table[f"foot {i}"] = Bone((-1.70, TRESTLE_Y[i], 0.04), grow(7.8 + 0.4 * i, 9.6 + 0.4 * i, 0.04, 0.85))
@@ -518,10 +532,10 @@ def paint(t, variant):
     g.flaked(t, s & ~slope, "gdi_brown", 9, 51, 1.0)
     g.flaked(t, slope, "gdi_main", 4, 52, 0.7)
     m.retint(t, s, strong=0.80)
-    a = math.radians(SLOPE)
-    run = (x + CX + 1.12) * math.cos(a) + (z - 0.62) * math.sin(a)  # metres up the slope from its foot
+    a = SLOPE
+    run = (x + CX - FIN[2][0]) * math.cos(a) + (z - FIN[2][1]) * math.sin(a)  # metres up the slope from its foot
     side = np.where(y > 0.3, y - FIN_Y[1], y - FIN_Y[0])
-    for v0, v1 in ((0.12, 0.42), (0.72, 1.08)):
+    for v0, v1 in ((0.225, 0.57), (0.865, 1.25)):
         d = m.box(side[slope], run[slope], 0.00, 0.125, v0, v1)
         m.darken(t, slope, 9 * step(-0.035, -0.027, d))
         inside = m.hole(t, slope, side[slope], run[slope], (0.00, 0.125, v0, v1), frame=0, deep=0.02)
@@ -532,11 +546,11 @@ def paint(t, variant):
         t.glow[slope] = np.maximum(t.glow[slope], rgb(104, 104, 150) * lit[:, None])
     flank = s & (n[:, 1] < -0.8)
     u, v = x[flank] + CX, z[flank]
-    hole = m.hole(t, flank, u, v, (-2.30, -2.07, 0.88, 1.12), "machinery", 0.03, 0.035, -8.0, 0.02)
+    hole = m.hole(t, flank, u, v, (-2.175, -1.995, 0.855, 1.02), "machinery", 0.03, 0.035, -8.0, 0.02)
     m.darken(t, flank, 12 * hole * step(-0.1, 0.1, np.sin(math.tau * v / 0.075)))
     for i, y0 in enumerate(FIN_Y):
         one = flank & (np.abs(y - y0 + 0.21) < 0.04)
-        mark = stamp(text_mask("03"), 0.5 + (x[one] + CX + 1.72) / 0.30, 0.5 + (z[one] - 0.83) / 0.24)
+        mark = stamp(text_mask("03"), 0.5 + (x[one] + CX + 1.715) / 0.245, 0.5 + (z[one] - 0.90) / 0.18)
         t.col[one] = mix(t.col[one], m.P["gap"], mark * (0.60 + 0.32 * step(0.34, 0.46, noise(p[one], 14, 4, 77))))
     g.rain_runs(t, s & ~slope, 1.45 - z[s & ~slope], 0.45, 78, 0.35)
 
@@ -554,7 +568,8 @@ def paint(t, variant):
     s = t["arm"] & (z > 2.0) & (x + CX < 0.25) & (x + CX > -0.62)
     dirs = (n[s, 2] > 0.35) | (n[s, 0] > 0.6)
     band = step(0.145, 0.135, np.abs(y[s] - ARM_Y)) * dirs * step(-0.56, -0.53, x[s] + CX)
-    one = g.only(t, s, band > 0.5)
+    cheek = (np.abs(n[s, 1]) > 0.92) & ((np.abs(x[s] + CX - ELBOW[0]) + np.abs(z[s] - ELBOW[1])) < 0.14)
+    one = g.only(t, s, (band > 0.5) | cheek)
     m.coat(t, one, "team", -7)
 
     # Cap: ribs all round, knit by rain and rust; the bent plate is bare grey steel with a fold and few bolts.
@@ -562,7 +577,7 @@ def paint(t, variant):
     m.coat(t, s, "gdi_main", -3, 5)
     m.smudge(t, s, "gdi_brown", 0.70 * step(0.46, 0.62, noise(p[s], 3.2, 4, 80)))
     rib = 0.5 + 0.5 * np.cos(np.radians(az[s]) * 40)
-    tall = step(CAP + 0.02, CAP + 0.10, z[s])
+    tall = step(CAP + 0.02, CAP + 0.10, z[s]) * step(0.45, 0.68, r[s])
     m.darken(t, s, (9 * step(0.62, 0.25, rib) - 2) * tall)
     t.h[s] += 0.016 * rib * tall
     g.hull_wear(t, s, 81, 0 * z[s] + 0.5, 0.8)

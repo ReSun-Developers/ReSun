@@ -39,7 +39,7 @@ materials/extract_format=0
 materials/extract_path=""
 _subresources={
 "nodes": {
-"PATH:rig/Skeleton3D/gdi_firestorm_wall_burst": {
+"PATH:rig/Skeleton3D/gdi_firestorm_wall_burst__e996": {
 "mesh_instance/cast_shadow": 0
 }
 }

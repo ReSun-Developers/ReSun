@@ -9,7 +9,8 @@ FSAIR) are effects of their own and not part of this file.
 Models:
 - body, damaged:              the metal, in pieces named by neighbours like gdi_wall (one mesh for each shape, see walls.py);
 - field, field_damaged:       the light of the active section, the same pieces, to be shown together with the body;
-- burst:                     the column, with one clip "burst" of 20 ticks that plays once.
+- burst:                     the column, with one clip "burst" of 20 ticks that plays once. Pass this root through WallConnections.show_pieces
+                             with the same joined sides as the intact field. Its mesh mask allows only ends, tees and crosses.
 
 Seams: whatever light there is on the border between two cells depends only on the distance from the middle of the run, and the
 bars are spaced evenly on into the next cell."""
@@ -37,6 +38,9 @@ RING, INNER, WELL = 0.60, 0.385, 0.355  # the raised ring, and the opening in it
 RAIL = (0.585, 0.685)
 SIDE = 0.597  # half the length of a bar
 BARS, BAR_TOP = 6, 0.085  # to a cell, evenly on into the next one
+# Keep the illuminated strip and the field in register with the narrower metal emitter.
+BAR_HALF = 0.048
+BURST_MASK = walls.masks(lambda sides: sides.bit_count() in (1, 3, 4))
 SEGS = 16
 TICKS = 20  # of a column, at 15 a second
 HIGH, WIDE, FOOT = 9.0, 0.62, 0.02  # of the column; WIDE is half its width
@@ -132,7 +136,7 @@ def clamp(b, side, y):
 
 def bar(b, y, x0=-SIDE, x1=SIDE, caps=(False, False), tilt=(0, 0, 0)):
     """Bar across the bed: sloping sides, a flat top that carries the light."""
-    line = ((-0.095, 0.012), (-0.060, BAR_TOP), (0.060, BAR_TOP), (0.095, 0.012))
+    line = ((-0.076, 0.012), (-BAR_HALF, BAR_TOP), (BAR_HALF, BAR_TOP), (0.076, 0.012))
     with b.at(loc=((x0 + x1) / 2, y, 0), rot=tilt):
         h = (x1 - x0) / 2
         ends = [[b.bm.verts.new((x, v, z)) for v, z in line] for x in (-h, h)]
@@ -333,6 +337,16 @@ def own_exports():
     import asset_lib
 
     opaque = asset_lib.final_material
+    export = asset_lib.export
+
+    def export_wall(objects, *args, **kwargs):
+        # The column is skinned, so it cannot use the rigid PIECES splitter.
+        for obj in objects:
+            if obj.type == "MESH" and obj.name == f"{NAME}_burst":
+                obj.name = f"{NAME}_burst__{BURST_MASK:04x}"
+        export(objects, *args, **kwargs)
+
+    asset_lib.export = export_wall
 
     def final_material(name, folder, strength):
         mat = opaque(name, folder, strength)
@@ -400,10 +414,10 @@ def paint_light(t, variant):
     s = t["grid"]
     # Even spacing on both sides of the border, so the streaks meet the ones of the next cell.
     d = on_bar(along)
-    streak = step(0.080, 0.030, d) * step(0.60, 0.50, side)
-    c[s] = mix(mix(rgb(*DEEP), rgb(*BLUE), step(0.150, 0.075, d)), rgb(*PALE), streak)[s]
+    streak = step(BAR_HALF * 1.33, BAR_HALF * 0.5, d) * step(0.60, 0.50, side)
+    c[s] = mix(mix(rgb(*DEEP), rgb(*BLUE), step(0.12, 0.06, d)), rgb(*PALE), streak)[s]
     c[s] = mix(c[s], rgb(*BLUE), step(0.575, 0.615, side)[s])
-    a[s] = ((0.50 + 0.16 * step(0.150, 0.075, d) + 0.28 * streak) * step(0.705, 0.665, side) * ragged)[s]
+    a[s] = ((0.39 + 0.27 * step(0.12, 0.06, d) + 0.28 * streak) * step(0.705, 0.665, side) * ragged)[s]
     # The plate of an emitter shines all over, paler towards the ring.
     s = t["sheen"]
     c[s], a[s] = mix(rgb(*BLUE), rgb(*PALE), 0.55 * step(0.74, 0.62, r))[s], 0.56
@@ -517,7 +531,7 @@ def paint(t, variant):
     s = t["bar"] & (z > BAR_TOP - 0.02) & (t.n[:, 2] > 0.8)
     if not damaged:
         d = on_bar(along)
-        k = step(0.040, 0.033, d[s]) * step(SIDE - 0.035, SIDE - 0.050, side[s])
+        k = step(BAR_HALF * 0.68, BAR_HALF * 0.55, d[s]) * step(SIDE - 0.035, SIDE - 0.050, side[s])
         t.col[s] = mix(t.col[s], rgb(128, 128, 190) * (0.78 + 0.35 * noise(q[s] * np.array((1, 1, 1), np.float32), 9, 3, 5))[:, None], k)
         t.rough[s], t.metal[s] = mix(t.rough[s], 0.25, k), t.metal[s] * (1 - k)
         t.h[s] -= 0.004 * k
