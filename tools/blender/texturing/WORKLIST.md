@@ -32,13 +32,11 @@ Order of work:
 
 | Asset | Verdict | Values outside | What is wrong |
 |---|---|---|---|
-| `nod_montauk` | **New texture** | 7 | seven of eight values outside; rust blotches, roughness 0.45 (others 0.65) |
 
 ## Nod walls, defences, deployed units
 
 | Asset | Verdict | Values outside | What is wrong |
 |---|---|---|---|
-| `nod_emp_cannon` | Small fixes | 1 | olive-green skirt (h 97), hardly any red (C95 15) |
 
 ## GDI vehicles
 
