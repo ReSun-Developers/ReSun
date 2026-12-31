@@ -7,7 +7,7 @@ extends Node
 ## are synced every physics frame from the entity's world transform.
 ##
 ## Units with body clips are animated by the vertex shader. This node only writes
-## an instance's custom data when its clip changes; see UnitClipSet.
+## an instance's custom data on clip changes and height-driven poses. See UnitClipSet.
 
 const REGION_SIZE: float = 32.0
 const MAX_INSTANCES_PER_REGION: int = 512
@@ -329,6 +329,29 @@ func set_load(entity_root: Node3D, level: float) -> void:
         )
 
 
+## A missing transition falls back to the usual motion signal.
+func has_takeoff_clip(entity_root: Node3D) -> bool:
+    var entry: Dictionary = _registry.get(entity_root, {})
+    var clips: UnitClipSet = entry.get("clips")
+    return clips != null and clips.has_clip(AnimClipData.Role.TAKING_OFF)
+
+
+## Follow an aircraft up or down. Resume the loops only at the two endpoints.
+func pose_flight(entity_root: Node3D, share: float) -> void:
+    var entry: Dictionary = _registry.get(entity_root, {})
+    if not entry.has("clips") or entry["clip"] == AnimClipData.Role.DIE:
+        return
+    var clips: UnitClipSet = entry["clips"]
+    var role: AnimClipData.Role = AnimClipData.Role.MOVE if share > 0 else AnimClipData.Role.IDLE
+    entry["base_clip"] = role
+    if share > 0.0 and share < 1.0:
+        entry["clip"] = AnimClipData.Role.TAKING_OFF
+        entry["custom"] = clips.takeoff_pose(entry["custom"], share)
+        _publish_pose(entry)
+    elif entry["clip"] != role:
+        _start_clip(entity_root.get_instance_id(), entry, role)
+
+
 ## Tells a unit's body which clip its gameplay state calls for. IDLE and MOVE
 ## last until the next call. FIRE plays once from the start and returns to IDLE;
 ## a unit on the move ignores it, because its legs would freeze. DIE is final. Does
@@ -364,6 +387,10 @@ func _start_clip(id: int, entry: Dictionary, role: AnimClipData.Role) -> void:
     if role == AnimClipData.Role.FIRE:
         entry["clip_end"] = _ticks + clips.duration_ticks(role)
         _call_at(entry["clip_end"], id)
+    _publish_pose(entry)
+
+
+func _publish_pose(entry: Dictionary) -> void:
     if entry["fogged"]:
         entry["custom_stale"] = true
     elif entry["slot"] >= 0:

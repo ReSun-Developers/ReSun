@@ -588,7 +588,11 @@ func _connect_body_clips() -> void:
     if art_data == null or art_data.body_clips().is_empty():
         return
     var movement := _entity_root.get_node_or_null("MovementController") as MovementController
-    if movement:
+    if movement and movement.is_flying_mover() and UnitMeshRenderer.has_takeoff_clip(_entity_root):
+        if not movement.flight_progress_changed.is_connected(_on_flight_progress_changed):
+            movement.flight_progress_changed.connect(_on_flight_progress_changed)
+        _on_flight_progress_changed(movement.flight_progress)
+    elif movement:
         if not movement.motion_changed.is_connected(_on_motion_changed):
             movement.motion_changed.connect(_on_motion_changed)
         _on_motion_changed(movement.is_in_motion())
@@ -597,6 +601,10 @@ func _connect_body_clips() -> void:
         combat.weapon_fired.connect(_on_weapon_fired)
     if _health and not _health.health_zero.is_connected(_on_health_zero):
         _health.health_zero.connect(_on_health_zero)
+
+
+func _on_flight_progress_changed(share: float) -> void:
+    UnitMeshRenderer.pose_flight(_entity_root, share)
 
 
 func _on_motion_changed(in_motion: bool) -> void:

@@ -239,17 +239,22 @@ def pose(t, tilt, sway):
 
 
 def idle(t):
-    # The game blends MOVE into IDLE as descent begins. The inlet faces
-    # up and the nozzle faces down for hover, descent and touchdown.
+    # Vertical thrust at rest, intake above the exhaust.
     return pose(t, 90.0, 0.0)
 
 
 def move(t):
     a = math.tau * t
-    return {**pose(t, 1.6, 0.6), "hull": ((0, 0, 0.018 * math.sin(a)), (-1.6 + 0.4 * math.sin(a + 1), 0.7 * math.sin(a), 0))}
+    return {**pose(t, -7.0, 1.6), "hull": ((0, 0, 0.018 * math.sin(a)), (-1.6 + 0.4 * math.sin(a + 1), 0.7 * math.sin(a), 0))}
 
 
-CLIPS = {"idle": (4.0, idle), "move": (3.0, move)}
+def taking_off(t):
+    # Height drives the clip in both directions. Ease into each end pose.
+    share = t * t * (3 - 2 * t)
+    return {**pose(t, 90.0 - 97.0 * share, 0.0), "hull": ((0, 0, 0), (-1.6 * share, 0, 0))}
+
+
+CLIPS = {"idle": (4.0, idle), "move": (3.0, move), "taking_off": (1.6, taking_off)}
 
 
 # --- Paint. Materials, seams and wear from materials.py and materials_gdi.py; here only the layout.

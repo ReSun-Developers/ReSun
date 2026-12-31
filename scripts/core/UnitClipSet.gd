@@ -17,16 +17,22 @@ var _image: Image = null
 var _table := PackedVector4Array()
 ## Uniform `pose_turn_row`.
 var _turn_row: int = 0
+var _takeoff_rows: Vector2 = Vector2.ZERO
 var _authored: Array[AnimClipData.Role] = []
 
 
 func _init(
-    image: Image, table: PackedVector4Array, authored: Array[AnimClipData.Role], turn_row: int
+    image: Image,
+    table: PackedVector4Array,
+    authored: Array[AnimClipData.Role],
+    turn_row: int,
+    takeoff_rows: Vector2 = Vector2.ZERO
 ) -> void:
     _image = image
     _table = table
     _turn_row = turn_row
     _authored = authored
+    _takeoff_rows = takeoff_rows
 
 
 ## Creates `texture`. Apart from the constructor, because clips may be sampled on
@@ -37,6 +43,8 @@ func upload() -> void:
 
 
 func has_clip(role: AnimClipData.Role) -> bool:
+    if role == AnimClipData.Role.TAKING_OFF:
+        return _takeoff_rows != Vector2.ZERO
     return role in _authored
 
 
@@ -58,6 +66,13 @@ func start(custom: Color, role: AnimClipData.Role, now: float) -> Color:
 ## wheels offset by `phase` (0..1).
 func start_settled(custom: Color, role: AnimClipData.Role, phase: float, now: float) -> Color:
     return Color(custom.r, now - BLEND_TICKS, _state(role, phase), 0.0)
+
+
+## Interpolate neighbouring samples of the rotation. Blending the two end
+## matrices directly would shorten a pivoting engine halfway through the turn.
+func takeoff_pose(custom: Color, share: float) -> Color:
+    var row: float = lerpf(_takeoff_rows.x, _takeoff_rows.y, share)
+    return Color(custom.r, _NEVER, custom.b, row)
 
 
 ## Custom data that holds the pose `custom` shows at `now`.

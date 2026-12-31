@@ -122,6 +122,12 @@ A turret that turns separately is a variant with its origin on the turning ring 
 If the barrel does not start at the pivot, `True, (x, y, z)` follow: how far from it. Of a pair, give the left one.
 Sockets do not play clips. If the unit has no separate turret in the original, use no socket.
 
+**Aircraft with tilting engines.** Add a non-looping `taking_off` clip to `CLIPS` and assign
+`AnimClipData.Role.TAKING_OFF` in the art resource alongside `IDLE` and `MOVE`. Match the first pose
+to the parked aircraft and the last to its cruising attitude. The renderer samples this clip by height
+and runs it backwards on descent. A longer authored clip gives more samples for the turn. Flight speed
+still comes from movement settings. See `assets/gdi_dropship.py` and `games/ts/art/aircraft/gdi_dropship_art.tres`.
+
 **Structures.** Body plus `"damaged"` (same outer shape, own unwrapping). What moves in the sprite
 (`11_moving_part_*`, `06_working.gif`) becomes either
 

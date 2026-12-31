@@ -1500,6 +1500,165 @@ func test_second_ghost_of_a_unit_replaces_the_first():
     _finish()
 
 
+## Probe the intake axis in the real Dropship's pose shader. Two points a metre
+## apart on an engine must stay that far apart, including halfway through a turn.
+func _intake_probe(mesh: ArrayMesh) -> Array:
+    var arrays: Array = mesh.surface_get_arrays(0)
+    var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+    var joints: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+    var engines: Array[int] = []
+    for i: int in vertices.size():
+        if absf(vertices[i].x) > 1.3 and joints[4 * i] not in engines:
+            engines.append(joints[4 * i])
+    TestHelper.assert_eq(engines.size(), 4, "four outboard engines")
+    var points: PackedVector3Array = PackedVector3Array()
+    var bones: PackedInt32Array = PackedInt32Array()
+    var weights: PackedFloat32Array = PackedFloat32Array()
+    for engine: int in engines:
+        for point: Vector3 in [Vector3.ZERO, Vector3.FORWARD]:
+            points.append(point)
+            bones.append_array([engine, 0, 0, 0])
+            weights.append_array([1.0, 0.0, 0.0, 0.0])
+    arrays[Mesh.ARRAY_VERTEX] = points
+    arrays[Mesh.ARRAY_BONES] = bones
+    arrays[Mesh.ARRAY_WEIGHTS] = weights
+    return arrays
+
+
+func test_dropship_engines_pivot_through_climb_and_descent() -> void:
+    _setup()
+    var path: String = "res://games/ts/assets/models/aircraft/gdi/gdi_dropship.glb"
+    var cached: bool = BatchLoader.is_loaded(path)
+    if not cached:
+        BatchLoader._cache[path] = load(path)
+    # A ridge between flat launch and landing pads. Terrain following in
+    # cruise must never send the engines back to their landing position.
+    for x: int in range(41, 47):
+        for z: int in range(48, 53):
+            TerrainSystem._set_vertex_no_cascade(x, z, 3)
+    TerrainSystem.invalidate_height_snapshot()
+    var start: Vector3 = CellUtil.cell_to_world(Vector2i(30, 50))
+    # Fractional heights exercise the return to a loop after a float32
+    # position reaches the requested altitude to within rounding error.
+    var ship: Node3D = EntityFactory.spawn(
+        "GDI_DROPSHIP",
+        {
+            "world_pos": start,
+            "player_id": 0,
+            "parent": _container,
+            "overrides": {"flight_level": 4.7}
+        }
+    )
+    var art: ArtComponent = ship.get_node("ArtComponent") as ArtComponent
+    art._register_with_renderer(art.get_model_root())
+    var mover: MovementController = ship.get_node("MovementController") as MovementController
+    var mesh: ArrayMesh = _renderer._registry[ship]["mesh"]
+    var shader: PoseShaderRunner = PoseShaderRunner.new(
+        mesh.surface_get_material(0) as ShaderMaterial
+    )
+    var probe: Array = _intake_probe(mesh)
+    mover.rest_height = 0.1
+    var altitude: float = mover._flight_height - mover.rest_height
+    var cruise_loop: bool = false
+    var shortest: float = 1.0
+    var worst: float = 0.0
+    var samples: Array[int] = [0, 0, 0, 0]
+    var highest: float = 0.0
+    var reversed: bool = false
+    mover.move_to(CellUtil.cell_to_world(Vector2i(60, 50)))
+    for i: int in 700:
+        mover.tick(1.0 / 30.0)
+        _advance(1)
+        var height: float = (ship.global_position.y - start.y - mover.rest_height) / altitude
+        highest = maxf(highest, height)
+        var stage: int = -1
+        if absf(height - 0.5) < 0.03:
+            stage = 0 if mover.is_in_motion() else 2
+        elif height >= 0.999 and mover.is_in_motion():
+            stage = 1
+            cruise_loop = cruise_loop or _shown_clip(ship) == MOVE
+        elif mover.is_settled():
+            stage = 3
+        var points: PackedVector3Array = shader.vertices(probe, _slot(ship), _renderer._ticks)
+        for k: int in range(0, points.size(), 2):
+            var axis: Vector3 = points[k + 1] - points[k]
+            shortest = minf(shortest, axis.length())
+            if stage >= 0:
+                var target: float = [41.0, -8.6, 41.0, 90.0][stage]
+                var angle: float = rad_to_deg(atan2(axis.y, -axis.z))
+                worst = maxf(worst, absf(angle - target))
+                samples[stage] += 1
+        if stage == 2 and not reversed:
+            # Abort a landing halfway down, then climb again from the same pose.
+            mover.move_to(CellUtil.cell_to_world(Vector2i(70, 50)))
+            reversed = true
+        if stage == 3:
+            break
+    TestHelper.assert_true(cruise_loop, "move loop resumed at cruise")
+    var held: float = _shown_row(ship)
+    _advance(10)
+    TestHelper.assert_true(_shown_row(ship) != held, "idle loop resumed after touchdown")
+    TestHelper.assert_true(highest > 1.1, "rose to clear the ridge")
+    TestHelper.assert_true(reversed and ship.global_position.x > start.x + 75.0, "diverted")
+    TestHelper.assert_true(samples.min() > 0, "climb, cruise, descent and touchdown %s" % [samples])
+    TestHelper.assert_true(shortest > 0.99, "rigid engine length, minimum %.3f" % shortest)
+    TestHelper.assert_true(worst < 7.0, "pitch relative to flight phase, error %.2f°" % worst)
+    _check_raised_pad_landing(ship, mover, shader, probe)
+    _teardown()
+    if not cached:
+        BatchLoader._cache.erase(path)
+
+
+## The eastern edge of this raised pad leaves less clearance than a full climb.
+## Follow the engines all the way in, especially the first tick of descent.
+func _check_raised_pad_landing(
+    ship: Node3D, mover: MovementController, shader: PoseShaderRunner, probe: Array
+) -> void:
+    for x: int in range(47, 52):
+        for z: int in range(48, 53):
+            TerrainSystem._set_vertex_no_cascade(x, z, 4)
+    TerrainSystem.invalidate_height_snapshot()
+    var pad: Vector2i = Vector2i(50, 50)
+    var low: float = 4.0 * TerrainSystem.HEIGHT_STEP + mover.rest_height
+    var arrival: float = 0.0
+    var angles: Array[float] = []
+    var largest_step: float = 0.0
+    var halfway: bool = false
+    mover.move_to(CellUtil.cell_to_world(pad))
+    for i: int in 480:
+        mover.tick(1.0 / 30.0)
+        _advance(1)
+        if mover.is_in_motion():
+            continue
+        if angles.is_empty():
+            arrival = ship.global_position.y - low
+        var points: PackedVector3Array = shader.vertices(probe, _slot(ship), _renderer._ticks)
+        for k: int in range(0, points.size(), 2):
+            var axis: Vector3 = points[k + 1] - points[k]
+            var angle: float = rad_to_deg(atan2(axis.y, -axis.z))
+            var engine: int = k >> 1
+            if angles.size() <= engine:
+                angles.append(angle)
+            else:
+                largest_step = maxf(largest_step, absf(angle - angles[engine]))
+                angles[engine] = angle
+            if absf(ship.global_position.y - low - arrival * 0.5) <= 0.051:
+                halfway = true
+                TestHelper.assert_true(
+                    absf(angle - 41.0) < 6.0, "halfway to raised pad: %.1f°" % angle
+                )
+        if mover.is_settled():
+            break
+    TestHelper.assert_true(
+        mover.is_settled() and CellUtil.world_to_cell(ship.global_position) == pad,
+        "landed on first high cell"
+    )
+    TestHelper.assert_true(
+        halfway and arrival > 2.0 and arrival < 3.5, "short descent %.2f" % arrival
+    )
+    TestHelper.assert_true(largest_step < 8.0, "largest landing step %.2f°" % largest_step)
+
+
 func test_flyer_leaves_no_corpse_in_the_air():
     _setup()
     var soldier := _spawn_soldier(Vector2i(20, 20))

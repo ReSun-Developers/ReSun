@@ -12,6 +12,8 @@ signal order_blocked_inside(target: Vector3)
 ## controller issues itself, and every way of stopping. Listeners must not start a
 ## move: when one ends, the cell claims are released only after this.
 signal motion_changed(in_motion: bool)
+## A flying unit changed height between its rest position and cruise altitude.
+signal flight_progress_changed(share: float)
 signal dig_phase_changed(phase: DigPhase)
 signal digging_started(climbing: bool)
 
@@ -100,6 +102,8 @@ var rest_height: float = 0.0:
     set(value):
         rest_height = value
         _idle_snapped = false
+## Flight pose progress from rest (0) to cruise (1), driven by vertical travel.
+var flight_progress: float = 0.0
 ## Replaces the check whether the aircraft may come down on a cell:
 ## func(cell: Vector2i) -> bool.
 var landing_rule: Callable = Callable()
@@ -3050,8 +3054,24 @@ func _stop_flight() -> void:
 
 func _approach_height(height: float, delta: float) -> void:
     var climb := move_speed * 0.5 * delta
-    var target_y := _surface_height_at(_parent.global_position) + height
-    _parent.global_position.y = move_toward(_parent.global_position.y, target_y, climb)
+    var before: float = _parent.global_position.y
+    var target_y: float = _surface_height_at(_parent.global_position) + height
+    _parent.global_position.y = move_toward(before, target_y, climb)
+    var goal: float = 1.0 if height == _flight_height else 0.0
+    if _flight_height <= rest_height or flight_progress == goal:
+        return
+    # Cover the same fraction of the remaining pose as of the remaining travel.
+    # This keeps cruise steady over ridges, fits a landing to the actual clearance
+    # on arrival and lets an interrupted landing reverse from the current pose.
+    var after: float = _parent.global_position.y
+    var share: float = goal
+    # The transform stores float32, while the target height is a float64.
+    if not is_equal_approx(after, target_y):
+        var step: float = clampf(inverse_lerp(before, target_y, after), 0.0, 1.0)
+        share = lerpf(flight_progress, goal, step)
+    if share != flight_progress:
+        flight_progress = share
+        flight_progress_changed.emit(share)
 
 
 ## True when an aircraft has come down to its rest height.
