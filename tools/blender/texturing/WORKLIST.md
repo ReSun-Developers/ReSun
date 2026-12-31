@@ -49,7 +49,6 @@ Order of work:
 
 | Asset | Verdict | Values outside | What is wrong |
 |---|---|---|---|
-| `nod_mobile_repair_vehicle` | Fits | 2 | only two values outside; best contrast of the Nod vehicles |
 | `nod_stealth_tank` | Fits | 4 | bands nearly inside the range, clear plates |
 
 ## Aircraft
