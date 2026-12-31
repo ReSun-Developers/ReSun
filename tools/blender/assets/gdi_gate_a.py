@@ -1,16 +1,18 @@
 """GDI gate, 3x1 cells, along X. After the original (GAGATE_A): a grille of upright slats in a striped frame of the
 owner's colour, thinner at the top, that sinks into a slot between two concrete slabs. The slats are paint on one flat
-panel. In the middle, on both faces, a round plate with GDI's sign is bolted to both rails. It stands in a row with gdi_wall."""
+panel and stand upright seen from the front (as the player asked), not in the picture of the game's camera. In the middle, on both faces, a round plate with GDI's sign is bolted to both rails. It stands in a row with gdi_wall."""
 import math
 
 NAME = "gdi_gate_a"
 FOLDER, ART = "structures/gdi", "structures/gdi/gdi_gate_a_art.tres"
 SIZE = {"": 1024, "damaged": 1024, "barrier": 1024, "barrier_damaged": 1024}
+AO_IN_COLOUR = 0.0
 VARIANTS = ("", "damaged", "barrier", "barrier_damaged")
 PARTS = ["slab", "rubble", "lip", "slot", "frame", "post", "grille", "torn", "sign"]
 LENGTH, HEIGHT = 2.95, 1.15
 RAIL, HEAD, POST = 0.17, round(HEIGHT - 0.15, 3), 2.76  # top of the lower rail, bottom of the upper rail, inner side of the end posts
-PITCH = 2 * (POST - 0.05) / 25  # from slat to slat; one stands in the middle
+SPACING = 2 * (POST - 0.05) / 39  # from slat to slat, 39 of them; one stands in the middle
+SLAT = 0.31 * SPACING  # half the width of a slat
 PANEL = 0.055  # how far the grille lies behind the frame
 # The plate with the sign: height of its middle and radius, so that it lies on both rails; how far it stands out from them.
 SIGN_Z, SIGN_R, SIGN_OUT = (RAIL + HEAD) / 2, (HEAD - RAIL) / 2 + 0.045, 0.028
@@ -37,12 +39,6 @@ GAPS = ((-1.92, -1.40, -1.72, -1.58, 0.62), (0.18, 1.50, 0.52, 1.30, 0.55))
 def half(z):
     """Half the thickness: a wedge with a slim ridge."""
     return 0.33 - 0.222 * z
-
-
-def lean(z):
-    """How far a slat lies to the right at height z. The faces lean back, so upright slats would look tilted from the
-    game camera; with this they stand exactly vertical in the picture, in both gates."""
-    return half(z) - half(0.58)
 
 
 def plate(b, outline, part, inset=0.0):
@@ -73,10 +69,10 @@ def grille(b, outline, rim=False):
 
 
 def sign_plate(b, outline, back=False):
-    """Plate on both faces: outline in (x, z) around its middle, counter-clockwise from the front, leaning with the slats.
+    """Plate on both faces: outline in (x, z) around its middle, counter-clockwise from the front, upright.
     back: also its rear side, where the grille behind it is broken away."""
     for s in (-1, 1):
-        rings = [[(x + lean(SIGN_Z + z), s * (half(SIGN_Z + z) + out), SIGN_Z + z) for x, z in outline[::-s]] for out in (-PANEL, SIGN_OUT)]
+        rings = [[(x, s * (half(SIGN_Z + z) + out), SIGN_Z + z) for x, z in outline[::-s]] for out in (-PANEL, SIGN_OUT)]
         b.prism(*rings, "sign", floor=back)
 
 
@@ -104,18 +100,18 @@ def ceiling(x):
 def broken_edge():
     """Upper edge of the damaged grille from right to left: in the gaps every slat is broken at a height of its own."""
     line = [(POST, HEAD)]
-    for k in range(12, -13, -1):
-        x = k * PITCH
+    for k in range(19, -20, -1):
+        x = k * SPACING
         z = ceiling(x)
         if z > HEAD - 0.02:
             if line[-1][1] < HEAD:
-                line.append((x + PITCH / 2, HEAD))
+                line.append((x + SPACING / 2, HEAD))
             continue
         if line[-1][1] == HEAD:
-            line.append((x + PITCH / 2, HEAD))
+            line.append((x + SPACING / 2, HEAD))
         z += 0.13 * math.sin(k * 7.3)
-        line += [(x + 0.062, z - 0.03 * math.cos(k * 3.1)), (x - 0.062, z + 0.04 * math.cos(k * 3.1)), (x - PITCH / 2, z - 0.10)]
-    return [(x + lean(z) * (z < HEAD), z) for x, z in line] + [(-POST, HEAD)]
+        line += [(x + SLAT - 0.004, z - 0.03 * math.cos(k * 3.1)), (x - SLAT + 0.004, z + 0.04 * math.cos(k * 3.1)), (x - SPACING / 2, z - 0.10)]
+    return line + [(-POST, HEAD)]
 
 
 def barrier(b, damaged):
@@ -164,9 +160,15 @@ def pad(b, damaged, thick=0.075, part="slab"):
         b.slab([(-0.42, 0.0), (0.42, 0.0), (0.42, 0.05), (-0.42, 0.05)], "x", x0, x1, "lip")
     b.face([b.bm.verts.new(p) for p in ((-2.98, -0.36, 0.012), (2.98, -0.36, 0.012), (2.98, 0.36, 0.012), (-2.98, 0.36, 0.012))], "slot")
     if damaged:
-        for x, y, size, yaw, what in ((-2.35, -0.62, 0.20, 20, "rubble"), (-1.55, -0.55, 0.13, 55, "rubble"), (0.72, -0.58, 0.19, 35, "rubble"), (1.05, -0.70, 0.12, 70, "rubble"),
-                                      (0.95, 0.60, 0.17, 15, "rubble"), (-1.75, 0.62, 0.14, 50, "rubble")):
-            b.box((x, y, thick + size * 0.28), (size, size * 0.8, size * 0.6), what, yaw=yaw, taper=size * 0.16)
+        # Splinters of concrete, flat and long ones, each lying on another side.
+        for x, y, (l, w, h), turn, cut in ((-2.35, -0.62, (0.25, 0.15, 0.10), (7, -5, 20), 0.035), (-1.62, -0.56, (0.11, 0.07, 0.06), (-14, 9, 55), 0.02),
+                                           (0.72, -0.58, (0.20, 0.17, 0.13), (12, 14, 35), 0.05), (0.98, -0.70, (0.15, 0.07, 0.045), (4, -11, 74), 0.02), (0.60, -0.73, (0.07, 0.06, 0.05), (20, 0, 10), 0.015),
+                                           (0.95, 0.60, (0.23, 0.12, 0.09), (-9, 8, 15), 0.03), (-1.75, 0.62, (0.13, 0.12, 0.08), (15, -12, 50), 0.035), (-1.50, 0.70, (0.07, 0.05, 0.04), (0, 16, 80), 0.012)):
+            with b.at(loc=(x, y, thick - 0.012), rot=turn):
+                k = cut
+                b.loft([[(-l / 2, -w / 2 + k, 0), (-l / 2 + 2 * k, -w / 2, 0), (l / 2, -w / 2, 0), (l / 2, w / 2 - 2 * k, 0), (l / 2 - k, w / 2, 0), (-l / 2, w / 2, 0)],
+                        [(-l / 2 + k, -w / 2 + 2 * k, h), (-l / 2 + 2 * k, -w / 2 + k, h * 0.9), (l / 2 - 2 * k, -w / 2 + k, h * 0.7), (l / 2 - k, w / 2 - 2 * k, h * 0.75), (l / 2 - k, w / 2 - k, h * 0.8), (-l / 2 + k, w / 2 - k, h)]],
+                       "rubble")
 
 
 def shape(b, variant):
@@ -176,110 +178,212 @@ def shape(b, variant):
         pad(b, variant == "damaged")
 
 
-def concrete(t, damaged):
-    """The slabs and the rubble on them, as on gdi_wall."""
-    from paint_lib import fractures, mix, noise, rgb, step
-
-    p, s = t.p, t["slab rubble"]
-    c = mix(rgb(128, 126, 118), rgb(172, 170, 160), noise(p[s], 3.0, 5, 5))
-    c = mix(c, rgb(118, 104, 74), 0.45 * step(0.52, 0.74, noise(p[s], (7, 7, 2.2), 4, 7)))
-    c = mix(c, rgb(112, 94, 66), 0.45 * step(0.34, 0.04, p[s, 2] + 0.25 * (noise(p[s], 7, 4, 8) - 0.5)))
-    c = mix(c, rgb(200, 198, 188), 0.4 * t.edge[s])
-    t.col[s] = c * (0.84 + 0.30 * noise(p[s], 34, 3, 6))[:, None]
-    t.rough[s] = 0.9
-    t.h[s] += 0.004 * noise(p[s], 26, 3, 9)
-    if damaged:
-        q = p.copy()
-        q[:, 0] -= 6 * (p[:, 0] / 6).round()
-        crack = fractures(q) * step(0.42, 0.52, noise(p, 1.9, 2, 32))
-        t.col *= 1 - 0.85 * crack[:, None]
-        t.h -= 0.006 * crack
-
-
-def sign(t, s):
-    """GDI's sign on its plate: gold fields on a dark disc in a steel rim with bolts. Reads the same way on both faces.
-    Not in the owner's colour: gold stands out from the pale slats, and the rails show the owner."""
-    from paint_lib import gdi_disc, gdi_emblem, metal, mix, noise, rgb, stamp, step
+def paint_slab(t, damaged):
+    """The slabs and the rubble on them, of the concrete of gdi_wall; ochre earth along the lane, dark where the gate rubs."""
+    import gdi_wall as wall
+    import materials as m
+    from paint_lib import noise, step
 
     import numpy as np
 
+    s = t["slab rubble"]
+    wall.stone(t, s, 20, 3, 0)
+    wall.broken_edges(t, s, 21, 0.8)
+    p = t.p[s]
+    lane = step(2.75, 2.1, np.abs(p[:, 0]) + 0.5 * (noise(p, 2.2, 3, 471) - 0.5))
+    m.smudge(t, s, "stain", 0.66 * lane * step(0.34, 0.56, noise(p, (2.4, 5, 3), 4, 51)))
+    m.smudge(t, s, "mud", 0.50 * lane * step(0.48, 0.66, noise(p, (3.4, 7, 3), 4, 472)))
+    # Two worn lanes where vehicles drive over it.
+    wheel = step(0.24, 0.10, np.abs(np.abs(p[:, 0] + 0.1 * (noise(p, 1.6, 2, 473) - 0.5)) - 0.62))
+    m.darken(t, s, 7 * wheel * step(0.36, 0.60, noise(p, (9, 2, 9), 4, 474)))
+    # Earth and grease along the slot and at the ends, where the slab meets the post of the next wall.
+    slot = step(0.60, 0.42, np.abs(p[:, 1]) + 0.14 * (noise(p, 6, 4, 475) - 0.5))
+    end = step(2.70, 2.98, np.abs(p[:, 0]) + 0.22 * (noise(p, 5, 4, 476) - 0.5)) * step(0.62, 0.40, np.abs(p[:, 1]))
+    m.smudge(t, s, "soot", 0.46 * np.maximum(slot, 0.9 * end))
+    if damaged:
+        wall.shot(t, s, 3, None, t.p - np.stack([6 * (t.p[:, 0] / 6).round(), 0 * t.p[:, 1], 0 * t.p[:, 2]], 1).astype(np.float32))
+
+
+def sign(t, s):
+    """GDI's sign on its plate: gold fields on a dark disc in a steel rim with bolts, painted years ago. Reads the same way on both
+    faces. Not in the owner's colour: gold stands out from the slats, and the rails show the owner."""
+    from paint_lib import gdi_disc, gdi_emblem, mix, noise, stamp, step
+
+    import materials as m
+    import numpy as np
+
     p, z = t.p[s], t.p[s, 2] - SIGN_Z
-    x = (p[:, 0] - lean(t.p[s, 2])) * np.where(p[:, 1] < 0, 1, -1)
+    x = p[:, 0] * np.where(p[:, 1] < 0, 1, -1)
     face = np.abs(t.n[s, 1]) > 0.8
-    metal(t, s, rgb(104, 103, 104), 1.0, 0.5, 0.5)
+    m.coat(t, s, "steel_dark", -4)
+    m.retint(t, s, strong=0.6)
     r, turn = np.hypot(x, z), np.degrees(np.arctan2(z, x))
     bolt = np.hypot(r - 0.945 * SIGN_R, np.radians((turn + 22.5) % 45 - 22.5) * SIGN_R)
-    t.col[s] *= (1 - 0.60 * face * step(0.021, 0.014, bolt))[:, None]
+    m.darken(t, s, 16 * face * step(0.024, 0.016, bolt))
     t.h[s] += 0.004 * face * step(0.021, 0.014, bolt)
     size = 0.89 * 2 * SIGN_R
     u, v = 0.5 + x / size, 0.5 + z / size
     disc, fields = stamp(gdi_disc(), u, v) * face, stamp(gdi_emblem(), u, v) * face
-    grain = 0.86 + 0.28 * noise(p, 30, 3, 6)
-    worn = 1 - 0.8 * step(0.62, 0.74, noise(p, 13, 4, 77))
-    t.col[s] = mix(t.col[s], rgb(30, 28, 27) * grain[:, None], 0.94 * disc)
-    t.col[s] = mix(t.col[s], rgb(214, 164, 66) * (grain * (0.80 + 0.30 * noise(p, 3.2, 4, 78)))[:, None], fields * worn)
+    grain = (0.88 + 0.24 * noise(p, 30, 3, 6))[:, None]
+    worn = 1 - 0.75 * step(0.63, 0.70, 0.7 * noise(p, 9, 4, 77) + 0.3 * noise(p, 34, 3, 79) + 0.05)
+    t.col[s] = mix(t.col[s], m.P["machinery"] * 0.62 * grain, 0.95 * disc)
+    t.col[s] = mix(t.col[s], m.P["gdi_light"] * 1.36 * grain * (0.82 + 0.30 * noise(p, 3.2, 4, 78))[:, None], fields * worn)
     t.metal[s] = mix(t.metal[s], 0.1, disc)
-    t.h[s] += 0.004 * fields - 0.004 * disc
+    t.h[s] += 0.003 * fields - 0.004 * disc
 
 
-def paint(t, variant):
-    from paint_lib import armour, fractures, metal, mix, noise, rgb, step, team_paint
+def paint_grille(t, s):
+    """Upright slats of folded sheet in front of a dark ground, in paint and relief: every slat has a narrow lit side and a darker one with a
+    hard fold between them, and its own tone. Old khaki and sand paint, some rubbed to grey steel. Wear sits in clusters on a few slats
+    and at their ends; spread evenly over all of them it would look like timber."""
+    import materials as m
+    import materials_gdi as g
+    from paint_lib import mix, noise, step
+
+    import numpy as np
+
+    p = t.p[s]
+    x, y, z = p.T
+    which = np.round(x / SPACING).astype(int)
+    off = x - which * SPACING  # from the middle of the slat
+    slat, fold = step(SLAT + 0.002, SLAT - 0.002, np.abs(off)), step(-0.36 * SLAT - 0.002, -0.36 * SLAT + 0.002, off)
+    m.coat(t, s, "gdi_sand", 30)
+    m.retint(t, s, 9, strong=0.52)
+    # Its own tone and hue: dull ochre, sand, bare grey. The same number never comes twice in a row.
+    luck = np.random.default_rng(12).permutation(np.tile(np.arange(5), 9))
+    for i in range(1, len(luck)):
+        if luck[i] == luck[i - 1]:
+            luck[i] = (luck[i] + 2) % 5
+    kind = luck[np.clip(which + 22, 0, 44)]
+    m.darken(t, s, np.array((0.0, 3.0, -2.0, -2.0, 1.0))[kind])
+    m.smudge(t, s, "gdi_light", 0.48 * (kind == 1))
+    m.smudge(t, s, "steel", 0.66 * (kind == 3) + 0.34 * (kind == 0))
+    own = np.stack([which * 3.7, y, z], 1).astype(np.float32)
+    # Nine slats have lost paint: a field at the foot or the head, chips and pits round it.
+    old = np.isin(which, (-16, -15, -9, -5, 6, 7, 11, 16, 18))
+    end = step(0.42, 0.24, z) + step(HEAD - 0.22, HEAD - 0.08, z)
+    bare = old * step(0.60, 0.63, 0.7 * noise(own, 4.2, 3, 53) + 0.3 * noise(p, 26, 3, 54) + 0.16 * end)
+    clean = t.col[s].copy()
+    g.hull_wear(t, s, 56, 0 * z + 0.6, 0.9)
+    t.col[s] = mix(clean, t.col[s], old * step(0.50, 0.58, noise(own, 3.4, 3, 60) + 0.12 * end))
+    m.smudge(t, s, "steel_dark", 0.70 * bare)
+    climb = z + 0.24 * (noise(own, 5.5, 4, 57) - 0.5)
+    m.smudge(t, s, "mud", 0.34 * step(0.44, 0.18, climb))
+    m.smudge(t, s, "soot", 0.20 * step(HEAD - 0.16, HEAD - 0.02, z + 0.14 * (noise(own, 6, 3, 58) - 0.5)))
+    # Rust has run down from the upper rail.
+    for at, long, wide in ((-2.31, 0.46, 0.016), (-1.10, 0.30, 0.013), (-0.82, 0.62, 0.018), (0.93, 0.38, 0.014), (1.32, 0.55, 0.017), (2.18, 0.34, 0.014)):
+        wave = 0.012 * (noise(np.stack([z, 0 * z + at, 0 * z], 1).astype(np.float32), 7, 2, 61) - 0.5)
+        m.smudge(t, s, "rust", 0.42 * step(wide, 0.4 * wide, np.abs(x - at - wave)) * step(HEAD - long, HEAD - 0.3 * long, z))
+    # The same side of every fold catches the light. In gdi_gate_b the player sees the other face.
+    lit = m.shade(t.col[s], np.where(fold > 0.5, 0.0, 10.0))
+    ground = np.broadcast_to(m.P["machinery"] * 0.62, lit.shape) * (0.75 + 0.5 * noise(p, 12, 3, 59))[:, None]
+    ground = m.shade(ground, 9.0 * (y < 0))
+    t.col[s] = mix(ground, lit, slat)
+    t.rough[s], t.metal[s] = 0.85 + (t.rough[s] - 0.85) * slat, t.metal[s] * slat
+    t.h[s] += 0.012 * step(SLAT + 0.003, SLAT - 0.004, np.abs(off)) + 0.005 * step(SLAT, 0.36 * SLAT, np.abs(off + 0.36 * SLAT))
+
+
+def paint(t, variant, other=False):
+    """other: for gdi_gate_b, where the player sees the other face, and the end at +X stands in the light instead of in the shade."""
+    import gdi_wall as wall
+    import materials as m
+    import materials_gdi as g
+    from paint_lib import mix, noise, step
 
     import numpy as np
 
     damaged = variant.endswith("damaged")
     p, n = t.p, t.n
     x, y, z = p.T
-    concrete(t, variant == "damaged")
-    s = t["slab"]
-    c = mix(t.col[s], rgb(142, 112, 58), 0.50 * step(0.46, 0.66, noise(p[s], (2.4, 5, 3), 4, 51)) * step(3.0, 2.3, np.abs(x[s])))
-    t.col[s] = c
-    metal(t, t["lip"], rgb(128, 128, 126), 1.0, 0.55, 0.4)
-    s = t["slot"]
-    t.col[s], t.rough[s] = rgb(20, 20, 21), 0.95
+    if t["slab"].any():
+        paint_slab(t, variant == "damaged")
+        m.coat(t, t["lip"], "steel_dark", -8)
+        m.smudge(t, t["lip"], "mud", 0.55 * step(0.40, 0.62, noise(p[t["lip"]], 5, 4, 477)))
+        m.contact(t, t["slab rubble lip"], 0.5)
+        s = t["slot"]
+        t.col[s], t.rough[s] = 0.75 * m.P["gap"], 0.95
+        return
     # Frame in the owner's colour with black stripes on the rails.
     s = t["frame post"]
-    team_paint(t, s, 0.92, 0.70)
+    m.coat(t, s, "team", 6)
     s = t["frame"] & (np.abs(n[:, 0]) < 0.7)
     # Diagonals that run on from the front over the top to the back.
-    along = x[s] + np.select([np.abs(n[s, 2]) > 0.75, y[s] < 0], [y[s] + half(HEIGHT) + HEIGHT, z[s]], 2 * HEIGHT + 2 * half(HEIGHT) - z[s])
-    dark = step(-0.012, 0.012, np.abs((along / 0.24) % 1 - 0.5) * 0.24 - 0.062)
-    t.col[s] = mix(t.col[s], rgb(26, 24, 22) * (0.8 + 0.5 * noise(p[s], 20, 3, 52))[:, None], dark)
+    # The ledge of the lower rail, where the grille stands, goes on from either side.
+    top, low, back = np.abs(n[s, 2]) > 0.75, z[s] < 0.5, 2 * HEIGHT + 2 * half(HEIGHT)
+    along = x[s] + np.select([top & low & (y[s] < 0), top & low, top, y[s] < 0],
+                             [y[s] + half(RAIL) + RAIL, back - RAIL - half(RAIL) + y[s], y[s] + half(HEIGHT) + HEIGHT, z[s]], back - z[s])
+    dark = step(-0.010, 0.010, np.abs((along / 0.24) % 1 - 0.5) * 0.24 - 0.062)
+    dark = dark * (1 - 0.85 * step(0.61, 0.66, 0.7 * noise(p[s], 5.5, 4, 52) + 0.3 * noise(p[s], 30, 3, 50)))
+    t.col[s] = mix(t.col[s], m.P["machinery"] * 0.62, dark)
     t.team[s] *= 1 - dark
-    # The grille: upright slats with bevelled sides before a dark ground, all in paint and relief.
-    s = t["grille"]
-    if s.any():
-        along = x[s] - lean(z[s])
-        off = np.abs((along / PITCH + 0.5) % 1 - 0.5) * PITCH  # from the middle of the slat
-        slat, face = step(0.069, 0.061, off), step(0.060, 0.047, off)
-        metal(t, s, rgb(46, 45, 44), 0.0, 0.7, 0.3)
-        ground = 1.25 * t.col[s] * (0.60 + 0.40 * step(0.069, 0.095, off))[:, None]
-        rough, bare = t.rough[s], t.metal[s]
-        armour(t, s, rgb(226, 204, 178), 0.9, 0.9)
-        worn = noise(np.stack([np.round(along / PITCH) * 3.7, y[s], z[s] * 0.7], 1).astype(np.float32), 1.0, 2, 53)
-        lit = t.col[s] * ((0.62 + 0.38 * face) * (0.82 + 0.34 * worn))[:, None]
-        t.col[s] = mix(ground, lit, slat)
-        t.rough[s], t.metal[s] = mix(rough, t.rough[s], slat), mix(bare, t.metal[s], slat)
-        # The frame throws its shade on them.
-        t.col[s] *= (1 - 0.45 * step(HEAD - 0.10, HEAD - 0.01, z[s]))[:, None]
-        t.h[s] += 0.022 * step(0.069, 0.046, off)
+    s = t["frame post"]
+    clean = t.col[s].copy()
+    g.hull_wear(t, s, 60, step(0.8, 0.1, z[s]), 0.6)
+    m.weathered(t, s, 0.16)
+    m.flakes(t, s, "used", None, 0.75, 0.5)
+    g.nicks(t, s, 61, 1.2)
+    climb = z[s] + 0.20 * (noise(p[s], 6, 4, 62) - 0.5)
+    m.smudge(t, s, "mud", 0.46 * step(0.22, 0.03, climb))
+    end = n[s, 0] > 0.7
+    if other:
+        t.col[s] = mix(t.col[s], clean, 0.6 * end)
+    if t["grille"].any():
+        paint_grille(t, t["grille"])
     if t["sign"].any():
         sign(t, t["sign"])
+        s = t["sign"]
+        g.hull_wear(t, s, 63, 0 * z[s] + 0.5, 0.7)
+        m.smudge(t, s, "stain", 0.30 * step(0.52, 0.68, noise(p[s], 5, 4, 64)))
+    s = t["frame post grille sign"]
+    wall.calm(t, s)
+    m.contact(t, s, 0.4)
+    m.finish(t, s, 0.45)
+    t.metal[s] = np.minimum(t.metal[s], 0.3)
+    # In gdi_gate_b the player sees the other face, and it stands in the shade there.
+    m.darken(t, s, -5 * step(0.3, 0.7, n[s, 1]))
+    if other and t["grille"].any():
+        m.darken(t, t["grille"], 13 * step(0.3, 0.7, n[t["grille"], 1]))  # the sprite's slats are dull on this side
+    s = t["frame post"] & (n[:, 0] > 0.7)
+    m.darken(t, s, -12 if other else 8)
     s = t["torn"]
-    t.col[s], t.rough[s] = rgb(70, 62, 54) * (0.45 + noise(p[s], 14, 3, 9))[:, None], 0.9
-    low = t["frame post grille sign"]
-    dust = step(0.30, 0.02, z[low] + 0.2 * (noise(p[low], 7, 4, 42) - 0.5))
-    t.col[low] = mix(t.col[low], rgb(118, 100, 74), 0.40 * dust * (1 - 0.6 * t.team[low]))
-    if damaged and variant != "damaged":
-        crack = fractures(p * (0.62, 1, 1)) * t["frame post"] * step(0.44, 0.54, noise(p, 1.9, 2, 32))
-        # Fewer and longer ones in the plate, so that the sign can still be read.
-        crack = np.maximum(crack, 0.9 * fractures(p * (0.80, 0.80, 0.80)) * step(0.42, 0.50, noise(p, 2.6, 2, 35)) * t["sign"])
-        t.col *= 1 - 0.85 * crack[:, None]
-        t.h -= 0.005 * crack
-        soot = np.zeros(len(p), np.float32)
-        for cx, cz, r in ((-1.65, 0.75, 0.55), (0.85, 0.72, 0.85), (-0.35, 0.55, 0.32), (2.45, 0.62, 0.34), (-2.85, 0.85, 0.40)):
-            d = np.hypot(x - cx, z - cz) + 0.45 * r * (noise(p, 6, 4, 33) - 0.5)
-            soot = np.maximum(soot, step(r, r * 0.35, d))
-        soot = soot * (1 - 0.55 * t["sign"])  # the sign stays recognisable
-        t.col[:] = mix(t.col, rgb(24, 22, 21), 0.82 * soot)
-        t.rough[:] = np.maximum(t.rough, 0.9 * soot)
+    if s.any():
+        # Dark inside, the torn rims of the sheet a little lighter and rusty in places.
+        m.coat(t, s, "machinery", -9)
+        rim = step(0.030, 0.0, m.edge_distance(t)[s] + 0.022 * (noise(p[s], 17, 3, 68) - 0.5))
+        m.darken(t, s, -14 * rim)
+        m.smudge(t, s, "rust", 0.30 * rim * step(0.46, 0.62, noise(p[s], 9, 4, 65)))
+        t.metal[s] = 0
+    if damaged:
+        paint_breaks(t)
+
+
+def paint_breaks(t):
+    """Soot round the gaps in the top, holes of splinters, cracks. The owner's colour and the sign stay readable."""
+    import gdi_wall as wall
+    import materials as m
+    from paint_lib import noise, step
+
+    import numpy as np
+
+    p = t.p
+    x, y, z = p.T
+    whole = t["frame post grille sign"]
+    s = t["frame post sign"]  # rips that run from the gaps
+    edge = np.random.default_rng(32).permutation(np.flatnonzero(wall.weights(t, s) < 0.02))[:400]
+    crack = wall.rifts(t, s, wall.apart(p[s], edge, 0.40), 32, 0.30, 0.009)
+    m.darken(t, s, 24 * crack)
+    t.h[s] -= 0.005 * crack
+    soot = np.zeros(len(p), np.float32)
+    for cx, cz, r in ((-1.65, 0.80, 0.42), (0.85, 0.80, 0.62), (2.45, 0.62, 0.26), (-2.85, 0.90, 0.34)):
+        d = np.hypot(x - cx, z - cz) + 0.9 * r * (noise(p, 5, 4, 33) - 0.5) + 0.8 * r * (noise(p, 15, 4, 34) - 0.5)
+        soot = np.maximum(soot, step(r, r * 0.45, d))
+    m.smudge(t, whole, "soot", (0.80 * soot * (1 - 0.45 * t["sign"]))[whole])
+    # Splinters went through the slats: small holes with a bent, paler rim.
+    s = t["grille"]
+    rng = np.random.default_rng(66)
+    for hx, hz in zip(rng.uniform(-2.5, 2.6, 13), rng.uniform(0.28, 0.80, 13)):
+        r = rng.uniform(0.022, 0.050)
+        for side in (-1, 1):
+            d = np.hypot(x[s] - side * hx, z[s] - hz) + 0.02 * (noise(p[s], 24, 3, 67) - 0.5) + (np.sign(y[s]) != side) * 9
+            m.darken(t, s, 45 * step(r, 0.75 * r, d) - 7 * step(1.5 * r, 1.1 * r, d) * step(r, 1.1 * r, d))
+            t.h[s] -= 0.01 * step(r, 0.6 * r, d)

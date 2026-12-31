@@ -17,5 +17,5 @@ id = "GDI_SAM_UPGRADE"
 model_path = "res://games/ts/assets/models/structures/gdi/gdi_sam_upgrade.glb"
 is_remappable = true
 placeholder_size = Vector3(2.0, 2.0, 2.0)
-sockets = Array[ExtResource("3_socket")]([SubResource("socket_main")])
 cameo_path = "res://games/ts/assets/cameos/gdi_sam_upgrade_cameo.webp"
+sockets = Array[ExtResource("3_socket")]([SubResource("socket_main")])

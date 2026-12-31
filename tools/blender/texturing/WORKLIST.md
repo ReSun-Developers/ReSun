@@ -25,14 +25,7 @@ Order of work:
 
 | Asset | Verdict | Values outside | What is wrong |
 |---|---|---|---|
-| `gdi_wall` | **New texture** | 5 | 82 % grey (15-66 wanted); mustard inset looks like wooden boards; 77 texels/m although it is the most repeated object |
-| `gdi_component_tower` | Small fixes | 2 | too dark for the wall set (L 37, 44-57 wanted); lilac lid |
 | `gdi_firestorm_wall` | Small fixes | 5 | smooth sand frame, no seams; lilac rails |
-| `gdi_gate_a` | Small fixes | 2 | slats are pinkish beige and look like wood; no transition between post and slab |
-| `gdi_gate_b` | Small fixes | 6 | same paint as gate_a; lit L 33 against 50 comes from orientation only: lift the shadow side in both |
-| `gdi_rpg_upgrade` | Small fixes | 2 | 71 texels/m; toy-like: two flat yellows without wear |
-| `gdi_sam_upgrade` | Small fixes | 5 | 71 texels/m; pale lid against saturated base, no wear |
-| `gdi_vulcan_cannon` | Small fixes | 5 | 71 texels/m; darkest of the three weapons that share one socket (L 36 against 51 and 43) |
 | `gdi_sandbags` | Fits | 6 | own material, no conflict |
 
 ## Nod buildings

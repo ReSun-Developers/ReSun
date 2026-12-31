@@ -10,8 +10,9 @@ from buildup_poses import Bone, mix, ramp
 NAME = "gdi_component_tower"
 FOLDER, ART = "structures/gdi", "structures/gdi/gdi_component_tower_art.tres"
 SIZE = 1024
+AO_IN_COLOUR = 0.0
 VARIANTS = ("", "damaged")
-PARTS = ["gold", "sand", "rib", "cap", "core", "slab", "collar", "team", "lid", "steel", "lamp", "torn"]
+PARTS = ["gold", "sand", "rib", "cap", "core", "slab", "collar", "team", "lid", "steel", "lamp", "torn", "rubble"]
 # Height of the lid a weapon stands on. Rim of the tower: from 0.53 to 0.62 m around the middle, 2 cm higher than the lid.
 RING, LID, RIM = 1.28, 0.53, 0.62
 # The end of a leg has the section of gdi_wall's posts (gdi_wall.CONTACT_*), so that a wall goes on without a step: half the
@@ -128,19 +129,123 @@ def rib_rings(points, half_inner, side, wide=0.085, thick=0.075):
     return rings
 
 
-def leg(b, name, broken):
+# The broken leg above its foot, as (x, z): what is left of the wall on either side, and of the front as (y, z).
+WALLS = {-1: [(0.655, 0.55), (0.93, 0.55), (0.925, 0.572), (0.905, 0.60), (0.885, 0.70), (0.80, 0.735), (0.775, 0.71), (0.745, 0.905), (0.67, 0.93), (0.655, 0.995),
+              (0.625, 0.985), (0.575, 1.105), (0.49, 1.13), (0.52, 0.94), (0.59, 0.70)],
+         1: [(0.655, 0.55), (0.93, 0.55), (0.93, 0.775), (0.895, 0.79), (0.87, 0.67), (0.785, 0.625), (0.765, 0.655), (0.69, 0.66), (0.675, 0.80),
+             (0.645, 0.815), (0.625, 0.93), (0.545, 0.955), (0.535, 1.06), (0.505, 1.045), (0.52, 0.94), (0.59, 0.70)]}
+FRONT = [(-0.17, 0.55), (0.17, 0.55), (0.17, 0.715), (0.135, 0.735), (0.11, 0.62), (0.015, 0.595), (-0.01, 0.64), (-0.06, 0.63), (-0.085, 0.57), (-0.17, 0.60)]
+
+
+def stump(b):
+    """The broken leg: a hollow shell of concrete, torn open at the top, rubble and bent rods in it, a rough dark ground far behind."""
+    import random
+
+    rng = random.Random(5)
+    with solid(b):
+        for side, line in WALLS.items():
+            # The inner rim lies deeper than the outer one, here more, there less: an edge without an even band.
+            inner = [(x - rng.uniform(0.0, 0.05) * (z > 0.57), max(0.55, z - rng.uniform(0.0, 0.07) * (z > 0.57))) for x, z in line]
+            b.loft([[(x, side * 0.160, z) for x, z in inner], [(x, side * 0.215, z) for x, z in line]], "torn", "gold")
+    with solid(b):  # its front stands a little behind the ends of the walls and reaches into them
+        inner = [(y, max(0.55, z - rng.uniform(0.0, 0.05) * (z > 0.57))) for y, z in FRONT]
+        b.loft([[(0.860, y, z) for y, z in inner], [(0.915, y, z) for y, z in FRONT]], "torn", "gold")
+    with solid(b):  # what fell inside, a slope of broken stone
+        b.loft([[(x, y, z) for x, z in line] for y, line in (
+            (-0.165, [(0.55, 0.54), (0.89, 0.54), (0.87, 0.60), (0.78, 0.575), (0.70, 0.68), (0.53, 0.72)]),
+            (-0.05, [(0.55, 0.54), (0.89, 0.54), (0.85, 0.565), (0.77, 0.64), (0.69, 0.62), (0.52, 0.80)]),
+            (0.06, [(0.55, 0.54), (0.89, 0.54), (0.88, 0.585), (0.80, 0.56), (0.72, 0.66), (0.53, 0.70)]),
+            (0.165, [(0.55, 0.54), (0.89, 0.54), (0.86, 0.62), (0.79, 0.60), (0.69, 0.59), (0.52, 0.76)]))], "rubble")
+    rows = [[b.bm.verts.new((x + (rng.uniform(-0.045, 0.045) if abs(y) < 0.2 else 0), y, z)) for y in (-0.215, -0.13, -0.045, 0.05, 0.13, 0.215)]
+            for x, z in ((0.60, 0.56), (0.565, 0.71), (0.535, 0.86), (0.505, 1.0), (0.485, 1.12))]
+    for lo, hi in zip(rows, rows[1:]):
+        for i in range(5):
+            b.face((lo[i], lo[i + 1], hi[i + 1], hi[i]), "rubble")
+    for line in ([(0.80, -0.11, 0.56), (0.80, -0.10, 0.74), (0.86, -0.07, 0.86)], [(0.76, 0.07, 0.58), (0.77, 0.08, 0.76), (0.72, 0.12, 0.88)],
+                 [(0.50, 0.0, 1.10), (0.64, 0.02, 1.03), (0.71, 0.05, 0.92)]):
+        b.tube(line, 0.017, 6, "steel", cap=True)
+
+
+# The second wound: a hole in the top of the leg to the right, its middle and its half size along and across the leg.
+HOLE_AT, HOLE_SIZE = (0.725, -0.02), (0.100, 0.130)
+
+
+def torn_top(b, first):
+    """Opens the top of a whole leg: the flat of its roof becomes a fine net with a ragged hole, a dark hollow lies below."""
+    import random
+
+    import bmesh
+    from mathutils import Vector
+
+    b.bm.faces.ensure_lookup_table()
+    roof = [f for f in b.bm.faces[first:] if len(f.verts) == 4 and max(abs(v.co.y) for v in f.verts) < 0.18 and all(v.co.z > 0.88 for v in f.verts) and f.normal.z > 0.3]
+    assert len(roof) == 2, len(roof)
+    bmesh.ops.delete(b.bm, geom=roof, context="FACES_ONLY")
+    rng = random.Random(8)
+    angle = [math.tau * (i + rng.uniform(-0.25, 0.25)) / 13 for i in range(13)]
+    size = [rng.uniform(0.74, 1.18) for _ in angle]
+
+    def height(x):
+        return 0.89 + (0.93 - x) * 0.20 / 0.21 if x > 0.72 else 1.09 + (0.72 - x) * 0.04 / 0.23
+
+    def ring(k, deep):
+        return [Vector((HOLE_AT[0] + k * r * HOLE_SIZE[0] * math.cos(a), HOLE_AT[1] + k * r * HOLE_SIZE[1] * math.sin(a), 0)) for a, r in zip(angle, size)], deep
+
+    def put(points, deep):
+        return [b.bm.verts.new((p.x, p.y, height(p.x) - deep * (1 if deep < 0.03 else rng.uniform(0.7, 1.2)))) for p in points]
+
+    # The roof round the hole: the outline of the flat, with the fold between its two planes, and the hole's own fold.
+    outline = [Vector(p) for p in ((0.93, -0.175, 0), (0.93, 0.175, 0), (0.72, 0.175, 0), (0.49, 0.175, 0), (0.49, -0.175, 0), (0.72, -0.175, 0))]
+    edge, _ = ring(1.0, 0)
+    whole = []  # the hole with points on the fold
+    for p, q in zip(edge, edge[1:] + edge[:1]):
+        whole.append(p)
+        if (p.x - 0.72) * (q.x - 0.72) < 0:
+            whole.append(p.lerp(q, (0.72 - p.x) / (q.x - p.x)))
+    rim = put(whole, 0)
+    border = put(outline, 0)
+    for front in (True, False):
+        keep = [v for v in rim if (v.co.x > 0.7199 if front else v.co.x < 0.7201)]
+        a = [v for v in border if (v.co.x > 0.7199 if front else v.co.x < 0.7201)]
+        # One polygon: along the border from fold to fold, then back along the hole.
+        s = 1 if front else -1
+        a.sort(key=lambda v: math.atan2(s * v.co.y, s * (v.co.x - 0.72) + 1e-4))
+        keep.sort(key=lambda v: -math.atan2(s * (v.co.y - HOLE_AT[1]), s * (v.co.x - 0.72) + 1e-4))
+        for tri in _cut([v for v in a + keep]):
+            b.face(tri, "gold")
+    low, deeper = put(whole, 0.035), put([p.lerp(Vector((*HOLE_AT, 0)), 0.12) for p in whole], 0.12)
+    n = len(whole)
+    for up, down, part in ((rim, low, "torn"), (low, deeper, "rubble")):
+        for i in range(n):
+            j = (i + 1) % n
+            b.face((up[i], up[j], down[j], down[i]), part)
+            b._seam(up[i], up[j])
+    b.face(deeper, "rubble")
+
+
+def _cut(verts):
+    """Triangles of one flat polygon, seen from above and counter-clockwise."""
+    from mathutils.geometry import tessellate_polygon
+
+    out = []
+    for i, j, k in tessellate_polygon([[v.co.copy() for v in verts]]):
+        p, q, r = verts[i], verts[j], verts[k]
+        out.append((p, q, r) if (q.co - p.co).cross(r.co - p.co).z > 0 else (p, r, q))
+    return out
+
+
+def leg(b, name, broken, holed=False):
     b.bone = f"leg {name}"
     turn = LEGS[name]
     with b.at(rot=(0, 0, turn)):
         plate(b, [(0.93, 0.05), (1.0, 0.05), (0.985, 0.56), (0.655, 0.56), (0.69, 0.46), (0.82, 0.22)], SHIN, "sand", 0.05, 0.04)
         if broken:
-            plate(b, [(0.655, 0.55), (0.93, 0.55), (0.91, 0.66), (0.80, 0.63), (0.76, 0.76), (0.66, 0.72), (0.63, 0.93), (0.55, 0.98),
-                      (0.52, 0.94), (0.59, 0.70)], 0.215, ["gold", "torn", "gold"], 0.03, 0.0)
-            for y in (-0.10, 0.09):
-                b.tube([(0.74, y, 0.60), (0.75, y, 0.82), (0.83, y * 1.3, 0.93)], 0.018, 5, "steel", cap=True)
-            b.tube([(0.50, 0.0, 1.10), (0.66, 0.02, 1.02), (0.74, 0.05, 0.90)], 0.022, 5, "steel", cap=True)
+            stump(b)
         else:
+            first = len(b.bm.faces)
             plate(b, [(0.655, 0.55), (0.93, 0.55), (0.93, 0.89), (0.72, 1.09), (0.49, 1.13), (0.52, 0.94), (0.59, 0.70)], 0.215, "gold", 0.04, 0.03)
+            if holed:
+                torn_top(b, first)
         half = RIBS
         for side in (-1, 1):
             if broken and side > 0:
@@ -150,8 +255,9 @@ def leg(b, name, broken):
                 rib(b, CURVE, half, side)
         # Dark web behind the ribs. In the buildup it comes up with the core.
         b.bone = "core"
-        b.prism([(0.30, -0.17, 0.05), (0.86, -0.17, 0.05), (0.86, 0.17, 0.05), (0.30, 0.17, 0.05)],
-                [(0.30, -0.17, 1.10), (0.52, -0.17, 1.10), (0.52, 0.17, 1.10), (0.30, 0.17, 1.10)], "core")
+        front, top = (0.52, 0.40) if broken else (0.86, 0.52)  # behind the broken leg out of the way of its hollow
+        b.prism([(0.30, -0.17, 0.05), (front, -0.17, 0.05), (front, 0.17, 0.05), (0.30, 0.17, 0.05)],
+                [(0.30, -0.17, 1.10), (top, -0.17, 1.10), (top, 0.17, 1.10), (0.30, 0.17, 1.10)], "core")
         if not broken:
             b.bone = f"cap {name}"
             from asset_lib import rect
@@ -179,7 +285,7 @@ def shape(b, variant):
         with b.at(loc=(0.765, 0, 0.185), rot=(0, 72, 0)):
             b.lathe((0, 0, 0), [(0.058, -0.01, "steel"), (0.058, 0.020, "steel"), (0.043, 0.020, "lamp"), (0.0, 0.034, "lamp")], 10)
     for name in LEGS:
-        leg(b, name, damaged and name == "-y")
+        leg(b, name, damaged and name == "-y", damaged and name == "x")
     b.bone = "ring"
     b.lathe((0, 0, 0), [(0.40, 1.06, "collar"), (0.55, 1.10, "collar"), (0.57, 1.15, "collar"), (0.52, 1.16, "collar")], 20)
     b.lathe((0, 0, 0), [(LID + 0.005, RING, "lid"), (0.0, RING, "lid")], 32)
@@ -278,6 +384,201 @@ def module(b, part="collar", clamp="steel"):
                     [(RIM + 0.012, -0.055, 1.265), (RIM + 0.052, -0.045, 1.265), (RIM + 0.052, 0.045, 1.265), (RIM + 0.012, 0.055, 1.265)], clamp, floor=True)
 
 
+# Every weapon module uses these parts and weapon_paint(), then adds its own marks and calls weapon_seal().
+WEAPON_PARTS = ["gold", "sand", "team", "steel", "dark", "gun", "collar", "hole", "red", "torn"]
+
+
+def weapon_paint(t):
+    """Coats of a weapon: worn mustard and sand, steel, burnt barrels. At the scale of a small turret."""
+    import materials as m
+    import materials_gdi as g
+    from paint_lib import noise, step
+
+    if t["gold"].any():
+        from gdi_wall import gather
+
+        for part, name, tone, seed, worn in (("gold", "gdi_light", 3, 15, 0.5), ("sand", "gdi_sand", 11, 17, 0.3)):
+            m.coat(t, t[part], name, tone - 1, seed)
+            clean = t.col[t[part]].copy()
+            g.flaked(t, t[part], name, tone, seed, worn)
+            gather(t, t[part], clean, 505 + seed)
+        m.retint(t, t["gold"], strong=1.08)
+        m.retint(t, t["sand"], 3, strong=0.92)
+    m.coat(t, t["team"], "team", 4)
+    m.coat(t, t["steel"], "steel", -12)
+    g.bare_steel(t, t["steel"], 18, streak=0.3, dark=0.5)
+    m.coat(t, t["dark"], "machinery", 4)
+    m.coat(t, t["gun"], "machinery", 0)
+    m.coat(t, t["collar"], "steel_dark", -14)
+    s = t["gun dark collar"]
+    m.smudge(t, s, "gdi_brown", 0.30 * step(0.46, 0.66, noise(t.p[s], 9, 4, 19)))
+    s = t["hole torn"]
+    t.col[s], t.rough[s] = 0.45 * m.P["gap"], 0.95
+
+
+def weapon_seal(t):
+    """Wear, dirt and ink over the marks of a weapon; the last step."""
+    import materials as m
+    import materials_gdi as g
+    import numpy as np
+    from paint_lib import noise, rgb, step
+
+    paint_, bright = t["gold sand"], t["hole red torn"]
+    s = t["gold sand team"]
+    if s.any():  # the collar has none of them
+        from gdi_wall import gather
+
+        g.hull_light(t, s, 0.7, 20)
+        clean = t.col[s].copy()
+        g.hull_wear(t, s, 21, 0 * t.p[s, 0] + 0.4, 0.55)
+        gather(t, s, clean, 507)
+        m.smudge(t, paint_, "stain", 0.22 * step(0.52, 0.68, noise(t.p[paint_], 7, 4, 22)))
+        m.weathered(t, t["team"], 0.07)
+        g.nicks(t, s, 23, 1.3)
+        m.rubbed(t, t["gun dark"])
+        m.grime(t, s, 0.55)
+    t.bend[~bright] *= step(0.56, 0.50, noise(t.p[~bright], 5.0, 3, 24))  # ink only in places
+    m.contact(t, ~bright, 0.4)
+    m.finish(t, ~bright, 0.4)
+    m.darken(t, ~bright, -4)
+    m.retint(t, t["steel dark gun collar"], strong=0.7)
+    t.metal[~bright] = np.minimum(t.metal[~bright], 0.3)
+    s = t["red"]
+    t.col[s], t.glow[s], t.rough[s] = rgb(176, 34, 24), rgb(150, 22, 12), 0.35
+
+
+def cover(t, sel, reach, hole):
+    """The steel lid with its four sockets: rolled, rubbed bright in fields, dust along the rim and round the holes."""
+    import materials as m
+    import numpy as np
+    from paint_lib import mix, noise, step
+
+    p = t.p[sel]
+    x, y = p[:, 0], p[:, 1]
+    m.coat(t, sel, "steel_dark", 0)
+    q = np.stack([(0.94 * x + 0.34 * y) * 2.2, (0.94 * y - 0.34 * x) * 6, 0 * x], 1).astype(np.float32)
+    field = noise(p, 4.2, 4, 481)
+    m.darken(t, sel, 5 * step(0.52, 0.68, noise(q, 1.4, 4, 482)) - 7 * step(0.55, 0.70, noise(q, 1.4, 4, 483)) * step(0.42, 0.58, field) + 6 * step(0.50, 0.40, field))
+    d = np.min([np.hypot(x - a, y - c) for a, c in ((reach, 0), (-reach, 0), (0, reach), (0, -reach))], axis=0)
+    rag = noise(p, 8, 4, 484) - 0.5
+    m.smudge(t, sel, "mud", 0.60 * step(LID - 0.10, LID, np.hypot(x, y) + 0.10 * rag) + 0.35 * step(hole + 0.075, hole + 0.01, d + 0.06 * rag))
+    m.smudge(t, sel, "stain", 0.22 * step(0.52, 0.66, noise(p, 5, 4, 485)))
+    m.retint(t, sel, to=(268, 5.0), w=0.80)
+    m.darken(t, sel, -7 * step(hole + 0.020, hole + 0.012, d))
+    pit = step(hole + 0.002, hole - 0.004, d)
+    t.col[sel] = mix(t.col[sel], 0.3 * m.P["gap"], pit)
+    t.rough[sel] = np.maximum(t.rough[sel], pit)
+    t.metal[sel] = np.minimum(t.metal[sel], 0.3) * (1 - pit)
+    t.ao[sel] = np.maximum(t.ao[sel], 0.9) * (1 - 0.95 * pit)  # the lid lies bare without a weapon
+    t.h[sel] -= 0.012 * step(hole + 0.006, hole - 0.012, d)
+
+
+def paint(t, variant):
+    """The materials of gdi_wall, so that a tower does not stand out in a run."""
+    import gdi_wall as wall
+    import materials as m
+    import materials_gdi as g
+    import numpy as np
+    from paint_lib import line, noise, rgb, step
+
+    p, n = t.p, t.n
+    x, y, z = p.T
+    # Along the leg (0 at the middle of the tower) and across it.
+    along, across = np.maximum(np.abs(x), np.abs(y)), np.minimum(np.abs(x), np.abs(y))
+    # The slab lies bare during the buildup.
+    g.quiet(t, t["slab"])
+    wall.ochre(t, t["gold"], 0, 1)
+    wall.ochre(t, t["sand"], 3, 6, 0.6)
+    m.retint(t, t["sand"], strong=0.80)
+    m.coat(t, t["rib"], "gdi_sand", 17)
+    m.retint(t, t["rib"], strong=0.85)
+    s = t["rib"]
+    clean = t.col[s].copy()
+    g.pitted(t, s, 491, 0.30)
+    wall.gather(t, s, clean, 501)
+    m.smudge(t, s, "mud", 0.45 * step(0.34, 0.04, z[s] + 0.24 * (noise(p[s], 6, 4, 492) - 0.5)))
+    g.nicks(t, s, 493, 1.2)
+    wall.stone(t, t["slab"], 30, -4, 0)
+    s = t["slab"]
+    m.smudge(t, s, "stain", 0.50 * step(0.40, 0.64, noise(p[s], 3.4, 4, 498)))
+    m.smudge(t, s, "mud", 0.40 * step(0.50, 0.68, noise(p[s], 6.0, 4, 499)))
+    wall.trim(t, t["cap"], 1)
+    wall.broken_edges(t, t["cap"], 5, 0.6)
+    m.coat(t, t["core"], "machinery", 5)
+    m.smudge(t, t["core"], "gdi_shade", 0.22 * step(0.44, 0.66, noise(p[t["core"]], 5, 4, 494)))
+    m.coat(t, t["steel"], "steel_dark", -16)
+    m.coat(t, t["collar"], "machinery", 6)
+    m.coat(t, t["team"], "team", -4)
+    # A framed plate on the end of each leg, seen where no wall follows; a groove down the grey blocks.
+    s = t["sand"] & (along > 0.93) & (np.maximum(np.abs(n[:, 0]), np.abs(n[:, 1])) > 0.9)
+    frame = np.maximum(across[s] / 0.145, np.abs(z[s] - 0.30) / 0.17)
+    g.grooves(t, s, step(0.88, 0.93, frame) * step(1.05, 1.0, frame), 0.45)
+    g.grooves(t, s, line(z[s] - 0.30, 0.068, 0.026) * (frame < 0.78), 0.62, 0.006)
+    s = t["steel"] & (z > 0.33)
+    g.grooves(t, s, line(z[s], 0.065, 0.022), 0.6)
+    s = t["collar"] & (z < 1.12)
+    g.grooves(t, s, line(np.degrees(np.arctan2(y[s], x[s])), 15, 4.0), 0.5)
+    s = t["team"]
+    g.hull_wear(t, s, 495, 0 * z[s] + 0.4, 0.5)
+    m.weathered(t, s, 0.07)
+    m.flakes(t, s, "used", None, 0.4, 0.35)
+    g.nicks(t, s, 496, 1.2)
+    m.darken(t, t["slab"], 2)  # it gets no shade and no ink from what stands on it: it lies bare during the buildup
+    # Ends of the legs, seen where no wall follows. The tower never turns, so what faces the shaded side may be lighter.
+    out = np.where(np.abs(x) > np.abs(y), n[:, 0] * np.sign(x), n[:, 1] * np.sign(y)) > 0.6
+    foot = t["sand"] & (along > 0.60)
+    t.ao[foot] = np.maximum(t.ao[foot], 0.85)
+    s = t["gold sand rib cap core steel collar team"]
+    wall.calm(t, s)
+    t.bend[foot | t["cap"]] *= 0.5
+    m.contact(t, s, 0.4)
+    m.finish(t, s, 0.5)
+    shade = np.clip(n[:, 0], 0, 1)
+    m.darken(t, foot, -(11 + 6 * shade)[foot])
+    s = t["cap"]
+    m.darken(t, s, -np.where(out, 5 + 13 * shade, 3 + 7 * shade)[s])
+    s = t["gold sand rib cap core steel collar team slab"]
+    t.rough[t["team"]] = np.maximum(t.rough[t["team"]], 0.62)
+    m.darken(t, t["team"], -10)  # the ring is the clearest yellow of the sprite
+    m.retint(t, t["core steel collar"], to=(262, 2.5))
+    t.metal[s] = np.minimum(t.metal[s], 0.3)
+    cover(t, t["lid"], 0.28, HOLE)
+    s = t["lamp"]
+    t.col[s], t.glow[s], t.rough[s] = rgb(214, 216, 220), rgb(120, 122, 128), 0.25
+    s = t["torn"]
+    if variant == "damaged":
+        wall.broken_stone(t, s)
+        # Breaks: burnt and dirty, the pale stone shows in few places.
+        fresh = step(0.60, 0.68, noise(p[s], 3.6, 3, 502))
+        m.darken(t, s, 15 - 15 * fresh + 14 * (noise(p[s], 9, 4, 503) - 0.5))
+        m.smudge(t, s, "soot", (1 - fresh) * 0.75 * step(0.44, 0.60, noise(p[s], 6, 4, 504)))
+        inside = t["rubble"]
+        wall.broken_stone(t, inside, 3)
+        # The stones that fell in catch some light, the ground of the hollow and the hole are nearly black.
+        q = p[inside]
+        deep = np.maximum(step(-0.66, -0.58, q[:, 1]) * step(0.62, 0.72, q[:, 2]) * (np.abs(q[:, 0]) < 0.3), q[:, 0] > 0.5)
+        m.darken(t, inside, 17 + 24 * deep)
+        s = t["gold sand rib slab team cap"]  # craters in the lid would pass for sockets
+        d = wall.weights(t, s)
+        wall.shot(t, s, 7, d)
+        # Hits on the sides that the player sees: a broken spot with cracks round it.
+        hits = [np.argmin(((p[s] - c) ** 2).sum(1)) for c in ((0.16, -0.95, 0.50), (0.96, 0.05, 0.42), (0.55, -0.72, 0.09), (0.74, -0.30, 1.20))]
+        crack = wall.rifts(t, s, hits, 21, 0.50, 0.015)
+        far = np.min([np.linalg.norm(p[s] - p[s][i], axis=1) for i in hits], 0) + 0.07 * (noise(p[s], 12, 4, 486) - 0.5)
+        pit = step(0.065, 0.045, far)
+        m.smudge(t, s, "gdi_light", 0.8 * step(0.10, 0.07, far))
+        m.darken(t, s, 24 * crack + 16 * pit + 14 * step(0.10, 0.07, far))
+        t.team[s] *= 1 - step(0.10, 0.07, far)
+        t.h[s] -= 0.006 * crack + 0.02 * pit
+        near = np.full(len(p), 0.0, np.float32)
+        for cx, cy, cz, r in ((0.0, -0.72, 0.80, 0.34), (0.0, -0.60, 1.24, 0.28), (0.72, -0.02, 1.06, 0.17)):
+            near = np.maximum(near, step(r, 0.4 * r, np.sqrt((x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2) + 0.8 * r * (noise(p, 6, 4, 497) - 0.5)))
+        m.smudge(t, s, "soot", 0.70 * near[s])
+
+
+# --- Paints that gdi_radar, gdi_firestorm_generator and nod_stealth_generator import from here. The tower does not use them.
+
+
 GOLD = ((138, 101, 40), (184, 143, 62))
 SAND = ((158, 138, 90), (198, 176, 122))
 
@@ -332,27 +633,6 @@ def lid(t, sel, reach=0.27, hole=0.055):
     t.h[sel] += 0.002 * ring - 0.010 * step(hole + 0.012, hole - 0.012, d)
 
 
-# Every weapon module uses these parts and weapon_paint(), then adds its own marks.
-WEAPON_PARTS = ["gold", "sand", "team", "steel", "dark", "gun", "collar", "hole", "red", "torn"]
-
-
-def weapon_paint(t):
-    from paint_lib import metal, rgb, team_paint
-
-    t.h[:] = 0
-    plaster(t, t["gold"], ((150, 110, 44), (198, 154, 68)), 1.0, 0.5, 1.4)
-    plaster(t, t["sand"], ((176, 148, 88), (214, 186, 122)), 1.0, 0.5, 1.4)
-    team_paint(t, t["team"], 0.86, 0.66)
-    metal(t, t["steel"], rgb(132, 134, 142), 1.0, 0.45, 0.65)
-    metal(t, t["dark"], rgb(58, 59, 66), 1.0, 0.5, 0.6)
-    metal(t, t["gun"], rgb(44, 45, 50), 1.3, 0.38, 0.8)
-    metal(t, t["collar"], rgb(74, 76, 88), 0.8, 0.5, 0.6)
-    s = t["hole torn"]
-    t.col[s], t.rough[s] = rgb(12, 12, 14), 0.9
-    s = t["red"]
-    t.col[s], t.glow[s], t.rough[s] = rgb(190, 40, 26), rgb(170, 26, 14), 0.3
-
-
 def grooves(t, sel, mask, amount=0.55, depth=0.004):
     t.col[sel] *= 1 - amount * mask[:, None]
     t.h[sel] -= depth * mask
@@ -391,50 +671,3 @@ def torn(t, sel):
 
     t.col[sel] = rgb(62, 52, 44) * (0.35 + 1.0 * noise(t.p[sel], 12, 4, 9))[:, None]
     t.rough[sel] = 0.95
-
-
-def paint(t, variant):
-    import numpy as np
-    from paint_lib import line, metal, rgb, step, team_paint
-
-    p, n = t.p, t.n
-    x, y, z = p.T
-    # Along the leg (0 at the middle of the tower) and across it.
-    along, across = np.maximum(np.abs(x), np.abs(y)), np.minimum(np.abs(x), np.abs(y))
-    # The slab lies bare during the buildup.
-    t.ao[t["slab"] & ((across < 0.36) | (np.hypot(x, y) < 0.5)) & (along < 1.0)] = 1
-
-    def groove(sel, mask, amount=0.55, depth=0.004):
-        t.col[sel] *= 1 - amount * mask[:, None]
-        t.h[sel] -= depth * mask
-
-    plaster(t, t["gold"])
-    plaster(t, t["sand"], SAND)
-    plaster(t, t["rib"], ((188, 164, 104), (226, 202, 142)), 1.0, 0.5)
-    concrete(t, t["slab"])
-    metal(t, t["cap"], rgb(140, 141, 146), 1.0, 0.55, 0.45)
-    metal(t, t["core"], rgb(54, 55, 62), 0.8, 0.6, 0.5)
-    metal(t, t["steel"], rgb(92, 95, 106), 1.0, 0.5, 0.6)
-    metal(t, t["collar"], rgb(66, 68, 80), 0.8, 0.5, 0.6)
-    lid(t, t["lid"], 0.28, HOLE)
-    team_paint(t, t["team"], 0.86, 0.66)
-    torn(t, t["torn"])
-    # A groove down the middle of the grey blocks, bolts beside it, and a framed plate on the end of each leg.
-    s = t["cap"] & (z > 0.55)
-    groove(s, line(across[s], 9, 0.016), 0.5)
-    bolt = np.minimum(np.hypot(across[s] - 0.17, z[s] - 0.71), np.hypot(across[s] - 0.17, z[s] - 0.82))
-    groove(s & (along > 0.98), step(0.022, 0.016, bolt)[along[s] > 0.98], 0.55, -0.004)
-    s = t["sand"] & (along > 0.93) & (np.maximum(np.abs(n[:, 0]), np.abs(n[:, 1])) > 0.9)
-    frame = np.maximum(across[s] / 0.145, np.abs(z[s] - 0.30) / 0.17)
-    groove(s, step(0.88, 0.93, frame) * step(1.05, 1.0, frame), 0.6)
-    slat = line(z[s] - 0.30, 0.068, 0.026) * (frame < 0.78)
-    groove(s, slat, 0.75, 0.006)
-    s = t["steel"] & (z > 0.33)
-    groove(s, line(z[s], 0.065, 0.020), 0.6)
-    s = t["collar"] & (z < 1.12)
-    groove(s, line(np.degrees(np.arctan2(y[s], x[s])), 15, 4.0), 0.5)
-    s = t["lamp"]
-    t.col[s], t.glow[s], t.rough[s] = rgb(214, 216, 220), rgb(120, 122, 128), 0.25
-    dirt(t, t["sand rib slab core"], 0.28)
-    if variant == "damaged":
-        wounds(t, t["gold sand rib slab team"], ((0.0, -0.72, 0.78, 0.36, 0.8), (0.0, -0.60, 1.2, 0.30, 0.9), (0.62, 0.30, 0.95, 0.24, 0.6)), 1.5)

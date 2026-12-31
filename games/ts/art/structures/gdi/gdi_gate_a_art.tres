@@ -17,5 +17,5 @@ model_path = "res://games/ts/assets/models/structures/gdi/gdi_gate_a.glb"
 damaged_model_path = "res://games/ts/assets/models/structures/gdi/gdi_gate_a_damaged.glb"
 is_remappable = true
 placeholder_size = Vector3(6.0, 2.0, 2.0)
-animations = Array[ExtResource("2_clip")]([SubResource("barrier")])
 cameo_path = "res://games/ts/assets/cameos/gdi_gate_a_cameo.webp"
+animations = Array[ExtResource("2_clip")]([SubResource("barrier")])
