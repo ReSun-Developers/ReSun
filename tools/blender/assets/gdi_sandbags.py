@@ -1,30 +1,40 @@
-"""Sandbags (GASAND), one cell, one mesh for every shape (walls.SHAPES). After the original and photographs of real ones: three
-soft layers, lengthwise, crosswise and lengthwise again, so that the joints never line up. A crosswise bag lies on the edge
-between two cells, half in each. Two stages like the original: whole, and what is left at the edges of the cell.
-Neutral: both sides use them. The bags are data (heap(), rest()), so that paint() knows each one from its own middle."""
+"""Sandbags (GASAND), one cell, one mesh for every shape (walls.SHAPES). After the original and photographs of real ones: two rows of bags lengthwise, a layer
+crosswise, one row on top. The bags are data (heap(), rest()); pile() then drops them one after the other, and each sinks into what lies below it and hangs over
+its edges, so that no row is straight. The lower rows reach 20 cm into the next cell on one side and stay back on the other: there is no joint through the whole
+wall at the edge of a cell. A run along one axis is built from other bags than one along the other.
+Neutral: both sides use them. Two stages like the original: whole, and what is left at the edges of the cell."""
 import functools
 import math
 import random
 
 import walls
+from walls import E, N, S, W
 
 NAME = "gdi_sandbags"
 FOLDER, ART = "structures/gdi", "structures/gdi/gdi_sandbags_art.tres"
-SIZE = {"": 1024, "damaged": 512}
+SIZE = {"": 2048, "damaged": 1024}
 VARIANTS = ("", "damaged")
-MOST = 32  # bags in one shape
+MOST = 24  # bags in one shape
 PARTS = [f"bag{i}" for i in range(MOST)] + ["sand"]
 CONNECTS = ("GDI_SANDBAGS", "GDI_GATE_A", "GDI_GATE_B", "GDI_COMPONENT_TOWER")
-PIECES = walls.shape_pieces()
-SHARP = 75
-BEVEL = 0.03
-LAYER = 0.185
-TONES = {"tan": (142, 113, 62), "olive": (112, 97, 52), "pale": (160, 132, 80), "brown": (118, 88, 48), "rust": (116, 66, 42)}
+SHARP = 80
+BEVEL = 0.02
+AO_IN_COLOUR = 0.0
+DOUBLE = True
+
+_SHAPES = walls.shape_pieces()
+WHOLE = {"single": 0, "end": N, "straight": N | S, "straight_b": N | S, "corner": N | E, "tee": N | E | S, "cross": 15}
+RUIN = {"stump_a": N, "stump_b": E, "crumbs": 15, "scatter": 0}
+PIECES = {name: ((i - 3) * walls.PITCH, {"straight": [(0, 1 << (N | S))], "straight_b": [(90, 1 << (E | W))]}.get(name) or _SHAPES[name][1]) for i, name in enumerate(WHOLE)}
+PIECES.update({name: ((i - 1.5) * walls.PITCH, copies) for i, (name, copies) in enumerate(
+    {**walls.STUMPS, "crumbs": [(0, 0xFFFE)], "scatter": [(0, 1)]}.items())})
+
+TONES = {"tan": (96, 77, 45), "olive": (79, 70, 42), "pale": (108, 89, 55), "brown": (83, 63, 38), "rust": (86, 50, 38)}
 
 
-def bag(x, y, layer, length=0.70, wide=0.46, high=0.215, yaw=0.0, tilt=0.0, tone=None, drop=0.0, firm=False):
-    """length runs along Y before the turn; firm: no chance in it, for the bags on the edge between two cells."""
-    return dict(x=x, y=y, z=layer * LAYER - drop, layer=layer, length=length, wide=wide, high=high, yaw=yaw, tilt=tilt, tone="tan" if firm else tone, firm=firm)
+def bag(x, y, layer, length=0.70, wide=0.56, high=0.29, yaw=0.0, tone=None, ends=None, flat=False):
+    """length runs along Y before the turn. ends: "s" sewn shut or "t" tied, for the ends at -Y and +Y; flat: burst and empty."""
+    return dict(x=x, y=y, layer=layer, length=length, wide=wide, high=high, yaw=yaw, tone=tone, ends=ends, flat=flat)
 
 
 def turn(bags, degrees):
@@ -32,126 +42,185 @@ def turn(bags, degrees):
     return [{**g, "x": g["x"] * math.cos(a) - g["y"] * math.sin(a), "y": g["x"] * math.sin(a) + g["y"] * math.cos(a), "yaw": g["yaw"] + degrees} for g in bags]
 
 
+def across(x, y, yaw=90.0, length=0.96, **more):
+    return bag(x, y, 1, length, 0.53, 0.27, yaw, **more)
+
+
+def top(x, y, yaw=0.0, length=0.73, wide=0.60, **more):
+    return bag(x, y, 2, length, wide, 0.275, yaw, **more)
+
+
+ROWS = 0.28  # of the lowest layer, from the middle of the wall
+
+
 def arm():
-    """From the middle part to the edge of the cell at +Y."""
-    return [bag(-0.235, 0.667, 0), bag(0.235, 0.667, 0), bag(0, 0.60, 1, 0.76, 0.42, yaw=90), bag(0, 1.0, 1, 0.76, 0.42, yaw=90, firm=True),
-            bag(0, 0.667, 2, 0.70, 0.46)]
+    """From the middle part over the edge of the cell at +Y. Turned by half a circle it is the arm of the next cell, and the two interlock."""
+    return [bag(ROWS, 0.867, 0), bag(-ROWS, 0.467, 0), across(0, 0.75, 94), top(0.015, 0.668, 5)]
+
+
+NEXT = bag(-ROWS, 1.133, 0)  # the bag of the next cell that reaches into this one
 
 
 def heap(name, m):
-    out = [g for i, side in enumerate((walls.N, walls.E, walls.S, walls.W)) if m & side for g in turn(arm(), -90 * i)]
-    cross = [bag(0, 0.2, 1, 0.76, 0.42, yaw=90), bag(0, -0.2, 1, 0.76, 0.42, yaw=90)]
+    out = [g for i, side in enumerate((N, E, S, W)) if m & side for g in turn(arm(), -90 * i)]
     if name == "straight":
-        out += [bag(-0.235, 0, 0), bag(0.235, 0, 0), {**cross[0], "tone": "rust"}, cross[1], bag(0, 0, 2, tone="pale")]
-        for g in out:  # the shape seen most often: nothing on top that catches the eye in every cell
-            if g["layer"] == 2 and not g["tone"]:
-                g["tone"] = "tan"
+        out += [bag(ROWS, 0.2, 0), bag(-ROWS, -0.2, 0), across(0.01, 0.25, 85), across(-0.01, -0.25, 96), top(-0.03, 0.0, -7, 0.68)]
+    elif name == "straight_b":
+        out += [bag(ROWS, 0.2, 0), bag(-ROWS, -0.2, 0), across(-0.02, 0.26, 97), across(0.02, -0.23, 88), top(0.03, 0.01, 9, 0.68, 0.64)]
     elif name == "single":
-        out += [bag(-0.23, -0.31, 0, 0.64, yaw=7), bag(0.23, -0.29, 0, 0.64, yaw=-6), bag(-0.22, 0.30, 0, 0.64, yaw=-8), bag(0.24, 0.31, 0, 0.64, yaw=5),
-                bag(0.03, 0.70, 0, 0.62, 0.36, 0.19, 84), bag(-0.03, -0.71, 0, 0.60, 0.36, 0.19, 97), *cross, bag(0.02, 0.0, 2, 0.66, 0.46, yaw=14)]
+        out += [bag(0.29, 0.30, 0, yaw=8), bag(-0.29, 0.34, 0, yaw=-6), bag(0.28, -0.36, 0, yaw=-7), bag(-0.30, -0.33, 0, yaw=10), bag(0.03, 0.80, 0, 0.72, 0.42, 0.23, 84), bag(-0.03, -0.82, 0, 0.70, 0.42, 0.23, 98),
+                across(0.0, 0.40, 82, 0.84), across(0.02, -0.05, 95, 0.90), across(-0.02, -0.46, 99, 0.80), top(0.02, 0.10, 14), bag(-0.02, -0.42, 2, 0.60, 0.46, 0.22, 74)]
     elif name == "end":
-        out += [bag(-0.24, 0, 0), bag(0.24, 0, 0), bag(-0.23, -0.55, 0, 0.62, yaw=9), bag(0.24, -0.53, 0, 0.62, yaw=-8), bag(0.01, -0.82, 0, 0.74, 0.38, 0.20, 86),
-                *cross, bag(0, -0.57, 1, 0.70, 0.40, yaw=96, drop=0.01), bag(0.01, -0.06, 2, 0.66, 0.46, yaw=-8), bag(-0.02, -0.50, 2, 0.60, 0.38, 0.17, 78, drop=0.02)]
+        out += [bag(ROWS, 0.2, 0), bag(-ROWS, -0.2, 0), bag(ROWS + 0.02, -0.46, 0, 0.66, yaw=9), bag(-0.05, -0.80, 0, 0.92, 0.46, 0.25, 84), across(0.0, 0.25, 87), across(0.01, -0.25, 95, 0.92),
+                across(0.0, -0.62, 82, 0.74), top(-0.02, 0.02, -6, 0.66), bag(0.02, -0.50, 2, 0.60, 0.46, 0.22, 102)]
     elif name == "corner":
-        out += [bag(-0.25, 0.02, 0), bag(0.14, -0.25, 0, yaw=90), bag(-0.34, -0.33, 0, 0.66, 0.46, 0.18, -43, tone="brown"),
-                bag(0.02, 0.22, 1, 0.74, 0.40, yaw=90), bag(0.22, 0.02, 1, 0.74, 0.40), bag(-0.11, -0.11, 1, 0.78, 0.44, yaw=45), bag(-0.02, -0.02, 2, 0.74, 0.50, 0.24, 45)]
+        out += [bag(0.20, -0.29, 0, yaw=88), bag(-0.29, -0.20, 0, yaw=4), bag(-0.42, -0.45, 0, 0.62, 0.44, 0.22, 46), across(-0.03, 0.27, 98), across(-0.03, -0.21, 78, 0.98), top(-0.05, -0.05, 42, 0.76, 0.60)]
     elif name == "tee":
-        out += [bag(-0.235, 0, 0), *cross, bag(0.02, 0, 2, 0.76, 0.56, 0.25, 8)]
+        out += [bag(-ROWS, -0.2, 0), across(-0.02, 0.25, 87), across(0.0, -0.25, 95), top(-0.03, 0.01, 8, 0.70, 0.64)]
     else:
-        out += [*cross, bag(0, 0, 2, 0.80, 0.60, 0.26, 38)]
+        out += [across(0, 0.24, 92), across(0, -0.24, 84), top(0.01, 0, 38, 0.74, 0.62)]
     return out
 
 
 def rest(name):
     if name == "stump_a":
-        return [bag(0.24, 0.64, 0, yaw=13), bag(-0.24, 0.72, 0, 0.66, 0.44, 0.17, -24, tone="olive"), bag(0.07, 0.80, 1, 0.70, 0.42, 0.20, 74, 7, "tan", 0.02)]
+        return [bag(0.32, 0.66, 0, yaw=14), bag(-0.30, 0.74, 0, 0.68, yaw=-17), bag(0.02, 0.30, 0, 0.62, 0.50, yaw=64, flat=True, tone="olive"), across(0.05, 0.74, 74, 0.86)]
     if name == "stump_b":
-        return [bag(-0.23, 0.68, 0, 0.68, 0.45, 0.20, -11, tone="tan"), bag(0.29, 0.56, 0, 0.62, 0.50, 0.09, 38, tone="rust"), bag(0.20, 0.86, 0, 0.60, 0.40, 0.18, 84, tone="olive")]
-    return [bag(-0.12, 0.10, 0, 0.60, 0.48, 0.09, 58, tone="brown")]
+        return [bag(-0.29, 0.70, 0, yaw=-9), bag(0.33, 0.50, 0, 0.66, yaw=33), bag(0.18, 0.86, 0, 0.60, 0.42, 0.24, 80), across(-0.10, 0.62, 118, 0.74, tone="tan")]
+    if name == "crumbs":
+        return [bag(-0.16, 0.06, 0, 0.64, 0.52, yaw=58, flat=True, tone="brown"), bag(0.20, -0.16, 0, 0.62, 0.50, 0.25, -30)]
+    return [bag(0.30, 0.22, 0, yaw=18), bag(-0.27, 0.30, 0, yaw=-24), bag(-0.12, -0.34, 0, yaw=78), bag(0.02, 0.10, 1, 0.70, 0.50, 0.26, 38), bag(0.56, -0.40, 0, 0.64, 0.52, yaw=-38, flat=True, tone="brown"),
+            bag(-0.68, -0.18, 0, 0.62, 0.48, 0.24, 12, tone="rust"), bag(0.12, 0.80, 0, 0.62, 0.48, 0.23, 66)]
+
+
+SPILLS = {"stump_a": (-0.02, 0.24, 0.42), "stump_b": (0.12, 0.26, 0.36), "crumbs": (-0.24, -0.10, 0.40), "scatter": (0.46, -0.52, 0.44)}
 
 
 @functools.lru_cache(None)
 def layout(variant):
-    """Name of the piece -> its bags, with the little irregularities of piled things."""
+    """Name of the piece -> its bags, with the irregularities of piled things."""
     out = {}
-    for k, (name, m) in enumerate((n, 0) for n in walls.STUMPS) if variant else enumerate(walls.SHAPES.items()):
-        rng = random.Random(40 + k)
-        bags = rest(name) if variant else heap(name, m)
-        for g in bags:
-            if not g["firm"]:
-                g["x"] += rng.uniform(-0.02, 0.02)
-                g["y"] += rng.uniform(-0.02, 0.02)
-                g["yaw"] += rng.uniform(-6, 6)
-                g["tilt"] += rng.uniform(-3, 3)
-                g["length"] *= rng.uniform(0.95, 1.05)
-                g["wide"] *= rng.uniform(0.95, 1.07)
-                g["high"] *= rng.uniform(0.94, 1.10)
-            # One brick red bag in a shape, as in the original, and not on top.
-            red = g["layer"] < 2 and not any(o["tone"] == "rust" for o in bags)
-            g["tone"] = g["tone"] or rng.choices(list(TONES), (6, 4, 4, 3, 2.5 * red))[0]
+    for k, (name, m) in enumerate((RUIN if variant else WHOLE).items()):
+        rng = random.Random(52 + k)
+        bags = sorted(rest(name) if variant else heap(name, m), key=lambda g: g["layer"])
+        plain = name.startswith("straight")  # seen most often: nothing in it that catches the eye in every cell
+        last = None
+        for i, g in enumerate(bags):
+            g["seed"] = 97 * k + i
+            near = 0.5 if abs(g["x"]) > 0.6 or abs(g["y"]) > 0.6 else 1.0
+            g["x"] += rng.uniform(-0.022, 0.022) * near
+            g["y"] += rng.uniform(-0.022, 0.022) * near
+            g["yaw"] += rng.uniform(-6, 6) * near
+            g["length"] *= rng.uniform(0.96, 1.06)
+            g["wide"] *= rng.uniform(0.94, 1.07)
+            g["high"] *= rng.uniform(0.88, 1.12)
+            g["bend"] = rng.uniform(-0.05, 0.05)
+            if plain and g["layer"] == 2:
+                g["tone"] = "tan"
+            if not g["tone"]:
+                red = 0 if plain or g["layer"] == 2 or any(o["tone"] == "rust" for o in bags) else 2.5
+                weights = [0 if t == last else w for t, w in zip(TONES, (6, 4.5, 2 if plain else 3.5, 3.5, red))]
+                g["tone"] = last = rng.choices(list(TONES), weights)[0]
+            g["ends"] = g["ends"] or rng.choice(("ss", "st", "ts", "ss"))
         out[name] = bags
     return out
 
 
-def matrix(g):
-    """Bag to piece, 4x4; numpy, because paint() runs outside Blender."""
-    import numpy as np
-
-    a, e = math.radians(g["yaw"]), math.radians(g["tilt"])
-    yaw = np.array(((math.cos(a), -math.sin(a), 0), (math.sin(a), math.cos(a), 0), (0, 0, 1)))
-    out = np.eye(4)
-    out[:3, :3] = yaw @ np.array(((1, 0, 0), (0, math.cos(e), -math.sin(e)), (0, math.sin(e), math.cos(e))))
-    out[:3, 3] = g["x"], g["y"], g["z"]
-    return out
+# Along a bag from one end to its middle: place, width, height, both as shares of the full ones.
+SEWN = [(1.00, 0.74, 0.10), (0.90, 0.88, 0.48), (0.62, 1.00, 0.90)]
+TIED = [(1.00, 0.34, 0.26), (0.90, 0.17, 0.22), (0.80, 0.62, 0.62), (0.56, 0.98, 0.94)]
+ROUND = [(1.0, 0.44), (0.80, 0.84), (0.30, 1.0), (-0.30, 1.0), (-0.80, 0.84), (-1.0, 0.44), (-0.74, 0.05), (0.74, 0.05)]
 
 
-def pillow(b, g, part):
-    """Filled bag: widest below the middle, its ends drawn in and hanging a little."""
-    long, wide, high = g["length"] / 2, g["wide"] / 2, g["high"]
-    plan = [(0.66, -1.0), (1.0, -0.52), (1.0, 0.52), (0.66, 1.0), (-0.66, 1.0), (-1.0, 0.52), (-1.0, -0.52), (-0.66, -1.0)]
-    at = matrix(g)
+def pillow(b, g, part, under, real=True):
+    """Filled bag. under(x, y): height of what lies below. It rests on that, half of its unevenness goes on to its upper side; its open ends hang."""
+    rng = random.Random(g["seed"] if "seed" in g else 5)
+    a = math.radians(g["yaw"])
+    ca, sa, long, wide = math.cos(a), math.sin(a), g["length"] / 2, g["wide"] / 2
+    high = 0.10 if g["flat"] else g["high"]
+    ends = g["ends"] or "ss"
+    line = [(-v, w, h) for v, w, h in (TIED if ends[0] == "t" else SEWN)] + [(0.0, 1.03, 1.0)] + [(v, w, h) for v, w, h in (TIED if ends[1] == "t" else SEWN)[::-1]]
+    bend = g.get("bend", 0.0)
 
-    def put(u, v, z):
-        p = at @ (u * wide, v * long, z * high, 1)
-        return b.bm.verts.new((p[0], p[1], max(p[2], 0.0)))
+    def plan(u, v):
+        x, y = u * wide + bend * (1 - 2 * v * v), v * long
+        return g["x"] + x * ca - y * sa, g["y"] + x * sa + y * ca
 
-    upper = g["layer"] == 2  # the underside of a bag on top cannot be seen
-    mid = [put(u, v, (0.10 if upper else 0.32) if abs(v) == 1 else 0.24 if upper else 0.46) for u, v in plan]
-    top = [put(u * 0.50, v * 0.56, 1.04) for u, v in ((1, -1), (1, 1), (-1, 1), (-1, -1))]
-    rows = [mid] if upper else [[put(u * 0.88, v * 0.90, 0) for u, v in plan], mid]
-    if g["layer"] == 2:  # these make the outline
-        mid = [put(u * 0.88, v * 0.88, 0.64 if abs(v) == 1 else 0.78) for u, v in plan]
-        rows.append(mid)
-    for low, high_row in zip(rows, rows[1:]):
-        for i in range(8):
-            j = (i + 1) % 8
-            b.face((low[i], low[j], high_row[j], high_row[i]), part)
-        b._seam(low[0], high_row[0])
-        b._seam(low[4], high_row[4])
-    for i in range(4):  # a long side, the two corners beside it and the end after it
-        a = 2 * i + 1
-        if i % 2 == 0:
-            b.face((mid[a], mid[a + 1], top[i + 1], top[i]), part)
-            b.face((mid[a - 1], mid[a], top[i]), part)
-            b.face((mid[a + 1], mid[(a + 2) % 8], top[i + 1]), part)
-        else:
-            b.face((mid[a], mid[(a + 1) % 8], top[(i + 1) % 4], top[i]), part)
-    b.face(top, part)
+    # The ground under it, smoothed along the bag; it is too stiff to follow it all the way down.
+    floor = [[under(*plan(u * w * 0.8, v)) for u in (-1, 0, 1)] for v, w, _ in line]
+    heights = sorted(z for row in floor for z in row)
+    middle = heights[len(heights) // 2]
+    floor = [[min(max(z, heights[-len(line)] - 0.11), middle + 0.05) for z in row] for row in floor]
+    for _ in range(2):
+        floor = [[(floor[max(i - 1, 0)][k] + 2 * floor[i][k] + floor[min(i + 1, len(floor) - 1)][k]) / 4 for k in range(3)] for i in range(len(floor))]
+    mean = sum(map(sum, floor)) / (3 * len(floor))
+    rows = []
+    for (v, w, h), z3 in zip(line, floor):
+        row = []
+        for u, up in ROUND:
+            k = u * w
+            side = z3[1] + (z3[2 if u > 0 else 0] - z3[1]) * min(1.0, abs(u))
+            base = (0.55 * side + 0.45 * mean if up > 0.2 else 0.8 * side + 0.2 * mean) - (0.03 if g["layer"] else 0.012)
+            lump = 1 + rng.uniform(-0.055, 0.055)
+            x, y = plan(k * lump, v)
+            z = base + high * (0.42 + (up - 0.42) * h) * (lump if up > 0.5 else 1)
+            if abs(v) == 1:  # the sewn hem and the tuft hang down a little
+                z -= 0.25 * high
+            row.append((x, y, max(z, 0.012 * (up > 0.2) - 0.01)))
+        rows.append(row)
+    if not real:
+        return rows
+    vs = [[b.bm.verts.new(p) for p in row] for row in rows]
+    n = len(ROUND)
+    for r0, r1 in zip(vs, vs[1:]):
+        for i in range(n):
+            j = (i + 1) % n
+            b.face((r0[j], r0[i], r1[i], r1[j]), part)
+        b._seam(r0[6], r1[6])
+        b._seam(r0[7], r1[7])
+    b.face(vs[0], part)
+    b.face(vs[-1][::-1], part)
+    return rows
 
 
-def spill(b, x, y, size, high, seed):
-    """Sand that ran out."""
+def pile(b, bags, m):
+    """Lays the bags one after the other; those of the next cells take part unseen."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+
+    points, faces, tree = [], [], None
+    ghosts = [{**g, "ghost": True} for i, side in enumerate((N, E, S, W)) if m & side for g in turn([NEXT], -90 * i)]
+
+    def under(x, y):
+        hit = tree.ray_cast(Vector((x, y, 5)), Vector((0, 0, -1)))[0] if tree else None
+        return max(hit.z, 0.0) if hit else 0.0
+
+    real = {id(g): i for i, g in enumerate(bags)}
+    for g in ghosts + bags:
+        rows = pillow(b, g, f"bag{real.get(id(g), 0)}", under, id(g) in real)
+        n, first = len(ROUND), len(points)
+        points += [p for row in rows for p in row]
+        faces += [(first + r * n + i, first + r * n + (i + 1) % n, first + (r + 1) * n + (i + 1) % n, first + (r + 1) * n + i) for r in range(len(rows) - 1) for i in range(n)]
+        tree = BVHTree.FromPolygons(points, faces)
+
+
+def spill(b, x, y, size, seed):
+    """Sand that ran out: a low cone with a ragged foot below the ground."""
     rng = random.Random(seed)
-    ring = [(x + math.cos(math.tau * i / 13) * size * rng.uniform(0.82, 1.0), y + math.sin(math.tau * i / 13) * size * rng.uniform(0.70, 0.85), 0) for i in range(13)]
-    rim = [b.bm.verts.new(p) for p in ring]
-    top = b.bm.verts.new((x, y, high))
-    for i in range(13):
-        b.face((rim[i], rim[(i + 1) % 13], top), "sand")
+    k = 14
+    rag = [rng.uniform(0.75, 1.1) for _ in range(k)]
+    with_ = [[(x + math.cos(math.tau * i / k) * size * f * rag[i], y + math.sin(math.tau * i / k) * size * 0.8 * f * rag[i], z) for i in range(k)] for f, z in ((1.0, -0.012), (0.55, 0.035))]
+    rows = [[b.bm.verts.new(p) for p in row] for row in with_]
+    tip = b.bm.verts.new((x + 0.02, y, 0.075))
+    for i in range(k):
+        j = (i + 1) % k
+        b.face((rows[0][i], rows[0][j], rows[1][j], rows[1][i]), "sand")
+        b.face((rows[1][i], rows[1][j], tip), "sand")
 
 
-def cull(b, least=0.08):
+def cull(b, least=0.02):
     """Removes what the other bags hide: faces of which less than the share `least` shows from 20 degrees above the ground or higher.
-    Stricter than gdi_component_tower.prune(), because piled bags leave cracks through which a little of everything can be seen."""
+    Stricter than kit.prune(), because piled bags leave cracks through which a little of everything can be seen."""
     import bmesh
     from mathutils import Vector
     from mathutils.bvhtree import BVHTree
@@ -163,7 +232,7 @@ def cull(b, least=0.08):
     spots = {}
     for tri in b.bm.calc_loop_triangles():
         p, q, r = (loop.vert.co for loop in tri)
-        spots.setdefault(tri[0].face, []).extend(p * ((i + 0.3) / 6.6) + q * ((j + 0.3) / 6.6) + r * (1 - (i + j + 0.6) / 6.6) for i in range(7) for j in range(7 - i))
+        spots.setdefault(tri[0].face, []).extend(p * ((i + 0.3) / 4.6) + q * ((j + 0.3) / 4.6) + r * (1 - (i + j + 0.6) / 4.6) for i in range(5) for j in range(5 - i))
     gone = []
     for f, points in spots.items():
         views = [w for w in ways if w.dot(f.normal) > 0.05]
@@ -174,61 +243,81 @@ def cull(b, least=0.08):
 
 
 def shape(b, variant):
-    for name, bags in layout(variant).items():
+    for k, (name, bags) in enumerate(layout(variant).items()):
         b.bone = name
-        with walls.inside_cell(b, PIECES[name][0]):
-            for i, g in enumerate(bags):
-                pillow(b, g, f"bag{i}")
-            if name == "stump_a":
-                spill(b, -0.10, 0.36, 0.34, 0.07, 3)
-            elif name == "stump_b":
-                spill(b, 0.16, 0.34, 0.38, 0.08, 4)
-            elif name == "crumbs":
-                spill(b, 0.04, -0.04, 0.33, 0.06, 5)
+        with b.at(loc=(PIECES[name][0], 0, 0)):
+            if variant:
+                spill(b, *SPILLS[name], k)
+            pile(b, bags, 0 if variant else WHOLE[name])
     cull(b)
 
 
 def paint(t, variant):
-    from paint_lib import line, mix, noise, rgb, step
-
+    import materials as m
     import numpy as np
+    from paint_lib import mix, noise, rgb, step
 
     pieces = layout(variant)
     p, at = walls.local(t.p, len(pieces))
+    t.rough[:], t.metal[:] = 0.93, 0.0
+    # Shade of the baked map, evened out: at the edge of a cell the neighbour is missing in it.
+    border = step(0.62, 0.85, np.abs(p[:, :2]).max(1)) * (0 if variant else 1)
+    deep = np.clip(t.ao, 0, 1)
     for k, (name, bags) in enumerate(pieces.items()):
         for i, g in enumerate(bags):
             sel = t[f"bag{i}"] & (at == k)
             if not sel.any():
                 continue
-            back = np.linalg.inv(matrix(g))
-            q = p[sel] @ back[:3, :3].T + back[:3, 3]
-            u, v, w = q[:, 0] / g["wide"], q[:, 1] / g["length"], q[:, 2] / g["high"]
-            own = (q + (k * 3.1 + i * 1.7, i * 2.3, 0)).astype(np.float32)
-            if g["firm"]:  # the other half lies in the next cell: nothing of its own
-                own = (np.abs(q)).astype(np.float32)
-            ends = step(0.24, 0.48, np.abs(v))
-            c = rgb(*TONES[g["tone"]]) * (0.80 + 0.36 * noise(own, 5, 4, 11))[:, None]
-            # Folds: they run along the bag from its drawn ends and fade towards the full middle.
-            fold = noise(own * (26, 4.5, 14), 1.0, 3, 12)
-            c = c * (1 - 0.55 * (0.25 + 0.75 * ends) * step(0.56, 0.38, fold))[:, None]
-            t.h[sel] += 0.012 * (0.25 + 0.75 * ends) * fold
-            # Sewn hem across one end, a seam along the lower side.
-            hem = line(np.where(v > 0, v - 0.40, 4), 9, 0.030)
-            c = mix(c, c * 0.42, 0.75 * hem)
-            t.h[sel] -= 0.005 * hem
-            side = line(w - 0.40, 9, 0.07) * (np.abs(u) > 0.3)
-            c = mix(c, c * 0.55, 0.5 * side)
-            # Sun and wear on top, earth and damp below.
-            c = mix(c, rgb(182, 154, 100), 0.34 * step(0.62, 1.0, w) * step(0.35, 0.62, noise(own, 9, 3, 13)))
-            c = mix(c, rgb(62, 48, 26), 0.5 * step(0.50, 0.05, w) * (0.5 + 0.5 * noise(own, 8, 3, 14)))
-            c = c * (0.86 + 0.28 * noise(own, 60, 2, 15))[:, None]
+            a, q = math.radians(g["yaw"]), p[sel] - (g["x"], g["y"], 0)
+            u, v = (q[:, 0] * math.cos(a) + q[:, 1] * math.sin(a)) / (g["wide"] / 2), (q[:, 1] * math.cos(a) - q[:, 0] * math.sin(a)) / (g["length"] / 2)
+            own = np.stack([u * g["wide"] / 2 + 3.1 * g["seed"], v * g["length"] / 2 + 1.7 * g["seed"], p[sel, 2]], 1).astype(np.float32)
+            up, end = t.n[sel, 2], np.abs(v)
+            c = np.broadcast_to(rgb(*TONES[g["tone"]]), (int(sel.sum()), 3)).copy()
+            c *= (0.80 + 0.40 * noise(own, 4.5, 4, 11))[:, None]
+            # The sun has bleached the crown in patches, damp earth has crept into the lower half.
+            c = mix(c, rgb(140, 119, 80), 0.40 * step(0.50, 0.95, up) * step(0.40, 0.70, noise(own, 6, 4, 13)))
+            c = mix(c, rgb(57, 47, 28), 0.60 * step(0.45, -0.35, up) * (0.45 + 0.55 * noise(own, 7, 3, 14)))
+            c = mix(c, rgb(66, 56, 34), 0.40 * step(0.44, 0.74, noise(own, 5.0, 4, 18)))
+            # Folds run from the drawn ends and fade out towards the full middle; a few cross the belly.
+            pull = 0.18 + 0.82 * step(0.35, 0.90, end)
+            fold = noise(own * np.array((21, 3.2, 12), np.float32), 1.0, 3, 12)
+            c *= (1 - 0.42 * pull * step(0.60, 0.28, fold))[:, None]
+            t.h[sel] += 0.016 * pull * fold
+            sag = noise(own * np.array((3.0, 13, 6), np.float32), 1.0, 3, 19)
+            t.h[sel] += 0.006 * sag * (1 - pull)
+            # Seam of the sewn end with its thread, the string round a tied one.
+            for sign, kind in ((-1, g["ends"][0]), (1, g["ends"][1])):
+                w = v * sign - (0.86 if kind == "s" else 0.90)
+                line = step(0.042, 0.018, np.abs(w))
+                if kind == "s":
+                    line = line * (0.45 + 0.55 * step(-0.2, 0.5, np.sin(own[:, 0] * 150)))
+                    c = mix(c, c * 0.40, 0.85 * line)
+                else:
+                    c = mix(c, rgb(120, 106, 78), 0.7 * line)
+                t.h[sel] -= 0.007 * line
+            # Along one side the seam of the sack.
+            side = step(0.05, 0.02, np.abs(u + 0.62 + 0.05 * (noise(own, 5, 2, 20) - 0.5))) * (up > 0)
+            c = mix(c, c * 0.52, 0.55 * side)
+            t.h[sel] -= 0.004 * side
+            # Coarse weave: only just visible.
+            weave = 0.5 + 0.25 * (np.sin(own[:, 0] * 260) + np.sin(own[:, 1] * 260))
+            c *= (0.93 + 0.13 * weave * step(0.3, 0.6, noise(own, 3, 2, 21)))[:, None]
+            t.h[sel] += 0.0010 * weave
+            if g["flat"]:  # burst: a rip with sand in it
+                rip = step(0.02, -0.06, np.abs(u - 0.1 + 0.5 * (noise(own, 6, 3, 22) - 0.5)) - 0.20 * np.clip(1 - end * 1.3, 0, 1)) * (up > 0.3)
+                c = mix(c, rgb(128, 108, 72), rip)
+                edge = step(0.0, 0.3, rip) * step(1.0, 0.7, rip)
+                c *= (1 - 0.8 * edge)[:, None]
+                c = mix(c, rgb(38, 33, 26), 0.40 * step(0.45, 0.62, noise(own, 4, 4, 23)) * (1 - rip))
+            # Shade where it dips under its neighbours, the same at every end whether a neighbour is in the bake or not.
+            deep[sel] = np.minimum(deep[sel], 1 - 0.70 * border[sel] * step(0.80, 1.0, end))
             t.col[sel] = c
-            t.h[sel] += 0.0012 * noise(own, 90, 2, 16)
     s = t["sand"]
     if s.any():
-        t.col[s] = mix(rgb(98, 80, 48), rgb(130, 108, 68), noise(p[s], 9, 4, 17)) * (0.84 + 0.32 * noise(p[s], 70, 2, 18))[:, None]
-    # Deep shade in the joints.
-    t.col *= (0.34 + 0.66 * step(0.12, 0.62, t.ao))[:, None]
-    low = step(0.16, 0.0, p[:, 2] + 0.10 * (noise(p, 8, 3, 19) - 0.5))
-    t.col[:] = mix(t.col, rgb(84, 70, 46), 0.40 * low)
-    t.rough[:], t.metal[:] = 0.93, 0.0
+        q = p[s]
+        c = mix(rgb(80, 63, 37), rgb(108, 88, 54), noise(q, 7, 4, 17)) * (0.82 + 0.36 * noise(q, 45, 2, 18))[:, None]
+        t.col[s] = mix(c, rgb(74, 60, 36), step(0.035, 0.0, q[:, 2] + 0.02 * (noise(q, 9, 3, 24) - 0.5)))
+        t.h[s] += 0.004 * noise(q, 30, 3, 25)
+    t.col *= (0.24 + 0.76 * step(0.14, 0.70, deep))[:, None]
+    low = step(0.17, 0.0, p[:, 2] + 0.10 * (noise(p, 7, 3, 19) - 0.5))
+    m.smudge(t, t["sand"] | ~t["sand"], "mud", 0.42 * low)

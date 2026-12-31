@@ -21,5 +21,5 @@ id = "GDI_ORCA_FIGHTER"
 model_path = "res://games/ts/assets/models/aircraft/gdi/gdi_orca_fighter.glb"
 is_remappable = true
 placeholder_size = Vector3(1.5, 0.5, 2.0)
+primary_fire_offset = Vector3(-0.345, 0.435, -0.3575)
 animations = Array[ExtResource("2_clip")]([SubResource("idle"), SubResource("move"), SubResource("fire")])
-primary_fire_offset = Vector3(-0.42, 0.365, -0.36)

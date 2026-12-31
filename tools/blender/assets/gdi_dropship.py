@@ -7,15 +7,18 @@ it stands. Length, plan and team areas (the panels over the doors) after the ori
 nacelles and arms clearly larger than there, as in the renders: each front one is almost a third of the ship long."""
 import math
 
+from materials_gdi import bare_steel, black_openings, caked_mud, hull_light, hull_wear, nicks, rain_runs
+
 NAME = "gdi_dropship"
 FOLDER, ART = "aircraft/gdi", "aircraft/gdi_dropship_art.tres"
-SIZE = 1024
-GRADE = (4.5, 0.85, 1.06)  # see paint_lib.grade
+SIZE = 2048
+DOUBLE = True
+AO_IN_COLOUR = 0.0  # shadow only in the occlusion map
 SHARP = 34
-PARTS = ["hull", "nose", "box", "wing", "team", "mid", "steel", "dark", "door", "glass", "lip", "duct", "jet", "skid", "ramp", "lamp", "red", "green", "white"]
+PARTS = ["hull", "nose", "pod", "scoop", "box", "wing", "panel", "mid", "steel", "dark", "door", "glass", "lip", "duct", "jet", "burner", "nozzle", "thruster", "skid", "ramp", "lamp", "red"]
 BEVEL = 0.012
 # name: (x, y, z of the arm's end, size)
-PODS = {"fl": (-1.21, 1.290, 1.130, 1.24), "fr": (1.21, 1.290, 1.130, 1.24), "rl": (-1.21, -0.880, 1.120, 1.15), "rr": (1.21, -0.880, 1.120, 1.15)}
+PODS = {"fl": (-1.190, 1.270, 1.110, 1.16), "fr": (1.190, 1.270, 1.110, 1.16), "rl": (-1.190, -0.880, 1.100, 1.10), "rr": (1.190, -0.880, 1.100, 1.10)}
 
 
 # --- helpers for shapes
@@ -33,7 +36,7 @@ def block(b, rows, part, cut=0.03, **kw):
     b.loft([rect_y(cx, y, cz, hx, hz, (c or [cut])[0]) for y, cx, cz, hx, hz, *c in rows], part, **kw)
 
 
-def round_y(y, cx, cz, hx, hz, n=10, power=2.8, rake=0.0):
+def round_y(y, cx, cz, hx, hz, n=8, power=2.8, rake=0.0):
     """Rounded outline for a loft towards +Y."""
     out = []
     for i in range(n):
@@ -42,110 +45,6 @@ def round_y(y, cx, cz, hx, hz, n=10, power=2.8, rake=0.0):
         dz = hz * math.copysign(abs(s) ** (2 / power), s)
         out.append((cx - hx * math.copysign(abs(c) ** (2 / power), c), y + rake * dz, cz + dz))
     return out
-
-
-def bulb(b, at, r, part, out=(0, 0, 1), base="dark"):
-    """Small lamp on a socket; out: direction it stands out to."""
-    from mathutils import Vector
-
-    turn = Vector((0, 0, 1)).rotation_difference(Vector(out)).to_euler()
-    with b.at(loc=at, rot=[math.degrees(a) for a in turn]):
-        b.lathe((0, 0, 0), [(r * 1.35, -r, base), (r * 1.15, r * 0.25, part), (r * 0.8, r * 0.9, part), (0, r * 1.15, part)], 6)
-
-
-# --- helpers for paint
-
-def outline(u, v, cu, cv, hu, hv, r=0.02, width=0.006):
-    """Closed outline with round corners, the seam of a hatch."""
-    import numpy as np
-    from paint_lib import step
-
-    d = np.hypot(np.maximum(np.abs(u - cu) - hu + r, 0), np.maximum(np.abs(v - cv) - hv + r, 0)) - r
-    return step(width, width * 0.4, np.abs(d))
-
-
-def darken(t, sel, mask, amount=0.65, depth=0.003):
-    t.col[sel] *= 1 - amount * mask[:, None]
-    t.h[sel] -= depth * mask
-
-
-def print_on(t, sel, mask, colour=(34, 28, 22), amount=0.92):
-    from paint_lib import mix, noise, rgb
-
-    worn = noise(t.p[sel], 26, 3, 41) < 0.76
-    t.col[sel] = mix(t.col[sel], rgb(*colour), amount * mask * worn)
-
-
-def warning(t, sel, u, mask, width=0.065):
-    """Black and yellow stripes along u where the mask is set."""
-    import numpy as np
-    from paint_lib import noise, rgb
-
-    worn = noise(t.p[sel], 26, 3, 43) < 0.76
-    c = np.where(((u / width) % 1 < 0.5)[:, None], rgb(214, 170, 34), rgb(24, 22, 20))
-    t.col[sel] = np.where((mask & worn)[:, None], c, t.col[sel])
-
-
-def mustard(t, sel, colour=(178, 128, 52), streak=1.0, scale=1.0, dark=0.0):
-    """GDI's paint as in Westwood's renders: deep mustard, rain and soot in streaks down the sides, pale worn edges."""
-    from paint_lib import armour, mix, noise, rgb, step
-
-    base = rgb(*colour)
-    armour(t, sel, base, 0.35, dirt=0.25, scale=0.8 * scale)
-    q, n = t.p[sel], t.n[sel]
-    upright = step(0.92, 0.45, abs(n[:, 2]))
-    run, pale = runs(q, n, 24 * scale, 88), runs(q, n, 19 * scale, 61)
-    c = t.col[sel]
-    c = mix(c, base * rgb(118, 100, 84), 0.42 * streak * upright * step(0.56, 0.72, run) * (0.35 + 0.65 * step(0.35, 0.65, noise(q, 3.0 * scale, 3, 93))))
-    c = mix(c, (base * 1.32 + rgb(16, 16, 12)).clip(0, 1), 0.12 * streak * upright * step(0.52, 0.72, pale))
-    c = mix(c, (base * 1.5).clip(0, 1), 0.40 * t.edge[sel] * step(0.35, 0.6, noise(q, 16, 3, 66)))
-    c = mix(c, base * rgb(92, 78, 66), 0.45 * step(0.80, 0.35, t.ao[sel]))
-    t.col[sel] = c * (1 - dark)
-
-
-def weathered(t, sel, colour=None, axis=1, scale=1.0, amount=1.0):
-    """Old paint as in Westwood's renders: rain and dirt in upright streaks over the full height of every plate, pale rubbed
-    edges, grime in every corner. Without a colour: the same dirt on the owner's paint. axis: the long axis of the vehicle;
-    streaks on the roof run across it, so that they go on down the sides."""
-    import numpy as np
-    from paint_lib import armour, mix, noise, rgb, step, team_paint
-
-    q, n = t.p[sel], t.n[sel]
-    if colour is None:
-        team_paint(t, sel, 0.82, 0.93)
-    else:
-        base = rgb(*colour)
-        armour(t, sel, base, 0.5, dirt=0.0, scale=0.8)
-    roof = step(0.55, 0.95, abs(n[:, 2]))
-    wide, thin, pale = runs(q, n, 5.0 * scale, 31, axis), runs(q, n, 19 * scale, 35, axis), runs(q, n, 11 * scale, 39, axis)
-    zone = 0.40 + 0.60 * step(0.38, 0.60, noise(q, 2.2 * scale, 3, 43))
-    dirt = amount * (1 - (0.35 if colour is None else 0.58) * roof) * zone * np.maximum(step(0.46, 0.66, 0.5 * wide + 0.5 * thin), 0.55 * step(0.52, 0.66, thin))
-    worn = (1 - 0.4 * roof) * step(0.50, 0.68, pale) * (1 - dirt)
-    grime = amount * step(0.86, 0.30, t.ao[sel])
-    edge = t.edge[sel] * step(0.28, 0.52, noise(q, 9, 3, 47))
-    c = t.col[sel]
-    if colour is None:
-        c = c * (1 - 0.50 * dirt)[:, None] * (1 + 0.12 * worn)[:, None]
-        c = mix(c, rgb(74, 60, 40) * 0.8, 0.35 * dirt)
-        c = mix(c, rgb(46, 38, 28), 0.60 * grime)
-        t.team[sel] *= 1 - 0.30 * dirt - 0.45 * grime
-        c = mix(c, np.minimum(c * 1.30, 1), 0.55 * edge)
-    else:
-        c = mix(c, base * rgb(92, 82, 70), 0.80 * dirt)
-        c = mix(c, (base * 1.18 + rgb(26, 26, 24)).clip(0, 1), 0.45 * worn)
-        c = mix(c, base * rgb(62, 52, 42), 0.70 * grime)
-        c = mix(c, (base * 1.35 + rgb(40, 40, 36)).clip(0, 1), 0.65 * edge)
-    t.col[sel] = c
-    t.rough[sel] = np.minimum(t.rough[sel] + 0.18 * dirt, 1)
-
-
-def soot(t, sel, mask, amount=0.8):
-    """Black dust, ragged at its rim."""
-    from paint_lib import mix, noise, rgb
-
-    m = (mask * (0.55 + 0.9 * noise(t.p[sel], 9, 3, 51))).clip(0, 1) * amount
-    t.col[sel] = mix(t.col[sel], rgb(26, 23, 20), m)
-    t.team[sel] *= 1 - 0.8 * m
 
 
 def visible(b, lowest=-6):
@@ -177,48 +76,6 @@ def visible(b, lowest=-6):
     bmesh.ops.delete(b.bm, geom=hidden, context="FACES")
 
 
-def runs(q, n, freq, seed, axis=None):
-    """Streaks that follow the water down each surface, 0..1."""
-    from paint_lib import mix, noise
-
-    if axis is not None:  # upright on every side, across the roof
-        front = ((abs(n[:, axis]) > 0.7) & (abs(n[:, 2]) < 0.55)).astype(q.dtype)  # bevels go with the roof
-        long = [0.4, 0.4, 0.4]
-        long[axis] = freq
-        return mix(noise(q, tuple(long), 3, seed), noise(q, (0.4, freq, 0.4) if axis == 0 else (freq, 0.4, 0.4), 3, seed + 1), front)
-    front = (abs(n[:, 1]) > 0.7).astype(q.dtype)
-    return mix(noise(q, (0.4, freq, 0.4), 2, seed), noise(q, (freq, 0.4, 0.4), 2, seed + 1), front)
-
-
-def chevron(t, sel, u, v, size, colour=(172, 26, 18)):
-    """Red arrow head pointing to -u around (0, 0) with white letters' worth of wear, the mark at every intake."""
-    import numpy as np
-    from paint_lib import mix, rgb, step
-
-    a = np.abs(v)
-    m = step(0.20 * size, 0.17 * size, np.abs(u + 0.5 * size - 0.85 * a)) * step(size, 0.96 * size, a)
-    t.col[sel] = mix(t.col[sel], rgb(*colour), 0.95 * m)
-
-
-def signals(t, more=()):
-    """Lamps: red left, green right, white behind, warm headlights; more: {part: (colour, light)}."""
-    from paint_lib import rgb
-
-    table = {"lamp": ((255, 252, 236), (255, 246, 214)), "red": ((210, 30, 20), (255, 40, 24)), "green": ((30, 190, 70), (40, 255, 90)), "white": ((250, 250, 250), (255, 255, 255)), **dict(more)}
-    for name, (colour, glow) in table.items():
-        if name in t.ids:
-            s = t[name]
-            t.col[s], t.glow[s], t.rough[s], t.metal[s] = rgb(*colour), rgb(*glow), 0.25, 0.0
-
-
-def emblem(t, sel, u, v, amount=0.92, dark=(52, 42, 30), light=(224, 214, 190)):
-    """GDI's sign in dark and light at u, v (0..1)."""
-    from paint_lib import gdi_disc, gdi_emblem, stamp
-
-    print_on(t, sel, stamp(gdi_disc(), u, v), dark, amount)
-    print_on(t, sel, stamp(gdi_emblem(), u, v), light, amount)
-
-
 # --- the ship
 
 def fuselage(b):
@@ -228,8 +85,8 @@ def fuselage(b):
         return [(px, min(py, end), pz) for px, py, pz in ring(y, [(w * 0.52, low), (w * 0.90, low + 0.20 * h), (w, low + 0.42 * h), (w * sh, low + 0.78 * h), (sp, top)], rake, low)]
 
     # Nose: the top line falls in one long curve to a beak that hangs over the mouth.
-    b.loft([skin(1.400, 0.500, 0.400, 1.230), skin(1.900, 0.510, 0.420, 1.215), skin(2.250, 0.460, 0.440, 1.110), skin(2.330, 0.400, 0.460, 0.985, 0.14, 0.86, 0.48),
-            skin(2.400, 0.315, 0.500, 0.838, 0.150, 0.84, 1.50, 2.780), skin(2.446, 0.275, 0.532, 0.775, 0.13, 0.84, 1.50, 2.784), skin(2.200, 0.220, 0.590, 0.780, 0.10, 0.90, 0.50)],
+    b.loft([skin(1.400, 0.500, 0.400, 1.230), skin(1.900, 0.510, 0.420, 1.215), skin(2.250, 0.460, 0.440, 1.110), skin(2.350, 0.425, 0.460, 0.985, 0.14, 0.86, 0.48),
+            skin(2.450, 0.355, 0.500, 0.838, 0.150, 0.84, 1.50, 2.840), skin(2.496, 0.305, 0.540, 0.770, 0.13, 0.84, 1.50, 2.844), skin(2.200, 0.220, 0.590, 0.780, 0.10, 0.90, 0.50)],
            ["nose"] * 4 + ["lip", "duct"], top="duct", floor=False)
     # Neck: two sleeves, each a little narrower.
     b.loft([skin(1.150, 0.455, 0.440, 1.195), skin(1.420, 0.470, 0.430, 1.205)], "hull", floor=False, cap=False)
@@ -246,23 +103,25 @@ def fuselage(b):
     b.box((0, -0.330, 1.225), (0.46, 0.34, 0.085), "mid", taper=0.030)
     # Tail: collar, then three overlapping sleeves that hang down to a flat, raked end.
     b.loft([skin(-1.420, 0.500, 0.520, 1.260, 0.20), skin(-1.180, 0.500, 0.560, 1.260, 0.20)], "wing")
-    b.loft([skin(-1.920, 0.460, 0.350, 1.195, 0.19), skin(-1.400, 0.480, 0.480, 1.240, 0.19)], "hull", floor=True, cap=False)
-    b.loft([skin(-2.380, 0.390, 0.260, 1.055, 0.18), skin(-1.900, 0.435, 0.370, 1.170, 0.18)], "hull", floor=True, cap=False)
-    b.loft([skin(-2.800, 0.255, 0.225, 0.690, 0.13, rake=0.25), skin(-2.740, 0.300, 0.205, 0.750, 0.14, rake=0.25), skin(-2.360, 0.365, 0.280, 1.025, 0.17)], ["steel", "hull"], floor=True, cap=False)
+    b.loft([skin(-1.920, 0.485, 0.340, 1.195, 0.19), skin(-1.400, 0.500, 0.480, 1.240, 0.19)], "hull", floor=True, cap=False)
+    b.loft([skin(-2.400, 0.420, 0.260, 1.060, 0.18), skin(-1.900, 0.460, 0.365, 1.170, 0.18)], "hull", floor=True, cap=False)
+    b.loft([skin(-2.870, 0.290, 0.225, 0.690, 0.13, rake=0.25), skin(-2.810, 0.335, 0.205, 0.755, 0.14, rake=0.25), skin(-2.380, 0.395, 0.280, 1.030, 0.17)], ["steel", "hull"], floor=True, cap=False)
     b.box((0, -1.640, 1.235), (0.22, 0.28, 0.090), "steel", taper=0.03)
     b.box((0, -2.060, 1.135), (0.24, 0.26, 0.090), "mid", taper=0.03)
-    # Antennae.
-    for x in (-0.06, 0.06):
-        b.tube([(x, 1.10, 1.25), (x, 1.02, 1.47)], [0.012, 0.005], 4, "dark")
+    # Two horns at the end of the spine: blade antennas.
+    for x in (-0.085, 0.085):
+        b.prism([(x - 0.028, 1.080, 1.250), (x + 0.028, 1.080, 1.250), (x + 0.028, 1.220, 1.250), (x - 0.028, 1.220, 1.250)],
+                [(x - 0.022, 1.040, 1.420), (x + 0.022, 1.040, 1.420), (x + 0.022, 1.110, 1.420), (x - 0.022, 1.110, 1.420)], "dark")
 
 
 def side(b):
     # Cheek: long bulge with a raked intake in front.
     block(b, [(1.180, 0.400, 0.700, 0.030, 0.080, 0.02), (1.480, 0.450, 0.705, 0.110, 0.150, 0.05), (1.900, 0.445, 0.710, 0.140, 0.165, 0.06), (2.260, 0.390, 0.700, 0.125, 0.140, 0.05),
               (2.275, 0.385, 0.700, 0.095, 0.110, 0.04), (2.080, 0.400, 0.700, 0.085, 0.095, 0.03)], ["nose", "nose", "nose", "lip", "duct"], top="duct", floor=False)
-    bulb(b, (0.235, 2.415, 0.515), 0.034, "lamp", (0.15, 1, -0.2))
+    # Headlight: a dark box in the corner of the mouth, its lens in front.
+    b.box((0.190, 2.460, 0.625), (0.110, 0.200, 0.090), "lamp", floor=True)
     # Panel in the owner's colour over the doors.
-    b.loft([[(0.600, y, 0.780), (0.340, y, 0.760), (0.310, y, 1.110), (0.380, y, 1.110), (0.560, y, 0.900)] for y in (-0.660, 0.420)], "team")
+    b.loft([[(0.600, y, 0.780), (0.340, y, 0.760), (0.310, y, 1.110), (0.380, y, 1.110), (0.560, y, 0.900)] for y in (-0.660, 0.420)], "panel")
     # Struts of the neck and the tail down to the container.
     for (y0, z0), (y1, z1) in (((1.360, 0.560), (0.980, 0.560)), ((-1.560, 0.560), (-1.120, 0.520))):
         b.beam((0.300, y0, z0), (0.300, y1, z1), 0.130, 0.130, "dark")
@@ -290,10 +149,10 @@ def container(b):
         with b.at(mirror=q < 0):
             b.slab([(-0.405, 0.110), (0.405, 0.110), (0.405, 0.420), (-0.405, 0.420)], "x", 0.415, 0.480, "door")
             for z, reach in ((0.400, 0.690), (0.520, 0.760)):
-                b.loft([[(reach - 0.05 * k, y0, z + 0.046), (reach - 0.05 * k, y0, z + 0.010), (0.400, y0, z - 0.020), (0.400, y0, z + 0.075)] for y0, k in ((-0.400, 1), (-0.300, 0), (0.300, 0), (0.400, 1))], "steel")
+                b.loft([[(reach - 0.05 * k, y0, z + 0.060), (reach - 0.05 * k, y0, z - 0.010), (0.400, y0, z - 0.030), (0.400, y0, z + 0.075)] for y0, k in ((-0.400, 1), (-0.300, 0), (0.300, 0), (0.400, 1))], "steel")
             b.loft([[(0.580, y0, 0.790), (0.780 - 0.12 * k, y0, 0.690), (0.750 - 0.12 * k, y0, 0.625), (0.400, y0, 0.610), (0.400, y0, 0.760)] for y0, k in ((-0.600, 1), (-0.420, 0), (0.380, 0), (0.560, 1))], "door")
             for y in (-0.420, 0.420):
-                b.tube([(0.500, y, 0.270), (0.640, y * 0.93, 0.620)], 0.022, 5, "steel", cap=False)
+                b.tube([(0.500, y, 0.270), (0.640, y * 0.93, 0.620)], 0.042, 6, "steel", cap=False)
     # Ramp at the back.
     b.loft([[(-w, y0, z), (w, y0, z), (w, y0 + 0.06, z), (-w, y0 + 0.06, z)] for w, y0, z in ((0.310, -1.110, 0.130), (0.310, -1.415, 0.375), (0.310, -1.415, 0.455), (0.280, -1.200, 0.690))], "ramp")
 
@@ -313,24 +172,22 @@ def arm(b, name):
         b.loft([cut(abs(x) - 0.300 * k, 0.300, 0.122, -0.095), cut(abs(x) - 0.200 * k, 0.300, 0.122, -0.055)], "steel", floor=True, cap=True)
 
 
-def pod(b, k, front):
+def pod(b, k):
     """Nacelle round the end of the arm: tall intake slot, wide round scoop hanging under it, both running into one nozzle."""
     with b.at(scale=k):
         # Upper body with the slot; its front leans forward at the top.
-        block(b, [(-0.560, 0, 0.055, 0.135, 0.105, 0.04), (-0.250, 0, 0.080, 0.170, 0.165, 0.055), (0.180, 0, 0.085, 0.180, 0.190, 0.06), (0.500, 0, 0.055, 0.178, 0.225, 0.06),
-                  (0.640, 0, 0.035, 0.170, 0.245, 0.06), (0.655, 0, 0.035, 0.132, 0.207, 0.045), (0.400, 0, 0.040, 0.120, 0.180, 0.04)], ["hull", "hull", "hull", "hull", "lip", "duct"], top="duct", floor=False)
+        block(b, [(-0.560, 0, 0.055, 0.135, 0.105, 0.04), (0.180, 0, 0.085, 0.180, 0.190, 0.06),
+                  (0.640, 0, 0.035, 0.170, 0.245, 0.06), (0.655, 0, 0.035, 0.132, 0.207, 0.045), (0.400, 0, 0.040, 0.120, 0.180, 0.04)], ["pod", "pod", "lip", "duct"], top="duct", floor=False)
         # Scoop.
         b.loft([round_y(-0.520, 0, -0.010, 0.130, 0.080), round_y(-0.280, 0, -0.120, 0.205, 0.190), round_y(0.090, 0, -0.195, 0.252, 0.226), round_y(0.380, 0, -0.205, 0.228, 0.195, rake=0.35),
-                round_y(0.385, 0, -0.205, 0.188, 0.155, rake=0.35), round_y(0.120, 0, -0.195, 0.165, 0.135)], ["nose", "nose", "nose", "lip", "duct"], top="duct", floor=False)
+                round_y(0.385, 0, -0.205, 0.188, 0.155, rake=0.35), round_y(0.120, 0, -0.195, 0.165, 0.135)], ["scoop", "scoop", "scoop", "lip", "duct"], top="duct", floor=False)
         # Nozzle: flat block with a glowing slit.
         block(b, [(-0.620, 0, 0.045, 0.098, 0.064, 0.02), (-0.700, 0, 0.045, 0.108, 0.074, 0.02), (-0.705, 0, 0.045, 0.138, 0.104, 0.03), (-0.530, 0, 0.055, 0.152, 0.122, 0.04)],
-              ["dark", "steel", "steel"], floor=False, cap=False)
+              ["burner", "nozzle", "nozzle"], floor=False, cap=False)
         b.face([b.bm.verts.new(v) for v in ((-0.098, -0.622, -0.019), (0.098, -0.622, -0.019), (0.098, -0.622, 0.109), (-0.098, -0.622, 0.109))], "jet")
-        # Rounded back in the owner's colour, set into the roof.
-        b.loft([ring(-0.200, [(0.120, 0.200), (0.118, 0.262), (0.085, 0.280)]), ring(0.180, [(0.130, 0.220), (0.128, 0.292), (0.092, 0.310)]), ring(0.420, [(0.125, 0.220), (0.122, 0.288), (0.088, 0.305)])], "team")
         # Steering jets on both sides below the nozzle.
         for s in (-1, 1):
-            b.box((s * 0.120, -0.420, -0.060), (0.110, 0.220, 0.075), "ramp", floor=False, taper=0.012)
+            b.box((s * 0.120, -0.420, -0.060), (0.120, 0.230, 0.085), "thruster", floor=True, taper=0.012)
 
 
 def shape(b, variant):
@@ -344,18 +201,15 @@ def shape(b, variant):
             side(b)
     # Engines of the tail.
     for x in (-0.115, 0.115):
-        with b.at(loc=(x, -2.735, 0.470), rot=(76, 0, 0)):
-            b.lathe((0, 0, 0), [(0.095, 0, "steel"), (0.088, 0.075, "steel"), (0.070, 0.075, "dark"), (0.062, 0.030, "jet"), (0, 0.030, "jet")], 10)
+        with b.at(loc=(x, -2.805, 0.470), rot=(76, 0, 0)):
+            b.lathe((0, 0, 0), [(0.105, 0, "nozzle"), (0.098, 0.085, "nozzle"), (0.076, 0.085, "burner"), (0.068, 0.030, "jet"), (0, 0.030, "jet")], 8)
     for name, (x, y, z, k) in PODS.items():
         b.bone = f"pod_{name}"
         with b.at(loc=(x, y, z)):
-            pod(b, k, name[0] == "f")
-            if name[0] == "f":
-                bulb(b, (math.copysign(0.182, x), 0.10, 0.10), 0.028, "green" if x > 0 else "red", (math.copysign(1, x), 0, 0.3))
+            pod(b, k)
     b.bone = "beacon"
-    bulb(b, (0, -0.330, 1.275), 0.028, "red")
-    bulb(b, (0, -2.600, 0.900), 0.024, "white", (0, -0.6, 1))
-    visible(b)
+    b.lathe((0, -0.330, 1.262), [(0.055, 0, "red"), (0.045, 0.034, "red"), (0, 0.052, "red")], 6)
+    visible(b, -20)
 
 
 JOINTS = {"hull": (None, (0, 0, 0.8)), "beacon": ("hull", (0, -0.33, 1.265)), **{f"pod_{n}": ("hull", (x, y, z)) for n, (x, y, z, k) in PODS.items()}}
@@ -364,7 +218,7 @@ JOINTS = {"hull": (None, (0, 0, 0.8)), "beacon": ("hull", (0, -0.33, 1.265)), **
 def pose(t, tilt, sway):
     a = math.tau * t
     out = {f"pod_{n}": ((0, 0, 0), (tilt + sway * math.sin(a + i * 1.6), 0, 0)) for i, n in enumerate(PODS)}
-    on = (2 * t) % 1 < 0.14
+    on = (2 * t) % 1 < 0.20
     out["beacon"] = ((0, 0, 0), (0, 0, 0), (1, 1, 1) if on else (0.02, 0.02, 0.02))
     return out
 
@@ -381,101 +235,370 @@ def move(t):
 CLIPS = {"idle": (4.0, idle), "move": (3.0, move)}
 
 
-def paint(t, variant):
-    from paint_lib import armour, line, metal, mix, noise, rgb, stamp, step, team_paint, text_mask
+# --- Paint. Materials, seams and wear from materials.py and materials_gdi.py; here only the layout.
+
+WARM, RED, GREEN = ((0.97, 0.93, 0.84), (0.62, 0.55, 0.41)), ((0.62, 0.08, 0.05), (0.42, 0.05, 0.03)), ((0.12, 0.55, 0.20), (0.06, 0.34, 0.11))
+
+
+def field_(t, sel, w):
+    """Colour and share of the owner after a pale field of weight w, old and dusty."""
+    from paint_lib import mix, noise
+
+    import materials as m
+    import numpy as np
+
+    old = m.shade(np.broadcast_to(m.P["gdi_pale"], (int(sel.sum()), 3)), 7.0 + 14 * (noise(t.p[sel], 9, 4, 58) - 0.5))
+    w = 0.94 * w * (1 - 0.6 * (noise(t.p[sel], 26, 4, 59) > 0.66))
+    return mix(t.col[sel], old, w), t.team[sel] * (1 - w)
+
+
+def letters(t, sel, text, u, v, high, k=0.92, worn=0.12, plate=True):
+    """Stencil around (0, 0), `high` metres high, worn like the paint below it, on a pale worn field: dark signs vanish on a dark owner."""
+    from paint_lib import mix, noise, stamp, step, text_mask
+
+    import materials as m
+    import numpy as np
+
+    mask = text_mask(text)
+    wide = high * mask.shape[1] / mask.shape[0]
+    d = np.minimum(wide / 2 + 0.16 * high - np.abs(u), high / 2 + 0.14 * high - np.abs(v)) + 0.030 * (noise(t.p[sel], 16, 4, 57) - 0.5)
+    if plate:
+        t.col[sel], t.team[sel] = field_(t, sel, step(0.0, 0.005, d))
+    ink = stamp(mask, 0.5 + u / wide, 0.5 + v / high) * step(worn, worn + 0.10, noise(t.p[sel], 24, 3, 55)) * k
+    t.col[sel] = mix(t.col[sel], m.P["gap"], ink)
+    t.team[sel] *= 1 - ink
+    t.rough[sel] = mix(t.rough[sel], np.float32(0.6), ink)
+
+
+def emblem(t, sel, u, v, size):
+    """The official emblem: dark disc, light fields."""
+    from paint_lib import gdi_disc, gdi_emblem, mix, noise, stamp, step
+
+    import materials as m
+    import numpy as np
+
+    t.col[sel], t.team[sel] = field_(t, sel, step(0.5 * size + 0.018, 0.5 * size + 0.012, np.hypot(u, v)))
+    kept = step(0.12, 0.22, noise(t.p[sel], 24, 3, 56))
+    disc = 0.92 * kept * stamp(gdi_disc(), 0.5 + u / size, 0.5 + v / size)
+    t.col[sel] = mix(t.col[sel], m.P["gap"], disc)
+    t.team[sel] *= 1 - disc
+    t.col[sel] = mix(t.col[sel], m.shade(m.P["gdi_pale"][None], 8)[0], 0.95 * kept * stamp(gdi_emblem(), 0.5 + u / size, 0.5 + v / size))
+
+
+def lens(t, sel, u, v, half, colour, glow):
+    """Lit window: bright in the middle, darker towards its rim."""
+    from paint_lib import mix, step
 
     import numpy as np
 
+    w = step(-0.003, 0.003, np.minimum(half[0] - np.abs(u), half[1] - np.abs(v)))
+    lit = 1 - 0.55 * step(0.3, 1.1, np.hypot(u / half[0], v / half[1]))
+    t.col[sel] = mix(t.col[sel], np.array(colour, np.float32) * lit[:, None], w)
+    t.glow[sel] += np.array(glow, np.float32) * (w * lit)[:, None]
+    t.rough[sel] = mix(t.rough[sel], np.float32(0.2), w)
+    t.metal[sel] *= 1 - w
+
+
+def hazard(t, sel, along, inside, period, lift=8.0):
+    """Warning stripes whose light half is a clear yellow."""
+    import materials as m
+
+    m.stripes(t, sel, along, inside, period, 0.25)
+    light = sel.copy()
+    light[sel] = (inside > 0.5) & (t.col[sel].max(1) > 0.42)
+    m.darken(t, light, -lift)
+    m.retint(t, light, 6, 1.06)
+
+
+def stencil(t, sel, text, u, v, high):
+    """Pale letters on the hull, worn like the paint below them."""
+    from paint_lib import mix, noise, stamp, step, text_mask
+
+    import materials as m
+    import numpy as np
+
+    mask = text_mask(text)
+    wide = high * mask.shape[1] / mask.shape[0]
+    ink = 0.96 * stamp(mask, 0.5 + u / wide, 0.5 + v / high) * step(0.12, 0.22, noise(t.p[sel], 24, 3, 55))
+    t.col[sel] = mix(t.col[sel], m.shade(m.P["gdi_pale"][None], 44)[0], ink)
+    t.rough[sel] = mix(t.rough[sel], np.float32(0.6), ink)
+
+
+def pane(t, sel, d, u, v):
+    """Window glass where the distance d is positive, with a streak of sky and a dark rubber line round it."""
+    from paint_lib import mix, noise, rgb, step
+
+    import materials as m
+    import numpy as np
+
+    k = step(-0.002, 0.002, d)
+    streak = noise(np.stack([u + 0.4 * v, u * 0, v * 0], 1).astype(np.float32), 16, 3, 51)
+    t.col[sel] = mix(t.col[sel], mix(rgb(12, 17, 21), rgb(74, 90, 98), step(0.60, 0.80, streak)), k)
+    t.rough[sel] = mix(t.rough[sel], np.float32(0.30), k)
+    m.darken(t, sel, 12 * step(0.014, 0.008, np.abs(d + 0.004)) * (1 - k))
+
+
+def dress(t, layout, painted, metal, tones, wear, soil=None, high=0.55, light=0.45, calm_part=None):
+    """Everything after the layout, the same for every vehicle: two tones of old paint, wear, earth, dirt, borders. painted, metal: names of parts, or
+    functions that return masks; tones: (parts, "top" | "side" | "all", L darker, share of the colour strength that stays);
+    light: strength of the fields of old paint, whose size suits larger vehicles; calm_part: a small part without flakes."""
+    import materials as m
+    import numpy as np
+    from paint_lib import noise, step
+
+    on, baked = np.ones(len(t.p), bool), t.ao
+    # Small plates: less grain of rolled sheets, half of the clouds; the detail comes from the wear.
+    kinds, patches, seams = m.KIND, m.PATCH, m.SEAM
+    m.KIND = {**kinds, **{k: (0.5 * kinds[k][0], 0.45 * kinds[k][1], *kinds[k][2:]) for k in ("gdi", "team", "steel")}}
+    m.PATCH = {k: (0.5 * a, 0.5 * b) for k, (a, b) in patches.items()}
+    m.SEAM = {**seams, "flap": (0.013, 9.0, 0.002), "vehicle": (0.022, 10.0, 0.003)}  # fine joints, no drawn lines
+    t.ao = 0.55 + 0.45 * baked
+    layout(t)
+    quiet = t.glow.max(1) < 0.01
+    painted = (painted(t) if callable(painted) else t[painted]) & quiet
+    metal = (metal(t) if callable(metal) else t[metal]) & quiet
+    ours = painted & (t.team < 0.5)
+    flaking = painted & ~t[calm_part] if calm_part else painted
+    m.retint(t, ours, 3.5, 0.99)
+    top = t.n[:, 2] > 0.45
+    for part, where, by, strong in tones:
+        s = t[part] & {"top": top, "side": ~top, "all": on}[where] & painted
+        # Only the paint gets lighter: signs, vents and seams on it stay dark.
+        m.darken(t, s, by * step(0.16, 0.34, t.col[s].max(1)) if by < 0 else by)
+        m.retint(t, s, 0, strong)
+    hull_light(t, painted, light)
+    m.flakes(t, ours & flaking, k=0.40, size=0.60)
+    m.flakes(t, painted & (t.team > 0.5), k=0.30, size=0.60)
+    m.weathered(t, painted & (t.team > 0.5))
+    # Chamfers stay calm: streaks side by side on them look like corrugated iron.
+    calm, before = painted & (np.abs(t.n[:, 2]) > 0.3) & (np.abs(t.n[:, 2]) < 0.93), t.col.copy()
+    wear(t)
+    t.col[calm] = before[calm] + 0.35 * (t.col[calm] - before[calm])
+    nicks(t, flaking, 60, 0.5)
+    nicks(t, metal, 64, 0.5)
+    if soil:
+        soil(t)
+    # The hull stays an olive mustard like the Titan's, below the owner's parts; signs and vents on it keep their tone.
+    m.darken(t, ours, 5 * step(0.16, 0.34, t.col[ours].max(1)))
+    m.retint(t, ours, 0, 0.88)
+    m.grime(t, painted, 0.5)
+    m.contact(t, on, 0.3)
+    m.finish(t, quiet, 0.4)
+    # No white glints along bevels.
+    t.rough[painted] = np.maximum(t.rough[painted], 0.55)
+    t.rough[metal] = np.maximum(t.rough[metal], 0.46)
+    m.darken(t, quiet, -5 * (noise(t.p[quiet], 1.1, 3, 97) - 0.5))  # half of its clouds taken back
+    # Bare steel shows its own light tone: as full metal it would only mirror the dark sky and ground.
+    t.metal[painted | metal] *= 0.30
+    black_openings(t, quiet & (t.rough > 0.40))  # not the glass
+    m.KIND, m.PATCH, m.SEAM = kinds, patches, seams
+    t.ao = 1 - high + high * baked
+
+
+# Last change of tone, measured in the game: parts, faces, L darker, share of the colour strength that stays.
+TONES = (("panel", "all", -6, 1.04), ("nose hull pod scoop box wing", "top", -5, 1.09), ("nose hull pod scoop box wing", "side", -8, 1.12))
+LONG = {"f": PODS["fr"][1:], "r": PODS["rr"][1:]}
+
+
+def layout(t):
+    import materials as m
+    import numpy as np
+    from paint_lib import mix, noise, rgb, stamp, step, text_mask
+
     p, n = t.p, t.n
     x, y, z = p.T
-    ax, side = np.abs(x), np.sign(x)
-    pods = ax > 0.80
-    # Plates in different tones: pale nose, mustard hull, brown sleeves.
-    weathered(t, t["nose"], (168, 138, 78))
-    weathered(t, t["hull"], (150, 120, 62))
-    weathered(t, t["wing"], (110, 92, 56))
-    weathered(t, t["box"], (150, 116, 58))
-    weathered(t, t["nose"] & pods, (134, 108, 58))
-    weathered(t, t["team"])
-    for part, colour in (("mid", (92, 91, 88)), ("steel", (122, 120, 114)), ("door", (106, 104, 97)), ("skid", (84, 76, 64))):
-        s = t[part]
-        armour(t, s, rgb(*colour), 0.5, 0.4, 0.7)
-        t.col[s] *= (1 - 0.45 * step(0.47, 0.66, runs(p[s], n[s], 9, 90, 1)) * (0.5 + 0.5 * step(0.9, 0.4, np.abs(n[s, 2]))))[:, None]
-    metal(t, t["dark"], rgb(46, 44, 42), 0.6, 0.6, 0.4)
-    metal(t, t["lip"], rgb(62, 56, 46), 1.2, 0.5, 0.5)
-    metal(t, t["duct"], rgb(20, 20, 21), 0.3, 0.8, 0.3)
-    s = t["duct"] & pods
-    t.col[s] *= 0.8
+    ax, side, steep, top = np.abs(x), np.sign(x), np.abs(n[:, 0]) > 0.6, n[:, 2] > 0.6
+    out = ax > 0.80
 
-    # Windows: windscreen with two bars, dark slits in both sides of the spine.
+    # Head: plates that end at the seam round the snout, the cheeks darker; emblem, number, red marks at the intakes.
+    s = t["nose"]
+    u = y - 0.25 * (z - 0.80)
+    m.plates(t, s, u[s], z[s], [(-9, 1.640, -9, 9, "gdi_main", 5), (1.640, 1.985, -9, 9, "gdi_light", 2), (1.985, 2.335, -9, 9, "gdi_light", 5), (2.335, 9, -9, 9, "gdi_main", 6)], "vehicle")
+    f = s & (np.abs(n[:, 0]) > 0.35) & (z > 0.84) & (n[:, 2] < 0.85)
+    emblem(t, f, (y[f] - 2.150) * side[f], (z[f] - 0.985) * 1.15, 0.220)
+    stencil(t, f, "503", (y[f] - 1.805) * side[f], z[f] - 0.965, 0.115)
+    f = s & steep & (z < 0.88) & (ax > 0.40)
+    m.seam(t, f, z[f] - 0.720, "flap")
+    m.hatch(t, f, y[f], z[f], (1.560, 1.760, 0.750, 0.840), 6, 0.02, seams="flap")
+    chevron(t, f, y[f] - 2.120, z[f] - 0.705, 0.105)
+    # Spine: slits of windows along its cut edge, hatches on its back.
+    crest = np.interp(y, (1.05, 1.90, 2.06, 2.20, 2.478, 2.56, 2.70), (1.265, 1.305, 1.270, 1.200, 1.066, 1.022, 0.930))
+    f = s & (ax > 0.06) & (ax < np.where(y > 2.3, 0.126, 0.19)) & (np.abs(n[:, 0]) > 0.35) & (n[:, 2] > 0.25) & (y > 1.05)
+    d = np.full(int(f.sum()), -9.0, np.float32)
+    for v, h in ((1.50, 0.043), (1.61, 0.043), (1.72, 0.043), (1.83, 0.043), (1.94, 0.043), (2.05, 0.043), (2.150, 0.036)):
+        d = np.maximum(d, np.minimum(h - np.abs(y[f] - v), 0.021 - np.abs(z[f] - crest[f] + 0.029)))
+    pane(t, f, d, y[f], z[f])
+    f = s & (n[:, 2] > 0.8) & (ax < 0.12) & (z > crest - 0.02)
+    m.hatch(t, f, x[f], y[f], (-0.075, 0.075, 1.560, 1.760), 5, 0.02, seams="flap")
+    m.vent(t, f, x[f], y[f], (-0.070, 0.070, 1.300, 1.440), 0.028, 0.024)
     s = t["glass"]
-    t.col[s], t.rough[s], t.metal[s] = mix(rgb(8, 11, 14), rgb(44, 56, 64), step(1.05, 1.19, z[s])), 0.10, 0.0
-    bar = np.maximum(step(0.008, 0.005, np.abs(ax[s] - 0.050)), step(0.010, 0.006, 0.128 - ax[s]) * (n[s, 2] > 0.5))
-    t.col[s] = mix(t.col[s], rgb(108, 88, 54), bar)
-    # Row of panes in the cut edge of the spine, two more ahead of the windscreen.
-    s = t["nose"] & (ax > 0.06) & (ax < np.where(y > 2.3, 0.126, 0.19)) & (np.abs(n[:, 0]) > 0.35) & (n[:, 2] > 0.25) & (y > 1.05)
-    top = np.interp(y[s], (1.05, 1.90, 2.06, 2.20, 2.478, 2.56, 2.70), (1.265, 1.305, 1.270, 1.200, 1.066, 1.022, 0.930))
-    slit = np.zeros(s.sum(), np.float32)
-    for v, h in ((1.50, 0.043), (1.61, 0.043), (1.72, 0.043), (1.83, 0.043), (1.94, 0.043), (2.05, 0.043), (2.150, 0.036), (2.555, 0.030), (2.635, 0.030)):
-        slit = np.maximum(slit, step(0.008, 0.0, np.maximum(np.abs(y[s] - v) - h, np.abs(z[s] - top + 0.029) - 0.019)))
-    t.col[s] = mix(t.col[s], rgb(10, 13, 16), slit)
-    t.rough[s] = mix(t.rough[s], 0.15, slit)
-    # Nose: seam round the head, badge ahead, number behind it on both sides.
-    s = t["nose"] & ~pods & (np.abs(n[:, 1]) < 0.75) & (z < 1.12)
-    darken(t, s, step(0.015, 0.007, np.abs(y[s] - 2.330 + 0.25 * (z[s] - 0.8))), 0.70, 0.006)
-    s = t["nose"] & ~pods & (n[:, 2] > 0.15) & (z > 0.84) & (z < 1.20) & (np.abs(n[:, 0]) > 0.25)
-    emblem(t, s, side[s] * (y[s] - 2.140) / 0.250 + 0.5, (z[s] - 0.990) / 0.200 + 0.5)
-    print_on(t, s, stamp(text_mask("503"), side[s] * (y[s] - 1.785) / 0.270 + 0.5, (z[s] - 0.945) / 0.120), (232, 224, 200), 0.80)
-    # Red marks at every intake.
-    s = t["nose"] & ~pods & (ax > 0.44) & (y > 1.8) & (np.abs(n[:, 0]) > 0.6)
-    chevron(t, s, y[s] - 2.130, z[s] - 0.705, 0.105)
-    s = t["hull"] & pods & (np.abs(n[:, 0]) > 0.7)
-    for cy, k, cz in ((1.290, 1.24, 1.130), (-0.880, 1.15, 1.120)):
-        near = s & (np.abs(y - cy) < 0.80 * k)
-        v, w = (y[near] - cy) / k, (z[near] - cz) / k
-        chevron(t, near, v - 0.500, w - 0.065, 0.150)
-        darken(t, near, step(0.009, 0.005, np.abs(v + 0.250)), 0.65, 0.005)
-        near = t["nose"] & pods & (np.abs(y - cy) < 0.80 * k)
-        darken(t, near, step(0.010, 0.006, np.abs((y[near] - cy) / k - 0.020)), 0.60, 0.005)
-    # Panels over the doors: outline and name of the owner.
-    s = t["team"] & ~pods & (np.abs(n[:, 0]) > 0.3)
-    print_on(t, s, stamp(text_mask("GDI"), side[s] * (y[s] + 0.120) / 0.420 + 0.5, (z[s] - 0.910) / 0.150), (34, 30, 26))
-    darken(t, s, outline(y[s], z[s], -0.120, 0.985, 0.480, 0.105, 0.03, 0.010), 0.55)
-    # Roof plate: two hatches, slots between.
-    s = t["steel"] & (n[:, 2] > 0.7) & (y > -0.1) & (y < 0.9) & (z > 1.27)
-    darken(t, s, np.maximum(outline(x[s], y[s], 0, 0.650, 0.200, 0.150, 0.03, 0.011), outline(x[s], y[s], 0, 0.130, 0.200, 0.130, 0.03, 0.011)), 0.65)
-    darken(t, s, line(x[s], 0.050, 0.020) * step(0.19, 0.18, ax[s]) * step(0.050, 0.044, np.abs(y[s] - 0.380)), 0.85, 0.008)
-    s = t["mid"] & (np.abs(n[:, 0]) > 0.7) & (np.abs(y) < 1.2) & (z > 0.9)
-    # Spars: stripe where nobody steps.
-    s = t["steel"] & (ax > 0.60) & (z > 1.0) & (n[:, 2] > 0.6)
-    warning(t, s, x[s] + y[s], (np.abs(np.where(y[s] > 0, y[s] - 1.29, y[s] + 0.88)) < 0.24), 0.11)
-    # Container: CP 034, emblem on the other end of each side, stripes on runners and ramp, mud below.
-    s = t["box"] & (np.abs(n[:, 0]) > 0.5)
-    print_on(t, s, stamp(text_mask("CP 034"), side[s] * (y[s] - 0.840) / 0.560 + 0.5, (z[s] - 0.480) / 0.150), (232, 224, 200), 0.88)
-    emblem(t, s, side[s] * (y[s] + 0.840) / 0.200 + 0.5, (z[s] - 0.575) / 0.185 + 0.5)
-    s = t["skid"] & (np.abs(n[:, 2]) < 0.9)
-    warning(t, s, y[s] + ax[s] + z[s], (z[s] < 0.072) & (z[s] > 0.010), 0.17)
-    weathered(t, t["ramp"], (140, 108, 54))
-    t.col[t["ramp"] & pods] = rgb(104, 54, 34) * (0.8 + 0.4 * noise(p[t["ramp"] & pods], 14, 3, 9))[:, None]
-    s = t["ramp"] & ~pods & (n[:, 1] < -0.3)
-    darken(t, s, outline(x[s], z[s], 0, 0.420, 0.235, 0.215, 0.03, 0.011), 0.7)
-    warning(t, s, x[s] + z[s], (z[s] < 0.215) & (z[s] > 0.150), 0.13)
+    m.coat(t, s, "gdi_main", 8)
+    pane(t, s, np.minimum(np.minimum(np.abs(ax[s] - 0.050) - 0.010, 0.128 - ax[s]), np.minimum(y[s] - 2.215, 2.465 - y[s])), x[s], y[s])
+
+    # Sleeves of neck and arms: olive, a joint and hatches; hull of the tail: overlapping plates, each a tone of its own.
+    s = t["wing"]
+    m.coat(t, s, "gdi_dark", 6)
+    f = s & (ax > 0.42)
+    m.plates(t, f, ax[f], y[f], [(-9, 0.640, -9, 9, "gdi_main", 2), (0.640, 0.860, -9, 9, "gdi_dark", 9), (0.860, 9, -9, 9, "gdi_main", 4)], "vehicle")
+    mid = np.where(y > 0, LONG["f"][0], LONG["r"][0])
+    f = s & (n[:, 2] > 0.8) & (ax > 0.5)
+    m.hatch(t, f, ax[f], (y - mid)[f], (0.690, 0.820, -0.080, 0.100), 6, 0.02, seams="flap")
+    s = t["hull"]
+    m.coat(t, s, "gdi_main", 5)
+    f = s & (y < -1.3)
+    m.plates(t, f, y[f], z[f], [(-1.910, 9, 0.80, 9, "gdi_light", 2), (-1.910, 9, -9, 0.80, "gdi_main", 3), (-2.390, -1.910, 0.66, 9, "gdi_light", -2), (-2.390, -1.910, -9, 0.66, "gdi_main", 6),
+                                (-9, -2.390, 0.52, 9, "gdi_main", 8), (-9, -2.390, -9, 0.52, "gdi_dark", 6)], "vehicle")
+    f = s & steep & (y < -1.3)
+    m.vent(t, f, y[f], z[f], (-1.800, -1.560, 0.900, 1.010), 0.028, 0.024)
+    m.hatch(t, f, y[f], z[f], (-2.290, -2.060, 0.720, 0.860), 6, 0.03, seams="flap")
+    f = s & (y > -1.3) & top
+    m.hatch(t, f, ax[f], (y - mid)[f], (0.250, 0.460, -0.140, 0.140), 7, 0.03, seams="flap")
+
+    # Grey middle with its roof plate: two hatches, slots between them.
+    s = t["mid"]
+    m.coat(t, s, "steel_dark", -20)
+    s = t["steel"]
+    m.coat(t, s, "steel_dark", -8)
+    f = s & (n[:, 2] > 0.7) & (y > -0.1) & (y < 0.9) & (z > 1.27)
+    m.hatch(t, f, x[f], y[f], (-0.200, 0.200, 0.500, 0.800), 6, 0.03, seams="vehicle")
+    m.hatch(t, f, x[f], y[f], (-0.200, 0.200, 0.000, 0.260), 6, 0.03, seams="vehicle")
+    m.vent(t, f, x[f], y[f], (-0.180, 0.180, 0.325, 0.435), 0.024, 0.020)
+    f = s & (ax > 0.60) & (z > 1.0) & (n[:, 2] > 0.6)
+    hazard(t, f, ax[f] + y[f], np.ones(int(f.sum()), np.float32), 0.130, 4.0)
+    # Panels over the doors: the owner's, with the owner's name.
+    s = t["panel"]
+    m.coat(t, s, "team")
+    f = s & (np.abs(n[:, 0]) > 0.3)
+    m.seam(t, f, np.abs(y[f] + 0.120) - 0.400, "flap")
+    letters(t, f, "GDI", (y[f] + 0.120) * side[f], (z[f] - 0.985) * 1.1, 0.120)
+
+    # Nacelles in their own axes: along, up, across.
+    k = np.where(y > 0.2, LONG["f"][2], LONG["r"][2])
+    v, w = (y - mid) / k, (z - np.where(y > 0.2, LONG["f"][1], LONG["r"][1])) / k
+    across = (ax - LONG["f"][0] * 0 - PODS["fr"][0]) / k
+    s = t["pod"]
+    m.plates(t, s, v[s], w[s], [(-9, -0.255, -9, 9, "gdi_main", 2), (-0.255, 0.190, -9, 9, "gdi_light", 3), (0.190, 9, -9, 9, "gdi_light", -2)], "vehicle")
+    f = s & (n[:, 2] > 0.45) & (v > -0.255) & (v < 0.560)
+    m.coat(t, f, "team")
+    m.seam(t, f, v[f] - 0.190, "flap")
+    m.seam(t, f, np.minimum(v[f] + 0.250, 0.555 - v[f]), "flap")
+    f = f & (n[:, 2] > 0.8)
+    m.vent(t, f, across[f], v[f], (-0.080, 0.080, -0.160, 0.030), 0.026, 0.024)
+    m.hatch(t, f, across[f], v[f], (-0.085, 0.085, 0.270, 0.440), 6, 0.02, seams="flap")
+    f = s & steep
+    chevron(t, f, v[f] - 0.480, w[f] - 0.080, 0.130)
+    m.hatch(t, f, v[f], w[f], (-0.170, 0.060, 0.040, 0.170), 5, 0.02, seams="flap")
+    for low, colour, sign in ((0, RED, -1), (0, GREEN, 1)):  # position lamps outside on the front ones
+        f = s & steep & (side == sign) & (across > 0) & (y > 0.2)
+        m.darken(t, f, 24 * step(0.046, 0.042, np.maximum(np.abs(v[f] + 0.360) * 0.75, np.abs(w[f] - 0.100))))
+        lens(t, f, v[f] + 0.360, w[f] - 0.100, (0.044, 0.028), *colour)
+    s = t["scoop"]
+    m.plates(t, s, v[s], w[s], [(-9, -0.110, -9, 9, "gdi_main", -2), (-0.110, 9, -9, 9, "gdi_main", 6)], "vehicle")
+    m.coat(t, t["thruster"], "gdi_red", 8)
+    m.coat(t, t["lip"], "gdi_shade", -4)
+    # Intakes: black, ribs that catch a little light, the blades of the compressor at the end.
+    s = t["duct"]
+    m.coat(t, s, "gap", -3)
+    f = s & out & (n[:, 1] > 0.7) & (w > -0.16)
+    m.darken(t, f, -15 * step(0.10, 0.2, np.abs((w[f] / 0.060) % 1 - 0.5) - 0.12) * step(0.115, 0.105, np.abs(across[f])))
+    f = s & out & (n[:, 1] > 0.7) & (w <= -0.16)
+    r, a = np.hypot(across[f], (w[f] + 0.195) * 1.2), np.degrees(np.arctan2(w[f] + 0.195, across[f]))
+    m.darken(t, f, -18 * step(0.0, 0.3, ((a + 160 * r) % 36) / 36 - 0.35) * step(0.150, 0.144, r) - 16 * step(0.045, 0.040, r))
+    f = s & ~out & (n[:, 1] > 0.6)
+    m.darken(t, f, -13 * step(0.10, 0.2, np.abs((z[f] / 0.055) % 1 - 0.5) - 0.12))
+    # Nozzles: burnt steel round a glow that is hottest in its middle.
+    m.coat(t, t["nozzle"], "steel_dark", -26)
+    m.coat(t, t["burner"], "gap", 2)
+    s = t["jet"]
+    m.coat(t, s, "gap")
+    r = np.where(out[s], np.hypot(across[s] / 0.098, (w[s] - 0.045) / 0.064), np.hypot(ax[s] - 0.115, z[s] - 0.470) / 0.068)
+    hot = 0.25 + 0.75 * step(1.15, 0.1, r)
+    t.col[s] = mix(t.col[s], rgb(150, 74, 30), hot)
+    t.glow[s] = rgb(206, 92, 26) * hot[:, None]
+
+    # Container: CP 034 in front, the emblem behind; doors, muddy striped runners, ramp.
+    s = t["box"]
+    m.coat(t, s, "gdi_main", 4)
+    m.seam(t, s, z[s] - 0.415, "vehicle")
+    f = s & (np.abs(n[:, 0]) > 0.5)
+    m.plates(t, f, y[f], z[f], [(-9, 9, 0.415, 9, "gdi_main", 8), (-9, 9, -9, 0.415, "gdi_main", -1)], "vehicle")
+    stencil(t, f, "CP 034", (y[f] - 0.830) * side[f], z[f] - 0.545, 0.120)
+    emblem(t, f, (y[f] + 0.830) * side[f], z[f] - 0.560, 0.200)
+    m.coat(t, t["dark"], "machinery", 0)
     s = t["door"]
-    darken(t, s, np.maximum(step(0.011, 0.006, np.abs(y[s])), step(0.011, 0.006, np.abs(z[s] - 0.260)) * (ax[s] < 0.49)), 0.65, 0.005)
-    s = t["box skid door ramp steel dark"] & (z < 0.45)
-    mud = step(0.32, 0.06, z[s] + 0.26 * (noise(p[s], 7, 4, 71) - 0.5))
-    t.col[s] = mix(t.col[s], rgb(108, 86, 58) * (0.7 + 0.6 * noise(p[s], 22, 3, 72))[:, None], 0.70 * mud)
-    t.rough[s] = np.maximum(t.rough[s], 0.92 * mud)
-    # Shadow and soot under the hull, heat round the nozzles.
-    s = t["nose hull"] & ~pods & (n[:, 2] < -0.1)
-    t.col[s] *= 0.72
-    long = np.where(y > 0, (y - 1.29) / 1.24, (y + 0.88) / 1.15)
-    s = t["hull nose steel team"] & pods
-    soot(t, s, np.maximum(step(-0.18, -0.52, long[s]), 0.75 * step(0.50, 0.66, long[s])))
-    s = t["hull steel"] & ~pods
-    soot(t, s, step(-2.35, -2.80, y[s]))
-    s = t["nose"] & ~pods
-    mouth = 2.400 + 1.50 * (z[s] - 0.500) - y[s]
-    cheek = step(0.455, 0.490, ax[s]) * step(2.08, 2.26, y[s])
-    soot(t, s, np.maximum(0.9 * step(0.15, 0.0, mouth) * step(0.86, 0.70, z[s]), 0.7 * cheek))
-    signals(t, {"jet": ((190, 120, 70), (255, 138, 44))})
+    m.coat(t, s, "steel_dark", -22)
+    m.seam(t, s, y[s], "vehicle")
+    m.seam(t, s, np.where(ax[s] < 0.49, z[s] - 0.260, 9), "flap")
+    s = t["skid"]
+    m.coat(t, s, "gdi_dark", 2)
+    f = s & (np.abs(n[:, 2]) < 0.9)
+    hazard(t, f, y[f] + ax[f] + z[f], step(0.074, 0.068, z[f]) * step(0.004, 0.010, z[f]), 0.170, 4.0)
+    s = t["ramp"]
+    m.coat(t, s, "gdi_main", 2)
+    f = s & (n[:, 1] < -0.3)
+    m.hatch(t, f, x[f], z[f], (-0.235, 0.235, 0.220, 0.640), 5, 0.03, seams="vehicle")
+    hazard(t, f, x[f] + z[f], step(0.205, 0.198, z[f]), 0.130, 4.0)
+    s = t["lamp"]
+    m.coat(t, s, "machinery", -4)
+    f = s & (n[:, 1] > 0.7)
+    lens(t, f, ax[f] - 0.190, z[f] - 0.625, (0.044, 0.034), *WARM)
+    s = t["red"]
+    m.coat(t, s, "gdi_red")
+    t.col[s], t.glow[s] = rgb(200, 34, 22), rgb(220, 36, 20)
+
+
+def chevron(t, sel, u, v, size):
+    """Red arrow head that points backwards, the warning at every intake; worn like the paint below it."""
+    from paint_lib import mix, noise, rgb, step
+
+    import numpy as np
+
+    a = np.abs(v)
+    w = step(0.20 * size, 0.17 * size, np.abs(u + 0.5 * size - 0.85 * a)) * step(size, 0.96 * size, a)
+    w = 0.92 * w * step(0.14, 0.24, noise(t.p[sel], 24, 3, 53))
+    t.col[sel] = mix(t.col[sel], rgb(148, 32, 22), w)
+    t.team[sel] *= 1 - w
+
+
+def soil(t):
+    """Mud on the runners and the foot of the container, soot behind the engines and in front of the intakes."""
+    import materials as m
+    import numpy as np
+    from paint_lib import noise, step
+
+    sel = t["skid box ramp door dark"] & (t.p[:, 2] < 0.60)
+    z = t.p[sel][:, 2]
+    skid = t["skid"][sel]
+    caked_mud(t, sel, np.where(skid, 0.34, 0.26 * step(0.42, 0.10, z)), 80, [skid, ~skid], None, 0.32)
+    x, y, z = t.p.T
+    k = np.where(y > 0.2, LONG["f"][2], LONG["r"][2])
+    v = (y - np.where(y > 0.2, LONG["f"][0], LONG["r"][0])) / k
+    ragged = noise(t.p * np.array((1, 0.35, 1), np.float32), 7, 4, 71) - 0.5
+    s = t["pod scoop"]
+    m.darken(t, s, 20 * step(-0.30, -0.58, v[s] + 0.30 * ragged[s]) + 9 * step(0.52, 0.66, v[s] + 0.12 * ragged[s]))
+    s = t["hull"]
+    m.darken(t, s, 20 * step(-2.45, -2.90, y[s] + 0.30 * ragged[s]))
+    s = t["nose"]
+    mouth = 2.450 + 1.50 * (z[s] - 0.500) - y[s]
+    m.darken(t, s, 14 * step(0.16, 0.0, mouth + 0.10 * ragged[s]) * step(0.86, 0.70, z[s]))
+
+
+def wear(t):
+    import numpy as np
+    from paint_lib import step
+
+    x, y, z = t.p.T
+    for i, (part, low, k) in enumerate((("nose", step(0.95, 0.55, z), 0.9), ("hull", step(1.0, 0.5, z), 1.0), ("wing", 0.6 + 0 * z, 0.9), ("pod", step(1.25, 0.95, z), 0.8), ("scoop", step(1.0, 0.7, z), 1.0),
+                                        ("box ramp", step(0.6, 0.2, z), 1.0), ("panel", 0.5 + 0 * z, 0.7))):
+        s = t[part]
+        hull_wear(t, s, 200 + 30 * i, np.clip(low[s], 0, 1), 0.65 * k)
+    steep = np.abs(t.n[:, 2]) < 0.45
+    for i, (part, under, k, long) in enumerate((("nose", 1.10 - z, 0.45, 0.30), ("hull", 1.05 - z, 0.45, 0.35), ("pod", 1.32 - z, 0.40, 0.26), ("scoop", 1.02 - z, 0.40, 0.20), ("box", 0.70 - z, 0.45, 0.30), ("mid", 1.18 - z, 0.40, 0.30))):
+        s = t[part] & steep
+        rain_runs(t, s, np.maximum(under[s], 0), k, 340 + 4 * i, long)
+    for i, (part, streak, dark) in enumerate((("mid", 0.4, 0.25), ("steel", 0.4, 0.3), ("door", 0.5, 0.3), ("nozzle", 0.4, 0.5))):
+        bare_steel(t, t[part], 360 + 15 * i, None, streak, dark)
+
+
+def paint(t, variant):
+    dress(t, layout, "nose hull wing pod scoop box panel ramp skid thruster lip", "steel mid door nozzle", TONES, wear, soil, calm_part="glass")

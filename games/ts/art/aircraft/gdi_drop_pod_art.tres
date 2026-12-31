@@ -20,5 +20,6 @@ script = ExtResource("1_script")
 id = "GDI_DROP_POD"
 model_path = "res://games/ts/assets/models/aircraft/gdi/gdi_drop_pod.glb"
 is_remappable = true
+primary_fire_offset = Vector3(-0.196, 0.395, -0.325)
 placeholder_size = Vector3(2.0, 0.5, 2.0)
 animations = Array[ExtResource("2_clip")]([SubResource("idle"), SubResource("move"), SubResource("fire")])

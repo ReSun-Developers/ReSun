@@ -3,23 +3,15 @@
 From the audit of all 86 models on 2026-12-29, measured on the code and the exported files, not in the game. **Nothing here is scheduled**: a model is
 changed only after `MODELLING.md` is approved. Plates = thin parts laid on a larger face, share of the picture; above 10 % look again. Thinnest = thinnest free rod.
 
-The War Factory is the measure for calm shapes. `gdi_radar`: the code builds an older model than the accepted one in the game; **do not run `make.py` with
-`install.py` for it** before its Blender source is written back into the code.
+The War Factory is the reference for large, simple shapes. The GDI Radar uses the accepted
+Blender model. Follow the [texture-only workflow](../GUIDE.md#repainting-the-accepted-gdi-radar).
 
-## Small fixes (41)
+## Small fixes
 
 | Asset | Plates | Thinnest | What to do |
 |---|---|---|---|
-| `gdi_carryall` | 1.2 % | 1.8 cm | 137 % of the recommendation; landing legs 4 to 6 cm are the thinnest legs of all units |
-| `gdi_drop_pod` | 17.0 % | 1.4 cm | 34 % of the triangles in pieces under 6 cm, bars 1.4 cm |
-| `gdi_dropship` | 0 % | 2.4 cm | Nose lamp hangs 6.7 cm in front of the hull; the rest is a model for GDI aircraft (no plates, 7.7 cm chamfers) |
-| `gdi_firestorm_wall` | 0 % | 12.0 cm | Fits the grid; the damaged piece has 117 cm2 of coplanar faces |
-| `gdi_kodiak` | 5.9 % | 2.6 cm | 46 plates, most of them hatches and windows for paint; 8 intake slats touch nothing (6.8 cm) |
 | `gdi_mcv` | 5.7 % | 2.0 cm | 0.74 m2 of hull, dark parts and team strips in one plane (x = +-0.6): flicker; 1,551 triangles leave room for real wheels or tracks |
-| `gdi_orca_bomber` | 6.7 % | 3.0 cm | 132 % of the recommendation; 23 plates and strips at the bomb doors can be painted |
-| `gdi_orca_transport` | 13.1 % | 2.0 cm | Guard bars 3 to 4 cm at the nose are the smallest structure of the aircraft; 18 plates; make bars 6 cm or fewer |
-| `gdi_radar` | - | - | The model in the game does not come from the code (1,852 against 3,325 triangles): save its source or write it back into assets/gdi_radar.py; masts 1.2 cm at the tip |
 
-## Fits (44)
+## Fits at the original audit
 
 `gdi_component_tower`, `gdi_disruptor`, `gdi_drop_pod_node`, `gdi_firestorm_generator`, `gdi_gate_a`, `gdi_gate_b`, `gdi_harvester`, `gdi_harvester_docked`, `gdi_ion_cannon_uplink`, `gdi_mammoth_tank`, `gdi_orca_fighter`, `gdi_refinery`, `gdi_rpg_upgrade`, `gdi_sam_upgrade`, `gdi_sandbags`, `gdi_seeker_control`, `gdi_silo`, `gdi_tech_center`, `gdi_vulcan_cannon`, `gdi_wall`, `gdi_war_factory`, `gdi_wolverine`, `nod_attack_cycle`, `nod_banshee`, `nod_deployed_icbm`, `nod_deployed_tick_tank`, `nod_emp_cannon`, `nod_gate_a`, `nod_gate_b`, `nod_hand_of_nod`, `nod_laser_fence`, `nod_laser_fence_post`, `nod_mobile_repair_vehicle`, `nod_obelisk_of_light`, `nod_pyramid`, `nod_radar`, `nod_sam`, `nod_silo`, `nod_stealth_generator`, `nod_tiberium_waste_facility`, `nod_tick_tank`, `nod_war_factory`.

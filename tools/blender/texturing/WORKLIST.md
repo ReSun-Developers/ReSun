@@ -16,46 +16,10 @@ Order of work:
 
 | Asset | Verdict | Values outside | What is wrong |
 |---|---|---|---|
-| `gdi_kodiak` | Small fixes | 3 | barcode streaks on every side; "steel" is a brown non-metal (metallic 0, L 27) |
-| `gdi_radar` | Small fixes | 5 | shapes, plates and seams are right; colour too grey and dark (C 18, wanted 36): recolour from the palette, more contrast |
-| `gdi_firestorm_generator` | Fits | 3 | plates, seams and dirt together at medium strength; range 43 L is a little low |
 | `gdi_war_factory` | Fits | 1 | closest to its Westwood render, own failures only the grey share; replace its private yard and steel by shared ones |
-
-## GDI walls, defences, add-ons, deployed units
-
-| Asset | Verdict | Values outside | What is wrong |
-|---|---|---|---|
-| `gdi_firestorm_wall` | Small fixes | 5 | smooth sand frame, no seams; lilac rails |
-| `gdi_sandbags` | Fits | 6 | own material, no conflict |
-
-## Nod buildings
-
-| Asset | Verdict | Values outside | What is wrong |
-|---|---|---|---|
-
-## Nod walls, defences, deployed units
-
-| Asset | Verdict | Values outside | What is wrong |
-|---|---|---|---|
 
 ## GDI vehicles
 
 | Asset | Verdict | Values outside | What is wrong |
 |---|---|---|---|
-| `gdi_drop_pod` | Small fixes | 6 | dark (L 35) and 45 % grey; blue-green window is a one-off |
 | `gdi_mcv` | Small fixes | 3 | three finishes on one hull (speckles, stripes, clean orange) |
-
-## Nod vehicles
-
-| Asset | Verdict | Values outside | What is wrong |
-|---|---|---|---|
-
-## Aircraft
-
-| Asset | Verdict | Values outside | What is wrong |
-|---|---|---|---|
-| `gdi_dropship` | **New texture** | 5 | tiger stripes along the whole hull at 80 texels/m; "steel" L 20 without metal |
-| `gdi_orca_fighter` | **New texture** | 5 | darkest GDI aircraft (L 32), olive second paint, 45 % grey, light painted into the colour by normal |
-| `gdi_carryall` | Small fixes | 3 | soft folds instead of plates; L 33, C95 35 |
-| `gdi_orca_bomber` | Small fixes | 4 | same skin, a little lighter; too grey (39 %) |
-| `gdi_orca_transport` | Small fixes | 4 | lit L 42 against 32 for the fighter in the same air group; hazard stripes on four sides |
