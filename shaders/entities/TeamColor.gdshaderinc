@@ -14,7 +14,7 @@
 //           starts, and where the move clip stopped, which is how wheels stand
 //        w  pose texture row to blend from
 //
-// A model with moving parts, such as track belts, also has the MultiMesh instance colour,
+// A model with moving parts, such as track belts or a load, also has the MultiMesh instance colour,
 // see MovingParts.gdshaderinc.
 //
 // Node-tree instances have no custom data (the engine passes zero) and use the
@@ -63,6 +63,7 @@ void vertex() {
     }
 #ifdef MOVING_PARTS
     UV = moving_part_uv(UV, CUSTOM0, COLOR);
+    VERTEX.y -= moving_part_drop(CUSTOM0, COLOR);
 #endif
 #ifdef POSE_ANIMATION
     mat4 pose = unit_pose(INSTANCE_CUSTOM, BONE_INDICES, BONE_WEIGHTS);

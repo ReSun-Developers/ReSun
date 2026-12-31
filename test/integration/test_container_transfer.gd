@@ -24,6 +24,9 @@ const FULL_SECONDS: float = 14.0
 const CLIP_SECONDS: float = 2.4
 ## The clamp moves this far, evenly.
 const WAY: float = 2.4
+## A load that sinks 0.15 m from full to empty.
+const LOAD: String = "load__150"
+const LOAD_WAY: float = 0.15
 
 var _ts: Node = null
 var _sh: Node = null
@@ -299,6 +302,122 @@ func test_transfer_costs_no_time() -> void:
             _teardown()
         TestHelper.assert_true(frames[1] >= roundi(load_size * 30) - 2, "fixture: it takes time")
         TestHelper.assert_eq(frames[0], frames[1], "%s bales: as long as without" % load_size)
+
+
+# --- The load in the container -----------------------------------------------
+
+
+## The clamp turns the container over and lifts it out of nothing. The crystals are a node
+## or a bone in it, and the clip may move them too.
+func _use_container(has_bones: bool, is_keyed: bool) -> void:
+    for path: String in [CLAMP, CLAMP_DAMAGED]:
+        var root := Node3D.new()
+        var box := Node3D.new()
+        box.name = "Box"
+        root.add_child(box)
+        box.owner = root
+        var load_path := "Box/" + LOAD
+        var rest := Transform3D(Basis(Vector3.RIGHT, PI / 2.0), Vector3(0.0, 0.7, 0.1))
+        if has_bones:
+            var skeleton := Skeleton3D.new()
+            skeleton.name = "Rig"
+            box.add_child(skeleton)
+            skeleton.owner = root
+            skeleton.add_bone("container")
+            skeleton.set_bone_rest(0, Transform3D(Basis(Vector3.UP, 1.0), Vector3.ZERO))
+            skeleton.add_bone(LOAD)
+            skeleton.set_bone_parent(1, 0)
+            skeleton.set_bone_rest(1, skeleton.get_bone_rest(0).affine_inverse() * rest)
+            skeleton.reset_bone_poses()
+            rest = skeleton.get_bone_rest(1)
+            load_path = "Box/Rig:" + LOAD
+        else:
+            var crystals := Node3D.new()
+            crystals.name = LOAD
+            crystals.transform = rest
+            box.add_child(crystals)
+            crystals.owner = root
+        var animation := Animation.new()
+        animation.length = CLIP_SECONDS
+        var track := animation.add_track(Animation.TYPE_POSITION_3D)
+        animation.track_set_path(track, "Box")
+        animation.position_track_insert_key(track, 0.0, Vector3.ZERO)
+        animation.position_track_insert_key(track, CLIP_SECONDS, Vector3(WAY, 0, 0))
+        track = animation.add_track(Animation.TYPE_ROTATION_3D)
+        animation.track_set_path(track, "Box")
+        animation.rotation_track_insert_key(track, 0.0, Quaternion.IDENTITY)
+        animation.rotation_track_insert_key(track, CLIP_SECONDS, Quaternion(Vector3.BACK, 1.5))
+        if is_keyed:
+            track = animation.add_track(Animation.TYPE_POSITION_3D)
+            animation.track_set_path(track, load_path)
+            for key in [0.0, CLIP_SECONDS]:
+                animation.position_track_insert_key(track, key, rest.origin)
+        var library := AnimationLibrary.new()
+        library.add_animation("dock", animation)
+        var player := AnimationPlayer.new()
+        player.add_animation_library("", library)
+        root.add_child(player)
+        player.owner = root
+        var scene := PackedScene.new()
+        scene.pack(root)
+        root.free()
+        BatchLoader._cache[path] = scene
+
+
+## How far the crystals are below their full height, in the axes of the container.
+func _sunk(refinery: Node3D, damaged: bool) -> float:
+    var node: Node3D = _clamp(refinery)["damaged_node" if damaged else "node"]
+    var place := Vector3.ZERO
+    if node.has_node("Box/Rig"):
+        place = (node.get_node("Box/Rig") as Skeleton3D).get_bone_global_pose(1).origin
+    else:
+        place = (node.get_node("Box/" + LOAD) as Node3D).position
+    TestHelper.assert_true(
+        place.distance_to(Vector3(0.0, place.y, 0.1)) < 0.0001, "straight down: %s" % place
+    )
+    return 0.7 - place.y
+
+
+func _level(harvester: Node3D) -> float:
+    return UnitMeshRenderer._registry[harvester]["part_state"].b
+
+
+func test_load_sinks_in_the_container_and_does_not_jump() -> void:
+    for has_bones: bool in [false, true]:
+        for is_keyed: bool in [false, true]:
+            _setup()
+            _use_container(has_bones, is_keyed)
+            var refinery := _spawn(REFINERY, Vector2i.ZERO)
+            var harvester := _unloading(refinery, 0.0)
+            TestHelper.assert_true(_level(harvester) > 0.99, "it comes full")
+            var last := 0.0
+            var worst := 0.0
+            var largest_step := 0.0
+            var ticks := 0
+            while _is_unloading(harvester):
+                _tick(1)
+                if _look(harvester) != DOCKED_LOOK:
+                    continue
+                var expected := (1.0 - _harvest(harvester).get_cargo() / FULL_LOAD) * LOAD_WAY
+                for damaged: bool in [false, true]:
+                    worst = maxf(worst, absf(_sunk(refinery, damaged) - expected))
+                worst = maxf(worst, absf((1.0 - _level(harvester)) * LOAD_WAY - expected))
+                largest_step = maxf(largest_step, absf(expected - last))
+                last = _sunk(refinery, false)
+                ticks += 1
+            var label := "bones %s, keys %s" % [has_bones, is_keyed]
+            TestHelper.assert_true(ticks > 800, "%s: it takes 14 s (%d)" % [label, ticks])
+            TestHelper.assert_true(worst < 0.0002, "%s: as low as the cargo (%f)" % [label, worst])
+            TestHelper.assert_true(largest_step < 0.0005, "%s: no jump" % label)
+            TestHelper.assert_true(last > LOAD_WAY - 0.0005, "%s: empty at the end" % label)
+            TestHelper.assert_eq(_level(harvester), 0.0, "%s: like the harvester" % label)
+            # The next one brings a small load.
+            _unloading(refinery, DT, 4.0)
+            var sunk := _sunk(refinery, false)
+            TestHelper.assert_true(
+                absf(sunk - LOAD_WAY * 24.0 / 28.0) < 0.001, "%s: 4 bales (%f)" % [label, sunk]
+            )
+            _teardown()
 
 
 # --- What can end it ---------------------------------------------------------

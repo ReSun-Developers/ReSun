@@ -24,14 +24,16 @@ func _init(dock: Node) -> void:
     _dock = dock
 
 
-## Call while `harvester` unloads and still needs `seconds_left` for the rest. Starts as
-## soon as both models can show it, which may be later than the unloading.
-func advance(harvester: Node3D, delta: float, seconds_left: float) -> void:
+## Call while `harvester` unloads and still needs `seconds_left` for the rest, which fills
+## `cargo_share` of its hold. Starts as soon as both models can show it, which may be later
+## than the unloading.
+func advance(harvester: Node3D, delta: float, seconds_left: float, cargo_share: float) -> void:
     if not _is_active and not _begin(harvester):
         return
     _elapsed += delta
     var seconds := maxf(minf(_elapsed, seconds_left), LIFTED_SECONDS)
-    _art().pose_clip(AnimClipData.Role.PRE_PRODUCTION, minf(seconds / _clip_seconds, 1.0))
+    var share := minf(seconds / _clip_seconds, 1.0)
+    _art().pose_clip(AnimClipData.Role.PRE_PRODUCTION, share, cargo_share)
 
 
 ## The harvester is gone or free to go, at whatever point the clip is.
