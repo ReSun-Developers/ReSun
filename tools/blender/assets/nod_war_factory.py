@@ -17,7 +17,7 @@ SIZE = {"": 2048, "damaged": 2048, "door": 1024, "door_damaged": 1024, "vents": 
 VARIANTS = ("", "damaged", "door", "door_damaged", "vents")
 PARTS = ["skin", "return", "track", "eave", "gallery", "cap", "lip", "glass", "grille", "fan",
          "truss", "brace", "stripe", "shoe", "collar", "flue", "plug", "vessel", "hall", "floor", "lamp",
-         "pad", "slat", "joint", "visor", "glow", "torn", "reveal", "sidepane"]
+         "pad", "slat", "joint", "visor", "glow", "torn"]
 BEVEL = 0.009
 ROOF, HEAD, RIDGE = 1.17, 1.40, 1.63
 DOOR = (1.36, 1.25)
@@ -56,40 +56,6 @@ def quad(b, corners, part):
     b.face([b.bm.verts.new(p) for p in corners], part)
 
 
-def side_windows(b, lo, hi, start, sign):
-    """Three panes share a single recessed opening on each straight side."""
-    bottom, top = lo[start:start+5], hi[start:start+5]
-
-    def point(x, z, depth=0):
-        width = mix(PROFILE[4][0][1], PROFILE[4][1][1], z/ROOF)
-        return b.bm.verts.new((-1.603+sign*x, sign*(width-depth), z))
-
-    def band(z, depth):
-        return [point(x, z, depth) for x in (0.532, 0.203, 0.155, -0.155, -0.203, -0.532)]
-
-    low, high = band(0.657, 0), band(1.039, 0)
-    b.face(bottom + low[::-1], "skin")
-    b.face(high + top[::-1], "skin")
-    b.face((bottom[0], low[0], high[0], top[0]), "skin")
-    b.face((low[-1], bottom[-1], top[-1], high[-1]), "skin")
-    back, head = band(0.657, 0.086), band(1.039, 0.086)
-    for i in range(5):
-        row, cap = (low, high) if i % 2 else (back, head)
-        b.face((row[i], row[i+1], cap[i+1], cap[i]), "reveal" if i % 2 else "sidepane")
-        if i % 2:
-            continue
-        b.face((low[i], low[i+1], back[i+1], back[i]), "reveal")
-        b.face((head[i], head[i+1], high[i+1], high[i]), "reveal")
-        b.face((low[i], back[i], head[i], high[i]), "reveal")
-        b.face((back[i+1], low[i+1], high[i+1], head[i+1]), "reveal")
-        for h in (i, i+1):
-            b._seam(low[h], back[h])
-            b._seam(high[h], head[h])
-            b._seam(low[h], high[h])
-        b._seam(low[i], low[i+1])
-        b._seam(high[i], high[i+1])
-
-
 def skin(b, damaged):
     b.bone = "hull"
     # Run the surface over the parapet and back down the inside in a single strip.
@@ -100,11 +66,6 @@ def skin(b, damaged):
     rings = [[b.bm.verts.new(v) for v in perimeter(z, inset)] for z, inset in levels]
     for k, (lo, hi) in enumerate(zip(rings, rings[1:])):
         for j in range(len(lo) - 1):
-            if k == 1 and (3 <= j < 7 or 17 <= j < 21):
-                if j in (3, 17):
-                    side_windows(b, lo, hi, j, 1 if j == 3 else -1)
-                    b._seam(lo[j], hi[j])
-                continue
             front_pier = j in (0, len(lo) - 2)
             if k >= 2 and (j < 4 or j >= len(lo) - 5):
                 continue
@@ -115,7 +76,7 @@ def skin(b, damaged):
                 b._seam(lo[j], hi[j])
     crown(b, rings[2])
     if damaged:
-        wound(b, HOLE, 0.435, 0.18, ("skin", "sidepane", "reveal", "return", "lip"), seed=37,
+        wound(b, HOLE, 0.435, 0.18, ("skin", "return", "lip"), seed=37,
               away=(0, 0.90, -0.40), squash=(1.34, 0.86, 0.9), cuts=3)
     # Front jambs, the sides of the tunnel, its soffit and the flush floor.
     for sign in (-1, 1):
@@ -490,10 +451,11 @@ def windows(t, sel, u, v, centres, half, base, top, front=False):
         # A cool narrow reflection just below the top of each window.
         glint = glass * step(top-0.085, top-0.020, v)
         if front:
-            # The shallow glazing above the shutter reflects the sky.
-            t.col[sel] = blend(t.col[sel], m.P["steel"], 0.65*glass + 0.21*glint)
-            t.metal[sel] = blend(t.metal[sel], np.float32(0.52), glass)
-            t.rough[sel] = blend(t.rough[sel], np.float32(0.43), glass)
+            # Dark glazing under the visor, with a narrow sky reflection.
+            t.col[sel] = blend(t.col[sel], m.P["steel_dark"], 0.10*glass + 0.18*glint)
+            t.metal[sel] = blend(t.metal[sel], np.float32(0.64), glass)
+            t.rough[sel] = blend(t.rough[sel], np.float32(0.48), glass)
+            t.ao[sel] *= 1 - 0.35*glass
         else:
             nod_black(t, sel, 0.94*glass - 0.35*glint)
 
@@ -573,10 +535,38 @@ def yard_paint(t, damaged):
         m.cracks(t, s, crack_lines(p[:, :2], cracks, 0.033))
 
 
+def side_glazing(t):
+    """The sprite has a short dark band under the drum with a raked rear edge."""
+    import materials as m
+    from materials_nod import nod_black
+    from paint_lib import step
+
+    x, y, z = t.p.T
+    sel = t["skin"] & (abs(y) > 1.80) & (x > -2.52) & (x < -1.30) & (z > 0.55)
+    u, v = x[sel], z[sel]
+    # The rear jamb leans back. The forward jamb meets a clipped lower corner.
+    h = (v-0.64) / 0.39
+    rear = u + 2.19 + 0.17*h
+    front = -1.59 - u
+    sill = (v-0.64)*1.30
+    head = (1.03-v)*1.30
+    edge = np.minimum.reduce((rear, front, sill, head, (front+sill-0.085)*0.707))
+    # A single weathered surround. Pick out the sill and the forward return.
+    rim = step(-0.078, -0.061, edge)
+    light = step(0.095, 0.01, np.minimum(sill, front))
+    m.darken(t, sel, rim*(7 - 20*light))
+    t.h[sel] += 0.012*rim
+    glass = step(-0.006, 0.006, edge)
+    # Keep the narrow uprights in shadow so the panes read as one at game scale.
+    bar = step(0.026, 0.014, abs(abs(u + 1.954 + 0.035*h) - 0.167))
+    nod_black(t, sel, glass*(0.99 - 0.26*bar - 0.11*step(0.30, 0.0, sill)))
+    t.h[sel] -= glass*(0.026 - 0.009*bar)
+
+
 def wall_paint(t):
     import materials as m
     from materials_nod import nod_black
-    from paint_lib import mix as blend, step
+    from paint_lib import step
 
     x, y, z = t.p.T
     s = t["skin"]
@@ -589,14 +579,6 @@ def wall_paint(t):
     # Leave the window bank uninterrupted by vertical joints.
     joint = s & ((z < 0.55) | (x < -2.43) | (x > -0.73))
     m.seam(t, joint, (1.07*(course-np.round(course)))[joint[s]], "wall")
-    m.coat(t, t["reveal"], "nod_panel", -5)
-    pane = t["sidepane"]
-    m.coat(t, pane, "glass")
-    # Muted sky in the lower glass, shaded by the lintel above.
-    light = step(1.025, 0.662, z[pane])
-    t.col[pane] = blend(t.col[pane], m.P["steel_dark"], 0.21*light)
-    t.metal[pane], t.rough[pane] = 0.76, 0.29
-    t.ao[pane] *= 0.50 + 0.28*light
     rear = s & (x < -3.09) & (z > 0.54)
     for sign in (-1, 1):
         m.vent(t, rear, sign*y[rear], z[rear], (0.12, 0.80, 0.676, 0.956), 0.046, 0.031)
@@ -685,12 +667,13 @@ def paint(t, variant):
     weather = noise(t.p[s], (3.4, 4.7, 2.0), 3, 269) - 0.5
     m.darken(t, s, 38*weather - 9*step(0.06, 0.62, t.n[s, 2]))
     m.retint(t, t["truss brace grille lip flue collar vessel"], to=(266, 5.2))
+    side_glazing(t)
     yard_paint(t, damaged)
     if damaged:
         from scipy.spatial import cKDTree
 
         torn(t, t["torn"])
-        surrounding = t["skin eave return vessel plug collar truss sidepane reveal"]
+        surrounding = t["skin eave return vessel plug collar truss"]
         d, _ = cKDTree(t.p[t["torn"]][::3]).query(t.p[surrounding], distance_upper_bound=0.6, workers=4)
         m.wounds(t, surrounding, np.minimum(d, 1.0))
         for point, radius in ((HOLE, 0.93), ((*DRUM, 1.42), 0.57), ((*STACK, 2.58), 0.33),
