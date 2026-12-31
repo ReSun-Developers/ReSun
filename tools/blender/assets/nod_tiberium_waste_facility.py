@@ -23,12 +23,12 @@ SHARP = 34.0
 CHASE = {"seconds": 1.37, "steps": 8, "row_delay": 4, "warm": (0.55, 0.62, 1.0)}
 
 CENTRE = (-0.42, -0.10)
-SHELLS = {"north": (89.5, 2.60), "west": (181.8, 2.55), "south": (265.0, 2.53)}  # direction and reach from CENTRE
+SHELLS = {"north": (89.5, 2.92), "west": (181.8, 2.60), "south": (266.5, 2.88)}  # direction and reach from CENTRE
 # Section of a shell: distance, half width, height, roundness (2 is round, 1 a roof), part of the layer that starts here. From the pool up over
 # the belt, which lies on the beak like a scale, and down to the blunt tip.
-BODY = [(0.60, 0.36, 0.30, 2.3, "rim"), (0.70, 0.45, 0.43, 2.3, "rim"), (0.84, 0.53, 0.57, 2.3, "rim"), (0.98, 0.575, 0.65, 2.3, "belt"), (1.16, 0.58, 0.685, 2.25, "belt"), (1.34, 0.565, 0.680, 2.15, "belt"),
-        (1.49, 0.535, 0.645, 2.05, "belt"), (1.50, 0.500, 0.605, 2.0, "beak"), (1.70, 0.455, 0.555, 1.9, "beak"), (1.90, 0.395, 0.475, 1.8, "beak"), (2.10, 0.320, 0.375, 1.7, "beak"),
-        (2.28, 0.235, 0.275, 1.65, "beak"), (2.42, 0.185, 0.200, 1.7, "team"), (2.51, 0.135, 0.130, 1.8, "team"), (2.55, 0.070, 0.055, 1.8, "team")]
+BODY = [(0.60, 0.34, 0.30, 2.3, "rim"), (0.70, 0.42, 0.385, 2.3, "rim"), (0.84, 0.49, 0.445, 2.3, "rim"), (0.98, 0.525, 0.475, 2.3, "belt"), (1.12, 0.53, 0.482, 2.25, "belt"), (1.27, 0.52, 0.470, 2.15, "belt"),
+        (1.41, 0.500, 0.445, 2.05, "belt"), (1.42, 0.468, 0.415, 2.0, "beak"), (1.64, 0.410, 0.362, 1.9, "beak"), (1.86, 0.340, 0.300, 1.8, "beak"), (2.08, 0.262, 0.232, 1.7, "beak"),
+        (2.28, 0.188, 0.168, 1.65, "beak"), (2.42, 0.140, 0.122, 1.7, "team"), (2.51, 0.100, 0.085, 1.8, "team"), (2.55, 0.050, 0.040, 1.8, "team")]
 SIDES = 14
 TUNNEL = (0.90, 1.54)
 BUTTONS = ((0.50, -1.90), (0.47, 1.88))  # the two lamps on the pad
