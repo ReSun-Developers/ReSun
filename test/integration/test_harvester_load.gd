@@ -190,7 +190,9 @@ func _spawn(id: String, offset: Vector2i, with_model := false, player_id := 0) -
         var art := ArtData.new()
         art.id = "test_harvester_load"
         art.model_path = SCENE_PATH
-        info["overrides"] = {"art_data": art}
+        # This test measures one synthetic box throughout the trip. The real docked
+        # chassis loads asynchronously and has no load. Container transfer has its own suite.
+        info["overrides"] = {"art_data": art, "unloading_class": ""}
     var entity := EntityFactory.spawn(id, info) as Node3D
     _entities.append(entity)
     if with_model:
@@ -669,3 +671,37 @@ func test_ghost_keeps_the_load_it_was_seen_with() -> void:
     ShroudSystem.unregister_revealer(0, key)
     ShroudSystem.resolve_dirty()
     _teardown()
+
+
+## Inspect the baked load channel on the shipped PoC models, including a real chassis swap.
+func _has_crystals(mesh: ArrayMesh) -> bool:
+    for surface: int in mesh.get_surface_count():
+        var channel: Variant = mesh.surface_get_arrays(surface)[Mesh.ARRAY_CUSTOM0]
+        if channel is PackedFloat32Array:
+            for index: int in range(2, channel.size(), 4):
+                if is_equal_approx(channel[index], 0.15):
+                    return true
+    return false
+
+
+func test_shipped_load_returns_empty_after_the_docked_chassis() -> void:
+    for id: String in ["GDI_HARVESTER", "NOD_HARVESTER"]:
+        _setup()
+        var unit: Node3D = _spawn(id, Vector2i.ZERO)
+        var art: ArtComponent = unit.get_node("ArtComponent")
+        var hold: TransportComponent = _hold(unit)
+        hold.set_cargo("tiberium_green", hold.storage / 2.0)
+        TestHelper.finish_model_loads()
+        art._register_with_renderer(art.get_model_root())
+        var entry: Dictionary = UnitMeshRenderer._registry.get(unit, {})
+        TestHelper.assert_true(not entry.is_empty(), id + " registered with the renderer")
+        if not entry.is_empty():
+            TestHelper.assert_true(_has_crystals(entry["mesh"]), id + " has a moving load")
+            TestHelper.assert_eq(entry["part_state"].b, 0.5, "half full before docking")
+            TestHelper.assert_true(art.show_unloading_body(true), "switch to the bare chassis")
+            TestHelper.assert_true(not _has_crystals(entry["mesh"]), "no duplicate crystals")
+            hold.set_cargo("tiberium_green", 0.0)
+            TestHelper.assert_true(art.show_unloading_body(false), "recover the container")
+            TestHelper.assert_true(_has_crystals(entry["mesh"]), "moving load restored")
+            TestHelper.assert_eq(entry["part_state"].b, 0.0, "empty after unloading")
+        _teardown()
