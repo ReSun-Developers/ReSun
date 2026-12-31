@@ -27,7 +27,6 @@ The War Factory is the measure for calm shapes. `gdi_radar`: the code builds an 
 | `nod_helipad` | 5.4 % | 1.8 cm | Hand rail along the bridge (1.8 to 2.6 cm, 26 pieces) is below one pixel in places: thicker posts or paint |
 | `nod_hunter_seeker` | 15.4 % | 1.4 cm | Struts 1.4 cm; twin of the GDI one |
 | `nod_icbm` | 8.3 % | 4.2 cm | Tail lamps loose (4.8 cm); 0.07 m2 coplanar at the outrigger legs; clamps 4.2 cm |
-| `nod_missile_silo` | 5.5 % | 3.4 cm | 0.08 m2 coplanar between pad and pit; vent bars 3.4 cm; 12 % wider than the sprite because of the floor |
 | `nod_montauk` | 1.5 % | 5.3 cm | Head has no contact with the body (3 cm); 408 pieces, 284 of them fill less than 0.05 % of the picture each |
 | `nod_stealth_tank` | 23.0 % | 2.6 cm | 23 plates (23 %), lids on the four pods can be painted |
 | `nod_tech_center` | 2.6 % | 3.3 cm | Tower cap touches nothing (3.4 cm); 12 truss bars of 3.3 cm |

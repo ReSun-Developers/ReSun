@@ -40,7 +40,6 @@ Order of work:
 
 | Asset | Verdict | Values outside | What is wrong |
 |---|---|---|---|
-| `nod_missile_silo` | **New texture** | 6 | a pale concrete lid (L 43, 26-40 wanted) with almost no dark plating: does not read as Nod |
 | `nod_montauk` | **New texture** | 7 | seven of eight values outside; rust blotches, roughness 0.45 (others 0.65) |
 | `nod_pyramid` | **New texture** | 8 | largest dark surface of the map without plates or seams: contrast half of the target in every band; blotches of 1 m and more |
 | `nod_temple_of_nod` | **New texture** | 7 | long brown fibres read as bark, not metal; seven of eight values outside |
