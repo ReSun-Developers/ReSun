@@ -108,13 +108,18 @@ barrel's end in the model and give it in engine axes, Blender `(x, y, z)` becomi
 - Until a model is measured, the values are those of the original `ART.INI`: `PrimaryFireFLH=F,L,H` becomes
   `Vector3(-L, H, -F) / 128`.
 
-A building upgrade (the tower's weapons, the plant's turbine) is its own GLB with its own art data:
+A building upgrade (tower weapon, power turbine or Upgrade Center module) is its own GLB with its own art data:
 
 - Its origin is put at the slot of the host: `power_up1_loc` to `power_up3_loc` in the host's art, in
   engine axes and world units from the centre of the host's footprint. The first upgrade gets the first
   slot.
 - A weapon's art has its turret as a socket. The pivot is relative to the origin of the upgrade.
-- An animation inside the GLB loops when the upgrade's art lists an `IDLE` clip without a `model_path`.
+- For the damaged version, set `damaged_model_path` on the upgrade's **ArtData**. Both models use the same
+  mounting point. The damaged version appears at half health or below, even if the host has only one model.
+- An `IDLE` clip without a clip-level `model_path` loops the animation inside the visible GLB. Use the same
+  animation name in both models. It pauses when the host loses power and resumes when power returns.
+- Upgrade Center modules use a single `idle` animation and have no buildup. The Drop Pod Node shares
+  the GDI art directory, but its entity belongs to the Firestorm layer under `games/fs/entities/`.
 
 ## Unit animation
 
