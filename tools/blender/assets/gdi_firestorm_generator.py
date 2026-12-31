@@ -3,7 +3,7 @@ two leaning fins.
 
 Places, sizes, owner's colour, lamps, lightning and the order of the buildup are measured on the original sprite; the bent plate over the cap and the trestles are
 clearest in frames 7 to 15 of its buildup. The ribbed cap, the plates of the crater and the ports come from the older model.
-The review identifies the cap as an inverted bowl and the isolated foot as the arm's outrigger. The taller yellow saddles
+Firestorm_Generator_Render.webp shows the low boxed outrigger and its exposed steel end. The taller yellow saddles
 carry the two triangular fins. The pivot drum and twin hydraulic cylinders follow the previous arm.
 Built in metres of the footprint; crater, ring and cap stand on the axis (CX, 0)."""
 import math
@@ -271,12 +271,13 @@ def body(b, damaged):
     for y in (0.07, 0.29):
         b.tube([(-1.30, y, 0.42), (-1.02, y, 0.34), (-0.84, y, 0.20), (-0.62, y, 0.17), (-0.44, y, 0.20)], 0.075, 8, "dark")
     b.bone = "brace"
-    # A raked steel leg takes the side load from the saddle to a broad toe on the slab.
+    # A low boxed buttress seats against the saddle. The exposed end is flat steel.
     if damaged:
-        b.lathe((-1.62, -1.26, GROUND - 0.03), [(0.20, 0.0, "torn"), (0.18, 0.06, "torn"), (0.10, 0.045, "torn"), (0, 0.035, "torn")], 9)
+        bevelled(b, [(-1.51, 0.065), (-1.00, 0.065), (-1.02, 0.15), (-1.19, 0.125), (-1.30, 0.19), (-1.51, 0.17)], "x", -1.82, -1.405, "torn", 0.015, 0.015)
     else:
-        b.lathe((-1.62, -1.26, 0.055), [(0.225, 0.0, "dark"), (0.225, 0.085, "steel"), (0.18, 0.13, "steel"), (0, 0.13, "steel")], 10)
-        bevelled(b, [(-1.38, 0.13), (-1.12, 0.13), (-0.35, 0.55), (-0.47, 0.685), (-0.76, 0.56)], "x", -1.705, -1.515, "steel", 0.028, 0.024)
+        bevelled(b, [(-1.51, 0.065), (-0.56, 0.065), (-0.56, 0.47), (-0.86, 0.47), (-1.51, 0.32)], "x", -1.82, -1.405, "steel", 0.025, 0.025)
+        # The dark upright runs from the buttress back into the outer fin.
+        b.tube([(-1.49, -0.795, 0.44), (-1.49, -0.795, 0.795), (-1.49, -0.70, 0.875), (-1.49, -0.43, 0.875)], 0.043, 6, "dark")
     if damaged:
         b.bone = "pad"
         for x, y, s, yaw, part in ((-2.24, -0.86, 0.17, 25, "team"), (-1.98, -0.98, 0.11, 60, "team"), (-2.02, -1.52, 0.10, 15, "torn"), (-2.40, 0.12, 0.13, 40, "pad"), (-2.52, -0.44, 0.15, 20, "pad"),
@@ -561,6 +562,13 @@ def paint(t, variant):
     m.coat(t, t["dark"], "machinery", -11)
     m.coat(t, t["steel"], "steel_dark", 0)
     g.bare_steel(t, t["steel"], 62, streak=0.4, dark=0.5)
+    if not damaged:
+        brace = t["steel"] & (p[:, 0] < -1.39) & (y < -0.54) & (z < 0.5)
+        end = brace & (n[:, 1] < -0.9)
+        top = brace & (n[:, 2] > 0.7)
+        g.flaked(t, brace & ~end & ~top, "gdi_main", 4, 63, 0.65)
+        g.flaked(t, top, "gdi_brown", -3, 64, 0.6)
+        m.coat(t, end, "steel_light", 4)
     s = t["house"] & (n[:, 1] < -0.8) & (x + CX < -1.05) & (z > 0.95)
     m.vent(t, s, x[s] + CX, z[s], (-2.05, -1.62, 1.10, 1.42), 0.04, 0.035)
     s = t["house"] & (n[:, 0] > 0.5) & (x + CX > -1.45)

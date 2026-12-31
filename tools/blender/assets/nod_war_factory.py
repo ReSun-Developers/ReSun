@@ -15,7 +15,7 @@ AO_IN_COLOUR = 0.0
 DOUBLE = True
 SIZE = {"": 2048, "damaged": 2048, "door": 1024, "door_damaged": 1024, "vents": 256}
 VARIANTS = ("", "damaged", "door", "door_damaged", "vents")
-PARTS = ["skin", "plinth", "return", "track", "eave", "gallery", "cap", "lip", "glass", "grille", "fan",
+PARTS = ["skin", "return", "track", "eave", "gallery", "cap", "lip", "glass", "grille", "fan",
          "truss", "brace", "stripe", "shoe", "collar", "flue", "copper", "vessel", "hall", "floor", "lamp",
          "pad", "slat", "joint", "visor", "glow", "torn"]
 BEVEL = 0.009
@@ -30,9 +30,9 @@ NORMAL, UP = unit((1, 0, 0.6)), unit((-0.6, 0, 1))
 # station and the coping are independent so the taper eases around the ends.
 PROFILE = [
     ((0.87, 1.36), (0.168, 1.268)), ((0.87, 1.65), (0.168, 1.46)),
-    ((0.45, 2.08), (-0.23, 1.71)), ((-0.18, 2.62), (-0.87, 1.79)),
-    ((-0.93, 2.84), (-1.24, 1.865)), ((-1.66, 2.875), (-1.69, 1.89)),
-    ((-2.27, 2.81), (-2.16, 1.86)), ((-2.85, 2.65), (-2.60, 1.75)),
+    ((0.45, 2.08), (-0.245, 1.825)), ((-0.18, 2.62), (-0.91, 1.84)),
+    ((-0.93, 2.84), (-1.245, 1.84)), ((-1.66, 2.875), (-1.69, 1.84)),
+    ((-2.27, 2.81), (-2.16, 1.84)), ((-2.85, 2.65), (-2.57, 1.81)),
     ((-3.26, 2.41), (-2.90, 1.55)), ((-3.55, 2.04), (-3.095, 1.24)),
     ((-3.76, 1.45), (-3.195, 0.76)), ((-3.835, 0.70), (-3.24, 0.36)),
     ((-3.85, 0), (-3.25, 0)),
@@ -59,21 +59,21 @@ def quad(b, corners, part):
 def skin(b, damaged):
     b.bone = "hull"
     # Run the surface over the parapet and back down the inside in a single strip.
-    levels = [(0, 0), (0.085, 0), (0.11, 0.018), (0.481, 0.018),
-              (0.501, 0.05), (0.546, 0.05), (0.563, 0.0), (1.096, 0.0),
-              (1.115, -0.023), (ROOF, 0), (ROOF, 0.135), (0.93, 0.235), (0.012, 0.34)]
-    materials = ("plinth", "lip", "skin", "return", "return", "lip", "skin", "lip", "eave", "eave", "hall", "hall")
+    levels = [(0, 0), (0.481, 0), (0.501, 0.036), (0.546, 0.036), (0.563, 0),
+              (ROOF, 0), (ROOF, 0.135), (0.93, 0.235), (0.012, 0.34)]
+    materials = ("skin", "return", "return", "return", "skin", "eave", "hall", "hall")
     rings = [[b.bm.verts.new(v) for v in perimeter(z, inset)] for z, inset in levels]
     for k, (lo, hi) in enumerate(zip(rings, rings[1:])):
         for j in range(len(lo) - 1):
             front_pier = j in (0, len(lo) - 2)
-            if k >= 9 and (j < 3 or j >= len(lo) - 4):
+            if k >= 5 and (j < 4 or j >= len(lo) - 5):
                 continue
             b.face((lo[j], lo[j + 1], hi[j + 1], hi[j]), "track" if front_pier else materials[k])
-            if k in (3, 5, 9, 10):
+            if k in (1, 3, 5, 6):
                 b._seam(lo[j], lo[j + 1])
             if j in (1, 3, 8, 16, 21, 23):
                 b._seam(lo[j], hi[j])
+    crown(b, rings[5])
     if damaged:
         wound(b, HOLE, 0.435, 0.18, ("skin", "return", "lip"), seed=37,
               away=(0, 0.90, -0.40), squash=(1.34, 0.86, 0.9), cuts=3)
@@ -97,23 +97,32 @@ def skin(b, damaged):
              (-0.86, 2.56, 0.012), *low[4:-4], (-0.86, -2.56, 0.012), (-0.86, -1.36, 0.012)], "floor")
 
 
-def crown(b):
-    # The gallery is a rounded overhang across the front of the bunker.
-    from asset_lib import rect
-    b.bone = "hull"
-    for s in (-1, 1):
-
-        def row(z, w, back):
-            return [(front(z), s * (1.36 - z * 0.11 / HEAD), z),
-                    (front(z), s * (w - 0.25), z), (front(z) - 0.36, s * w, z), (back, s * (w + 0.08), z)]
-        foot, brow = row(1.055, 1.745, -0.895), row(1.44, 1.565, -0.97)
-        for i in range(3):
-            points = [foot[i], foot[i+1], brow[i+1], brow[i]]
-            quad(b, points if s > 0 else points[::-1], "track" if not i else "gallery")
-    b.loft([rect(-0.445, 0, z, width, length, corner) for z, width, length, corner in
-            ((1.404, 0.51, 1.66, 0.245), (1.472, 0.54, 1.68, 0.265),
-             (1.59, 0.49, 1.60, 0.255), (RIDGE, 0.43, 1.52, 0.255))],
-           ["lip", "cap", "eave"], top="cap")
+def crown(b, rim):
+    # Carry the jambs and sloped side walls up to the vent deck. The rear
+    # face recedes towards the door, leaving the truss roof exposed.
+    foot = rim[:5] + rim[-5:]
+    deck = [(-0.108, 1.165), (-0.108, 1.27), (-0.285, 1.453),
+            (-0.694, 1.453), (-0.852, 1.279)]
+    top = [b.bm.verts.new((x, y, RIDGE)) for x, y in deck + [(x, -y) for x, y in deck[::-1]]]
+    # Follow the full door opening up to the lintel before tapering in.
+    left, right = [b.bm.verts.new((front(HEAD), sign*DOOR[1], HEAD)) for sign in (-1, 1)]
+    for i in range(len(foot)-1):
+        p, q = foot[i:i+2]
+        a, c = top[i:i+2]
+        if i == 0:
+            b.face([p, q, c, a, right], "track")
+        elif i == 8:
+            b.face([p, q, left, c, a], "track")
+        else:
+            b.face([p, q, c, a], "gallery" if i in (2, 3, 5, 6) else "skin")
+        b._seam(p, q)
+        b._seam(a, c)
+        if i in (1, 4, 5, 8):
+            b._seam(p, a)
+    b.face([left, right, top[0], top[-1]], "track")
+    b._seam(left, right)
+    b._seam(top[0], top[-1])
+    b.face(top, "cap")
     for i, (x, y) in enumerate(VENTS):
         b.bone = f"vent{i}"
         with b.at(loc=(x, y, RIDGE), scale=(0.69, 1, 1)):
@@ -165,16 +174,17 @@ def machinery(b, damaged):
                          (0.075, top, "return"), (0.072, top-0.22, "return"), (0, top-0.22, "return")], 12)
     b.bone = "drum"
     x, y = DRUM
-    # Pressure vessel with four retaining straps anchored at the circular foot.
-    b.lathe((x, y, 0), [(0.40, 1.015, "collar"), (0.41, 1.195, "lip"), (0.357, 1.23, "vessel"),
-                         (0.35, 1.376, "vessel"), (0.288, 1.494, "vessel"), (0.19, 1.54, "lip"),
-                         (0.115, 1.55, "collar"), (0, 1.55, "collar")], 18)
+    # A shallow barrel with a flat lid, rolled rim and four hold-downs.
+    b.lathe((x, y, 0), [(0.361, 1.01, "collar"), (0.361, 1.305, "vessel"),
+                         (0.39, 1.325, "vessel"), (0.39, 1.397, "lip"),
+                         (0.341, 1.408, "collar"), (0.335, 1.383, "vessel"),
+                         (0, 1.383, "vessel")], 18)
     for i in range(4):
         with b.at(loc=(x, y, 0), rot=(0, 0, 12 + i*90)):
-            b.loft([[(u, v, z) for u, v in ((r-0.047,-0.05), (r,-0.05), (r,0.05), (r-0.047,0.05))]
-                    for z, r in ((1.17, 0.432), (1.39, 0.385), (1.53, 0.296), (1.56, 0.175))], "copper", floor=False)
+            b.loft([[(u, v, z) for u, v in ((r-0.045,-0.05), (r,-0.05), (r,0.05), (r-0.045,0.05))]
+                    for z, r in ((1.15, 0.438), (1.38, 0.419), (1.407, 0.381))], "copper", floor=False)
     if damaged:
-        wound(b, (x + 0.16, y - 0.14, 1.49), 0.229, 0.145, ("vessel", "lip", "collar", "copper"),
+        wound(b, (x + 0.16, y - 0.14, 1.38), 0.225, 0.139, ("vessel", "lip", "collar", "copper"),
               seed=17, away=(0, 0, -1), cuts=2)
         b.tube([(-2.01, -0.02, 1.32), (-1.55, 0.58, 1.27)], 0.098, 10, "flue", cap=True)
 
@@ -205,12 +215,29 @@ def outriggers(b, damaged):
                     b.box((x, s*y, 0.054), (0.188, 0.177, 0.107), "collar", yaw=math.degrees(math.atan2(s*y-a[1],x-a[0])), taper=0.016)
 
 
+APRON_R = 2.88
+APRON_X = 3.97 - APRON_R
+
+
 def apron(b):
+    # A true semicircle tangent to the two straight runs along the walls.
     b.bone = "pad"
-    arc = [(1.74 + 2.23*math.cos(a), 2.934*math.sin(a)) for a in np.linspace(-math.pi/2, math.pi/2, 19)]
-    edge = [(-0.49, -2.54), (0.38, -2.934), *arc, (0.38, 2.934), (-0.49, 2.54)]
-    b.loft([[(x, y, -0.01) for x, y in edge],
-            [(1.74+(x-1.74)*0.989, y*0.989, 0.036) for x, y in edge]], "pad", floor=False)
+    def edge(r, z):
+        arc = [(APRON_X + r*math.cos(a), r*math.sin(a), z) for a in np.linspace(-math.pi/2, math.pi/2, 21)]
+        return [(-1.46, -r, z), *arc, (-1.46, r, z), (-1.46, 2.64, z),
+                (-0.23, 2.42, z), (0.46, 1.91, z), (0.80, 1.56, z),
+                (0.80, -1.56, z), (0.46, -1.91, z), (-0.23, -2.42, z), (-1.46, -2.64, z)]
+    low, high = [[b.bm.verts.new(p) for p in edge(r, z)]
+                 for r, z in ((APRON_R, -0.01), (APRON_R - 0.022, 0.036))]
+    b.face(high, "pad")
+    for i, p in enumerate(low):
+        j = (i+1) % len(low)
+        b.face([p, low[j], high[j], high[i]], "pad")
+        b._seam(high[i], high[j])
+        # Split the thin outer rim at the ends, tangents and nose so it
+        # doesn't force the whole atlas to shrink to fit one long island.
+        if i in (0, 1, 11, 21, 22, 23, 24, 29, 30):
+            b._seam(p, high[i])
 
 
 def shutter(b, damaged):
@@ -266,7 +293,6 @@ def shape(b, variant):
 
         asset_lib.unwrap = roomy
         skin(b, damaged)
-        crown(b)
         trusses(b, damaged)
         machinery(b, damaged)
         outriggers(b, damaged)
@@ -422,9 +448,9 @@ def windows(t, sel, u, v, centres, half, base, top):
         glass = m.hole(t, sel, u, v, (c-half, c+half, base, top), "glass", 0.02, 0.031, 9.0, 0.026)
         # A cool narrow reflection just below the top of each window.
         glint = glass * step(top-0.085, top-0.020, v)
-        t.col[sel] = blend(t.col[sel], m.P["steel_dark"], glint * 0.32)
-        t.metal[sel] = blend(t.metal[sel], np.float32(0.65), glass)
-        t.rough[sel] = blend(t.rough[sel], np.float32(0.48), glass)
+        t.col[sel] = blend(t.col[sel], m.P["steel_dark"], glint * 0.21)
+        t.metal[sel] = blend(t.metal[sel], np.float32(0.79), glass)
+        t.rough[sel] = blend(t.rough[sel], np.float32(0.39), glass)
 
 
 def door_paint(t, damaged):
@@ -435,17 +461,17 @@ def door_paint(t, damaged):
     x, y, z = t.p.T
     m.coat(t, t["joint"], "gap")
     m.coat(t, t["lip collar"], "steel_dark", 2)
-    m.coat(t, t["visor"], "nod_panel", 5)
+    m.coat(t, t["visor"], "nod_panel", -4)
     s = t["glass"]
     m.coat(t, s, "nod_light", 1)
     windows(t, s, y[s], z[s], (-0.60, -0.2, 0.2, 0.60), 0.175, 1.18, 1.457)
     windows(t, s, y[s], z[s], (-1.133, 1.133), 0.184, 1.316, 1.457)
     s = t["slat"]
-    m.coat(t, s, "nod_panel", 3)
+    m.coat(t, s, "nod_panel", -9)
     u, v = y[s], z[s]
     row = v * SLATS / HEAD
     edge = np.abs((row+0.5) % 1 - 0.5) * HEAD / SLATS
-    m.darken(t, s, 4 * (np.floor(row) % 2) + 10 * step(0.06, 0.09, abs(u)-1.12))
+    m.darken(t, s, 8 * (np.floor(row) % 2) + 10 * step(0.06, 0.09, abs(u)-1.12))
     m.seam(t, s, edge, "vehicle")
     # Stiffening straps run across all seven moving slats.
     dist = np.abs(np.abs(u) - 0.79)
@@ -460,7 +486,7 @@ def door_paint(t, damaged):
     nod_black(t, t["slat"] & (t.n[:, 0] < -0.2), 0.88)
     m.foot(t, s, high=0.28, k=0.4)
     m.contact(t, s, 0.18)
-    t.rough[s], t.metal[s] = np.clip(t.rough[s], 0.54, 0.75), 0.30
+    t.rough[s], t.metal[s] = np.clip(t.rough[s], 0.54, 0.75), 0.39
     if damaged:
         soot(t, (0.32, 0.69, 0.97), 0.79)
         soot(t, (0.64, -1.02, 0.45), 0.48)
@@ -476,14 +502,12 @@ def yard_paint(t, damaged):
     p = t.p[s]
     x, y = p[:, 0], p[:, 1]
     across = np.abs(y)
-    radial = np.hypot(np.maximum(x-1.74, 0)/2.23, y/2.934)
+    rim = APRON_R - np.hypot(np.maximum(x-APRON_X, 0), y)
     toe = np.hypot(np.maximum(x-0.85, 0), np.maximum(across-1.61, 0))
-    arc = np.arctan2(y/2.934, (x-1.74)/2.23)
-    joints = np.where(x < 1.74, across-1.43, radial*2.7*np.sin(6*(arc-math.pi/12))/6)
-    joints = np.minimum(np.abs(joints), np.abs(x-1.74))
-    nod_slab(t, s, (1-radial)*2.3, toe, joints, stains=0.57, warm=True)
+    nod_slab(t, s, rim, toe, stains=0.57, warm=True)
+    m.darken(t, s, 9)
     m.retint(t, s, strong=0.70)
-    m.tracks(t, s, x, across-0.64, 0.44 * step(3.9, 2.45, x), wide=0.32)
+    m.tracks(t, s, x, across-0.64, 0.22 * step(3.6, 2.35, x), wide=0.32)
     # A shallow V keeps the alternating oxide and charcoal bands clear of the turning apron.
     end = 1.84 + 0.28 * (across/1.26)**2
     marking = step(0.935, 0.945, x) * step(end+0.01, end, x) * step(1.235, 1.225, across)
@@ -508,11 +532,13 @@ def wall_paint(t):
     u = np.arctan2(x[s]+1.55, np.abs(y[s])) * 2.65
     v = z[s]
     course = (u+0.52)/1.07
-    m.coat(t, s, "nod_main", -3)
-    m.darken(t, s, 6*(np.floor(course) % 2) - 5*(v > 0.54))
-    m.seam(t, s, 1.07*(course-np.round(course)), "wall")
+    m.coat(t, s, "nod_main", -9)
+    m.darken(t, s, 7*(np.floor(course) % 2) - 8*(v > 0.54))
+    # Leave the window bank uninterrupted by vertical joints.
+    joint = s & ((z < 0.55) | (x < -2.43) | (x > -0.73))
+    m.seam(t, joint, (1.07*(course-np.round(course)))[joint[s]], "wall")
     opening = s & (np.abs(y) > 1.82) & (x > -2.37) & (x < -0.87) & (z > 0.56)
-    windows(t, opening, x[opening], z[opening], (-1.985, -1.59, -1.195), 0.172, 0.621, 1.012)
+    windows(t, opening, x[opening], z[opening], (-1.97, -1.603, -1.236), 0.154, 0.621, 1.038)
     rear = s & (x < -3.09) & (z > 0.54)
     for sign in (-1, 1):
         m.vent(t, rear, sign*y[rear], z[rear], (0.12, 0.80, 0.676, 0.956), 0.046, 0.031)
@@ -520,9 +546,10 @@ def wall_paint(t):
     for centre in (-2.58, -0.616):
         m.hatch(t, side, x[side], z[side], (centre-0.19, centre+0.19, 0.166, 0.390), 4, 0.03, "vehicle")
     m.foot(t, s, high=0.24, k=0.5)
-    m.coat(t, t["gallery"], "nod_light", -2)
+    m.coat(t, t["gallery"], "nod_main", -1)
     g = t["gallery"]
-    windows(t, g, x[g]+0.60*z[g], z[g], (0.084, 0.39, 0.71), 0.129, 1.193, 1.393)
+    # Follow the forward lean of the gallery back. Terminate before the brace foot.
+    windows(t, g, x[g]-0.47*(z[g]-ROOF), z[g], (-0.993, -0.712), 0.118, 1.218, 1.471)
 
 
 def paint(t, variant):
@@ -543,8 +570,8 @@ def paint(t, variant):
         return
     damaged = variant == "damaged"
     for parts, material, tone in [
-        ("plinth shoe", "nod_dark", 2), ("track", "nod_light", 4), ("eave", "nod_panel", 0),
-        ("truss", "steel_dark", 3), ("brace", "nod_panel", -2), ("cap", "nod_panel", -2),
+        ("shoe", "nod_dark", 2), ("track", "nod_light", 4), ("eave", "nod_light", -3),
+        ("truss", "steel", -7), ("brace", "nod_panel", -2), ("cap", "nod_light", -7),
         ("lip", "steel", 2), ("collar", "steel_dark", -1), ("return", "gap", 0),
         ("hall", "machinery", 0), ("floor", "machinery", -3), ("vessel", "steel_light", 3),
         ("copper", "rust", 11), ("flue", "steel_light", 5), ("lamp", "steel_light", 5),
@@ -566,13 +593,13 @@ def paint(t, variant):
     m.seam(t, s, z[s]-top+0.16, "vehicle")
     m.darken(t, s, 21*step(0.19, 0.015, top-z[s]))
     s = t["vessel"]
-    m.seam(t, s, z[s]-1.318, "vehicle")
-    m.contact(t, t["skin plinth cap track eave collar"], 0.18)
+    m.seam(t, s, np.hypot(x[s]-DRUM[0], y[s]-DRUM[1])-0.305, "vehicle")
+    m.contact(t, t["skin cap track eave collar gallery"], 0.39)
     s = t["skin track shoe cap truss"]
     m.chips(t, s, "used", 0.72)
     # Separate the painted shell from the pale trim under the overcast game sky.
-    paint = t["plinth skin cap track shoe eave gallery"] & (t.metal < 0.50)
-    t.metal[paint] = 0.36
+    paint = t["skin cap track shoe eave gallery"] & (t.metal < 0.50)
+    t.metal[paint] = 0.44
     t.rough[paint] = np.clip(t.rough[paint], 0.62, 0.76)
     s = t["return hall floor grille brace"]
     t.metal[s], t.rough[s] = 0.47, 0.74
