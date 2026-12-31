@@ -2,8 +2,8 @@
 
 After Westwood's renders of the final version part by part (ob_canyn, ob_lftof; cockpit, claws, doors and tail also from orca000 to orca005):
 blunt snout over a pair of lights, flat-paned canopy, intakes like ears on the cheeks, two wide wing blocks with armour ribs and claws in front,
-a big air intake on each, two lift fans behind the blocks, two booms joined by a cross bar, a small fan in each fin. The bombs hang in the blocks
-behind a door in either flank, which swings up while it drops them (ob_lftof) and is closed in flight (orca005). Length, width and height after
+a big air intake on each, two lift fans behind the blocks, two booms joined by a cross bar, a small fan in each fin. The player preferred the two-piece covers of the earlier model. Each side
+folds out over the open bay on two hinges, following ob_canyn and ob_lftof. Length, width and height after
 the original voxel model (ORCAB, 0.059 m per voxel). Solids, fans and paint of the family come from gdi_orca_fighter.py."""
 import math
 
@@ -16,7 +16,7 @@ ART = "aircraft/gdi_orca_bomber_art.tres"
 SIZE = 1024
 AO_IN_COLOUR = 0.0
 SHARP = 38
-PARTS = ["hull", "nose", "light", "olive", "rib", "door", "team", "glass", "steel", "dark", "duct", "blade", "hub", "pit", "bomb", "jet", "lamp", "red", "green", "white", "gun"]
+PARTS = ["hull", "nose", "light", "olive", "rib", "door", "flap", "team", "glass", "steel", "dark", "duct", "blade", "hub", "pit", "bomb", "jet", "lamp", "red", "green", "white", "gun"]
 BEVEL = 0.007
 FANS = {"l": (-0.850, -0.470, 0.500), "r": (0.850, -0.470, 0.500)}
 FAN_R = 0.345
@@ -25,7 +25,9 @@ BOOM = 0.420
 # Fin: foot on the boom, lean to the outside, middle of its fan along the fin.
 FIN, LEAN, FIN_FAN, FIN_R = (BOOM + 0.010, 0, 0.660), 23.0, (-1.185, 0.215), 0.098
 AXIS = (math.cos(math.radians(LEAN)), 0, -math.sin(math.radians(LEAN)))
-HINGE = (0.812, 0.632)  # of the doors: x and z
+HINGE = (0.809, 0.626)
+SPAN, SLOPE, DROP = 0.302, 26.0, 83.0
+ELBOW = (HINGE[0] + SPAN * math.cos(math.radians(SLOPE)), HINGE[1] - SPAN * math.sin(math.radians(SLOPE)))
 BOMBS = [(0.700, 0.330, "bombs"), (0.555, 0.330, "bombs"), (0.690, 0.468, "hull")]  # x, z, bone; the lower ones drop
 
 
@@ -81,16 +83,19 @@ def wing(b):
     # Air intake along the block, sloping down to the boom.
     hull(b, [(-0.340, 0.430, 0.585, 0.070, 0.040, 0.025), (-0.100, 0.438, 0.698, 0.146, 0.076, 0.040), (0.440, 0.440, 0.712, 0.155, 0.084, 0.040),
              (0.560, 0.440, 0.704, 0.148, 0.074, 0.035, 0, 0.35), (0.660, 0.440, 0.690, 0.142, 0.064, 0.030, 0, 0.35), (0.666, 0.440, 0.702, 0.120, 0.036, 0.022, 0, 0.35), (0.490, 0.440, 0.706, 0.116, 0.034, 0.022, 0, 0.35)],
-         ["hull", "olive", "olive", "olive", "olive", "duct"], 2, top="duct")
+         ["hull", "olive", "olive", "olive", "olive", "duct"], top="duct")
     strut(b, 0.500, -0.015, 0.28)
 
 
 def door(b, name):
-    """One thick leaf over the bay, hinged at its upper edge."""
+    """Right bay cover. Both leaves are closed solids since the underside shows as the outer panel swings out."""
     b.bone = f"door_{name}"
-    edge = [(-0.040, 0.300), (0.010, 0.248), (0.470, 0.248), (0.520, 0.300), (0.520, 0.590), (0.485, 0.636), (-0.005, 0.636), (-0.040, 0.590)]
-    small = [(0.240 + (y - 0.240) * 0.94, 0.442 + (z - 0.442) * 0.92) for y, z in edge]
-    b.loft([[(x, y, z) for y, z in line] for x, line in ((0.796, edge), (0.826, edge), (0.842, small))], "door")
+    with b.at(loc=(HINGE[0], 0, HINGE[1]), rot=(0, SLOPE, 0)):
+        b.slab([(-0.018, -0.024), (SPAN, -0.024), (SPAN, 0.505), (-0.018, 0.505)], "z", -0.027, 0.027, "door")
+    b.tube([(ELBOW[0], -0.026, ELBOW[1]), (ELBOW[0], 0.507, ELBOW[1])], 0.037, 6, "dark", cap=True)
+    b.bone = f"flap_{name}"
+    with b.at(loc=(ELBOW[0], 0, ELBOW[1]), rot=(0, DROP, 0)):
+        b.slab([(0, -0.013), (0.213, -0.013), (0.302, 0.405), (0.252, 0.493), (0, 0.493)], "z", -0.027, 0.027, "flap")
     b.bone = "hull"
 
 
@@ -167,13 +172,14 @@ def shape(b, variant):
                             a, w = math.tau * k / 4, 0.42
                             b.face([b.bm.verts.new((r * math.cos(a + c), r * math.sin(a + c), z)) for r, c, z in ((0.018, -w, 0.030), (0.076, -w, 0.030), (0.076, w, 0.044), (0.018, w, 0.044))], "blade")
                         b.lathe((0, 0, 0), [(0.022, 0.030, "hub"), (0, 0.054, "hub")], 6)
-    prune(b, keep=("pit", "bomb", "bombs", "door_l", "door_r", "fan_l", "fan_r", "jet"), spare=lambda bone, part, normal: part in ("rib", "dark") and abs(normal.y) > 0.9, turns=24, ups=(3, 14, 32, 60))
+    prune(b, keep=("pit", "bomb", "bombs", "door_l", "door_r", "flap_l", "flap_r", "fan_l", "fan_r", "jet"), spare=lambda bone, part, normal: part in ("rib", "dark") and abs(normal.y) > 0.9, turns=24, ups=(3, 14, 32, 60))
 
 
 JOINTS = {"hull": (None, (0, 0.05, 0.45)), "bombs": ("hull", (0, 0.24, 0.330)), "beacon": ("hull", (0, 0.050, 0.830)),
           **{f"pod_{n}": ("hull", at) for n, at in FANS.items()}, **{f"fan_{n}": (f"pod_{n}", at) for n, at in FANS.items()},
           **{f"fan_t{n}": ("hull", fin_fan(s)) for n, s in (("l", -1), ("r", 1))},
-          **{f"door_{n}": ("hull", (s * HINGE[0], 0.24, HINGE[1])) for n, s in (("l", -1), ("r", 1))}}
+          **{f"door_{n}": ("hull", (s * HINGE[0], 0.24, HINGE[1])) for n, s in (("l", -1), ("r", 1))},
+          **{f"flap_{n}": (f"door_{n}", (s * ELBOW[0], 0.24, ELBOW[1])) for n, s in (("l", -1), ("r", 1))}}
 
 
 def about(axis, degrees):
@@ -182,12 +188,13 @@ def about(axis, degrees):
     return ((0, 0, 0), [math.degrees(a) for a in Quaternion(Vector(axis), math.radians(degrees)).to_euler("XYZ")])
 
 
-def flying(t, turns, tilt, lift=0.0):
-    """fly() of the family with the fans in the fins and the doors, lift degrees open."""
+def flying(t, turns, tilt, lift=0.0, unfold=0.0):
+    """fly() of the family with the fans in the fins and the doors, angles relative to each hinge."""
     pose = fly(t, turns, tilt, tail=False)
     for name, s in (("tl", -1), ("tr", 1)):
         pose[f"fan_{name}"] = about((s * AXIS[0], 0, AXIS[2]), 360 * s * turns * t)
         pose[f"door_{name[1]}"] = ((0, 0, 0), (0, -s * lift, 0))
+        pose[f"flap_{name[1]}"] = ((0, 0, 0), (0, -s * unfold, 0))
     return pose
 
 
@@ -206,18 +213,24 @@ def move(t):
 
 
 def fire(t):
-    """The doors are open from the first picture on: the game glides into it from the clip before, and a second bomb after a third of a second
-    finds them open. The lower bombs drop, the lighter aircraft bobs up, the next bombs sink into place, the doors close."""
-    up = ease(0.0, 0.14, t) * ease(0.60, 0.16, t)
-    pose = {**flying(t, 2, 0, 82 * ease(0.96, 0.66, t)), "hull": ((0, 0, 0.045 * up), (1.2 * up, 0, 0))}
-    if t < 0.20:
-        s = t / 0.20
-        pose["bombs"] = ((0, 0, -0.55 * s * s), (-8 * s, 0, 0))
-    elif t < 0.36:
-        pose["bombs"] = ((0, 0, 0.10), (0, 0, 0), (1, 0.02, 0.02))
+    """Open on release, hold through the salvo, tuck the lower leaves in before the covers settle."""
+    # Bomb salvos restart this clip every 10 or 11 ticks. The renderer blends in
+    # from the previous pose for four ticks, so keep the covers out on a repeat.
+    tick = t * 45
+    lift = 39 * ease(0, 1, tick) * ease(44.5, 33, tick)
+    unfold = 38 * ease(0, 1.4, tick) * ease(41, 31.5, tick)
+    up = ease(0, 5, tick) * ease(32, 13, tick)
+    pose = {**flying(t, 2, 0, lift, unfold), "hull": ((0, 0, 0.045 * up), (1.2 * up, 0, 0))}
+    # Release the lower pair immediately. Hide them as they pass below the
+    # aircraft, then seat the replacement pair before the next shot.
+    if tick < 6.5:
+        s = tick / 6
+        pose["bombs"] = ((0, 0, -0.72 * s * (0.25 + 0.75 * s)), (-8 * s, 0, 0))
+    elif tick < 7.5:
+        pose["bombs"] = ((0, 0, -0.88), (-8, 0, 0), (1, 0.02, 0.02))
     else:
-        s = ease(0.36, 0.56, t)
-        pose["bombs"] = ((0, 0, 0.10 * (1 - s)), (0, 0, 0), (1, 0.6 + 0.4 * s, 0.6 + 0.4 * s))
+        s = ease(8, 10, tick)
+        pose["bombs"] = ((0, 0, 0.10 * (1 - s)), (0, 0, 0), (1, 0.02 + 0.98 * s, 0.02 + 0.98 * s))
     return pose
 
 
@@ -237,7 +250,7 @@ def layout(t):
     m.coat(t, t["nose"], "gdi_light", 0)
     m.coat(t, t["light"], "gdi_light", 2)
     m.coat(t, t["rib"], "gdi_light", 0)
-    m.coat(t, t["door"], "gdi_main", 0)
+    m.coat(t, t["door flap"], "gdi_main", 0)
     m.coat(t, t["olive"], "gdi_dark", 0)
     m.coat(t, t["team"], "team")
     fittings(t)
@@ -248,13 +261,19 @@ def layout(t):
     # The owner's colour: the backs of the two air intakes.
     s = t["olive"] & (n[:, 2] > 0.25) & (ax > 0.26) & (ax < 0.62) & (z > 0.66) & (y > -0.34) & (y < 0.66)
     border(t, s, m.box(ax[s], y[s], 0.318, 0.560, -0.120, 0.505, 0.04))
-    # GDI's sign on the doors, two straps, a seam round the leaf.
-    s = t["door"] & (np.abs(n[:, 0]) > 0.7)
-    for at in (0.055, 0.425):
-        w = step(0.027, 0.022, np.abs(y[s] - at)) * np.maximum(step(0.535, 0.545, z[s]), step(0.345, 0.335, z[s]))
-        m.darken(t, s, 14 * w)
-        t.h[s] += 0.003 * w
-    emblem(t, s, side[s] * (y[s] - 0.240), z[s] - 0.440, 0.250)
+    # Roundel faces aft. Both arms of the hinge are painted onto the covers.
+    s = t["door"] & (n[:, 2] > 0.75)
+    across = (ax[s] - HINGE[0]) * math.cos(math.radians(SLOPE)) - (z[s] - HINGE[1]) * math.sin(math.radians(SLOPE))
+    emblem(t, s, side[s] * (across - 0.138), y[s] - 0.240, 0.217)
+    for at in (0.040, 0.440):
+        band = step(0.024, 0.019, np.abs(y[s] - at))
+        m.darken(t, s, 17 * band)
+        t.h[s] += 0.003 * band
+    s = t["flap"] & (np.abs(n[:, 0]) > 0.8)
+    for at in (0.108, 0.372):
+        band = step(0.025, 0.020, np.abs(y[s] - at)) * step(0.300, 0.316, z[s])
+        m.darken(t, s, 18 * band)
+        t.h[s] += 0.003 * band
     # Joints of the booms, the back of the roof, the ribs in front.
     s = t["hull"] & (np.abs(ax - BOOM) < 0.15) & (y < -0.16) & (z < 0.78)
     for at in (0.270, 0.560, 0.690, 0.930, 1.060):
@@ -282,9 +301,9 @@ def layout(t):
     m.smudge(t, s, "gap", 0.6 * step(-0.12, -0.28, y[s]))
 
 
-TONES = (("hull", "top", -12, 1.22), ("hull", "side", -12, 1.22), ("nose", "all", -11, 1.20), ("light", "all", -11, 1.20), ("rib", "all", -13, 1.22), ("door", "all", -13, 1.22), ("olive", "all", -7, 1.16))
+TONES = (("hull", "top", -12, 1.22), ("hull", "side", -12, 1.22), ("nose", "all", -11, 1.20), ("light", "all", -11, 1.20), ("rib", "all", -13, 1.22), ("door flap", "all", -13, 1.22), ("olive", "all", -7, 1.16))
 
 
 def paint(t, variant):
-    orca_paint(t, layout, "hull nose light rib door olive team", TONES)
+    orca_paint(t, layout, "hull nose light rib door flap olive team", TONES)
     panes(t, CANOPY, 0.012)

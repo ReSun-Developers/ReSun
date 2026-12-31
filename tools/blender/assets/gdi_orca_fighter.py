@@ -1,10 +1,10 @@
-"""Orca fighter, 2.5 m long. Front is +Y.
+"""Orca fighter, front +Y. Slender fuselage based on the Westwood flight stills.
 
-After Westwood's renders part by part (press kit: orcaftr1, orcatp, samatck1; cutscene stills): deep nose with a large flat-paned canopy and a
-shark's mouth, blocky shoulders with double intakes, swept pods with four red warheads round a chequered star, drop-shaped outer nacelles with a
-landing light, two fans behind the shoulders, a deep boom, a flat fan in the tail and kinked fins. Size and the owner's parts (fins, tops of the
-shoulders, housings of the fans) after the original voxel model (ORCA, 0.059 m per voxel). Holds what the other two Orcas share: solids, fans,
-the turning of the fans, and the paint of the family (orca_paint, panes)."""
+The side and front shots of the escort in orcatp and samatck1 show the glass wedge, wing-mounted
+missile racks and landing lamps. The long tail tapers along its belly into a small steering fan
+and swept fork, per orcaftr1. The Fighter's game icon places the lift fans just behind the wings.
+The two other Orcas reuse the solid helpers, fan motions and paint recipes in this file.
+"""
 import math
 
 from kit import prune
@@ -12,16 +12,16 @@ from kit import prune
 NAME = "gdi_orca_fighter"
 FOLDER = "aircraft/gdi"
 ART = "aircraft/orca_art.tres"
-SIZE = 768
+SIZE = 576
 AO_IN_COLOUR = 0.0
 SHARP = 38
 PARTS = ["hull", "nose", "light", "olive", "team", "glass", "steel", "dark", "duct", "blade", "hub", "pit", "war", "jet", "lamp", "red", "green", "white", "gun"]
 BEVEL = 0.007
-FANS = {"l": (-0.395, -0.435, 0.610), "r": (0.395, -0.435, 0.610)}
-FAN_R, TAIL_FAN, TAIL_R = 0.232, (0, -1.150, 0.665), 0.128
-# Corners of the canopy on the right side: nose, foot and head of the post, lower and upper end of the back edge, roof.
-CANOPY = [(0.085, 1.050, 0.405), (0.218, 0.600, 0.505), (0.105, 0.490, 0.800), (0.247, 0.210, 0.565), (0.238, 0.110, 0.700), (0.115, 0.090, 0.848)]
-WAR = [(x, z) for x in (0.345, 0.495) for z in (0.295, 0.435)]
+FANS = {"l": (-0.330, -0.170, 0.438), "r": (0.330, -0.170, 0.438)}
+FAN_R, TAIL_FAN, TAIL_R = 0.192, (0, -1.115, 0.536), 0.112
+CANOPY = [(0.064, 1.148, 0.313), (0.147, 0.777, 0.408), (0.086, 0.639, 0.601),
+          (0.181, 0.330, 0.455), (0.168, 0.287, 0.540), (0.083, 0.267, 0.623)]
+WAR = [(x, z) for x in (0.245, 0.365) for z in (0.236, 0.358)]
 
 
 # --- solids that the Orcas share
@@ -139,97 +139,124 @@ def fly(t, turns, tilt, tail=True):
 # --- the fighter
 
 def fuselage(b):
-    b.loft([trunk(-1.095, 0.060, 0.622, 0.706), trunk(-0.900, 0.108, 0.505, 0.742), trunk(-0.550, 0.156, 0.385, 0.782), trunk(-0.250, 0.190, 0.265, 0.815),
-            trunk(0.000, 0.236, 0.165, 0.850), trunk(0.130, 0.240, 0.140, 0.842), trunk(0.205, 0.215, 0.135, 0.790)], "hull", top="dark")
-    b.loft([low(0.180, 0.250, 0.569, 0.135), low(0.600, 0.222, 0.505, 0.150), low(0.800, 0.163, 0.461, 0.190), low(0.930, 0.125, 0.432, 0.262),
-            low(1.050, 0.089, 0.405, 0.318), low(1.105, 0.074, 0.392, 0.338)], ["nose"] * 4 + ["light"], floor=False)
+    """A low chine under the glass, a single spine flowing into the tail boom."""
+    b.loft([trunk(y, width, belly, roof) for y, width, belly, roof in (
+        (-1.040, 0.052, 0.501, 0.569), (-0.829, 0.067, 0.444, 0.570),
+        (-0.471, 0.095, 0.354, 0.578), (-0.110, 0.124, 0.275, 0.594),
+        (0.093, 0.163, 0.160, 0.614), (0.264, 0.194, 0.115, 0.631),
+        (0.339, 0.183, 0.113, 0.588))], "hull", top="dark")
+    # Match the sill at the three bottom corners of the glazing.
+    b.loft([low(y, w, sill, bottom) for y, w, sill, bottom in (
+        (0.274, 0.177, 0.461, 0.116), (0.330, 0.181, 0.455, 0.111),
+        (0.632, 0.15803, 0.42325, 0.114), (0.777, 0.147, 0.408, 0.128),
+        (0.997, 0.09778, 0.35167, 0.212), (1.148, 0.064, 0.313, 0.261),
+        (1.175, 0.054, 0.305, 0.274))], ["nose"] * 5 + ["light"], floor=False)
     canopy(b, CANOPY)
-    # Collar behind the canopy, roof intake with ribs, a double scoop on either side.
-    b.loft([trunk(-0.035, 0.232, 0.40, 0.842), trunk(-0.005, 0.254, 0.40, 0.868), trunk(0.085, 0.256, 0.40, 0.866), trunk(0.110, 0.230, 0.40, 0.842)], "light", floor=False, cap=False)
-    hull(b, [(-0.260, 0, 0.810, 0.060, 0.025, 0.018), (-0.080, 0, 0.862, 0.092, 0.042, 0.025), (0.135, 0, 0.880, 0.096, 0.040, 0.020), (0.140, 0, 0.880, 0.078, 0.026, 0.010),
-             (0.050, 0, 0.880, 0.078, 0.026, 0.010)], ["hull", "hull", "olive", "duct"], top="duct")
-    b.box((0, 0.112, 0.880), (0.030, 0.056, 0.060), "olive")
-    for s in (-1, 1):
-        with b.at(mirror=s < 0):
-            with b.at(loc=(0.182, 0.130, 0.782), rot=(0, 52, 0)):
-                hull(b, [(-0.220, 0, -0.022, 0.050, 0.020, 0.014), (-0.060, 0, 0, 0.076, 0.038, 0.022), (0, 0, 0, 0.076, 0.038, 0.022), (0.001, 0, 0, 0.058, 0.022, 0.012)], ["light", "olive", "olive"], top="duct")
-    # Eye of the sensors under the overhanging lip, twin guns.
-    b.lathe((0, 0.900, 0.262), [(0, -0.080, "gun"), (0.055, -0.058, "gun"), (0.082, 0.010, "gun")], 7)
-    for x in (-0.044, 0.044):
-        b.tube([(x, 0.90, 0.205), (x, 1.090, 0.205)], 0.022, 5, "gun", cap=True)
+    # End the cabin on a sloping bulkhead, seated inside the spine.
+    b.loft([trunk(0.183, 0.183, 0.310, 0.624), trunk(0.240, 0.201, 0.310, 0.647),
+            trunk(0.280, 0.193, 0.310, 0.642), trunk(0.326, 0.184, 0.310, 0.603)],
+           "light", floor=False, top="dark")
+    # A single forward-facing intake and the dark chin sensor of the close view.
+    hull(b, [(-0.109, 0, 0.577, 0.054, 0.033, 0.023),
+             (0.164, 0, 0.628, 0.085, 0.047, 0.023),
+             (0.189, 0, 0.634, 0.074, 0.041, 0.020),
+             (0.190, 0, 0.634, 0.054, 0.021, 0.009),
+             (0.136, 0, 0.634, 0.054, 0.021, 0.009)],
+         ["hull", "light", "olive", "duct"], top="duct", floor=False)
+    hull(b, [(0.890, 0, 0.198, 0.079, 0.055, 0.032),
+             (0.991, 0, 0.208, 0.063, 0.045, 0.026),
+             (1.035, 0, 0.226, 0.047, 0.040, 0.020)], "gun", top="duct")
 
 
 def side(b):
-    """Right side: shoulder with two intakes, missile pod, outer nacelle, arm of the fan."""
-    s, r = 0.30, 0.30
-    hull(b, [(-0.225, 0.405, 0.585, 0.110, 0.055, 0.045), (-0.165, 0.412, 0.598, 0.168, 0.100, 0.065), (0.020, 0.425, 0.618, 0.200, 0.122, 0.075), (0.200, 0.428, 0.606, 0.200, 0.112, 0.060, s, r)],
-         "hull", 2)
-    hull(b, [(0.190, 0.428, 0.604, 0.208, 0.114, 0.050, s, r), (0.290, 0.430, 0.590, 0.200, 0.092, 0.045, s, r), (0.298, 0.430, 0.590, 0.190, 0.082, 0.040, s, r),
-             (0.298, 0.430, 0.590, 0.166, 0.052, 0.030, s, r), (0.215, 0.430, 0.591, 0.160, 0.050, 0.030, s, r)], ["olive", "olive", "olive", "duct"], 2, floor=False, top="duct")
-    hull(b, [(0.200, 0.430, 0.590, 0.026, 0.060, 0.006, s, r), (0.300, 0.430, 0.590, 0.021, 0.060, 0.006, s, r)], "olive")
-    # Pod: warheads lie deep in a thick frame.
-    hull(b, [(-0.200, 0.400, 0.360, 0.110, 0.085, 0.05), (-0.130, 0.412, 0.360, 0.172, 0.140, 0.07), (0.230, 0.420, 0.365, 0.182, 0.152, 0.07, s, 0.1)], "hull", 2)
-    hull(b, [(0.220, 0.420, 0.365, 0.190, 0.160, 0.070, s, 0.1), (0.345, 0.420, 0.365, 0.188, 0.158, 0.070, s, 0.1), (0.358, 0.420, 0.365, 0.176, 0.146, 0.060, s, 0.1),
-             (0.358, 0.420, 0.365, 0.152, 0.122, 0.045, s, 0.1), (0.255, 0.420, 0.365, 0.150, 0.120, 0.045, s, 0.1)], ["olive", "olive", "olive", "duct"], 2, floor=False, top="pit")
-    # Upper lobe running into the drop-shaped nacelle with its landing light.
-    hull(b, [(-0.290, 0.535, 0.430, 0.060, 0.060, 0.045), (-0.220, 0.555, 0.430, 0.108, 0.108, 0.070), (0.030, 0.572, 0.432, 0.116, 0.112, 0.070), (0.205, 0.572, 0.415, 0.085, 0.085, 0.055)], "light")
-    hull(b, [(-0.300, 0.600, 0.290, 0.050, 0.055, 0.04), (-0.295, 0.600, 0.290, 0.070, 0.078, 0.05), (-0.225, 0.620, 0.295, 0.112, 0.120, 0.08), (-0.040, 0.640, 0.302, 0.122, 0.136, 0.09),
-             (0.110, 0.650, 0.300, 0.106, 0.118, 0.08), (0.260, 0.678, 0.290, 0.058, 0.064, 0.050), (0.300, 0.684, 0.288, 0.047, 0.049, 0.042)],
-         ["steel", "hull", "hull", "hull", "hull", "olive"], top="gun")
-    with b.at(loc=(0.684, 0.304, 0.288), rot=(-90, 0, -10)):
-        b.lathe((0, 0, 0), [(0.032, -0.02, "lamp"), (0.026, 0.012, "lamp"), (0, 0.020, "lamp")], 5)
-    b.face([b.bm.verts.new((0.600 + 0.036 * math.cos(math.tau * k / 8), -0.304, 0.290 + 0.040 * math.sin(math.tau * k / 8))) for k in range(8)], "jet")
-    # Arm and the tab on the housing of the fan.
-    hull(b, [(-0.560, 0.142, 0.590, 0.050, 0.045, 0.02), (-0.300, 0.148, 0.590, 0.050, 0.060, 0.02)], "dark")
-    b.slab([(-0.700, 0.500), (-0.560, 0.500), (-0.560, 0.630), (-0.640, 0.630)], "x", 0.470, 0.500, "olive")
-    strut(b, 0.430, -0.020, 0.25)
+    """Right wing. One continuous shoulder over the rack sweeps back into the outer light."""
+    # The upper and lower apertures rake back together. The duct sits above the four-round rack.
+    hull(b, [(-0.033, 0.259, 0.430, 0.124, 0.064, 0.031),
+             (0.092, 0.294, 0.449, 0.188, 0.098, 0.049),
+             (0.325, 0.331, 0.454, 0.211, 0.106, 0.049, 0.29, 0.10),
+             (0.495, 0.330, 0.456, 0.182, 0.085, 0.040, 0.43, 0.28),
+             (0.542, 0.325, 0.458, 0.168, 0.071, 0.034, 0.43, 0.28),
+             (0.546, 0.325, 0.460, 0.139, 0.040, 0.020, 0.43, 0.28),
+             (0.463, 0.325, 0.460, 0.137, 0.038, 0.020, 0.43, 0.28)],
+         ["hull", "hull", "hull", "light", "olive", "duct"], 2, top="duct")
+    hull(b, [(0.440, 0.325, 0.460, 0.018, 0.047, 0.008),
+             (0.545, 0.325, 0.460, 0.018, 0.044, 0.008, 0.43, 0.28)], "olive")
+    hull(b, [(0.006, 0.276, 0.315, 0.087, 0.074, 0.040),
+             (0.128, 0.303, 0.309, 0.141, 0.127, 0.060),
+             (0.424, 0.309, 0.297, 0.164, 0.138, 0.067, 0.25, 0.13),
+             (0.560, 0.307, 0.297, 0.159, 0.140, 0.061, 0.27, 0.13),
+             (0.598, 0.305, 0.297, 0.145, 0.133, 0.059, 0.27, 0.13),
+             (0.599, 0.305, 0.297, 0.121, 0.112, 0.043, 0.27, 0.13),
+             (0.503, 0.305, 0.297, 0.119, 0.110, 0.043, 0.27, 0.13)],
+         ["hull", "hull", "olive", "light", "olive", "duct"], 2, top="pit")
+    # Landing light and exhaust share a single streamlined tip. The point on its top joins the wing.
+    hull(b, [(-0.034, 0.436, 0.315, 0.054, 0.055, 0.040),
+             (0.077, 0.475, 0.330, 0.115, 0.096, 0.063),
+             (0.245, 0.523, 0.336, 0.133, 0.112, 0.074),
+             (0.382, 0.546, 0.323, 0.108, 0.088, 0.062),
+             (0.488, 0.590, 0.304, 0.054, 0.052, 0.039),
+             (0.516, 0.593, 0.300, 0.044, 0.042, 0.036)],
+         ["steel", "hull", "light", "hull", "olive"], 2, top="gun")
+    with b.at(loc=(0.593, 0.514, 0.300), rot=(-90, 0, 0)):
+        b.lathe((0, 0, 0), [(0.033, -0.006, "lamp"), (0.027, 0.012, "lamp"), (0, 0.021, "lamp")], 7)
+    with b.at(loc=(0.436, -0.035, 0.315), rot=(90, 0, 0)):
+        b.lathe((0, 0, 0), [(0.046, -0.010, "dark"), (0.044, 0.015, "dark"), (0.033, 0.015, "jet"), (0, 0.004, "jet")], 7)
+    b.beam((0.081, -0.170, 0.444), (0.166, -0.170, 0.440), 0.100, 0.093, "dark")
+    strut(b, 0.305, 0.164, 0.206, foot=(0.061, 0.108), width=0.055)
 
 
 def tail(b):
+    """Steering fan, long swept stabilisers and two canted pairs of vertical fins."""
     with b.at(loc=TAIL_FAN):
-        housing(b, TAIL_R, -0.050, 0.046, 11, 0.35, "hull", "olive")
+        housing(b, TAIL_R, -0.041, 0.035, 12, 0.31, "hull", "olive")
     for s in (-1, 1):
         with b.at(mirror=s < 0):
-            def wing(rows, part):
-                """Lens-shaped sections: (x, z, back, front, half thickness, lean of the thickness)."""
-                b.loft([[(x - n * w, (y0 + y1) / 2 + 0.02, z - m * w), (x, y0, z), (x + n * w, (y0 + y1) / 2 + 0.02, z + m * w), (x, y1, z)] for x, z, y0, y1, w, n, m in rows], part)
+            b.loft([[(x, y0, 0.536), (x, y0 + 0.55 * (y1 - y0), 0.536 - h),
+                     (x, y1, 0.536), (x, y0 + 0.55 * (y1 - y0), 0.536 + h)]
+                    for x, y0, y1, h in ((0.082, -1.180, -1.068, 0.034),
+                                         (0.168, -1.212, -1.051, 0.035),
+                                         (0.451, -1.305, -1.182, 0.028))], "hull", floor=False)
+            def fin(rows):
+                b.loft([[(x - w, (y0 + y1) / 2, z), (x, y0, z),
+                         (x + w, (y0 + y1) / 2, z), (x, y1, z)]
+                        for x, y0, y1, z, w in rows], "team")
 
-            b.loft([[(x, y0, z), (x, (y0 + y1) / 2, z - h), (x, y1, z), (x, (y0 + y1) / 2, z + h)] for x, y0, y1, z, h in ((0.105, -1.213, -1.087, 0.665, 0.040), (0.165, -1.290, -1.075, 0.665, 0.040), (0.250, -1.315, -1.130, 0.665, 0.038), (0.500, -1.400, -1.235, 0.665, 0.036))], "hull")
-            wing([(0.485, 0.650, -1.410, -1.190, 0.042, 0.9, -0.4), (0.560, 0.840, -1.415, -1.235, 0.038, 0.9, -0.4), (0.632, 1.020, -1.425, -1.290, 0.030, 0.9, -0.4)], "team")
-            wing([(0.485, 0.680, -1.410, -1.190, 0.042, -0.95, -0.25), (0.550, 0.420, -1.425, -1.285, 0.030, -0.95, -0.25)], "team")
+            fin([(0.488, -1.364, -1.249, 0.328, 0.026), (0.437, -1.312, -1.146, 0.536, 0.041),
+                 (0.546, -1.346, -1.202, 0.760, 0.034), (0.608, -1.391, -1.285, 0.854, 0.026)])
 
 
 def shape(b, variant):
     b.bone = "hull"
     fuselage(b)
     tail(b)
-    strut(b, 0, 0.560, 0.20, lean=0.03)
+    strut(b, 0, 0.731, 0.164, foot=(0.061, 0.108), width=0.055, lean=0.016)
     for s, colour in ((-1, "red"), (1, "green")):
         with b.at(mirror=s < 0):
             side(b)
-            bulb(b, (0.757, -0.030, 0.345), 0.017, colour, (1, 0, 0.35))
+            bulb(b, (0.651, 0.241, 0.333), 0.017, colour, (1, 0, 0.35))
             for i, (x, z) in enumerate(WAR):
                 b.bone = "shot" if i == 1 else "hull"
-                with b.at(loc=(x, 0.245 - 0.30 * (x - 0.420), z), rot=(-90, 0, 0)):
-                    b.lathe((0, 0, 0), [(0.055, 0, "war"), (0.044, 0.058, "war"), (0, 0.090, "war")], 7)
+                with b.at(loc=(x, 0.494 - 0.27 * (x - 0.305), z), rot=(-90, 0, 0)):
+                    b.lathe((0, 0, 0), [(0.045, 0, "war"), (0.037, 0.059, "war"), (0, 0.099, "war")], 7)
             b.bone = "hull"
-    bulb(b, (0, -1.283, 0.665), 0.016, "white", (0, -1, 0))
+    bulb(b, (0, -1.228, 0.536), 0.015, "white", (0, -1, 0))
     b.bone = "beacon"
-    bulb(b, (0, -0.330, 0.812), 0.019, "red")
+    bulb(b, (0, 0.067, 0.664), 0.020, "red")
     for name, at in FANS.items():
         b.bone = f"pod_{name}"
         with b.at(loc=at):
-            housing(b, FAN_R, -0.105, 0.080, 16, 0.35, "team", "team")
+            housing(b, FAN_R, -0.079, 0.061, 16, 0.30, "team", "team")
         b.bone = f"fan_{name}"
         with b.at(loc=at):
-            blades(b, FAN_R, 0.012, 8, height=0.055)
+            blades(b, FAN_R, 0.008, 8, height=0.044)
     b.bone = "fan_t"
     with b.at(loc=TAIL_FAN):
-        blades(b, TAIL_R, 0.008, 5, height=0.032)
+        blades(b, TAIL_R, 0.007, 5, height=0.026)
     prune(b, keep=("pit", "war", "shot", "fan_l", "fan_r", "fan_t", "jet"), turns=24, ups=(3, 14, 32, 60))
 
 
-JOINTS = {"hull": (None, (0, 0, 0.45)), "shot": ("hull", (0, 0.250, 0.365)), "beacon": ("hull", (0, -0.330, 0.800)), "fan_t": ("hull", TAIL_FAN),
+JOINTS = {"hull": (None, (0, 0.190, 0.352)), "shot": ("hull", (0, 0.500, 0.358)),
+          "beacon": ("hull", (0, 0.067, 0.648)), "fan_t": ("hull", TAIL_FAN),
           **{f"pod_{n}": ("hull", at) for n, at in FANS.items()}, **{f"fan_{n}": (f"pod_{n}", at) for n, at in FANS.items()}}
 
 
@@ -370,11 +397,11 @@ def shark(t):
     p, n = t.p, t.n
     s = t["nose"] & (np.abs(n[:, 0]) > 0.12)
     u, v = p[s, 1], p[s, 2]
-    k = np.clip((u - 0.455) / 0.500, 0, 1)
+    k = np.clip((u - 0.567) / 0.489, 0, 1)
     bow = np.maximum(np.sin(np.pi * k ** 0.85), 0)
-    top = 0.358 + 0.018 * bow - 0.050 * k
-    low_ = top - 0.158 * bow ** 0.8
-    inside = (u > 0.455) & (u < 0.955)
+    top = 0.309 + 0.018 * bow - 0.045 * k
+    low_ = top - 0.145 * bow ** 0.8
+    inside = (u > 0.567) & (u < 1.056)
     d = np.maximum(v - top, low_ - v)
     black, gum = step(0.012, 0.007, d) * inside, step(0.0, -0.004, d) * inside
     t.col[s] = mix(t.col[s], rgb(13, 11, 10), black)
@@ -383,10 +410,10 @@ def shark(t):
     tooth = np.maximum(step(0, 0.004, v - (top - 0.072 * saw * np.sqrt(bow))), step(0, 0.004, (low_ + 0.044 * saw * np.sqrt(bow)) - v))
     dirt = (0.80 + 0.20 * step(0.35, 0.55, noise(p[s], 22, 3, 17)))[:, None]
     t.col[s] = mix(t.col[s], rgb(205, 200, 180) * dirt, gum * tooth)
-    eye = np.hypot((u - 0.790) / 0.048, (v - 0.418 - 0.18 * (0.790 - u)) / 0.023)
+    eye = np.hypot((u - 0.866) / 0.042, (v - 0.348 - 0.18 * (0.866 - u)) / 0.020)
     t.col[s] = mix(t.col[s], rgb(13, 11, 10), step(1.34, 1.18, eye))
     t.col[s] = mix(t.col[s], rgb(205, 200, 180), step(1.0, 0.86, eye))
-    t.col[s] = mix(t.col[s], rgb(13, 11, 10), step(0.016, 0.012, np.hypot(u - 0.798, v - 0.417)))
+    t.col[s] = mix(t.col[s], rgb(13, 11, 10), step(0.014, 0.011, np.hypot(u - 0.874, v - 0.347)))
     whole = np.maximum(black, step(1.34, 1.18, eye))
     t.metal[s] *= 1 - whole
     t.rough[s] = mix(t.rough[s], np.float32(0.6), whole)
@@ -407,39 +434,36 @@ def layout(t):
     m.coat(t, t["olive"], "gdi_dark", -2)
     m.coat(t, t["team"], "team")
     fittings(t)
-    # Tops of the shoulders in the owner's colour.
-    s = t["hull"] & (n[:, 2] > 0.30) & (ax > 0.22) & (ax < 0.64) & (z > 0.60) & (y < 0.20) & (y > -0.24)
-    border(t, s, m.box(ax[s], y[s] + 0.30 * (ax[s] - 0.424), 0.268, 0.580, -0.165, 0.160, 0.05))
-    # Joints: rings of the boom, the middle of the nacelle, the flap of the nose.
-    s = t["hull"] & (ax < 0.17) & (y < -0.45)
-    for at in (0.690, 0.905, 1.060):
+    # Swept shoulder inserts and nacelle covers. Keep the deck quiet behind the glass.
+    s = t["hull"] & (n[:, 2] > 0.30) & (ax > 0.17) & (ax < 0.54) & (z > 0.472) & (y > 0)
+    border(t, s, m.box(ax[s], y[s] + 0.28 * (ax[s] - 0.324), 0.203, 0.466, 0.109, 0.428, 0.034))
+    # Tail boom collars and elevator access panels.
+    s = t["hull"] & (ax < 0.165) & (y < -0.22)
+    for at in (0.350, 0.658, 0.772, 0.965):
         m.seam(t, s, y[s] + at, "flap")
-    m.darken(t, s, 6 * step(-0.900, -0.912, y[s]))
-    m.darken(t, s, -6 * step(-0.690, -0.702, y[s]))
-    s = t["hull"] & (ax > 0.52) & (z < 0.47)
-    m.seam(t, s, y[s] + 0.080, "flap")
-    m.darken(t, s, 7 * step(-0.075, -0.087, y[s]))
-    m.darken(t, t["hull"] & (ax > 0.20) & (z > 0.47) & (ax < 0.66), 5)  # the shoulders a tone darker than the boom
-    s = t["nose"] & (z > 0.385) & (np.abs(n[:, 0]) > 0.3)
-    m.seam(t, s, y[s] - 0.640 - 0.4 * (z[s] - 0.44), "flap")
-    # Slots of the engine on the flank of the shoulder.
-    s = t["hull"] & (np.abs(n[:, 0]) > 0.7) & (ax > 0.52) & (z > 0.50) & (y < 0.12)
-    m.vent(t, s, y[s] + 0.25 * (z[s] - 0.6), z[s], (-0.110, 0.030, 0.560, 0.650), 0.020, 0.017)
-    s = t["nose"] & (np.abs(n[:, 0]) > 0.5) & (y > 0.38) & (y < 0.62)
-    letters(t, s, "12", side[s] * (y[s] - 0.500), z[s] - 0.428, 0.090, worn=0.06, plate=False)
-    s = t["hull"] & (ax < 0.17) & (np.abs(n[:, 0]) > 0.5) & (y > -0.92) & (y < -0.66)
-    letters(t, s, "GDI", side[s] * (y[s] + 0.800), z[s] - 0.605, 0.085, worn=0.08, plate=False)
+    m.darken(t, s, 9 * step(-0.651, -0.665, y[s]) * step(-0.778, -0.766, y[s]))
+    m.darken(t, s, -5 * step(-0.350, -0.362, y[s]) * step(-0.663, -0.651, y[s]))
+    s = t["hull"] & (ax > 0.15) & (y < -1.02)
+    m.seam(t, s, ax[s] - 0.341, "flap")
+    s = t["light hull"] & (ax > 0.446) & (z < 0.40)
+    m.seam(t, s, y[s] - 0.180 + 0.33 * (ax[s] - 0.54), "flap")
+    s = t["nose"] & (np.abs(n[:, 0]) > 0.3)
+    m.seam(t, s, y[s] - 0.389 + 0.18 * (z[s] - 0.31), "flap")
+    s = t["nose"] & (np.abs(n[:, 0]) > 0.5) & (y > 0.394) & (y < 0.565)
+    letters(t, s, "12", side[s] * (y[s] - 0.482), z[s] - 0.310, 0.083, worn=0.06, plate=False)
+    s = t["hull"] & (ax < 0.14) & (np.abs(n[:, 0]) > 0.5) & (y > -0.652) & (y < -0.356)
+    letters(t, s, "GDI", side[s] * (y[s] + 0.504), z[s] - 0.465, 0.074, worn=0.08, plate=False)
     # Chequered star between the warheads.
     s = t["pit"]
-    a, c = ax[s] - 0.420, z[s] - 0.365
+    a, c = ax[s] - 0.305, z[s] - 0.297
     arms = np.minimum(np.abs(a - c), np.abs(a + c)) < 0.030
     check = (np.floor((a + c) / 0.044) + np.floor((a - c) / 0.044)) % 2 < 1
     t.col[s] = np.where((arms & check)[:, None], rgb(150, 122, 32), t.col[s])
     s = t["war"]
     t.col[s], t.rough[s], t.metal[s], t.glow[s] = rgb(158, 22, 20), 0.40, 0.0, rgb(40, 4, 3)
     # Soot behind the exhausts.
-    s = t["hull light"] & (ax > 0.52) & (y < -0.10)
-    m.smudge(t, s, "gap", 0.65 * step(-0.13, -0.30, y[s]))
+    s = t["hull light"] & (ax > 0.365) & (y < 0.12) & (y > -0.04)
+    m.smudge(t, s, "gap", 0.65 * step(0.110, 0.012, y[s]))
 
 
 TONES = (("hull", "top", -12, 1.22), ("hull", "side", -12, 1.22), ("nose", "all", -11, 1.20), ("light", "all", -11, 1.20), ("olive", "all", -6, 1.13))

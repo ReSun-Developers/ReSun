@@ -62,6 +62,8 @@ def visible(b, lowest=-6):
         for k in range(20):
             a, up = math.tau * (k + 0.37 * (e % 7)) / 20, math.radians(e)
             rays.append(Vector((math.cos(a) * math.cos(up), math.sin(a) * math.cos(up), math.sin(up))))
+    # A quarter turn during landing exposes the undersides of the nacelles.
+    below = [Vector((0.6 * math.cos(a), 0.6 * math.sin(a), -0.8)) for a in (i * math.tau / 12 for i in range(12))]
     dice, hidden = random.Random(1), []
     for f in b.bm.faces:
         vs, spots = [v.co for v in f.verts], []
@@ -70,7 +72,8 @@ def visible(b, lowest=-6):
             for _ in range(min(6 + int((p - middle).cross(q - middle).length / 0.004), 60)):
                 u, w = sorted((dice.random(), dice.random()))
                 spots.append(middle * u + p * (w - u) + q * (1 - w) + f.normal * 0.0015)
-        ways = [d for d in rays if d.dot(f.normal) > 0.03]
+        directions = rays + below if b.bones[f[b._bone]].startswith("pod_") else rays
+        ways = [d for d in directions if d.dot(f.normal) > 0.03]
         if not any(tree.ray_cast(p, d)[0] is None for d in ways for p in spots):
             hidden.append(f)
     bmesh.ops.delete(b.bm, geom=hidden, context="FACES")
@@ -78,25 +81,36 @@ def visible(b, lowest=-6):
 
 # --- the ship
 
+CREST = ((1.050, 0.155, 1.265), (1.550, 0.180, 1.327), (1.900, 0.182, 1.318),
+         (2.225, 0.182, 1.245), (2.470, 0.175, 1.134), (2.650, 0.166, 1.018),
+         (2.765, 0.149, 0.920), (2.814, 0.118, 0.836))
+
+
 def fuselage(b):
     def skin(y, w, low, top, sp=0.15, sh=0.80, rake=0.0, end=9.0):
         """Belly, chine, widest line, shoulder, flat spine."""
         h = top - low
         return [(px, min(py, end), pz) for px, py, pz in ring(y, [(w * 0.52, low), (w * 0.90, low + 0.20 * h), (w, low + 0.42 * h), (w * sh, low + 0.78 * h), (sp, top)], rake, low)]
 
-    # Nose: the top line falls in one long curve to a beak that hangs over the mouth.
-    b.loft([skin(1.400, 0.500, 0.400, 1.230), skin(1.900, 0.510, 0.420, 1.215), skin(2.250, 0.460, 0.440, 1.110), skin(2.350, 0.425, 0.460, 0.985, 0.14, 0.86, 0.48),
-            skin(2.450, 0.355, 0.500, 0.838, 0.150, 0.84, 1.50, 2.840), skin(2.496, 0.305, 0.540, 0.770, 0.13, 0.84, 1.50, 2.844), skin(2.200, 0.220, 0.590, 0.780, 0.10, 0.90, 0.50)],
-           ["nose"] * 4 + ["lip", "duct"], top="duct", floor=False)
+    # The shoulders carry the cabin ridge all the way to the brow (testb001).
+    # In profile the lip overhangs a deep mouth, with a substantial lower jaw.
+    b.loft([skin(1.400, 0.500, 0.400, 1.214, 0.18), skin(1.900, 0.525, 0.398, 1.215, 0.185),
+            skin(2.225, 0.505, 0.420, 1.150, 0.18), skin(2.470, 0.446, 0.465, 1.036, 0.165),
+            ring(2.650, [(0.168, 0.505), (0.328, 0.558), (0.352, 0.684), (0.256, 0.856), (0.155, 0.918)]),
+            ring(2.690, [(0.177, 0.530), (0.290, 0.570), (0.306, 0.644), (0.219, 0.785), (0.137, 0.828)], 0.50, 0.530),
+            ring(2.710, [(0.152, 0.560), (0.256, 0.589), (0.264, 0.628), (0.176, 0.756), (0.121, 0.768)], 0.50, 0.560),
+            ring(2.453, [(0.135, 0.576), (0.218, 0.601), (0.224, 0.644), (0.163, 0.732), (0.110, 0.744)])],
+           ["nose"] * 5 + ["lip", "duct"], top="duct", floor=True)
     # Neck: two sleeves, each a little narrower.
     b.loft([skin(1.150, 0.455, 0.440, 1.195), skin(1.420, 0.470, 0.430, 1.205)], "hull", floor=False, cap=False)
     b.loft([skin(0.820, 0.420, 0.500, 1.165), skin(1.170, 0.432, 0.480, 1.175)], "wing", floor=False, cap=False)
-    # Spine from the windscreen back over the neck.
-    def spine(y, w, z0, z1, c=0.058):
-        return ring(y, [(w + 0.012, z0), (w, z1 - c), (w - c, z1)])
-    b.loft([spine(1.050, 0.150, 1.10, 1.265), spine(1.900, 0.165, 1.12, 1.305), spine(2.060, 0.160, 1.10, 1.270), spine(2.200, 0.152, 1.04, 1.200)], "nose", floor=True, cap=False)
-    b.loft([spine(2.200, 0.150, 1.04, 1.194), spine(2.480, 0.132, 0.95, 1.052)], "glass", floor=False, cap=False)
-    b.loft([spine(2.478, 0.138, 0.93, 1.066), spine(2.560, 0.128, 0.92, 1.022), spine(2.700, 0.108, 0.80, 0.930)], "nose")
+    # One continuous raised spine. The three cabin slits and wraparound glass
+    # are painted onto this same skin, without separate window panels.
+    def spine(y, w, top):
+        # The ridge runs into the top lip without occluding its opening.
+        h = min(0.156, top - 0.798)
+        return ring(y, [(w + 0.010, top - h), (w, top - 0.54 * h), (w - 0.036, top)])
+    b.loft([spine(y, w, z) for y, w, z in CREST], "glass")
     # Slab-sided grey middle and its roof plate.
     b.loft([ring(-1.280, [(0.360, 0.66), (0.360, 0.96), (0.300, 1.200)]), ring(0.860, [(0.360, 0.66), (0.360, 0.96), (0.300, 1.200)])], "mid", floor=False, cap=False)
     b.loft([ring(-0.080, [(0.340, 1.14), (0.340, 1.255), (0.280, 1.295)]), ring(0.880, [(0.340, 1.14), (0.340, 1.255), (0.280, 1.295)])], "steel")
@@ -116,10 +130,11 @@ def fuselage(b):
 
 def side(b):
     # Cheek: long bulge with a raked intake in front.
-    block(b, [(1.180, 0.400, 0.700, 0.030, 0.080, 0.02), (1.480, 0.450, 0.705, 0.110, 0.150, 0.05), (1.900, 0.445, 0.710, 0.140, 0.165, 0.06), (2.260, 0.390, 0.700, 0.125, 0.140, 0.05),
-              (2.275, 0.385, 0.700, 0.095, 0.110, 0.04), (2.080, 0.400, 0.700, 0.085, 0.095, 0.03)], ["nose", "nose", "nose", "lip", "duct"], top="duct", floor=False)
-    # Headlight: a dark box in the corner of the mouth, its lens in front.
-    b.box((0.190, 2.460, 0.625), (0.110, 0.200, 0.090), "lamp", floor=True)
+    block(b, [(1.180, 0.400, 0.700, 0.030, 0.080, 0.02), (1.480, 0.443, 0.695, 0.105, 0.150, 0.05),
+              (1.940, 0.452, 0.692, 0.145, 0.166, 0.07), (2.340, 0.425, 0.680, 0.128, 0.151, 0.055),
+              (2.555, 0.380, 0.664, 0.115, 0.124, 0.052), (2.570, 0.378, 0.664, 0.085, 0.096, 0.04),
+              (2.410, 0.388, 0.668, 0.072, 0.082, 0.03)], ["nose"] * 4 + ["lip", "duct"], top="duct", floor=False)
+    b.box((0.170, 2.490, 0.630), (0.090, 0.145, 0.075), "lamp", floor=True)
     # Panel in the owner's colour over the doors.
     b.loft([[(0.600, y, 0.780), (0.340, y, 0.760), (0.310, y, 1.110), (0.380, y, 1.110), (0.560, y, 0.900)] for y in (-0.660, 0.420)], "panel")
     # Struts of the neck and the tail down to the container.
@@ -168,7 +183,7 @@ def arm(b, name):
     with b.at(mirror=x < 0):
         # Root fairing high on the back, then an arch: up and over, and down into the nacelle.
         b.loft([cut(0.12, 0.450, 0.128, -0.025), cut(0.520, 0.335, 0.122, -0.100)], "hull", floor=False, cap=True)
-        b.loft([cut(0.42, 0.290, 0.100, -0.085), cut(0.640, 0.275, 0.098, -0.125), cut(0.860, 0.265, 0.098, -0.105), cut(abs(x) - 0.08, 0.255, 0.098, -0.020)], "wing", floor=False, cap=False)
+        b.loft([cut(0.42, 0.290, 0.100, -0.085), cut(0.640, 0.275, 0.098, -0.125), cut(0.860, 0.265, 0.098, -0.105), cut(abs(x) - 0.18, 0.160, 0.080, -0.010)], "wing", floor=False, cap=False)
         b.loft([cut(abs(x) - 0.300 * k, 0.300, 0.122, -0.095), cut(abs(x) - 0.200 * k, 0.300, 0.122, -0.055)], "steel", floor=True, cap=True)
 
 
@@ -224,12 +239,14 @@ def pose(t, tilt, sway):
 
 
 def idle(t):
-    return pose(t, 0.0, 1.2)
+    # The game blends MOVE into IDLE as descent begins. The inlet faces
+    # up and the nozzle faces down for hover, descent and touchdown.
+    return pose(t, 90.0, 0.0)
 
 
 def move(t):
     a = math.tau * t
-    return {**pose(t, -7.0, 1.6), "hull": ((0, 0, 0.018 * math.sin(a)), (-1.6 + 0.4 * math.sin(a + 1), 0.7 * math.sin(a), 0))}
+    return {**pose(t, 1.6, 0.6), "hull": ((0, 0, 0.018 * math.sin(a)), (-1.6 + 0.4 * math.sin(a + 1), 0.7 * math.sin(a), 0))}
 
 
 CLIPS = {"idle": (4.0, idle), "move": (3.0, move)}
@@ -324,18 +341,17 @@ def stencil(t, sel, text, u, v, high):
     t.rough[sel] = mix(t.rough[sel], np.float32(0.6), ink)
 
 
-def pane(t, sel, d, u, v):
-    """Window glass where the distance d is positive, with a streak of sky and a dark rubber line round it."""
-    from paint_lib import mix, noise, rgb, step
-
+def pane(t, sel, d):
+    """Signed distance to the glazing. The game supplies its reflections."""
     import materials as m
     import numpy as np
+    from paint_lib import mix, step
 
-    k = step(-0.002, 0.002, d)
-    streak = noise(np.stack([u + 0.4 * v, u * 0, v * 0], 1).astype(np.float32), 16, 3, 51)
-    t.col[sel] = mix(t.col[sel], mix(rgb(12, 17, 21), rgb(74, 90, 98), step(0.60, 0.80, streak)), k)
-    t.rough[sel] = mix(t.rough[sel], np.float32(0.30), k)
-    m.darken(t, sel, 12 * step(0.014, 0.008, np.abs(d + 0.004)) * (1 - k))
+    k = step(-0.003, 0.003, d)
+    t.col[sel] = mix(t.col[sel], m.P["glass"], k)
+    t.rough[sel] = mix(t.rough[sel], np.float32(m.KIND["glass"][2]), k)
+    t.metal[sel] *= 1 - k
+    t.h[sel] *= 1 - k
 
 
 def dress(t, layout, painted, metal, tones, wear, soil=None, high=0.55, light=0.45, calm_part=None):
@@ -413,27 +429,31 @@ def layout(t):
     # Head: plates that end at the seam round the snout, the cheeks darker; emblem, number, red marks at the intakes.
     s = t["nose"]
     u = y - 0.25 * (z - 0.80)
-    m.plates(t, s, u[s], z[s], [(-9, 1.640, -9, 9, "gdi_main", 5), (1.640, 1.985, -9, 9, "gdi_light", 2), (1.985, 2.335, -9, 9, "gdi_light", 5), (2.335, 9, -9, 9, "gdi_main", 6)], "vehicle")
+    m.plates(t, s, u[s], z[s], [(-9, 1.640, -9, 9, "gdi_main", 5), (1.640, 1.934, -9, 9, "gdi_light", 2), (1.934, 2.355, -9, 9, "gdi_light", 5), (2.355, 9, -9, 9, "gdi_main", 6)], "vehicle")
     f = s & (np.abs(n[:, 0]) > 0.35) & (z > 0.84) & (n[:, 2] < 0.85)
-    emblem(t, f, (y[f] - 2.150) * side[f], (z[f] - 0.985) * 1.15, 0.220)
-    stencil(t, f, "503", (y[f] - 1.805) * side[f], z[f] - 0.965, 0.115)
+    emblem(t, f, (y[f] - 2.172) * side[f], (z[f] - 0.982) * 1.15, 0.199)
+    stencil(t, f, "503", (y[f] - 1.827) * side[f], z[f] - 0.965, 0.097)
     f = s & steep & (z < 0.88) & (ax > 0.40)
     m.seam(t, f, z[f] - 0.720, "flap")
     m.hatch(t, f, y[f], z[f], (1.560, 1.760, 0.750, 0.840), 6, 0.02, seams="flap")
-    chevron(t, f, y[f] - 2.120, z[f] - 0.705, 0.105)
-    # Spine: slits of windows along its cut edge, hatches on its back.
-    crest = np.interp(y, (1.05, 1.90, 2.06, 2.20, 2.478, 2.56, 2.70), (1.265, 1.305, 1.270, 1.200, 1.066, 1.022, 0.930))
-    f = s & (ax > 0.06) & (ax < np.where(y > 2.3, 0.126, 0.19)) & (np.abs(n[:, 0]) > 0.35) & (n[:, 2] > 0.25) & (y > 1.05)
-    d = np.full(int(f.sum()), -9.0, np.float32)
-    for v, h in ((1.50, 0.043), (1.61, 0.043), (1.72, 0.043), (1.83, 0.043), (1.94, 0.043), (2.05, 0.043), (2.150, 0.036)):
-        d = np.maximum(d, np.minimum(h - np.abs(y[f] - v), 0.021 - np.abs(z[f] - crest[f] + 0.029)))
-    pane(t, f, d, y[f], z[f])
-    f = s & (n[:, 2] > 0.8) & (ax < 0.12) & (z > crest - 0.02)
+    chevron(t, f, y[f] - 2.448, z[f] - 0.680, 0.105)
+    # testc002 and testb001 show three side slits, a long solid roof,
+    # and a single dark windscreen near the tip with two return panes per side.
+    s = t["glass"]
+    m.coat(t, s, "gdi_main", 11)
+    u, a = y[s], ax[s]
+    pos, widths, tops = zip(*CREST)
+    crest = np.interp(u, pos, tops)
+    edge = np.interp(u, pos, widths)
+    h = crest - z[s]
+    side_d = np.full(len(u), -1.0, np.float32)
+    for center, half in ((1.545, 0.082), (1.760, 0.082), (1.975, 0.082), (2.345, 0.061), (2.505, 0.062)):
+        side_d = np.maximum(side_d, np.minimum(half - np.abs(u - center), 0.030 - np.abs(h - 0.044)))
+    front_d = np.minimum(np.minimum(u - 2.596, 2.765 - u), edge - 0.020 - a)
+    pane(t, s, np.maximum(side_d, front_d))
+    f = s & (n[:, 2] > 0.8) & (ax < 0.13)
     m.hatch(t, f, x[f], y[f], (-0.075, 0.075, 1.560, 1.760), 5, 0.02, seams="flap")
     m.vent(t, f, x[f], y[f], (-0.070, 0.070, 1.300, 1.440), 0.028, 0.024)
-    s = t["glass"]
-    m.coat(t, s, "gdi_main", 8)
-    pane(t, s, np.minimum(np.minimum(np.abs(ax[s] - 0.050) - 0.010, 0.128 - ax[s]), np.minimum(y[s] - 2.215, 2.465 - y[s])), x[s], y[s])
 
     # Sleeves of neck and arms: olive, a joint and hatches; hull of the tail: overlapping plates, each a tone of its own.
     s = t["wing"]
@@ -494,6 +514,7 @@ def layout(t):
         lens(t, f, v[f] + 0.360, w[f] - 0.100, (0.044, 0.028), *colour)
     s = t["scoop"]
     m.plates(t, s, v[s], w[s], [(-9, -0.110, -9, 9, "gdi_main", -2), (-0.110, 9, -9, 9, "gdi_main", 6)], "vehicle")
+    m.coat(t, s & (w > -0.10) & (v > 0.395) & (np.abs(across) < 0.132), "gap")
     m.coat(t, t["thruster"], "gdi_red", 8)
     m.coat(t, t["lip"], "gdi_shade", -4)
     # Intakes: black, ribs that catch a little light, the blades of the compressor at the end.
@@ -541,7 +562,7 @@ def layout(t):
     s = t["lamp"]
     m.coat(t, s, "machinery", -4)
     f = s & (n[:, 1] > 0.7)
-    lens(t, f, ax[f] - 0.190, z[f] - 0.625, (0.044, 0.034), *WARM)
+    lens(t, f, ax[f] - 0.170, z[f] - 0.630, (0.034, 0.026), *WARM)
     s = t["red"]
     m.coat(t, s, "gdi_red")
     t.col[s], t.glow[s] = rgb(200, 34, 22), rgb(220, 36, 20)
@@ -579,7 +600,7 @@ def soil(t):
     s = t["hull"]
     m.darken(t, s, 20 * step(-2.45, -2.90, y[s] + 0.30 * ragged[s]))
     s = t["nose"]
-    mouth = 2.450 + 1.50 * (z[s] - 0.500) - y[s]
+    mouth = 2.690 + 0.50 * (z[s] - 0.530) - y[s]
     m.darken(t, s, 14 * step(0.16, 0.0, mouth + 0.10 * ragged[s]) * step(0.86, 0.70, z[s]))
 
 
