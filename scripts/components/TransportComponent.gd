@@ -107,6 +107,11 @@ func get_cargo_total() -> float:
     return total
 
 
+## How full the hold is, from 0 to 1.
+func get_cargo_share() -> float:
+    return clampf(get_cargo_total() / storage, 0.0, 1.0) if storage > 0 else 0.0
+
+
 func get_cargo_value(global_rules: GlobalRules) -> int:
     var total := 0.0
     for type_id in cargo:
@@ -124,6 +129,12 @@ func add_cargo(type_id: String, amount: float) -> float:
         cargo[type_id] = cargo.get(type_id, 0.0) + actual
         cargo_changed.emit(get_cargo_total(), storage, type_id)
     return actual
+
+
+## Replaces the bales of one type, without a limit.
+func set_cargo(type_id: String, amount: float) -> void:
+    cargo[type_id] = maxf(0.0, amount)
+    cargo_changed.emit(get_cargo_total(), storage, type_id)
 
 
 ## Remove resource bales from cargo. Returns actual bales removed.

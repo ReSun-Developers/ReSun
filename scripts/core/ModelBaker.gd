@@ -45,7 +45,7 @@ class Job:
     var poses: PoseBaker = null
     ## Null when no part of the model moves by itself.
     var parts: MovingParts = null
-    ## One per source surface: {primitive, arrays, material, rig, flags, node, xform, belts}.
+    ## One per source surface: {primitive, arrays, material, rig, flags, node, xform, marks}.
     var sources: Array[Dictionary] = []
     ## One per baked surface: {primitive, arrays, lods, material, format}.
     var surfaces: Array[Dictionary] = []
@@ -162,7 +162,7 @@ static func merge_job(job: Job) -> void:
         var arrays: Array = source["arrays"]
         _transform_arrays(arrays, source["xform"], source["primitive"])
         if job.parts:
-            source["flags"] = job.parts.bind_surface(arrays, source["flags"], source["belts"])
+            source["flags"] = job.parts.bind_surface(arrays, source["flags"], source["marks"])
         if poses:
             poses.bind_surface(arrays, source["node"], source["xform"])
         # The surface name only serves as a merge key.
@@ -218,8 +218,8 @@ static func _collect_mesh_instance(mi: MeshInstance3D, xform: Transform3D, job: 
     var src := mi.mesh
     if src == null:
         return
-    var belts := MovingParts.find_belts(mi)
-    if job.parts == null and not belts.is_empty():
+    var marks := MovingParts.find_marks(mi)
+    if job.parts == null and not marks.is_empty():
         job.parts = MovingParts.new()
     for s in src.get_surface_count():
         var arrays := src.surface_get_arrays(s)
@@ -249,7 +249,7 @@ static func _collect_mesh_instance(mi: MeshInstance3D, xform: Transform3D, job: 
             "flags": flags,
             "node": mi,
             "xform": xform,
-            "belts": belts,
+            "marks": marks,
         }
         job.sources.append(source)
 

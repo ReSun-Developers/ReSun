@@ -122,7 +122,8 @@ func _process(delta: float) -> void:
     if transport.get_cargo_total() <= 0.0:
         dock.leave_dock(docker_node)
     elif removed > 0.0:
-        _transfer.advance(entity, delta, transport.get_cargo_total() / get_effective_unload_rate())
+        var seconds_left := transport.get_cargo_total() / get_effective_unload_rate()
+        _transfer.advance(entity, delta, seconds_left, transport.get_cargo_share())
 
 
 ## Adds the whole credits of each category to the owner's storage of that category. A type

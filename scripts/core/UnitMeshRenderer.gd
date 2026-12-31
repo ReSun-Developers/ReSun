@@ -34,7 +34,8 @@ const _FOG_HIDDEN: int = 2
 ## slot holds a frozen copy, and `custom_stale` marks that the two differ.
 ## `next_body` is what set_body() asked for in the meantime. Units with body clips also
 ## have {clips, clip, clip_end}. `parts` are the MovingParts of the body, null without any,
-## `part_state` how far they have moved, `parts_from` the unit's place at that time.
+## `part_state` how far they have moved, `parts_from` the unit's place at that time. The
+## state holds the load of every unit, whether its body has a part for it or not.
 var _registry: Dictionary = {}
 ## region_key(Vector2i) -> {model_path -> bucket}
 ## bucket: {mmi, multimesh, active_count, custom, owners}. `custom` is the per-slot
@@ -312,6 +313,22 @@ func set_team_color(entity_root: Node3D, team_color: float) -> void:
         _write_entry_custom(entry)
 
 
+## Sets how full the load of a unit looks, from 0 to 1. A model without such a part
+## shows nothing, but the next one of the unit may have one. A unit in fog keeps the load
+## that it was last seen with.
+func set_load(entity_root: Node3D, level: float) -> void:
+    var entry: Dictionary = _registry.get(entity_root, {})
+    if entry.is_empty() or entry["part_state"].b == level:
+        return
+    entry["part_state"].b = level
+    if entry["fogged"]:
+        entry["custom_stale"] = true
+    elif entry["slot"] >= 0:
+        _write_part_state(
+            _buckets[entry["region"]][entry["model_path"]], entry["slot"], entry["part_state"]
+        )
+
+
 ## Tells a unit's body which clip its gameplay state calls for. IDLE and MOVE
 ## last until the next call. FIRE plays once from the start and returns to IDLE;
 ## a unit on the move ignores it, because its legs would freeze. DIE is final. Does
@@ -485,8 +502,8 @@ func _key_name(slot_owner: Dictionary) -> String:
     return "model_path" if slot_owner.has("model_path") else "key"
 
 
-## Gives an instance another mesh in its region, with its pose and custom data as they
-## are on display. False, and nothing changes, when the region is full.
+## Gives an instance another mesh in its region, with its pose, custom data and moving parts
+## as they are on display. False, and nothing changes, when the region is full.
 func _move_to_bucket(slot_owner: Dictionary, key: String, mesh: ArrayMesh) -> bool:
     var region: Vector2i = slot_owner["region"]
     var old_key: String = slot_owner[_key_name(slot_owner)]
@@ -498,6 +515,8 @@ func _move_to_bucket(slot_owner: Dictionary, key: String, mesh: ArrayMesh) -> bo
     _get_multimesh(key, region).set_instance_transform(
         slot_owner["slot"], (old["multimesh"] as MultiMesh).get_instance_transform(old_slot)
     )
+    if old.has("part_states"):
+        _write_part_state(_buckets[region][key], slot_owner["slot"], old["part_states"][old_slot])
     slot_owner[_key_name(slot_owner)] = key
     slot_owner["mesh"] = mesh
     _release_slot(old_key, region, old_slot)
@@ -597,14 +616,14 @@ func _write_part_state(bucket: Dictionary, slot: int, state: Color) -> void:
         multimesh.set_instance_color(slot, state)
 
 
-## Writes an entry's custom data to its body and socket slots. A body without a
-## slot is drawn by its GLB tree.
+## Writes an entry's custom data to its body and socket slots, and the state of its moving
+## parts. A body without a slot is drawn by its GLB tree.
 func _write_entry_custom(entry: Dictionary) -> void:
     entry["custom_stale"] = false
     if entry["slot"] >= 0:
-        _write_custom(
-            _buckets[entry["region"]][entry["model_path"]], entry["slot"], entry["custom"]
-        )
+        var bucket: Dictionary = _buckets[entry["region"]][entry["model_path"]]
+        _write_custom(bucket, entry["slot"], entry["custom"])
+        _write_part_state(bucket, entry["slot"], entry["part_state"])
     else:
         _tint_model_tree(entry)
     for socket in entry["sockets"]:
@@ -783,9 +802,9 @@ func _place_body(entity: Node3D, entry: Dictionary, multimesh: MultiMesh) -> voi
 func _move_parts(entry: Dictionary, entity_node: Node3D, place: Transform3D) -> void:
     var from: Transform3D = entry["parts_from"]
     entry["parts_from"] = place
-    if entity_node.has_meta(CarryallComponent.CARRIED_META):
-        return
     var parts: MovingParts = entry["parts"]
+    if parts.belt_repeat <= 0.0 or entity_node.has_meta(CarryallComponent.CARRIED_META):
+        return
     var state := parts.advance(entry["part_state"], from, place)
     entry["part_state"] = state
     _write_part_state(_buckets[entry["region"]][entry["model_path"]], entry["slot"], state)
