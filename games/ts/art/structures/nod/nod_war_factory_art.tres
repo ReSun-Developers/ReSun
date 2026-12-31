@@ -29,4 +29,5 @@ model_path = "res://games/ts/assets/models/structures/nod/nod_war_factory.glb"
 damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_war_factory_damaged.glb"
 is_remappable = true
 placeholder_size = Vector3(8.0, 2.5, 6.0)
+exit_edge = Vector2(0.38, 1.04)
 animations = Array[ExtResource("2_clip")]([SubResource("door"), SubResource("vents"), SubResource("buildup")])

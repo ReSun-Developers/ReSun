@@ -1,4 +1,4 @@
-"""Nod War Factory. The sloped foundry walls carry an open truss roof, two exhausts
+"""Nod War Factory. The sloped foundry walls carry a trussed steel roof, two exhausts
 and an inspection gallery. Positive X is the clear vehicle lane. The red strips
 are the faces of the four pairs of braces in Westwood's CONCEPTB front elevation.
 """
@@ -16,8 +16,8 @@ DOUBLE = True
 SIZE = {"": 2048, "damaged": 2048, "door": 1024, "door_damaged": 1024, "vents": 256}
 VARIANTS = ("", "damaged", "door", "door_damaged", "vents")
 PARTS = ["skin", "return", "track", "eave", "gallery", "cap", "lip", "glass", "grille", "fan",
-         "truss", "brace", "stripe", "shoe", "collar", "flue", "clamp", "vessel", "hall", "floor", "lamp",
-         "pad", "slat", "joint", "visor", "glow", "torn"]
+         "truss", "brace", "stripe", "shoe", "collar", "flue", "plug", "vessel", "hall", "floor", "lamp",
+         "pad", "slat", "joint", "visor", "glow", "torn", "reveal", "sidepane"]
 BEVEL = 0.009
 ROOF, HEAD, RIDGE = 1.17, 1.40, 1.63
 DOOR = (1.36, 1.25)
@@ -25,16 +25,16 @@ SLATS, HINGE = 7, 1.46
 VENTS = [(-0.43, y) for y in (-1.015, 0, 1.015)]
 CHIMNEY, STACK, DRUM = (-1.99, 0.89), (-2.06, -0.33), (-2.41, -1.11)
 HOLE = (-1.59, -2.35, 0.64)
-NORMAL, UP = unit((1, 0, 0.6)), unit((-0.6, 0, 1))
+NORMAL = unit((1, 0, 0.6))
 # Stations from the doorway down one side to the curved back. The lower
 # station and the coping are independent so the taper eases around the ends.
 PROFILE = [
     ((0.87, 1.36), (0.168, 1.268)), ((0.87, 1.65), (0.168, 1.46)),
-    ((0.45, 2.08), (-0.245, 1.825)), ((-0.18, 2.62), (-0.91, 1.84)),
-    ((-0.93, 2.84), (-1.245, 1.84)), ((-1.66, 2.875), (-1.69, 1.84)),
-    ((-2.27, 2.81), (-2.16, 1.84)), ((-2.85, 2.65), (-2.57, 1.81)),
-    ((-3.26, 2.41), (-2.90, 1.55)), ((-3.55, 2.04), (-3.095, 1.24)),
-    ((-3.76, 1.45), (-3.195, 0.76)), ((-3.835, 0.70), (-3.24, 0.36)),
+    ((0.45, 2.18), (-0.245, 1.825)), ((-0.31, 2.815), (-0.91, 1.84)),
+    ((-0.93, 2.815), (-1.245, 1.84)), ((-1.66, 2.815), (-1.69, 1.84)),
+    ((-2.27, 2.815), (-2.16, 1.84)), ((-2.82, 2.815), (-2.57, 1.84)),
+    ((-3.30, 2.53), (-2.93, 1.57)), ((-3.72, 2.04), (-3.19, 1.24)),
+    ((-3.85, 1.45), (-3.25, 0.76)), ((-3.85, 0.70), (-3.25, 0.36)),
     ((-3.85, 0), (-3.25, 0)),
 ]
 
@@ -56,6 +56,40 @@ def quad(b, corners, part):
     b.face([b.bm.verts.new(p) for p in corners], part)
 
 
+def side_windows(b, lo, hi, start, sign):
+    """Three panes share a single recessed opening on each straight side."""
+    bottom, top = lo[start:start+5], hi[start:start+5]
+
+    def point(x, z, depth=0):
+        width = mix(PROFILE[4][0][1], PROFILE[4][1][1], z/ROOF)
+        return b.bm.verts.new((-1.603+sign*x, sign*(width-depth), z))
+
+    def band(z, depth):
+        return [point(x, z, depth) for x in (0.532, 0.203, 0.155, -0.155, -0.203, -0.532)]
+
+    low, high = band(0.657, 0), band(1.039, 0)
+    b.face(bottom + low[::-1], "skin")
+    b.face(high + top[::-1], "skin")
+    b.face((bottom[0], low[0], high[0], top[0]), "skin")
+    b.face((low[-1], bottom[-1], top[-1], high[-1]), "skin")
+    back, head = band(0.657, 0.086), band(1.039, 0.086)
+    for i in range(5):
+        row, cap = (low, high) if i % 2 else (back, head)
+        b.face((row[i], row[i+1], cap[i+1], cap[i]), "reveal" if i % 2 else "sidepane")
+        if i % 2:
+            continue
+        b.face((low[i], low[i+1], back[i+1], back[i]), "reveal")
+        b.face((head[i], head[i+1], high[i+1], high[i]), "reveal")
+        b.face((low[i], back[i], head[i], high[i]), "reveal")
+        b.face((back[i+1], low[i+1], high[i+1], head[i+1]), "reveal")
+        for h in (i, i+1):
+            b._seam(low[h], back[h])
+            b._seam(high[h], head[h])
+            b._seam(low[h], high[h])
+        b._seam(low[i], low[i+1])
+        b._seam(high[i], high[i+1])
+
+
 def skin(b, damaged):
     b.bone = "hull"
     # Run the surface over the parapet and back down the inside in a single strip.
@@ -66,6 +100,11 @@ def skin(b, damaged):
     rings = [[b.bm.verts.new(v) for v in perimeter(z, inset)] for z, inset in levels]
     for k, (lo, hi) in enumerate(zip(rings, rings[1:])):
         for j in range(len(lo) - 1):
+            if k == 1 and (3 <= j < 7 or 17 <= j < 21):
+                if j in (3, 17):
+                    side_windows(b, lo, hi, j, 1 if j == 3 else -1)
+                    b._seam(lo[j], hi[j])
+                continue
             front_pier = j in (0, len(lo) - 2)
             if k >= 2 and (j < 4 or j >= len(lo) - 5):
                 continue
@@ -76,7 +115,7 @@ def skin(b, damaged):
                 b._seam(lo[j], hi[j])
     crown(b, rings[2])
     if damaged:
-        wound(b, HOLE, 0.435, 0.18, ("skin", "return", "lip"), seed=37,
+        wound(b, HOLE, 0.435, 0.18, ("skin", "sidepane", "reveal", "return", "lip"), seed=37,
               away=(0, 0.90, -0.40), squash=(1.34, 0.86, 0.9), cuts=3)
     # Front jambs, the sides of the tunnel, its soffit and the flush floor.
     for sign in (-1, 1):
@@ -133,7 +172,7 @@ def crown(b, rim):
 
 
 def trusses(b, damaged):
-    """Four load-bearing bays, alternately braced, with an open view into the pit."""
+    """Four braced bays over a continuous deck inside the parapet."""
     b.bone = "hull"
     stations = [(-3.17, 0.84), (-2.65, 1.70), (-2.09, 1.82), (-1.51, 1.81), (-0.93, 1.76)]
     for x, w in stations:
@@ -149,11 +188,14 @@ def trusses(b, damaged):
             if (i+j) % 2:
                 y0, y1 = y1, y0
             b.beam((u, y0, 1.094), (v, y1, 1.094), 0.042, 0.070, "brace")
-    # Service platforms beside the two rows of roof equipment.
-    for s in (-1, 1):
-        b.box((-1.97, s*1.325, 0.96), (1.98, 0.77, 0.11), "grille", floor=True)
-        b.box((-2.21, s*0.945, 0.886), (1.53, 0.07, 0.087), "lamp", floor=True)
-    b.box((-2.07, 0, 0.96), (0.46, 1.90, 0.1), "grille", floor=True)
+    # Extend under the parapet and the rear of the gallery on every side.
+    # This deck stays intact under the broken braces of the damaged model.
+    z = 1.046
+    edge = perimeter(z, 0.10)[4:-4]
+    quad(b, [(-0.88, 1.795, z), *edge, (-0.88, -1.795, z)], "grille")
+    # Close the recess between the gallery and the underside of the lintel.
+    quad(b, [(-0.88, -1.795, z), (-0.88, 1.795, z),
+             (-0.88, 1.27, HEAD), (-0.88, -1.27, HEAD)], "hall")
 
 
 def machinery(b, damaged):
@@ -175,20 +217,16 @@ def machinery(b, damaged):
                          (0.075, top, "return"), (0.072, top-0.22, "return"), (0, top-0.22, "return")], 12)
     b.bone = "drum"
     x, y = DRUM
-    # ReWire's small chamfered drum sits between four taller tapered
-    # shoes. Their diagonal arrangement leaves the lid exposed.
-    b.lathe((x, y, 0), [(0.235, 1.01, "vessel"), (0.235, 1.38, "vessel"),
-                         (0.179, 1.455, "vessel"), (0, 1.455, "vessel")], 16)
-    for i in range(4):
-        with b.at(loc=(x, y, 0), rot=(0, 0, 45 + 90*i)):
-            b.box((0.291, 0, 1.225), (0.167, 0.171, 0.181), "clamp", taper=0.024)
-            # The outside of each shoe leans in towards its flat top.
-            b.loft([[(u, v, z) for u, v in ((lo, -w), (hi, -w), (hi, w), (lo, w))]
-                    for z, lo, hi, w in ((1.108, 0.339, 0.455, 0.123),
-                                         (1.354, 0.339, 0.455, 0.122),
-                                         (1.542, 0.308, 0.386, 0.068))], "collar", floor=False)
+    # Low circular vessel with a rolled lip, recessed lid and small filler.
+    b.lathe((x, y, 0), [(0.452, 1.046, "vessel"), (0.452, 1.345, "vessel"),
+                         (0.479, 1.361, "vessel"), (0.479, 1.413, "vessel"),
+                         (0.429, 1.455, "vessel"), (0.379, 1.455, "vessel"),
+                         (0.353, 1.434, "vessel"), (0, 1.434, "vessel")], 24)
+    b.lathe((x, y, 0), [(0.087, 1.429, "plug"), (0.079, 1.464, "plug"),
+                         (0.047, 1.464, "return"), (0.044, 1.444, "return"),
+                         (0, 1.444, "return")], 12)
     if damaged:
-        wound(b, (x + 0.108, y - 0.123, 1.452), 0.214, 0.124, ("vessel", "clamp", "collar"),
+        wound(b, (x + 0.29, y - 0.23, 1.434), 0.170, 0.115, ("vessel",),
               seed=17, away=(0, 0, -1), cuts=2)
         b.tube([(-2.01, -0.02, 1.32), (-1.55, 0.58, 1.27)], 0.098, 10, "flue", cap=True)
 
@@ -258,7 +296,7 @@ def shutter(b, damaged):
         # Sections run anticlockwise in XZ, so extrude from +Y to -Y.
         b.loft([[row(h, d)[side] for h,d in profile] for side in (1,0)], "slat")
     b.bone = "visor"
-    # Inspection band hangs from a full-width hinge and lifts before the shutter.
+    # The inspection band stays on the lintel as the door slides behind it.
     def at(y, z, depth):
         return tuple(np.array((front(z), y, z)) + NORMAL*depth)
     stations = [(-1.383, 1.185), (-1.05, 1.147), (-0.80, 1.024), (0.8, 1.024), (1.05, 1.147),
@@ -350,20 +388,17 @@ def roomy(obj, size, gap=6):
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
-LIFTED = 0.22  # share of the time in which only the visor moves
-
-
 def opening(t):
-    """The visor swings up, then the slats go up, each behind the one above it. 1.2 s."""
-    v = min(1.0, t / (LIFTED + 0.16))
-    t = max(0.0, (t - LIFTED) / (1 - LIFTED))
-    length = HEAD * math.hypot(1, 0.6) / SLATS
-    pose = {"visor": ((0, 0, 0), (0, -62 * v * v * (3 - 2 * v), 0))}
+    """Slide from the first stage, as in NAWEAP_B. Stack only behind the fixed header."""
+    pose = {"visor": ((0, 0, 0), (0, 0, 0))}
     for k in range(SLATS):
-        steps = SLATS - k  # how many slat lengths this one has to go
-        done = min(steps, t * SLATS * 1.02)
-        back = min(1.0, done * 3) * 0.080 * (SLATS - 1 - k) + 0.05 * min(1.0, done)
-        pose[f"d{k}"] = (tuple(UP * length * done - (back, 0, 0)), (0, 0, 0))
+        base = k * HEAD / SLATS
+        lift = min(t*1.25, HEAD - base - 0.012)
+        # Each slat follows the same inclined rails until it enters the
+        # pocket. Feed the leading slats deeper into the lintel.
+        pocket = min(1.0, max(0.0, (base + lift - 1.20) / 0.18))
+        back = (0.048 + k*0.085) * pocket
+        pose[f"d{k}"] = ((-0.60*lift - back, 0, lift), (0, 0, 0))
     return pose
 
 
@@ -446,11 +481,10 @@ def buildup():
 
 def windows(t, sel, u, v, centres, half, base, top, front=False):
     import materials as m
+    from materials_nod import nod_black
     from paint_lib import mix as blend, step
 
-    from materials_nod import nod_black
-
-    frame = 0.017 if half < 0.1 else 0.026
+    frame = 0.026 if front else 0.014
     for c in centres:
         glass = m.hole(t, sel, u, v, (c-half, c+half, base, top), "glass", 0.02, frame, 9.0, 0.026)
         # A cool narrow reflection just below the top of each window.
@@ -542,7 +576,7 @@ def yard_paint(t, damaged):
 def wall_paint(t):
     import materials as m
     from materials_nod import nod_black
-    from paint_lib import step
+    from paint_lib import mix as blend, step
 
     x, y, z = t.p.T
     s = t["skin"]
@@ -555,8 +589,14 @@ def wall_paint(t):
     # Leave the window bank uninterrupted by vertical joints.
     joint = s & ((z < 0.55) | (x < -2.43) | (x > -0.73))
     m.seam(t, joint, (1.07*(course-np.round(course)))[joint[s]], "wall")
-    opening = s & (np.abs(y) > 1.82) & (x > -2.37) & (x < -0.87) & (z > 0.56)
-    windows(t, opening, x[opening], z[opening], (-1.97, -1.603, -1.236), 0.154, 0.621, 1.038)
+    m.coat(t, t["reveal"], "nod_panel", -5)
+    pane = t["sidepane"]
+    m.coat(t, pane, "glass")
+    # Muted sky in the lower glass, shaded by the lintel above.
+    light = step(1.025, 0.662, z[pane])
+    t.col[pane] = blend(t.col[pane], m.P["steel_dark"], 0.21*light)
+    t.metal[pane], t.rough[pane] = 0.76, 0.29
+    t.ao[pane] *= 0.50 + 0.28*light
     rear = s & (x < -3.09) & (z > 0.54)
     for sign in (-1, 1):
         m.vent(t, rear, sign*y[rear], z[rear], (0.12, 0.80, 0.676, 0.956), 0.046, 0.031)
@@ -568,7 +608,7 @@ def wall_paint(t):
     m.coat(t, t["gallery"], "nod_main", -12)
     g = t["gallery"]
     # Follow the forward lean of the gallery back. Terminate before the brace foot.
-    windows(t, g, x[g]-0.47*(z[g]-ROOF), z[g], (-1.029, -0.813, -0.597), 0.086, 1.218, 1.499)
+    windows(t, g, x[g]-0.47*(z[g]-ROOF), z[g], (-1.029, -0.813, -0.597), 0.086, 1.235, 1.496)
 
 
 def paint(t, variant):
@@ -594,13 +634,13 @@ def paint(t, variant):
         ("lip", "steel_light", 6), ("collar", "steel_dark", 5), ("return", "gap", 0),
         ("hall", "machinery", 0), ("floor", "machinery", -3), ("vessel", "steel_dark", -13),
         ("flue", "steel_light", 5), ("lamp", "steel_light", 5),
-        ("grille", "nod_main", 2),
+        ("grille", "nod_main", -6),
     ]:
         m.coat(t, t[parts], material, tone)
     wall_paint(t)
     calm_red(t, t["stripe"], 23, seed=3, low=z[t["stripe"]])
     t.ao[t["stripe"]] = np.maximum(t.ao[t["stripe"]], 0.94)
-    calm_red(t, t["clamp"], 4, seed=6)
+    m.coat(t, t["plug"], "steel", 2)
     calm_red(t, t["fan"], 6, seed=7)
     s = t["fan"]
     fins = np.abs((x[s]+0.43+0.045) % 0.09-0.045)
@@ -614,7 +654,9 @@ def paint(t, variant):
     m.seam(t, s, z[s]-top+0.16, "vehicle")
     m.darken(t, s, 21*step(0.19, 0.015, top-z[s]))
     s = t["vessel"]
-    m.seam(t, s, np.hypot(x[s]-DRUM[0], y[s]-DRUM[1])-0.151, "vehicle")
+    m.seam(t, s, z[s]-1.331, "vehicle")
+    radius = np.hypot(x[s]-DRUM[0], y[s]-DRUM[1])
+    m.darken(t, s, 9*step(1.346, 1.304, z[s]) - 5*step(0.35, 0.39, radius)*step(1.41, 1.453, z[s]))
     m.contact(t, t["skin cap track eave collar gallery"], 0.39)
     s = t["skin track shoe cap truss"]
     m.chips(t, s, "used", 0.72)
@@ -639,16 +681,16 @@ def paint(t, variant):
     m.retint(t, t["skin gallery"], to=(265, 2.4))
     # Cold galvanised steel under the warm game sky. Broad oxidation
     # follows the exposed faces of the trusses, above the service deck.
-    s = t["truss brace grille"]
+    s = t["truss brace"]
     weather = noise(t.p[s], (3.4, 4.7, 2.0), 3, 269) - 0.5
     m.darken(t, s, 38*weather - 9*step(0.06, 0.62, t.n[s, 2]))
-    m.retint(t, t["truss brace grille lip flue collar"], to=(266, 5.2))
+    m.retint(t, t["truss brace grille lip flue collar vessel"], to=(266, 5.2))
     yard_paint(t, damaged)
     if damaged:
         from scipy.spatial import cKDTree
 
         torn(t, t["torn"])
-        surrounding = t["skin eave return vessel clamp collar truss"]
+        surrounding = t["skin eave return vessel plug collar truss sidepane reveal"]
         d, _ = cKDTree(t.p[t["torn"]][::3]).query(t.p[surrounding], distance_upper_bound=0.6, workers=4)
         m.wounds(t, surrounding, np.minimum(d, 1.0))
         for point, radius in ((HOLE, 0.93), ((*DRUM, 1.42), 0.57), ((*STACK, 2.58), 0.33),
