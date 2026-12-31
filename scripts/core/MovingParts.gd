@@ -19,6 +19,8 @@ const _CHANNEL_FORMAT: int = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_C
 const _CHANNEL_MASK: int = Mesh.ARRAY_FORMAT_CUSTOM_MASK << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 const _MESH_META := &"moving_parts"
 
+static var _bad_names: Dictionary[String, bool] = {}
+
 ## Metres after which the texture of the belts looks the same again, 0 without belts.
 var belt_repeat: float = 0.0
 ## Distance of the left and of the right belts from the middle of the model, in metres.
@@ -39,29 +41,63 @@ static func of(mesh: Mesh) -> MovingParts:
 ## without a skin, in metres: x = repeat length of a belt, y = way of a load. Empty when
 ## none of it is marked.
 static func find_marks(node: MeshInstance3D) -> PackedVector2Array:
-    var own := _mark_of(node.name)
+    var repeat := _length_in(node.name, BELT_PREFIX)
     var attachment := node.get_parent() as BoneAttachment3D
     if attachment != null:
-        own = own.max(_mark_of(attachment.bone_name))
-    var marks := PackedVector2Array([own])
+        repeat = maxf(repeat, _length_in(attachment.bone_name, BELT_PREFIX))
+    var way_above := _way_above(node)
+    var own_way := way_above if way_above > 0.0 else load_way(node.name)
+    var marks := PackedVector2Array([Vector2(repeat, own_way)])
     var skeleton := node.get_node_or_null(node.skeleton) as Skeleton3D
     if node.skin != null and skeleton != null:
         marks.resize(node.skin.get_bind_count())
         for i in marks.size():
-            var bone_name := node.skin.get_bind_name(i)
-            if bone_name.is_empty():
-                bone_name = skeleton.get_bone_name(node.skin.get_bind_bone(i))
-            marks[i] = own.max(_mark_of(bone_name))
+            var bone := bone_of_bind(node.skin, i, skeleton)
+            var bone_repeat := 0.0
+            if bone >= 0:
+                bone_repeat = _length_in(skeleton.get_bone_name(bone), BELT_PREFIX)
+            var way := bone_load_way(skeleton, bone) if way_above <= 0.0 else 0.0
+            marks[i] = Vector2(maxf(repeat, bone_repeat), way if way > 0.0 else own_way)
     return PackedVector2Array() if marks.count(Vector2.ZERO) == marks.size() else marks
+
+
+static func bone_of_bind(skin: Skin, bind: int, skeleton: Skeleton3D) -> int:
+    var bone_name := skin.get_bind_name(bind)
+    return skin.get_bind_bone(bind) if bone_name.is_empty() else skeleton.find_bone(bone_name)
+
+
+## Way of the load that a bone belongs to, 0 for none. What hangs from a load is a part of
+## it, so the mark nearest to the root counts, and only that one.
+static func bone_load_way(skeleton: Skeleton3D, bone: int) -> float:
+    var result := 0.0
+    while bone >= 0:
+        var way := load_way(skeleton.get_bone_name(bone))
+        result = way if way > 0.0 else result
+        bone = skeleton.get_bone_parent(bone)
+    return result
+
+
+## The same for what a node hangs from: objects, and bones by way of an attachment.
+static func _way_above(node: Node) -> float:
+    var result := 0.0
+    var parent := node.get_parent()
+    while parent != null:
+        var way := 0.0
+        if parent is BoneAttachment3D:
+            var skeleton := parent.get_parent() as Skeleton3D
+            if skeleton != null:
+                var bone := skeleton.find_bone((parent as BoneAttachment3D).bone_name)
+                way = bone_load_way(skeleton, bone)
+        elif parent is Node3D:
+            way = load_way(parent.name)
+        result = way if way > 0.0 else result
+        parent = parent.get_parent()
+    return result
 
 
 ## How far a part of this name sinks from full to empty, in metres. 0 when it is no load.
 static func load_way(part_name: String) -> float:
     return _length_in(part_name, LOAD_PREFIX)
-
-
-static func _mark_of(part_name: String) -> Vector2:
-    return Vector2(_length_in(part_name, BELT_PREFIX), load_way(part_name))
 
 
 ## Exporter and importer add a number to a name that exists twice: only the first counts.
@@ -70,7 +106,10 @@ static func _length_in(part_name: String, prefix: String) -> float:
         return 0.0
     var digits := part_name.trim_prefix(prefix).get_slice("_", 0).get_slice(".", 0)
     if not digits.is_valid_int() or digits.to_int() <= 0:
-        push_warning("MovingParts: '%s' names no length in millimetres" % part_name)
+        # Asked again for everything that hangs from the part.
+        if not _bad_names.has(part_name):
+            _bad_names[part_name] = true
+            push_warning("MovingParts: '%s' names no length in millimetres" % part_name)
         return 0.0
     return digits.to_int() / 1000.0
 

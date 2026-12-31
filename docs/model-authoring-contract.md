@@ -155,12 +155,14 @@ the model like any other: same mesh or an object of its own, same material, no c
 The tiberium behind the windows of a harvester can show how full it is: the engine lets it sink as the hold gets empty.
 
 - **Name:** the object or the bone of the crystals is called `load__` and the way from full to empty in whole
-  millimetres: `load__150` sinks by 0.15 m. What Blender adds (`load__150.001`) does not matter. An object without a
-  mark that is parented to a marked bone is a load too. Several parts may have the mark, each with its own way.
+  millimetres: `load__150` sinks by 0.15 m. What Blender adds (`load__150.001`) does not matter. Whatever is parented to
+  a marked object or bone belongs to that load and needs no mark; a second mark there has no effect. Several parts
+  side by side may have the mark, each with its own way.
 - **Model it full.** The way goes straight down in the model, whatever way the bone points. At its end, with an empty
   hold, the crystals must be out of sight: below the sill of the windows and inside the hull, not under the vehicle.
 - Behind the crystals the container needs a back wall and a floor, because an empty one shows them.
-- Only the crystals may be in the part. Window frames and glass belong to the body.
+- Only the crystals may be in the part. Window frames belong to the body. Leave the windows open: a glass pane
+  would hide the crystals, because every material of a model with a load is drawn opaque.
 - Crystals of about 0.1 m and more are easy to tell at normal zoom. So is a way of a tenth of the vehicle's height.
 - They keep the colour that they are painted in. It does not follow the kind of tiberium.
 - The container in a [refinery's clip](#refineries) needs the same part with the same way.
@@ -242,8 +244,10 @@ A refinery can take the container off a harvester. That takes two GLBs besides t
   `role = PRE_PRODUCTION`, `model_path`, `clip_name` (`"dock"`) and `loop = false`. `damaged_model_path` is the
   model at half health; it needs the same clip.
   If the harvester has a [load](#load-of-a-harvester), the container has the same part under the same name, modelled
-  full, as a bone or an object of its own. It must sit in the container as it sits in the harvester. Do not animate
-  the crystals themselves; the engine lets them sink in the axes of the container.
+  full, as a bone or an object of its own. The damaged model needs it as well. It must sit in the container as it
+  sits in the harvester. Do not animate the crystals themselves; the engine lets them sink in the axes of the
+  container. It takes from the rest pose which way is down, so the container must stand upright there, as on the
+  harvester: the rest pose of the bones, or for objects the frame on which you export.
   The clamp is always visible, parked when nobody unloads. The role `SPECIAL` does not work here.
 - The harvester without its container and without a load, as the model of an entity of its own that is not buildable. The
   harvester's `EntityData.unloading_class` names it.

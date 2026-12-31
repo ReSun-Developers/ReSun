@@ -9,6 +9,7 @@ extends Node
 const SCENE_PATH := "res://__test_harvester_load__.tscn"
 const OTHER_PATH := "res://__test_harvester_load_docked__.tscn"
 const SHADER_PATH := "res://shaders/entities/MovingParts.gdshaderinc"
+const VERTEX_PATH := "res://shaders/entities/TeamColor.gdshaderinc"
 const DT: float = 1.0 / 60.0
 const CENTER := Vector2i(60, 60)
 ## What the name of the load says, in metres, and how high its top is when full.
@@ -45,11 +46,28 @@ func _setup() -> void:
     _shroud_was = rules.shroud_enabled
     rules.fog_of_war = false
     rules.shroud_enabled = false
-    var script := GDScript.new()
-    script.source_code = PoseShaderRunner.translate(FileAccess.get_file_as_string(SHADER_PATH))
-    script.reload()
-    _shader = script.new() as RefCounted
+    _shader = _vertex_shader()
     _use(SCENE_PATH, _scene(LOAD_NAME))
+
+
+## What the shader of units does to a vertex before any pose, as moved(). Runs the lines of
+## its vertex function themselves, so they cannot get lost unnoticed.
+func _vertex_shader() -> RefCounted:
+    var vertex := FileAccess.get_file_as_string(VERTEX_PATH).get_slice("void vertex()", 1)
+    var lines := vertex.get_slice("#ifdef MOVING_PARTS\n", 1).get_slice("#endif", 0)
+    TestHelper.assert_true(
+        vertex.find("#ifdef MOVING_PARTS") < vertex.find("unit_pose("), "it moves before the pose"
+    )
+    var script := GDScript.new()
+    script.source_code = (
+        PoseShaderRunner.translate(FileAccess.get_file_as_string(SHADER_PATH))
+        + "\nfunc moved(VERTEX: Vector3, CUSTOM0: Vector4, COLOR: Vector4) -> Vector3:\n"
+        + "    var UV := Vector2.ZERO\n"
+        + lines.replace(";", "")
+        + "\n    return VERTEX\n"
+    )
+    script.reload()
+    return script.new() as RefCounted
 
 
 func _teardown() -> void:
@@ -223,8 +241,8 @@ func _top_of(mesh: ArrayMesh, state: Color, of_load: bool) -> float:
                 continue
             var part := Vector4(parts[i * 4], parts[i * 4 + 1], parts[i * 4 + 2], parts[i * 4 + 3])
             var shown := Vector4(state.r, state.g, state.b, state.a)
-            var drop: float = _shader.call("moving_part_drop", part, shown)
-            result = maxf(result, vertices[i].y - drop)
+            var drawn: Vector3 = _shader.call("moved", vertices[i], part, shown)
+            result = maxf(result, drawn.y)
     return result
 
 
@@ -410,6 +428,166 @@ func test_load_that_hangs_from_a_bone() -> void:
             place.distance_to(_load_place().origin + Vector3.DOWN * WAY) < 0.0005,
             "%s: straight down: %s" % [names, place]
         )
+        tree.free()
+    _teardown()
+
+
+## Ways to build a load into a container that is a bone. The container in the refinery is a
+## node tree, so it has to come to the same result as the baked harvester by itself.
+func _build(kind: String) -> PackedScene:
+    var root := Node3D.new()
+    var skeleton := Skeleton3D.new()
+    skeleton.name = "Rig"
+    root.add_child(skeleton)
+    var bones: Array[String] = ["box"]
+    match kind:
+        "bone below a marked bone", "object on a bone below a marked bone":
+            bones.append_array([LOAD_NAME, "tip"])
+        "marked bone below a marked bone":
+            bones.append_array([LOAD_NAME, LOAD_NAME + "_001"])
+        "marked skinned object on a marked bone":
+            bones.append(LOAD_NAME)
+    for i in bones.size():
+        skeleton.add_bone(bones[i])
+        skeleton.set_bone_parent(i, i - 1)
+        skeleton.set_bone_rest(i, Transform3D(Basis(Vector3.RIGHT, 1.2), Vector3(0.1, 0.3, 0.0)))
+    skeleton.reset_bone_poses()
+    var last := bones.size() - 1
+    var parts: Array[MeshInstance3D] = []
+    if "skinned" in kind or kind.contains("bone below a marked bone") and not "object" in kind:
+        var skin := Skin.new()
+        skin.add_named_bind(bones[last], skeleton.get_bone_global_rest(last).affine_inverse())
+        var arrays := _load_mesh().get_mesh_arrays()
+        arrays[Mesh.ARRAY_VERTEX] = (
+            _load_place() * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+        )
+        var indices := PackedInt32Array()
+        indices.resize(arrays[Mesh.ARRAY_VERTEX].size() * 4)
+        var weights := PackedFloat32Array()
+        weights.resize(indices.size())
+        for i in range(0, weights.size(), 4):
+            weights[i] = 1.0
+        arrays[Mesh.ARRAY_BONES] = indices
+        arrays[Mesh.ARRAY_WEIGHTS] = weights
+        var mesh := ArrayMesh.new()
+        mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+        var skinned := MeshInstance3D.new()
+        skinned.name = LOAD_NAME if "skinned" in kind else "Container"
+        skinned.mesh = mesh
+        skinned.skin = skin
+        skeleton.add_child(skinned)
+        skinned.skeleton = NodePath("..")
+    else:
+        var attachment := BoneAttachment3D.new()
+        attachment.name = bones[last]
+        skeleton.add_child(attachment)
+        attachment.bone_name = bones[last]
+        attachment.transform = skeleton.get_bone_global_rest(last)
+        var holder: Node3D = attachment
+        var names: Array[String] = ["Crystals"]
+        if kind == "object below a marked object":
+            holder = Node3D.new()
+            holder.name = LOAD_NAME
+            holder.rotation.x = 0.7
+            attachment.add_child(holder)
+        elif kind == "marked object below a marked object":
+            names = [LOAD_NAME, LOAD_NAME + "_001"]
+        for part_name in names:
+            var part := MeshInstance3D.new()
+            part.name = part_name
+            part.mesh = _load_mesh()
+            holder.add_child(part)
+            part.rotation.x = 0.4
+            holder = part
+    for node in root.find_children("*", "", true, false):
+        node.owner = root
+    return _pack(root)
+
+
+## Every vertex of a node tree where it is drawn. An attachment follows its bone only at the
+## end of the frame, so its place is worked out here.
+func _drawn(node: Node3D, parent: Transform3D) -> PackedVector3Array:
+    var place := parent * node.transform
+    if node is BoneAttachment3D:
+        var skeleton := node.get_parent() as Skeleton3D
+        var bone := skeleton.find_bone((node as BoneAttachment3D).bone_name)
+        place = parent * skeleton.get_bone_global_pose(bone)
+    var result := PackedVector3Array()
+    if node is MeshInstance3D:
+        var part := node as MeshInstance3D
+        var shape := place
+        if part.skin:
+            var skeleton := part.get_node(part.skeleton) as Skeleton3D
+            var bone := skeleton.find_bone(part.skin.get_bind_name(0))
+            shape = place * skeleton.get_bone_global_pose(bone) * part.skin.get_bind_pose(0)
+        result = shape * (part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+    for child in node.get_children():
+        if child is Node3D:
+            result.append_array(_drawn(child, place))
+    return result
+
+
+func test_harvester_and_container_read_a_mark_in_the_same_way() -> void:
+    _setup()
+    for kind: String in [
+        "marked skinned object",
+        "marked skinned object on a marked bone",
+        "bone below a marked bone",
+        "marked bone below a marked bone",
+        "object on a bone below a marked bone",
+        "object below a marked object",
+        "marked object below a marked object",
+    ]:
+        var scene := _build(kind)
+        _use(SCENE_PATH, scene)
+        var mesh: ArrayMesh = ModelBaker.bake_model(SCENE_PATH, false)["mesh"]
+        TestHelper.assert_true(MovingParts.of(mesh) != null, kind + ": found on the harvester")
+        for surface in mesh.get_surface_count():
+            var arrays := mesh.surface_get_arrays(surface)
+            var parts: PackedFloat32Array = arrays[Mesh.ARRAY_CUSTOM0]
+            var half := Vector4(0.0, 0.0, 0.5, 1.0)
+            var least := INF
+            var most := -INF
+            for i in range(0, parts.size(), 4):
+                var part := Vector4(parts[i], parts[i + 1], parts[i + 2], parts[i + 3])
+                var drawn: Vector3 = _shader.call("moved", Vector3.ZERO, part, half)
+                least = minf(least, -drawn.y)
+                most = maxf(most, -drawn.y)
+            TestHelper.assert_true(
+                absf(least - WAY / 2.0) < 0.0001 and absf(most - WAY / 2.0) < 0.0001,
+                "%s: all of it sinks once on the harvester: %f to %f" % [kind, least, most]
+            )
+        # In the refinery, where the clip has turned the container.
+        var tree := scene.instantiate() as Node3D
+        Engine.get_main_loop().root.add_child(tree)
+        var loads := LoadPart.find_all(tree)
+        var skeleton := tree.get_node("Rig") as Skeleton3D
+        var turn := Transform3D(Basis(Vector3.BACK, 1.1), Vector3(2.0, 1.0, 0.0))
+        skeleton.set_bone_pose(0, turn * skeleton.get_bone_rest(0))
+        var full := _drawn(tree, Transform3D.IDENTITY)
+        for round in 2:
+            for part in loads:
+                part.raise()
+            for part in loads:
+                part.sink(0.5)
+        var sunk := _drawn(tree, Transform3D.IDENTITY)
+        var worst := 0.0
+        for i in full.size():
+            var expected := full[i] + turn.basis * Vector3.DOWN * WAY / 2.0
+            worst = maxf(worst, sunk[i].distance_to(expected))
+        TestHelper.assert_true(not full.is_empty(), kind + ": fixture: it has crystals")
+        TestHelper.assert_true(
+            worst < 0.0005, "%s: the same in the axes of the container (%f)" % [kind, worst]
+        )
+        # Another refinery with the same model has its own load.
+        var other := scene.instantiate() as Node3D
+        Engine.get_main_loop().root.add_child(other)
+        (other.get_node("Rig") as Skeleton3D).set_bone_pose(0, turn * skeleton.get_bone_rest(0))
+        TestHelper.assert_true(
+            _drawn(other, Transform3D.IDENTITY)[0].distance_to(full[0]) < 0.0005,
+            kind + ": the next container is full"
+        )
+        other.free()
         tree.free()
     _teardown()
 

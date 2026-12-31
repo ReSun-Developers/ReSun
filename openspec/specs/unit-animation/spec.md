@@ -135,7 +135,7 @@ A mesh object or a bone whose name starts with `belt__` and the length of one re
 - **THEN** its instances carry no further data
 
 ### Requirement: Harvesters show their load
-A part of a unit's model whose object or bone name starts with `load__` and a way in whole millimetres SHALL be the load. The model SHALL be made with a full hold, and the part SHALL sink straight down, in the axes of the model, by that way times the empty share of the hold, whatever kinds of resource are in it. This SHALL hold for every harvester, SHALL work with and without body clips, and SHALL NOT need a node or a draw call per unit. The part keeps its painted colour. A unit in fog SHALL keep the load that it was last seen with. A name with the prefix but without a way SHALL log a warning and be no load.
+A part of a unit's model whose object or bone name starts with `load__` and a way in whole millimetres SHALL be the load. What hangs from such an object or bone SHALL belong to the same load, whatever its own name. The model SHALL be made with a full hold, and the part SHALL sink straight down, in the axes of the model, by that way times the empty share of the hold, whatever kinds of resource are in it. This SHALL hold for every harvester, SHALL work with and without body clips, and SHALL NOT need a node or a draw call per unit. The part keeps its painted colour. A unit in fog SHALL keep the load that it was last seen with. A name with the prefix but without a way SHALL log a warning and be no load.
 
 #### Scenario: Half full
 - **WHEN** a harvester with room for 28 bales carries 14 and its model has a part `load__150`
