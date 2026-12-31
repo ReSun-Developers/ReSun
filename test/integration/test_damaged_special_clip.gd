@@ -256,10 +256,12 @@ func test_damaged_arm_is_never_a_frame_ahead() -> void:
     var delta := (Engine.get_main_loop() as SceneTree).root.get_process_delta_time()
     TestHelper.assert_true(delta > 0.0, "fixture: a frame takes time")
     _setup()
-    # Ten frames for each clip, whatever a frame takes.
+    # About ten frames for each clip, whatever a frame takes. Never a whole number: where a
+    # frame ends together with a round of "work", rounding decides whether a model shows the
+    # end of that round or the beginning of the next one, which are the same moment.
     for depot: Node3D in [_depot, _intact]:
         for record in _art(depot)._clips:
-            record["player"].speed_scale = 0.1 / delta
+            record["player"].speed_scale = 1.0 / (10.3 * delta)
     _set_damaged(true)
     _set_working(true)
     var reached: Array[float] = []
