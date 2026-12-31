@@ -51,6 +51,47 @@ A turret that yaws is its own GLB:
 - On a structure the same turret also stands on the damaged body, so keep the mounting point there.
   Emission and lights in the turret follow the power of the structure like those of the body.
 
+### Tilting barrels
+
+The barrel of a turret can tilt up and down to its target. The turret stays one GLB with one material, on structures
+and on units alike.
+
+In the model:
+
+- Everything that tilts is an object of its own, and its name starts with `barrel__`: use `barrel__pitch`. All other
+  objects only turn. What is parented to a marked object tilts with it. There may be several (`barrel__pitch.001`);
+  they all tilt together. It must be an object, not a bone of a skinned mesh.
+- Model the barrel level, pointing to Blender +Y, also when it should rest at an angle.
+- Put the origin of the marked object on the joint. The axis runs through it along Blender X.
+- Both parts are rigid. So close the joint for the whole range, for example with a round mantlet, and look at the
+  model at both limits.
+- A model without a marked object tilts as a whole. So does the placeholder box.
+
+In the `SocketData`, in engine axes like the pivot:
+
+| Field | Value |
+|---|---|
+| `pitch_free` | `true`. Without it the marks mean nothing and the turret is one piece. |
+| `pitch_pivot` | The joint, measured from the socket's `pivot`: the origin of the marked object. A test compares the two. |
+| `min_pitch`, `max_pitch` | Limits in degrees between -90 and 90. 0 is level, up is positive. |
+| `rest_pitch` | Pitch without a target, within the limits. |
+
+`barrel_length` and `muzzle_offset` are those of the level barrel, see below. The engine tilts the muzzle about the joint
+and aims the line of the barrel, also when it passes above or below the joint. The barrel moves at the
+`rotation_speed` of the entity. Targets outside the limits are still fired at, from the limit.
+
+The Nod Laser Turret as an example. Its socket is 1.24 m above the ground, the joint at 0.93 m, and the barrel ends
+1.42 m in front of the axis:
+
+```
+pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.24, 0)
+barrel_length = 1.42
+pitch_free = true
+pitch_pivot = Vector3(0, -0.31, 0)
+min_pitch = -15.0
+max_pitch = 50.0
+```
+
 ### Muzzles
 
 Shots, muzzle flashes and beams start at the muzzle, a point in the art data. The model needs no node for it: the
@@ -86,7 +127,7 @@ section is for units only; structure clips are separate GLBs.
 | Clip | Plays | Notes |
 |---|---|---|
 | `idle` | looping, while the unit stands | |
-| `move` | looping, while it moves or turns | |
+| `move` | looping, while it moves or turns | Units with the `Mech` locomotor also play it when only the body turns to aim. For all others that is `idle`. |
 | `fire` | once per shot | Only while standing. Keep it shorter than the weapon's reload time. |
 | `die` | once | Must end on the ground. The body then lies there for 3 seconds. Aircraft that die in the air do not play it. |
 
@@ -101,8 +142,14 @@ In Blender:
   before a strip become part of the clip: one still frame per loop for a strip that starts at frame 1, many
   more if the strips follow each other.
 - A looping clip ends on the pose it starts with. The last key is part of the loop, so do not leave it out.
-- Key a spinning part (rotor, fan) in every clip of the unit, or it stops when the clip changes. It must
-  complete whole turns in a loop, with linear interpolation, and turn less than 180 degrees per frame.
+- A turning part (wheel, rotor, drill, barrel) must complete whole turns in a loop or shot, with linear
+  interpolation, and turn less than 180 degrees per frame. Give it one bone or object of its own, with the
+  origin on the axle.
+- The engine recognises such a part and keeps its size and angle when the clip changes. A wheel that turns
+  only in `move` stops where it is, so do not count on its angle in `idle`. Only the turning counts, not the
+  angle at which a clip starts. A part that turns in several clips needs its keys in each of them.
+- Do not animate track belts, name them: see [Track belts](#track-belts). Links that are animated one by one are
+  no turning parts, because they turn at the ends of the belt only. They go back to their `idle` pose.
 - A part that a clip hides by scaling it to 0, such as a muzzle flash, needs its normal size in the scene when
   you export. The engine takes its shape from there.
 - At most 4 bones per vertex; the engine keeps the 4 strongest. For machines, give each part one bone, or
@@ -118,6 +165,33 @@ than the role, and `speed_scale` changes the speed.
 
 Animated units always use the team-colour shader, also without a mask, so their material must be opaque and
 follow the rules below. Each clip change blends over about 0.13 seconds.
+
+### Track belts
+
+The engine moves the texture along a belt as far as the unit really drives, on each side for itself. The belt is part of
+the model like any other: same mesh or an object of its own, same material, no clip needed.
+
+- **Name:** the object or the bone of the belt is called `belt__` and the length of one repeat of its texture in whole
+  millimetres: `belt__150` repeats every 0.15 m. All belts of a model have the same repeat. What Blender adds to the
+  second one (`belt__150.001`) does not matter. An object without a mark that is parented to a marked bone is a belt too.
+  One object or bone may hold both sides: left is x < 0, right is x > 0.
+- **Only the belt** may be in it: a band round the wheels, open at the sides. Wheels, pods, mudguards and plates that
+  close its sides belong to other parts.
+- **One connected band per belt.** Its edges may have a thickness. Links or lugs that are boxes of their own do not work,
+  because the engine takes each one for a small belt and its sides run the wrong way.
+- **UVs:** unfold the belt with one texel density, best as one straight strip. It may lie in any direction. Nothing else
+  has to be set, because the engine finds out in which direction the belt runs.
+- **Texture:** after one repeat it must look the same again, in colour, normals and all other channels. So paint no mud,
+  light or wear into it that differs from repeat to repeat, or it jumps back with every repeat. The length of
+  the belt should be a whole number of repeats.
+- **Ends of the strip:** the texture slides by up to one repeat. Where the strip is cut, let its pattern go on for one
+  repeat beyond the end, on both ends, and put the cut where nobody sees it, under the vehicle.
+- **Length of the repeat:** at least 0.04 m per point of `EntityData.speed`, for example 0.28 m at speed 7. In one frame
+  at 60 frames a second a new unit drives 0.01 m per point, a veteran of the highest rank 0.016 m, and a little more
+  downhill or on the outside of a curve. From half a repeat per frame on, the belt seems to flicker or to run backward,
+  like the wheels of a coach in a film. If the links are shorter than that, make some of them look different, such as
+  every fourth one, and count the whole group as one repeat.
+- Only the picture moves, not the shape. Keep lugs that stand out of the band low, or paint them.
 
 ## Buildup and sell clips
 
@@ -222,8 +296,9 @@ and out of its damaged model.
 In the yard's `ArtData`, add one `AnimClipData`: `role = PRODUCTION`, `model_path`, `clip_name` (such as
 `"produce"`) and `loop = false`. The crane is always visible, at rest on the first frame. It plays the clip once
 when its owner places a finished building from the sidebar. `speed_scale` sets the pace. `damaged_model_path`
-has no effect, so the same crane stands on the damaged body. The `BUILDUP` clip replaces the whole structure
-while it plays, so it needs a crane of its own, which ends in the rest pose.
+is the crane shown at half health. It is optional: without it the same crane stands on the damaged body. It needs
+the same clip and the same rest pose, because the two swap at any moment, also while the crane works. The `BUILDUP`
+clip replaces the whole structure while it plays, so it needs a crane of its own, which ends in the rest pose.
 
 A yard can have several `PRODUCTION` entries, such as a light in the hall next to the crane. They start together,
 each with its own length, and the next building only starts them when all are at rest. A light needs no mesh: a
@@ -231,7 +306,23 @@ each with its own length, and the next building only starts them when all are at
 energy 0 in the first and last frame. The engine caps its range at 8 world units. A glow on a mesh next to it must
 be invisible in both frames as well, because the scene stays in view at rest.
 
-On other factories a `PRODUCTION` clip is hidden, except while a unit leaves.
+On other factories a `PRODUCTION` clip is hidden, except while a unit leaves, and on a service depot, except while
+it repairs. There `damaged_model_path` matters when the clip covers a part of the body that is broken in the damaged
+one: a floor light without it closes the hole in the floor of a damaged depot for as long as it repairs.
+
+## Service depot arm
+
+A part that is always there and has several animations is one GLB with the role `SPECIAL`, such as the hood, drum
+and arm of a service depot. Leave it out of the body and out of its damaged model. The depot plays `extend` once,
+`work` in a loop and `retract` once. `extend` has to end in the first frame of `work`, and `retract` in the first
+frame of `extend`, which is the rest pose.
+
+In the structure's `ArtData`, add one `AnimClipData`: `role = SPECIAL`, `model_path`, `clip_name` (`"extend"`, the
+animation of the rest pose) and `loop = false`. `damaged_model_path` is the part shown at half health. It is optional:
+without it the same part stands on the damaged body. It needs every animation of the intact one, under the same names
+and with the same poses, because the two swap at any moment. If a length differs, the engine fits the damaged one to
+the intact one. Without one of the animations it stands still for that long. A structure can have several `SPECIAL`
+entries. Each one plays only the animations that it has.
 
 ## Charging weapons
 

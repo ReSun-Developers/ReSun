@@ -12,6 +12,7 @@ const TOWER := "TEST_CRANE_TOWER"
 const PLUG := "TEST_CRANE_PLUG"
 const BODY := "res://__crane_body__.tscn"
 const CRANE := "res://__crane_clip__.tscn"
+const BENT := "res://__crane_bent__.tscn"
 const UNFOLD := "res://__crane_unfold__.tscn"
 const LIGHT := "res://__crane_light__.tscn"
 const FIRST := 3.0
@@ -31,7 +32,7 @@ var _saved: Dictionary = {}
 # --- Fixtures ----------------------------------------------------------------
 
 
-func _scene(mesh_name: String, animated: bool) -> PackedScene:
+func _scene(mesh_name: String, animated: bool, length: float = SECONDS) -> PackedScene:
     var root := Node3D.new()
     root.name = mesh_name + "Root"
     var mesh := MeshInstance3D.new()
@@ -41,11 +42,11 @@ func _scene(mesh_name: String, animated: bool) -> PackedScene:
     mesh.owner = root
     if animated:
         var animation := Animation.new()
-        animation.length = SECONDS
+        animation.length = length
         var track := animation.add_track(Animation.TYPE_POSITION_3D)
         animation.track_set_path(track, NodePath(mesh_name))
         animation.position_track_insert_key(track, 0.0, Vector3(0, FIRST, 0))
-        animation.position_track_insert_key(track, SECONDS, Vector3(0, LAST, 0))
+        animation.position_track_insert_key(track, length, Vector3(0, LAST, 0))
         var library := AnimationLibrary.new()
         library.add_animation("produce", animation)
         var player := AnimationPlayer.new()
@@ -163,7 +164,7 @@ func _teardown() -> void:
     _root.free()
     for id: String in [YARD, HUT, PAVE, TOWER, PLUG]:
         _ef._entity_cache.erase(id)
-    for path: String in [BODY, CRANE, UNFOLD, LIGHT]:
+    for path: String in [BODY, CRANE, BENT, UNFOLD, LIGHT]:
         BatchLoader._cache.erase(path)
         BatchLoader._in_flight.erase(path)
     ArtComponent._clip_lengths.clear()
@@ -549,4 +550,113 @@ func test_yard_without_a_crane() -> void:
     var yard := _spawn_yard()
     _place()
     TestHelper.assert_true(yard.find_child("Body", true, false).is_visible_in_tree(), "unchanged")
+    _teardown()
+
+
+# --- A yard with a damaged crane ---------------------------------------------
+
+
+## The clip of the damaged crane takes twice as long: only the share of the way counts.
+func _setup_bent_crane() -> void:
+    _setup()
+    BatchLoader._cache[BENT] = _scene("Bent", true, 2.0 * SECONDS)
+    _data(YARD).art_data.animations[0].damaged_model_path = BENT
+
+
+func _set_health(yard: Node3D, health: int) -> void:
+    (yard.get_node("HealthComponent") as HealthComponent).current_health = health
+
+
+func _run_cranes(yard: Node3D, seconds: float) -> void:
+    for player: AnimationPlayer in yard.find_children("*", "AnimationPlayer", true, false):
+        if player.is_playing():
+            player.advance(seconds)
+
+
+## The cranes that can be seen, with their height.
+func _cranes(yard: Node3D) -> Dictionary:
+    var seen := {}
+    for crane_name: String in ["Crane", "Bent"]:
+        var crane := yard.find_child(crane_name, true, false) as Node3D
+        if crane and crane.is_visible_in_tree():
+            seen[crane_name] = snappedf(crane.position.y, 0.01)
+    return seen
+
+
+func test_damaged_crane_rests_and_works_once() -> void:
+    _setup_bent_crane()
+    var yard := _spawn_yard()
+    TestHelper.assert_eq(_cranes(yard), {"Crane": FIRST}, "complete")
+    _set_health(yard, 50)
+    TestHelper.assert_eq(_cranes(yard), {"Bent": FIRST}, "at half health")
+    for i in 2:
+        _place()
+        _run_cranes(yard, SECONDS / 2.0)
+        TestHelper.assert_eq(_cranes(yard), {"Bent": 6.5}, "building %d: half way" % i)
+        _run_cranes(yard, SECONDS)
+        _run_cranes(yard, SECONDS)
+        TestHelper.assert_eq(_cranes(yard), {"Bent": FIRST}, "building %d: at rest again" % i)
+    _set_health(yard, 51)
+    TestHelper.assert_eq(_cranes(yard), {"Crane": FIRST}, "repaired")
+    _teardown()
+
+
+func test_working_crane_goes_on_when_the_yard_is_damaged_or_repaired() -> void:
+    _setup_bent_crane()
+    var yard := _spawn_yard()
+    _place()
+    _run_cranes(yard, SECONDS / 2.0)
+    _set_health(yard, 30)
+    TestHelper.assert_eq(_cranes(yard), {"Bent": 6.5}, "damaged half way")
+    _run_cranes(yard, SECONDS / 4.0)
+    TestHelper.assert_eq(_cranes(yard), {"Bent": 8.25}, "it goes on")
+    _set_health(yard, 100)
+    TestHelper.assert_eq(_cranes(yard), {"Crane": 8.25}, "repaired")
+    var power := yard.get_node("PowerComponent") as PowerComponent
+    power.set_online(false)
+    _set_health(yard, 30)
+    _run_cranes(yard, SECONDS)
+    TestHelper.assert_eq(_cranes(yard), {"Bent": 8.25}, "damaged in a blackout")
+    power.set_online(true)
+    _run_cranes(yard, SECONDS / 8.0)
+    TestHelper.assert_eq(_cranes(yard), {"Bent": 9.13}, "it goes on with power")
+    _run_cranes(yard, SECONDS)
+    TestHelper.assert_eq(_cranes(yard), {"Bent": FIRST}, "and ends once")
+    _teardown()
+
+
+func test_damaged_crane_hides_while_the_yard_unfolds_and_folds_up() -> void:
+    _setup_bent_crane()
+    _data(YARD).art_data.animations.append(_clip(AnimClipData.Role.BUILDUP, UNFOLD))
+    var yard := _spawn_yard()
+    _art(yard).play_buildup()
+    _set_health(yard, 30)
+    TestHelper.assert_eq(_cranes(yard), {}, "no crane in the buildup")
+    _run_cranes(yard, SECONDS + 0.1)
+    TestHelper.assert_eq(_cranes(yard), {"Bent": FIRST}, "complete")
+    _place()
+    _run_cranes(yard, SECONDS / 2.0)
+    TestHelper.assert_true(_bm.sell_building(yard), "sold")
+    TestHelper.assert_eq(_cranes(yard), {}, "it folds up without a crane")
+    _set_health(yard, 100)
+    _run_cranes(yard, SECONDS)
+    TestHelper.assert_eq(_cranes(yard), {}, "also when it is repaired and its clip ends")
+    _teardown()
+
+
+func test_damaged_crane_that_loads_late() -> void:
+    _setup_bent_crane()
+    var bent: PackedScene = BatchLoader._cache[BENT]
+    BatchLoader._cache.erase(BENT)
+    BatchLoader._in_flight[BENT] = true
+    var yard := _spawn_yard()
+    _set_health(yard, 30)
+    TestHelper.assert_eq(_cranes(yard), {}, "the yard waits for all of its models")
+    BatchLoader._in_flight.erase(BENT)
+    BatchLoader._cache[BENT] = bent
+    _art(yard)._on_batch_model_loaded(BENT)
+    TestHelper.assert_eq(_cranes(yard), {"Bent": FIRST}, "loaded")
+    _place()
+    _run_cranes(yard, SECONDS / 2.0)
+    TestHelper.assert_eq(_cranes(yard), {"Bent": 6.5}, "it works")
     _teardown()

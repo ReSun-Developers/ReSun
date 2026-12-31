@@ -28,11 +28,13 @@ const _FOG_HIDDEN: int = 2
 ## is the bake key. `custom` is the live custom data. While the unit is in fog its
 ## slot holds a frozen copy, and `custom_stale` marks that the two differ.
 ## `next_body` is what set_body() asked for in the meantime. Units with body clips also
-## have {clips, clip, clip_end}.
+## have {clips, clip, clip_end}. `parts` are the MovingParts of the body, null without any,
+## `part_state` how far they have moved, `parts_from` the unit's place at that time.
 var _registry: Dictionary = {}
 ## region_key(Vector2i) -> {model_path -> bucket}
 ## bucket: {mmi, multimesh, active_count, custom, owners}. `custom` is the per-slot
-## instance custom data as last written; the layout is in TeamColor.gdshaderinc.
+## instance custom data as last written; the layout is in TeamColor.gdshaderinc. A bucket
+## of a model with moving parts also has `part_states`, the instance colours in the same way.
 ## `owners` has one element per active slot: the registry entry, socket or tombstone
 ## whose `slot` it is, so that moving an instance finds its owner without a search.
 var _buckets: Dictionary = {}
@@ -137,6 +139,9 @@ func register(
         "base_clip": AnimClipData.Role.IDLE,
         "stats": entity_root.get_node_or_null("StatsComponent") as StatsComponent,
         "turret": entity_root.get_node_or_null("TurretComponent") as TurretComponent,
+        "parts": MovingParts.of(mesh) if mesh else null,
+        "part_state": MovingParts.AT_REST,
+        "parts_from": entity_root.global_transform,
     }
     if not model_path.is_empty():
         if not _alloc_slot(entry, model_path, region, mesh, custom):
@@ -153,7 +158,8 @@ func register(
     return true
 
 
-## Allocates one instance slot per socket in the entity's region. Each socket
+## Allocates one instance slot per socket in the entity's region, two for a socket whose
+## barrel tilts: `tilting` is its SocketData for the instance that does. Each socket
 ## is a bucket keyed by a real turret model path or a synthetic placeholder key.
 func _alloc_sockets(sockets: Array, region: Vector2i, custom: Color) -> Array:
     var entries: Array = []
@@ -169,6 +175,7 @@ func _alloc_sockets(sockets: Array, region: Vector2i, custom: Color) -> Array:
             "slot": -1,
             "pivot": socket.get("pivot", Transform3D.IDENTITY),
             "mesh": mesh,
+            "tilting": socket.get("tilting"),
         }
         if not _alloc_slot(entry, key, region, mesh, custom):
             push_warning("UnitMeshRenderer: no slot for socket %s in region %s" % [key, region])
@@ -234,6 +241,7 @@ func _apply_next_body(entry: Dictionary) -> void:
             _show_model_tree(entry)
     entry["model_path"] = body["key"]
     entry["mesh"] = body["mesh"]
+    entry["parts"] = MovingParts.of(body["mesh"])
     entry["offset"] = body["offset"]
     _release_slot(old_key, region, old_slot)
 
@@ -323,7 +331,7 @@ func play_clip(entity_root: Node3D, role: AnimClipData.Role) -> void:
 func _start_clip(id: int, entry: Dictionary, role: AnimClipData.Role) -> void:
     var clips: UnitClipSet = entry["clips"]
     entry["clip"] = role
-    entry["custom"] = clips.start(entry["custom"], role, entry["phase"], _ticks)
+    entry["custom"] = clips.start(entry["custom"], role, _ticks)
     if role == AnimClipData.Role.FIRE:
         entry["clip_end"] = _ticks + clips.duration_ticks(role)
         _call_at(entry["clip_end"], id)
@@ -511,6 +519,7 @@ func _ensure_bucket(model_path: String, region: Vector2i, mesh: ArrayMesh) -> Di
         multimesh.mesh = mesh
         multimesh.transform_format = MultiMesh.TRANSFORM_3D
         multimesh.use_custom_data = true
+        multimesh.use_colors = MovingParts.of(mesh) != null
         multimesh.instance_count = MAX_INSTANCES_PER_REGION
         multimesh.visible_instance_count = 0
         multimesh.custom_aabb = _region_aabb(region)
@@ -529,6 +538,10 @@ func _ensure_bucket(model_path: String, region: Vector2i, mesh: ArrayMesh) -> Di
             "custom": custom,
             "owners": owners,
         }
+        if multimesh.use_colors:
+            var part_states := PackedColorArray()
+            part_states.resize(MAX_INSTANCES_PER_REGION)
+            region_map[model_path]["part_states"] = part_states
         _buckets[region] = region_map
     return region_map[model_path]
 
@@ -554,6 +567,7 @@ func _alloc_slot(
     bucket["active_count"] = count + 1
     multimesh.visible_instance_count = count + 1
     _write_custom(bucket, count, custom)
+    _write_part_state(bucket, count, slot_owner.get("part_state", MovingParts.AT_REST))
     bucket["owners"].append(slot_owner)
     slot_owner["slot"] = count
     return true
@@ -562,6 +576,13 @@ func _alloc_slot(
 func _write_custom(bucket: Dictionary, slot: int, custom: Color) -> void:
     bucket["custom"][slot] = custom
     (bucket["multimesh"] as MultiMesh).set_instance_custom_data(slot, custom)
+
+
+func _write_part_state(bucket: Dictionary, slot: int, state: Color) -> void:
+    var multimesh: MultiMesh = bucket["multimesh"]
+    if multimesh.use_colors:
+        bucket["part_states"][slot] = state
+        multimesh.set_instance_color(slot, state)
 
 
 ## Writes an entry's custom data to its body and socket slots. A body without a
@@ -594,6 +615,8 @@ func _release_slot(model_path: String, region: Vector2i, slot: int) -> void:
         var last_transform: Transform3D = multimesh.get_instance_transform(last)
         multimesh.set_instance_transform(slot, last_transform)
         _write_custom(bucket, slot, bucket["custom"][last])
+        if bucket.has("part_states"):
+            _write_part_state(bucket, slot, bucket["part_states"][last])
         bucket["owners"][slot] = last_owner
         last_owner["slot"] = slot
     bucket["active_count"] = last
@@ -721,10 +744,24 @@ func _physics_process(_delta: float) -> void:
         if entry["slot"] >= 0:
             var synced: MultiMesh = _get_multimesh(entry["model_path"], entry["region"])
             if synced:
-                synced.set_instance_transform(
-                    entry["slot"], entity_node.global_transform * entry["offset"]
-                )
+                var place := entity_node.global_transform
+                synced.set_instance_transform(entry["slot"], place * entry["offset"])
+                if entry["parts"] and entry["parts_from"] != place:
+                    _move_parts(entry, entity_node, place)
         _sync_sockets(entry, entity_node)
+
+
+## Lets the belts of a unit run as far as it has moved. A load that hangs below a Carryall
+## moves without them.
+func _move_parts(entry: Dictionary, entity_node: Node3D, place: Transform3D) -> void:
+    var from: Transform3D = entry["parts_from"]
+    entry["parts_from"] = place
+    if entity_node.has_meta(CarryallComponent.CARRIED_META):
+        return
+    var parts: MovingParts = entry["parts"]
+    var state := parts.advance(entry["part_state"], from, place)
+    entry["part_state"] = state
+    _write_part_state(_buckets[entry["region"]][entry["model_path"]], entry["slot"], state)
 
 
 ## Parks every socket instance off-world (preview / hidden fog).
@@ -776,7 +813,7 @@ func _migrate_sockets(entry: Dictionary, new_region: Vector2i) -> void:
             )
 
 
-## Syncs every socket instance transform from the entity and its turret yaw.
+## Syncs every socket instance transform from the entity and its turret aim.
 func _sync_sockets(entry: Dictionary, entity_node: Node3D) -> void:
     var sockets: Array = entry.get("sockets", [])
     if sockets.is_empty():
@@ -790,13 +827,17 @@ func _sync_sockets(entry: Dictionary, entity_node: Node3D) -> void:
 
 
 ## World transform of a socket: entity transform composed with the pivot, yawed
-## by the socket's current turret angle (0 for fixed or unconfigured sockets).
+## by the socket's current turret angle (0 for fixed or unconfigured sockets), and tilted
+## by its pitch if it is a barrel.
 func _socket_world(entity_node: Node3D, socket: Dictionary, turret: TurretComponent) -> Transform3D:
     var pivot: Transform3D = socket["pivot"]
     var yaw := 0.0
     if turret and is_instance_valid(turret) and not socket["id"].is_empty():
         yaw = turret.get_yaw(socket["id"])
     var local := Transform3D(Basis(Vector3.UP, yaw) * pivot.basis, pivot.origin)
+    var tilting: SocketData = socket["tilting"]
+    if tilting and is_instance_valid(turret):
+        local *= tilting.tilt(turret.get_pitch(socket["id"]))
     return entity_node.global_transform * local
 
 

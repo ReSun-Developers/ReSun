@@ -18,6 +18,7 @@ const HOVER: String = "GDI_HOVER_MLRS"
 const CARRYALL: String = "GDI_CARRYALL"
 const ARM: String = "res://__depot_arm__.tscn"
 const LIGHTS: String = "res://__depot_lights__.tscn"
+const LIGHTS_DAMAGED: String = "res://__depot_lights_damaged__.tscn"
 const UNLOADING: int = DockClientComponent.State.UNLOADING
 const QUEUED: int = DockClientComponent.State.QUEUED
 
@@ -70,7 +71,7 @@ func _teardown() -> void:
     _sm.deselect_all()
     _sm._pending_moves.clear()
     _sm._pending_index = 0
-    for path: String in [ARM, LIGHTS]:
+    for path: String in [ARM, LIGHTS, LIGHTS_DAMAGED]:
         BatchLoader._cache.erase(path)
     for entity in _entities:
         if is_instance_valid(entity):
@@ -331,10 +332,15 @@ func test_far_unit_arrives_after_the_dock_gave_up_waiting() -> void:
     var host := _host(depot)
     var evictions: Array[Node] = []
     host.dock_timeout.connect(func(docker: Node) -> void: evictions.append(docker))
-    host.stale_timeout = 1.0
+    # Shorter than the tank needs for one cell, until the dock has given up once.
+    var timeout := host.stale_timeout
+    host.stale_timeout = 0.3
     _click([tank], depot)
-    _tick(3000)
+    _tick(30)
+    host.stale_timeout = timeout
     TestHelper.assert_true(evictions.size() > 0, "the dock gave the slot away on the way")
+    TestHelper.assert_true(_missing(tank) > 0, "fixture: not repaired yet")
+    _tick(3000)
     TestHelper.assert_eq(_missing(tank), 0, "the tank is repaired all the same")
     _teardown()
 
@@ -831,7 +837,7 @@ func test_order_to_the_depot_calls_the_carryall_off() -> void:
 
 
 ## A clip scene whose "Part" stands at x = 0 and moves to the given x in each clip.
-func _clip_scene(ends: Dictionary) -> PackedScene:
+func _clip_scene(ends: Dictionary, length: float = 0.5) -> PackedScene:
     var root := Node3D.new()
     var part := Node3D.new()
     part.name = "Part"
@@ -840,11 +846,11 @@ func _clip_scene(ends: Dictionary) -> PackedScene:
     var library := AnimationLibrary.new()
     for clip_name: String in ends:
         var animation := Animation.new()
-        animation.length = 0.5
+        animation.length = length
         var track := animation.add_track(Animation.TYPE_VALUE)
         animation.track_set_path(track, "Part:position:x")
         animation.track_insert_key(track, 0.0, ends[clip_name][0])
-        animation.track_insert_key(track, 0.5, ends[clip_name][1])
+        animation.track_insert_key(track, length, ends[clip_name][1])
         library.add_animation(clip_name, animation)
     var player := AnimationPlayer.new()
     player.add_animation_library("", library)
@@ -856,7 +862,7 @@ func _clip_scene(ends: Dictionary) -> PackedScene:
     return scene
 
 
-func _spawn_animated_depot(arm_clips: Array[String]) -> Node3D:
+func _spawn_animated_depot(arm_clips: Array[String], damaged_lights: String = "") -> Node3D:
     var ends := {"extend": [1.0, 2.0], "work": [2.0, 3.0], "retract": [2.0, 1.0]}
     for clip_name: String in ends.keys():
         if clip_name not in arm_clips:
@@ -870,6 +876,7 @@ func _spawn_animated_depot(arm_clips: Array[String]) -> Node3D:
     var lights := AnimClipData.new()
     lights.role = AnimClipData.Role.PRODUCTION
     lights.model_path = LIGHTS
+    lights.damaged_model_path = damaged_lights
     var art := ArtData.new()
     art.animations = [arm, lights]
     return _spawn(DEPOT, Vector2i.ZERO, 0, 0, {"art_data": art})
@@ -946,4 +953,107 @@ func test_missing_arm_clips_are_skipped() -> void:
         _tick(1200)
         TestHelper.assert_eq(_missing(tank), 0, "%s only: the tank is whole" % clips[0])
         TestHelper.assert_eq(_arm_clip(depot), "", "%s only: the arm rests" % clips[0])
+        _teardown()
+
+
+## Where the part of the lights that can be seen stands: [intact, damaged], null when hidden.
+func _lights_seen(depot: Node3D) -> Array:
+    var record: Dictionary = depot.get_node("ArtComponent")._first_role(
+        AnimClipData.Role.PRODUCTION
+    )
+    var seen: Array = []
+    for key: String in ["node", "damaged_node"]:
+        var node: Node3D = record.get(key)
+        var is_seen := node != null and node.is_visible_in_tree()
+        seen.append(snappedf(node.get_node("Part").position.x, 0.001) if is_seen else null)
+    return seen
+
+
+## A depot with a damaged model of its lights, and a tank on the pad that is being repaired.
+## The clip of the damaged model takes longer: only the share of the way counts.
+func _spawn_working_depot(depot_damage: int, damaged_lights: String = LIGHTS_DAMAGED) -> Node3D:
+    if damaged_lights == LIGHTS_DAMAGED:
+        BatchLoader._cache[LIGHTS_DAMAGED] = _clip_scene({"flash": [0.0, 1.0]}, 1.25)
+    var depot := _spawn_animated_depot(["work"], damaged_lights)
+    _health(depot).current_health -= depot_damage
+    TestHelper.assert_eq(_lights_seen(depot), [null, null], "setup: no lights before the work")
+    var tank := _spawn(TANK, Vector2i(4, 0), 300)
+    _click([tank], depot)
+    TestHelper.assert_true(
+        _tick_until(func() -> bool: return _repair(depot).is_repairing, 900), "setup: it works"
+    )
+    return depot
+
+
+func _move_lights(depot: Node3D, seconds: float) -> void:
+    for player: AnimationPlayer in depot.find_children("*", "AnimationPlayer", true, false):
+        if player.is_playing():
+            player.advance(seconds)
+
+
+## Damage that leaves the depot with less than half of its health.
+func _heavy_damage() -> int:
+    return ceili((_ef.get_entity_data(DEPOT) as EntityData).strength * 0.6)
+
+
+func test_damaged_depot_works_with_its_damaged_lights() -> void:
+    _setup()
+    var depot := _spawn_working_depot(_heavy_damage())
+    var worked := 0
+    var wrong := 0
+    for i in 1500:
+        var seen := _lights_seen(depot).map(func(x: Variant) -> bool: return x != null)
+        var works := _repair(depot).is_repairing
+        worked += 1 if works else 0
+        wrong += 1 if seen != [false, works] else 0
+        _tick(1)
+    # The clip lasts 30 frames, so it has to start over many times.
+    TestHelper.assert_true(worked > 300, "it worked for %d frames" % worked)
+    TestHelper.assert_eq(wrong, 0, "the damaged lights, from the start to the end of the work")
+    TestHelper.assert_true(not _repair(depot).is_repairing, "the work is done")
+    for player: AnimationPlayer in depot.find_children("*", "AnimationPlayer", true, false):
+        TestHelper.assert_true(not player.is_playing(), "nothing moves unseen after the work")
+    _teardown()
+
+
+func test_lights_go_on_when_the_depot_is_damaged_or_repaired() -> void:
+    _setup()
+    var depot := _spawn_working_depot(0)
+    # From here on only the lights move. One round takes half a second.
+    _move_lights(depot, 0.5 - fmod(_lights_position(depot), 0.5))
+    _move_lights(depot, 0.2)
+    TestHelper.assert_eq(_lights_seen(depot), [0.4, null], "intact")
+    _health(depot).current_health -= _heavy_damage()
+    TestHelper.assert_eq(_lights_seen(depot), [null, 0.4], "damaged, at the same place")
+    _move_lights(depot, 0.2)
+    TestHelper.assert_eq(_lights_seen(depot), [null, 0.8], "it goes on")
+    _move_lights(depot, 0.2)
+    TestHelper.assert_eq(_lights_seen(depot), [null, 0.2], "and starts its next round")
+    _health(depot).current_health = _health(depot).max_health
+    TestHelper.assert_eq(_lights_seen(depot), [0.2, null], "repaired, at the same place")
+    _move_lights(depot, 0.1)
+    TestHelper.assert_eq(_lights_seen(depot), [0.4, null], "it goes on")
+    _repair(depot)._end()
+    TestHelper.assert_eq(_lights_seen(depot), [null, null], "the work ends")
+    _health(depot).current_health -= _heavy_damage()
+    TestHelper.assert_eq(_lights_seen(depot), [null, null], "damage at rest shows nothing")
+    _teardown()
+
+
+func _lights_position(depot: Node3D) -> float:
+    var lights := _clip_node(depot, AnimClipData.Role.PRODUCTION)
+    var player := lights.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
+    return player.current_animation_position
+
+
+func test_lights_without_a_damaged_model_stay() -> void:
+    for path: String in ["", "res://__depot_no_such_lights__.tscn"]:
+        _setup()
+        var depot := _spawn_working_depot(0, path)
+        _move_lights(depot, 0.5 - fmod(_lights_position(depot), 0.5))
+        _move_lights(depot, 0.2)
+        _health(depot).current_health -= _heavy_damage()
+        TestHelper.assert_eq(_lights_seen(depot), [0.4, null], "damaged, model '%s'" % path)
+        _move_lights(depot, 0.2)
+        TestHelper.assert_eq(_lights_seen(depot), [0.8, null], "goes on, model '%s'" % path)
         _teardown()

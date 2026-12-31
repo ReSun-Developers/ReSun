@@ -4,6 +4,7 @@ extends Node
 # over where the intact one is, and gives way to it again after a repair. Own models: a
 # panel that rises, and a light behind it that moves aside. The tests look at the panel
 # that can be seen, next to a second factory of the same kind that is never damaged.
+# The clip of the factory at work (issue #738) swaps in the same way.
 
 const FACTORY := "TEST_DAMAGED_DOOR_FACTORY"
 const DOOR := "res://__test_damaged_door__.tscn"
@@ -12,7 +13,9 @@ const UNDER := "res://__test_damaged_door_under__.tscn"
 const UNDER_DAMAGED := "res://__test_damaged_door_under_damaged__.tscn"
 const BUILDUP := "res://__test_damaged_door_buildup__.tscn"
 const MISSING := "res://__test_damaged_door_missing__.tscn"
-const PATHS: Array[String] = [DOOR, DOOR_DAMAGED, UNDER, UNDER_DAMAGED, BUILDUP]
+const WORK := "res://__test_damaged_door_work__.tscn"
+const WORK_DAMAGED := "res://__test_damaged_door_work_damaged__.tscn"
+const PATHS: Array[String] = [DOOR, DOOR_DAMAGED, UNDER, UNDER_DAMAGED, BUILDUP, WORK, WORK_DAMAGED]
 ## The door rises by this much in this time. It is far below the ground in the bind pose.
 const RISE: float = 2.0
 const SECONDS: float = 1.0
@@ -469,4 +472,151 @@ func test_door_played_by_name_swaps_too() -> void:
     _assert_height("Door", true, 0.0, "at rest")
     _set_health(100)
     _assert_height("Door", false, 0.0, "repaired")
+    _teardown()
+
+
+# --- The clip of a factory at work -------------------------------------------
+
+
+func _setup_work(
+    damaged_model: String = WORK_DAMAGED, more_clips: Array[AnimClipData] = []
+) -> void:
+    _setup(
+        func(data: EntityData) -> void:
+            BatchLoader._cache[WORK] = _rising_model("Work", SECONDS)
+            BatchLoader._cache[WORK_DAMAGED] = _rising_model("WorkDamaged", SECONDS * 2.5)
+            data.art_data.animations = [_clip(AnimClipData.Role.PRODUCTION, WORK, damaged_model)]
+            data.art_data.animations.append_array(more_clips)
+    )
+
+
+func _assert_no_work(msg: String) -> void:
+    for factory: Node3D in [_factory, _intact]:
+        TestHelper.assert_true(_seen(factory, "Work") == null, "%s: nothing to see" % msg)
+        for player: AnimationPlayer in _art(factory).find_children(
+            "*", "AnimationPlayer", true, false
+        ):
+            TestHelper.assert_true(not player.is_playing(), "%s: nothing moves" % msg)
+
+
+func test_work_swaps_at_every_point_of_an_exit() -> void:
+    for damaged: bool in [true, false]:
+        _setup_work()
+        var msg := "damaged" if damaged else "repaired"
+        for exit in 2:
+            _set_health(100 if damaged else 30)
+            _assert_no_work("%s, before exit %d" % [msg, exit])
+            _start_exit()
+            _run(0.25)
+            _assert_height("Work", not damaged, 0.5, msg + ", before")
+            _set_health(30 if damaged else 100)
+            _assert_height("Work", damaged, 0.5, msg)
+            _run(0.25)
+            _assert_height("Work", damaged, 1.0, msg + ", goes on")
+            # The exit takes longer than the clip, which holds its last frame.
+            _run(1.0)
+            _assert_height("Work", damaged, RISE, msg + ", at its end")
+            _set_health(100 if damaged else 30)
+            _assert_height("Work", not damaged, RISE, msg + ", back again at its end")
+            _end_exit()
+            _assert_no_work("%s, after exit %d" % [msg, exit])
+        _teardown()
+
+
+## Frames of the engine, not moved by hand: play() and seek() differ in the first one.
+func test_damaged_clips_are_never_a_frame_ahead() -> void:
+    var delta := (Engine.get_main_loop() as SceneTree).root.get_process_delta_time()
+    TestHelper.assert_true(delta > 0.0, "fixture: a frame takes time")
+    _setup_work(WORK_DAMAGED, [_clip(AnimClipData.Role.DOOR, DOOR, DOOR_DAMAGED)])
+    # Slow enough for a few frames of any length.
+    for factory: Node3D in [_factory, _intact]:
+        for record in _art(factory)._clips:
+            record["entry"].speed_scale = 0.05 / delta
+            record["player"].speed_scale = 0.05 / delta
+    _set_health(30)
+    _start_exit()
+    for frame in 4:
+        for factory: Node3D in [_factory, _intact]:
+            for player: AnimationPlayer in _art(factory).find_children(
+                "*", "AnimationPlayer", true, false
+            ):
+                player.notification(Node.NOTIFICATION_INTERNAL_PROCESS)
+        for part: String in ["Work", "Door"]:
+            var intact_height := _seen(_intact, part).position.y
+            _assert_height(part, true, intact_height, "frame %d" % frame)
+    TestHelper.assert_true(_seen(_factory, "Work").position.y > 0.2, "fixture: it moved")
+    _teardown()
+
+
+func test_work_without_a_damaged_model_stays() -> void:
+    for path: String in ["", MISSING]:
+        _setup_work(path)
+        _start_exit()
+        _run(0.25)
+        _set_health(30)
+        _assert_height("Work", false, 0.5, "damaged model '%s'" % path)
+        _run(0.25)
+        _assert_height("Work", false, 1.0, "goes on, damaged model '%s'" % path)
+        _end_exit()
+        _assert_no_work("damaged model '%s'" % path)
+        _teardown()
+
+
+func test_buildup_hides_the_damaged_work() -> void:
+    _setup_work(WORK_DAMAGED, [_clip(AnimClipData.Role.BUILDUP, BUILDUP)])
+    _start_exit()
+    _run(0.25)
+    for factory: Node3D in [_factory, _intact]:
+        _art(factory).play_buildup()
+    TestHelper.assert_true(_art(_factory).is_building_up(), "fixture: the buildup plays")
+    _set_health(30)
+    TestHelper.assert_true(_seen(_factory, "Work") == null, "hidden")
+    for factory: Node3D in [_factory, _intact]:
+        _art(factory)._finish_buildup()
+    _assert_height("Work", true, 0.5, "structure is complete")
+    _teardown()
+
+
+func test_blackout_stops_the_damaged_work() -> void:
+    _setup_work()
+    _start_exit()
+    _run(0.25)
+    for factory: Node3D in [_factory, _intact]:
+        _art(factory)._on_power_state_changed(false)
+    _set_health(30)
+    _run(0.25)
+    _assert_height("Work", true, 0.5, "stopped")
+    _end_exit()
+    _assert_no_work("in the dark")
+    _teardown()
+
+
+func test_work_starts_anew_after_a_blackout_cut_it_short() -> void:
+    _setup_work("")
+    _start_exit()
+    _run(0.25)
+    for is_online: bool in [false, true]:
+        for factory: Node3D in [_factory, _intact]:
+            _art(factory)._on_power_state_changed(is_online)
+        _run(0.25)
+        _assert_height("Work", false, 0.5, "stopped, power %s" % is_online)
+    _end_exit()
+    _assert_no_work("the unit is out")
+    _start_exit()
+    _run(0.25)
+    _assert_height("Work", false, 0.5, "next unit")
+    _teardown()
+
+
+func test_work_that_ends_behind_the_buildup_holds_its_last_frame() -> void:
+    _setup_work("", [_clip(AnimClipData.Role.BUILDUP, BUILDUP)])
+    _start_exit()
+    _run(0.25)
+    for factory: Node3D in [_factory, _intact]:
+        _art(factory).play_buildup()
+    TestHelper.assert_true(_seen(_factory, "Work") == null, "fixture: the buildup hides it")
+    _run(SECONDS)
+    _assert_height("Work", false, RISE, "structure is complete, the unit still leaves")
+    _end_exit()
+    _assert_no_work("the unit is out")
     _teardown()

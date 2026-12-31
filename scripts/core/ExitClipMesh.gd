@@ -6,6 +6,7 @@ class_name ExitClipMesh
 const _SHADERS: Dictionary[Shader, Shader] = {
     TeamColor.SHADER: preload("res://shaders/entities/ExitClipTeamColor.gdshader"),
     TeamColor.ANIMATED_SHADER: preload("res://shaders/entities/ExitClipAnimatedTeamColor.gdshader"),
+    TeamColor.MOVING_SHADER: preload("res://shaders/entities/ExitClipMovingTeamColor.gdshader"),
 }
 const _MESH_META := &"exit_clip_mesh"
 const _MATERIAL_META := &"exit_clip_material"

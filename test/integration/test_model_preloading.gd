@@ -177,12 +177,12 @@ func test_list_leaves_out_what_is_never_shown() -> void:
     var body_clip := AnimClipData.new()
     body_clip.role = AnimClipData.Role.MOVE
     body_clip.model_path = CLIP
-    var arm := AnimClipData.new()
-    arm.role = AnimClipData.Role.SPECIAL
-    arm.damaged_model_path = CLIP_DAMAGED
+    var buildup := AnimClipData.new()
+    buildup.role = AnimClipData.Role.BUILDUP
+    buildup.damaged_model_path = CLIP_DAMAGED
     var art := _art(BODY)
     art.damaged_model_path = DAMAGED
-    art.animations = [null, body_clip, arm]
+    art.animations = [null, body_clip, buildup]
     art.sockets = [null, SocketData.new()]
     var none: Array[String] = []
     TestHelper.assert_eq(
@@ -193,7 +193,7 @@ func test_list_leaves_out_what_is_never_shown() -> void:
     TestHelper.assert_eq(
         EntityModels.of_art(art, EntityData.EntityType.BUILDING),
         [BODY, DAMAGED] as Array[String],
-        "a structure has one; a moving part has no damaged variant"
+        "a structure has one; its buildup has no damaged variant"
     )
     TestHelper.assert_eq(
         EntityModels.of_art(ArtData.new(), EntityData.EntityType.BUILDING), none, "empty art"
@@ -201,14 +201,20 @@ func test_list_leaves_out_what_is_never_shown() -> void:
     TestHelper.assert_eq(EntityModels.of_entities([EntityData.new()]), none, "no art at all")
 
 
-func test_list_has_the_damaged_models_of_a_door() -> void:
-    for role: AnimClipData.Role in [AnimClipData.Role.DOOR, AnimClipData.Role.UNDER_DOOR]:
-        var door := AnimClipData.new()
-        door.role = role
-        door.model_path = CLIP
-        door.damaged_model_path = CLIP_DAMAGED
+func test_list_has_the_damaged_models_of_clips() -> void:
+    var roles: Array[AnimClipData.Role] = [
+        AnimClipData.Role.DOOR,
+        AnimClipData.Role.UNDER_DOOR,
+        AnimClipData.Role.PRODUCTION,
+        AnimClipData.Role.SPECIAL,
+    ]
+    for role in roles:
+        var clip := AnimClipData.new()
+        clip.role = role
+        clip.model_path = CLIP
+        clip.damaged_model_path = CLIP_DAMAGED
         var art := _art(BODY)
-        art.animations = [door]
+        art.animations = [clip]
         TestHelper.assert_eq(
             EntityModels.of_art(art, EntityData.EntityType.BUILDING),
             [BODY, CLIP, CLIP_DAMAGED] as Array[String],
@@ -340,6 +346,21 @@ func test_broken_turret_and_clip_do_not_hold_the_body_back() -> void:
 # whether its models were loaded before or arrive later.
 func test_clips_that_load_late_stay_hidden_in_fog() -> void:
     _setup()
+    _check_fog(CLIP)
+
+
+## A yard that is damaged unseen must not show its crane, intact or damaged.
+func test_damaged_crane_stays_hidden_in_fog() -> void:
+    _setup()
+    var yard := _tower_data()
+    yard.factory = FactoryComponent.BUILDING_QUEUE
+    yard.art_data.animations[0].role = AnimClipData.Role.PRODUCTION
+    _check_fog(CLIP_DAMAGED)
+
+
+## An enemy tower appears in fog, is damaged there if `clip` is the damaged one, and is then
+## seen by a scout.
+func _check_fog(clip: String) -> void:
     var rules := GlobalRules.get_current()
     var fog_was := rules.fog_of_war
     var shroud_was := rules.shroud_enabled
@@ -360,13 +381,18 @@ func test_clips_that_load_late_stay_hidden_in_fog() -> void:
     var depot := GhostDepot.get_instance()
     TestHelper.assert_true(depot.has_ghost(tower), "setup: its body is a ghost")
     TestHelper.assert_true(tower.find_child("clip", true, false) != null, "setup: it is there")
-    TestHelper.assert_true(not _shown(tower, CLIP), "the running clip is not seen through the fog")
+    var is_damaged := clip == CLIP_DAMAGED
+    if is_damaged:
+        (tower.get_node("HealthComponent") as HealthComponent).current_health = 20
+    for path: String in [CLIP, CLIP_DAMAGED]:
+        TestHelper.assert_true(not _shown(tower, path), "%s: not through the fog" % path)
 
     ShroudSystem.register_revealer(local, cell, 5, 0.0, true)
     ShroudSystem.resolve_dirty()
     TestHelper.assert_true(not depot.has_ghost(tower), "a scout releases the ghost")
-    for path: String in [BODY, TURRET, CLIP]:
+    for path: String in [DAMAGED if is_damaged else BODY, TURRET, clip]:
         TestHelper.assert_true(_shown(tower, path), "and sees %s" % path.get_file())
+    TestHelper.assert_eq(_shown(tower, CLIP), not is_damaged, "one of the two clips")
     rules.fog_of_war = fog_was
     rules.shroud_enabled = shroud_was
     _teardown()

@@ -45,6 +45,8 @@ var _shows_damaged: bool = false
 ## body on display, so a turret shares its visibility, owner colour, power state
 ## and fog ghost.
 var _turrets: Dictionary[String, Node3D] = {}
+## socket id -> node of the barrel inside its turret, for sockets with `pitch_free`.
+var _barrels: Dictionary[String, Node3D] = {}
 var _turret_aim: TurretComponent = null
 var _upgrade_host: UpgradeHostComponent = null
 ## Nodes of the installed upgrades, by slot. Children of the body, like the turrets.
@@ -165,8 +167,8 @@ func _connect_siblings() -> void:
     if _gate and not _gate.state_changed.is_connected(_sync_gate):
         _gate.state_changed.connect(_sync_gate)
     _turret_aim = parent.get_node_or_null("TurretComponent") as TurretComponent
-    if _turret_aim and not _turret_aim.yaw_changed.is_connected(_on_turret_yaw_changed):
-        _turret_aim.yaw_changed.connect(_on_turret_yaw_changed)
+    if _turret_aim and not _turret_aim.aim_changed.is_connected(_on_turret_aim_changed):
+        _turret_aim.aim_changed.connect(_on_turret_aim_changed)
     _upgrade_host = UpgradeHostComponent.of(parent)
     if _upgrade_host and not _upgrade_host.upgrades_changed.is_connected(_on_upgrades_changed):
         _upgrade_host.upgrades_changed.connect(_on_upgrades_changed)
@@ -360,7 +362,7 @@ func _ensure_damaged_body() -> bool:
 
 ## Draws every socket on the base body, at rest: a body that lands under fog is
 ## frozen like this and must not tell where the turret aims. _mount_turrets()
-## applies the real yaw. Units draw their sockets as instances instead.
+## applies the real aim. Units draw their sockets as instances instead.
 func _add_turrets() -> void:
     if _turret_aim == null or _eligible_for_instancing():
         return
@@ -373,7 +375,9 @@ func _add_turrets() -> void:
         node.name = "Socket_%s" % socket.id
         _model_root.add_child(node)
         _turrets[socket.id] = node
-        _pose_turret(socket.id, 0.0)
+        if socket.pitch_free:
+            _barrels[socket.id] = TurretBarrel.separate(node)
+        _pose_turret(socket.id, 0.0, deg_to_rad(socket.rest_pitch))
         _apply_team_color(node)
         ModelLights.cap_ranges(node)
 
@@ -396,16 +400,20 @@ func _instantiate_turret(socket: SocketData) -> Node3D:
         return null
     var box := MeshInstance3D.new()
     box.mesh = _placeholder_socket_mesh(socket.placeholder_size)
+    if socket.pitch_free:
+        var holder := Node3D.new()
+        holder.add_child(box)
+        return holder
     return box
 
 
-## Puts the turrets on the body on display, at their current yaw.
+## Puts the turrets on the body on display, as they aim now.
 func _mount_turrets() -> void:
     var body := get_model_root()
     for socket_id in _turrets:
         if _turrets[socket_id].get_parent() != body:
             _turrets[socket_id].reparent(body, false)
-        _pose_turret(socket_id, _turret_aim.get_yaw(socket_id))
+        _pose_turret(socket_id, _turret_aim.get_yaw(socket_id), _turret_aim.get_pitch(socket_id))
     for slot in _upgrade_nodes.size():
         if _upgrade_nodes[slot].get_parent() != body:
             _upgrade_nodes[slot].reparent(body, false)
@@ -414,17 +422,19 @@ func _mount_turrets() -> void:
         )
 
 
-func _on_turret_yaw_changed(socket_id: String) -> void:
+func _on_turret_aim_changed(socket_id: String) -> void:
     var body := get_model_root()
-    # A fog ghost keeps the yaw it was last seen with.
+    # A fog ghost keeps the aim it was last seen with.
     if _turrets.has(socket_id) and is_instance_valid(body) and body.get_parent() == self:
-        _pose_turret(socket_id, _turret_aim.get_yaw(socket_id))
+        _pose_turret(socket_id, _turret_aim.get_yaw(socket_id), _turret_aim.get_pitch(socket_id))
 
 
 ## Sockets are relative to the entity, and a body may have an offset of its own.
-func _pose_turret(socket_id: String, yaw: float) -> void:
-    var pose := _turret_aim.get_socket(socket_id).local_transform(yaw)
-    _turrets[socket_id].transform = _entity_to_body() * pose
+func _pose_turret(socket_id: String, yaw: float, pitch: float) -> void:
+    var socket := _turret_aim.get_socket(socket_id)
+    _turrets[socket_id].transform = _entity_to_body() * socket.local_transform(yaw)
+    if _barrels.has(socket_id):
+        _barrels[socket_id].transform = socket.tilt(pitch)
 
 
 func _entity_to_body() -> Transform3D:
@@ -434,8 +444,8 @@ func _entity_to_body() -> Transform3D:
 ## An upgrade can bring the host other weapons, and with them another turret.
 func _on_upgrades_changed() -> void:
     _turret_aim = get_parent().get_node_or_null("TurretComponent") as TurretComponent
-    if _turret_aim and not _turret_aim.yaw_changed.is_connected(_on_turret_yaw_changed):
-        _turret_aim.yaw_changed.connect(_on_turret_yaw_changed)
+    if _turret_aim and not _turret_aim.aim_changed.is_connected(_on_turret_aim_changed):
+        _turret_aim.aim_changed.connect(_on_turret_aim_changed)
     _connect_charge()
     _upgrades_outdated = true
     refresh_visual()
@@ -450,6 +460,7 @@ func _redraw_upgrades() -> void:
         node.free()
     _upgrade_nodes.clear()
     _turrets.clear()
+    _barrels.clear()
     for upgrade in _upgrade_host.get_upgrades():
         var node := UpgradeVisual.create(upgrade.art_data)
         _upgrade_nodes.append(node)
@@ -593,7 +604,8 @@ func _on_health_zero() -> void:
         UnitMeshRenderer.play_clip(_entity_root, AnimClipData.Role.DIE)
 
 
-## Builds the renderer's socket descriptors: id, bucket key, mesh, and pivot.
+## Builds the renderer's socket descriptors: id, bucket key, mesh, pivot, and for a barrel
+## that tilts its socket. A turret with such a barrel is two descriptors.
 ## A socket with a model_path bakes that model once per path; otherwise
 ## it uses a generated placeholder box keyed by size.
 func _collect_sockets() -> Array:
@@ -603,17 +615,33 @@ func _collect_sockets() -> Array:
     for socket in art_data.sockets:
         if socket == null or socket.id.is_empty():
             continue
-        var key := socket.model_path
-        var mesh: ArrayMesh = null
-        if not key.is_empty() and ResourceLoader.exists(key):
-            mesh = ModelBaker.bake_model(key, _is_remappable).get("mesh") as ArrayMesh
-        if mesh == null:
-            if socket.placeholder_size == Vector3.ZERO:
-                continue
-            key = _placeholder_socket_key(socket.placeholder_size)
-            mesh = _placeholder_socket_mesh(socket.placeholder_size)
-        result.append({"id": socket.id, "key": key, "mesh": mesh, "pivot": socket.pivot})
+        var drawn := false
+        if not socket.model_path.is_empty() and ResourceLoader.exists(socket.model_path):
+            for part in TurretBarrel.parts_of(socket):
+                var bake := ModelBaker.bake_model(socket.model_path, _is_remappable, [], part)
+                var mesh := bake.get("mesh") as ArrayMesh
+                if mesh == null:
+                    continue
+                drawn = true
+                if mesh.get_surface_count() > 0 or part == TurretBarrel.Part.ALL:
+                    var key := ModelBaker.bake_key(socket.model_path, [], part)
+                    var tilts := part == TurretBarrel.Part.BARREL
+                    result.append(_describe_socket(socket, key, mesh, tilts))
+        if not drawn and socket.placeholder_size != Vector3.ZERO:
+            var key := _placeholder_socket_key(socket.placeholder_size)
+            var box := _placeholder_socket_mesh(socket.placeholder_size)
+            result.append(_describe_socket(socket, key, box, socket.pitch_free))
     return result
+
+
+func _describe_socket(socket: SocketData, key: String, mesh: ArrayMesh, tilts: bool) -> Dictionary:
+    return {
+        "id": socket.id,
+        "key": key,
+        "mesh": mesh,
+        "pivot": socket.pivot,
+        "tilting": socket if tilts else null,
+    }
 
 
 static func _placeholder_socket_key(size: Vector3) -> String:
@@ -732,6 +760,9 @@ func _build_clips() -> void:
             if not damaged.is_empty():
                 record["damaged_node"] = damaged.get("node")
                 (record["damaged_node"] as Node3D).visible = false
+                # Its player has its turn first. When the intact clip ends and the next one
+                # starts at once, the damaged one would get a frame more after it.
+                move_child(record["damaged_node"], (record["node"] as Node).get_index())
                 record["damaged_player"] = damaged.get("player")
                 record["damaged_anim_name"] = _configure_player(damaged.get("player"), entry, true)
         var node: Node3D = record.get("node")
@@ -741,7 +772,7 @@ func _build_clips() -> void:
         _apply_clip_state(record)
         if _is_fixed_part(entry.role):
             _rest_at_first_frame(record.get("player"), record.get("anim_name", ""))
-            _sync_damaged_door(record)
+            _sync_damaged_clip(record)
         elif entry.role in [AnimClipData.Role.PRE_PRODUCTION, AnimClipData.Role.FILL]:
             _apply_pose(record)
     _sync_gate()
@@ -912,21 +943,18 @@ func _apply_clip_state(record: Dictionary, stops_offline: bool = false) -> void:
         return
     if entry.role != AnimClipData.Role.ACTIVE:
         var one_shot: AnimationPlayer = record.get("player")
-        var is_producing := (
-            entry.role == AnimClipData.Role.PRODUCTION
-            and one_shot != null
-            and one_shot.is_playing()
-        )
         if not _cover.is_empty() and not is_same(record, _cover):
             _hide_clip(record)
-        elif _role_starts_visible(entry.role) or is_producing or record.get("shown", false):
+        elif _role_starts_visible(entry.role) or record.get("shown", false):
             _show_variant(record, true)
         if not powered and not is_same(record, _cover):
             if stops_offline and one_shot != null and one_shot.is_playing():
+                # One that has just started shows its first frame, not the pose before it.
+                one_shot.advance(0.0)
                 one_shot.pause()
         elif powered and record.has("playing"):
             _set_player_running(one_shot, record["playing"], true)
-        _sync_damaged_door(record)
+        _sync_damaged_clip(record)
         return
     var use_damaged := _show_variant(record, is_shown)
     _set_player_running(
@@ -1004,12 +1032,12 @@ func _on_health_changed(_new_health: int, _old_health: int) -> void:
 
 func _on_exit_in_progress() -> void:
     _set_door_open(true)
-    _set_production(true)
+    _play_role_once(AnimClipData.Role.PRODUCTION)
 
 
 func _on_exit_completed() -> void:
     _set_door_open(false)
-    _set_production(false)
+    rest_clip(AnimClipData.Role.PRODUCTION)
 
 
 ## The crane of a construction yard works once. It finishes that first when the next building
@@ -1062,25 +1090,37 @@ func _set_door_open(open: bool) -> void:
             continue
         player.speed_scale = entry.speed_scale
         _play_on(player, anim_name, open)
-        _sync_damaged_door(record)
+        _sync_damaged_clip(record)
 
 
-## Puts the damaged model of a door clip where the intact one is and lets it run on in the
-## same time, whatever the length of its own animation is. The intact one leads, also while
-## it is hidden, so ExitClip and `clip_finished` do not depend on the damage.
-func _sync_damaged_door(record: Dictionary) -> void:
+## Puts the damaged model of a clip in PAIRED_ROLES where the intact one is and lets it run
+## on in the same time, whatever the length of its own animation is. The intact one leads,
+## also while it is hidden, so ExitClip and `clip_finished` do not depend on the damage.
+## Without the animation of the intact one it holds its pose.
+func _sync_damaged_clip(record: Dictionary) -> void:
     var player: AnimationPlayer = record.get("player")
     var damaged: AnimationPlayer = record.get("damaged_player")
     if player == null or damaged == null or player.assigned_animation.is_empty():
         return
-    if (record["entry"] as AnimClipData).role not in AnimClipData.DOOR_ROLES:
+    var role := (record["entry"] as AnimClipData).role
+    if role not in AnimClipData.PAIRED_ROLES:
+        return
+    if not _is_fixed_part(role) and not record.get("shown", false):
+        # At rest it is hidden and stopped, and a stopped player has no position.
+        damaged.stop()
         return
     var animation := player.get_animation(player.assigned_animation)
     var damaged_name := String(player.assigned_animation)
-    if damaged_name == record["anim_name"]:
+    # A SPECIAL clip has several animations, so another name is another movement.
+    if role != AnimClipData.Role.SPECIAL and damaged_name == record["anim_name"]:
         damaged_name = record["damaged_anim_name"]
     if not damaged.has_animation(damaged_name) or animation.length <= 0.0:
+        damaged.pause()
         return
+    # The first frame after play() does not move a clip. seek() below uses that frame up for
+    # the damaged one, which would then run one frame ahead.
+    if player.is_playing():
+        player.advance(0.0)
     var damaged_animation := damaged.get_animation(damaged_name)
     damaged_animation.loop_mode = animation.loop_mode
     var stretch := damaged_animation.length / animation.length
@@ -1091,25 +1131,6 @@ func _sync_damaged_door(record: Dictionary) -> void:
     damaged.seek(player.current_animation_position * stretch, true)
     if not player.is_playing():
         damaged.pause()
-
-
-func _set_production(on: bool) -> void:
-    for record in _clips:
-        var entry: AnimClipData = record.get("entry")
-        if entry == null or entry.role != AnimClipData.Role.PRODUCTION:
-            continue
-        var node: Node3D = record.get("node")
-        if is_instance_valid(node):
-            node.visible = on and _cover.is_empty()
-        var player: AnimationPlayer = record.get("player")
-        var anim_name: String = record.get("anim_name", "")
-        if player == null or anim_name.is_empty():
-            continue
-        if on:
-            if not player.is_playing():
-                player.play(anim_name)
-        elif player.is_playing():
-            player.stop()
 
 
 func _play_role_once(role: AnimClipData.Role, goes_on: bool = false) -> void:
@@ -1127,7 +1148,7 @@ func _play_role_once(role: AnimClipData.Role, goes_on: bool = false) -> void:
             _play_on(player, anim_name, true)
         else:
             player.play(anim_name)
-        _sync_damaged_door(record)
+        _sync_damaged_clip(record)
 
 
 ## Plays the BUILDUP clip once, hiding the base model and ACTIVE clips until it
@@ -1240,9 +1261,9 @@ func _rest(record: Dictionary) -> void:
         record["player"].stop()
     if _role_starts_visible(record["entry"].role):
         _rest_at_first_frame(record["player"], record["anim_name"])
-        _sync_damaged_door(record)
     else:
         _hide_clip(record)
+    _sync_damaged_clip(record)
 
 
 func _on_named_clip_finished(anim_name: StringName, record: Dictionary) -> void:

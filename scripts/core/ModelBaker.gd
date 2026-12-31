@@ -43,7 +43,9 @@ class Job:
     ## The model that finish_model() frees, null when the caller owns it.
     var instance: Node3D = null
     var poses: PoseBaker = null
-    ## One per source surface: {primitive, arrays, material, rig, flags, node, xform}.
+    ## Null when no part of the model moves by itself.
+    var parts: MovingParts = null
+    ## One per source surface: {primitive, arrays, material, rig, flags, node, xform, belts}.
     var sources: Array[Dictionary] = []
     ## One per baked surface: {primitive, arrays, lods, material, format}.
     var surfaces: Array[Dictionary] = []
@@ -54,14 +56,18 @@ class Job:
 ## same Dictionary on cache hits regardless of the `is_remappable` flag of a
 ## later call (the mesh itself is identical; the flag only fills
 ## `remappable_surfaces` on first bake). Body clips are part of the bake, so
-## another set of clips is another cache entry.
+## another set of clips is another cache entry, and so is a part of a turret. The mesh of
+## a part that the model does not have is empty.
 static func bake_model(
-    model_path: String, is_remappable: bool, clips: Array[AnimClipData] = []
+    model_path: String,
+    is_remappable: bool,
+    clips: Array[AnimClipData] = [],
+    part: TurretBarrel.Part = TurretBarrel.Part.ALL,
 ) -> Dictionary:
-    var key := bake_key(model_path, clips)
+    var key := bake_key(model_path, clips, part)
     if _bake_cache.has(key):
         return _bake_cache[key]
-    var job := start_model(model_path, is_remappable, clips)
+    var job := start_model(model_path, is_remappable, clips, part)
     if job == null:
         return {}
     merge_job(job)
@@ -74,7 +80,12 @@ static func is_baked(key: String) -> bool:
 
 ## First step of bake_model(), for whoever runs merge_job() on another thread. Null
 ## when the model cannot be used.
-static func start_model(model_path: String, is_remappable: bool, clips: Array[AnimClipData]) -> Job:
+static func start_model(
+    model_path: String,
+    is_remappable: bool,
+    clips: Array[AnimClipData],
+    part: TurretBarrel.Part = TurretBarrel.Part.ALL,
+) -> Job:
     if not ResourceLoader.exists(model_path):
         push_warning("ModelBaker: model not found: %s" % model_path)
         return null
@@ -86,8 +97,9 @@ static func start_model(model_path: String, is_remappable: bool, clips: Array[An
     if instance == null:
         push_warning("ModelBaker: scene root is not Node3D: %s" % model_path)
         return null
+    TurretBarrel.keep_only(instance, part)
     var job := start_job(instance, is_remappable, clips)
-    job.key = bake_key(model_path, clips)
+    job.key = bake_key(model_path, clips, part)
     job.instance = instance
     return job
 
@@ -101,11 +113,18 @@ static func finish_model(job: Job) -> Dictionary:
     return _bake_cache[job.key]
 
 
-## Identifies a baked mesh: the model path, plus the body clips when there are any.
-static func bake_key(model_path: String, clips: Array[AnimClipData] = []) -> String:
+## Identifies a baked mesh: the model path, plus the body clips and the turret part when
+## there are any.
+static func bake_key(
+    model_path: String,
+    clips: Array[AnimClipData] = [],
+    part: TurretBarrel.Part = TurretBarrel.Part.ALL,
+) -> String:
     var key := model_path
     for clip in clips:
         key += "|%d:%s:%s" % [clip.role, clip.body_animation_name(), clip.speed_scale]
+    if part != TurretBarrel.Part.ALL:
+        key += "|part:%d" % part
     return key
 
 
@@ -142,6 +161,8 @@ static func merge_job(job: Job) -> void:
     for source in job.sources:
         var arrays: Array = source["arrays"]
         _transform_arrays(arrays, source["xform"], source["primitive"])
+        if job.parts:
+            source["flags"] = job.parts.bind_surface(arrays, source["flags"], source["belts"])
         if poses:
             poses.bind_surface(arrays, source["node"], source["xform"])
         # The surface name only serves as a merge key.
@@ -170,9 +191,13 @@ static func finish_job(job: Job) -> Dictionary:
             surface["primitive"], surface["arrays"], [], surface["lods"], surface["format"]
         )
         var material: Material = surface["material"]
-        mesh.surface_set_material(
-            s, job.clip_set.animate_material(material) if job.clip_set else material
-        )
+        if job.clip_set:
+            material = job.clip_set.animate_material(material)
+        elif job.parts:
+            material = TeamColor.moving_material(material)
+        mesh.surface_set_material(s, material)
+    if job.parts:
+        job.parts.attach(mesh)
     var remappable := PackedInt32Array()
     if job.is_remappable:
         remappable = PackedInt32Array(range(mesh.get_surface_count()))
@@ -193,6 +218,9 @@ static func _collect_mesh_instance(mi: MeshInstance3D, xform: Transform3D, job: 
     var src := mi.mesh
     if src == null:
         return
+    var belts := MovingParts.find_belts(mi)
+    if job.parts == null and not belts.is_empty():
+        job.parts = MovingParts.new()
     for s in src.get_surface_count():
         var arrays := src.surface_get_arrays(s)
         var vertices: Variant = arrays[Mesh.ARRAY_VERTEX]
@@ -221,6 +249,7 @@ static func _collect_mesh_instance(mi: MeshInstance3D, xform: Transform3D, job: 
             "flags": flags,
             "node": mi,
             "xform": xform,
+            "belts": belts,
         }
         job.sources.append(source)
 

@@ -142,7 +142,7 @@ enum BridgeKind { NONE, LOW, HIGH, RAIL }
 @export_group("Dock")
 ## Local offset from the building's top-left cell to the dock cell.
 @export_custom(PROPERTY_HINT_RANGE, "-100,100") var dock_position: Vector3 = Vector3.ZERO
-## Rotation in degrees the docker entity snaps to when docking (e.g. -90 for west-facing).
+## Rotation in degrees the docker entity snaps to when docking (e.g. -90 to face east).
 @export var dock_rotation: float = 0.0
 ## Whether this building has a dock for unloading cargo.
 @export var dock_unload: bool = false

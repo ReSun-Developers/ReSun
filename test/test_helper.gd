@@ -30,6 +30,10 @@ class WarningLog:
             texts.append(text)
 
 
+## How long finish_model_loads() waits for the next model. One model takes seconds on
+## a busy hard disk.
+const MODEL_LOAD_STALL_MSEC: int = 30000
+
 static var _passed := 0
 static var _failed := 0
 static var _errors: Array[String] = []
@@ -103,16 +107,36 @@ static func reset() -> void:
 
 
 ## Lets BatchLoader finish everything it has queued. Tests run between two frames,
-## so nothing else drives it. Looked up by path: the runner compiles this file
-## before the autoloads have names.
+## so nothing else drives it. Fails when no model finishes for a long time.
 static func finish_model_loads() -> void:
+    var stuck := drive_model_loads(MODEL_LOAD_STALL_MSEC)
+    if not stuck.is_empty():
+        fail("BatchLoader did not finish, still loading: %s" % ", ".join(stuck))
+
+
+## Drives BatchLoader until it is idle, or until no model finished for `stall_msec`.
+## Then it returns the paths that were still loading and empties the loader, so that
+## the next test does not wait for them too. The total time has no limit: hundreds of
+## models take as long as the disk needs when their files are not in memory (#735).
+## Looked up by path: the runner compiles this file before the autoloads have names.
+static func drive_model_loads(stall_msec: int) -> Array[String]:
     var loader: Node = (Engine.get_main_loop() as SceneTree).root.get_node("BatchLoader")
-    for i in 5000:
-        if loader._queue.is_empty() and loader._in_flight.is_empty():
-            return
+    var stuck: Array[String] = []
+    var left: int = loader._queue.size() + loader._in_flight.size()
+    var last_finish := Time.get_ticks_msec()
+    while left > 0:
         loader._process(0.0)
         OS.delay_msec(1)
-    fail("BatchLoader did not finish")
+        var now_left: int = loader._queue.size() + loader._in_flight.size()
+        if now_left != left:
+            left = now_left
+            last_finish = Time.get_ticks_msec()
+        elif Time.get_ticks_msec() - last_finish > stall_msec:
+            stuck.assign(loader._in_flight.keys())
+            loader._queue.clear()
+            loader._in_flight.clear()
+            return stuck
+    return stuck
 
 
 ## Snapshots GameContext selection state for tests that switch games.

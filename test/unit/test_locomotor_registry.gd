@@ -106,6 +106,7 @@ func test_registered_resource_speeds():
         "Wheel": 0.5,
         "Amphibious": 0.5,
         "Hover": 1.0,
+        "Mech": 1.0,
     }
     for id in expected:
         var lm := rules.get_locomotor(id) as Locomotor
@@ -119,7 +120,7 @@ func test_registered_resource_speeds():
                 "%s resource speed is %.1f" % [id, float(expected[id])],
             )
         )
-        if id != "Hover":
+        if id not in ["Hover", "Mech"]:
             (
                 TestHelper
                 . assert_true(
@@ -152,6 +153,17 @@ func test_ts_locomotor_zones():
     var expected: Dictionary = {
         "Foot": PackedStringArray(["Infantry", "InfantryDestroyer"]),
         "Track":
+        PackedStringArray(
+            [
+                "Normal",
+                "Crusher",
+                "Destroyer",
+                "AmphibiousCrusher",
+                "AmphibiousDestroyer",
+                "InfantryDestroyer",
+            ]
+        ),
+        "Mech":
         PackedStringArray(
             [
                 "Normal",

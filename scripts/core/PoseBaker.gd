@@ -7,6 +7,10 @@ class_name PoseBaker extends RefCounted
 ##
 ## A pose matrix moves a vertex from its place in the baked mesh to its place in
 ## the clip. A bone that does not move is therefore the identity.
+##
+## A part that turns on through a clip (wheel, rotor, drill) is stored without its turning
+## and the shader adds it. Clip changes blend matrices, which would shrink the part to
+## nothing at half a turn.
 
 ## Clips are sampled once per logic tick, or as often as needed (doubling up to the
 ## maximum) to keep every bone's turn between two rows below the limit. The GPU
@@ -17,7 +21,18 @@ const MAX_SAMPLE_RATE: int = 240
 ## Largest texture side every Forward+ GPU supports.
 const MAX_TEXTURE_SIZE: int = 16384
 
+## A part that ends a clip this far from where it began, in turns, turns on through it.
+## Limbs swing back.
+const MIN_TURNS: float = 0.4
+## Largest share of its turns by which a turning part may run ahead of or behind an even
+## turn in a loop. The links of a track belt turn at its ends only and have no axle.
+const MAX_UNEVEN: float = 1.0 / 6.0
+
 const _WEIGHTS: int = 4
+## Clips that make a part a turning one. A limb may end anywhere in the die clip.
+const _TURNING_ROLES: Array[AnimClipData.Role] = [
+    AnimClipData.Role.IDLE, AnimClipData.Role.MOVE, AnimClipData.Role.FIRE
+]
 
 var _root: Node3D = null
 var _player: AnimationPlayer = null
@@ -31,6 +46,8 @@ var _rest: Dictionary[Node3D, Transform3D] = {}
 ## Pairs of palette bones (lower first) that meet in a surface -> a point where
 ## they do.
 var _joints: Dictionary[Vector2i, Vector3] = {}
+## Palette bones that share a vertex with another bone.
+var _shared_bones: Dictionary[int, bool] = {}
 ## Every sampled row, 12 floats per bone.
 var _poses := PackedFloat32Array()
 
@@ -83,8 +100,8 @@ func bind_surface(arrays: Array, mesh_node: MeshInstance3D, xform: Transform3D) 
         _find_joints(arrays)
 
 
-## Samples every clip. Null when the result does not fit a texture. Leaves the
-## model posed; the caller owns and discards it.
+## Samples every clip. Null when the result does not fit a texture. Moves the
+## parts of the model; the caller owns and discards it.
 func bake() -> UnitClipSet:
     for node: Node3D in _root.find_children("*", "Node3D", true, false):
         _rest[node] = node.transform
@@ -116,7 +133,14 @@ func bake() -> UnitClipSet:
         for row in rows:
             data.append_array(row)
         row_count += rows.size()
-    _poses = data
+    _poses = data.duplicate()
+    _reset_pose()
+    var turn_row: int = 0
+    var turning := _take_out_turns(data, table)
+    if not turning.is_empty():
+        turn_row = row_count
+        row_count += 1
+        data.append_array(turning)
     if row_count > MAX_TEXTURE_SIZE or _bones.size() * 3 > MAX_TEXTURE_SIZE:
         push_warning(
             "PoseBaker: %s needs %d poses of %d bones" % [_root.name, row_count, _bones.size()]
@@ -126,7 +150,7 @@ func bake() -> UnitClipSet:
         _bones.size() * 3, row_count, false, Image.FORMAT_RGBAF, data.to_byte_array()
     )
     image.convert(Image.FORMAT_RGBAH)
-    return UnitClipSet.new(image, table, _entries.keys())
+    return UnitClipSet.new(image, table, _entries.keys(), turn_row)
 
 
 ## One transform per palette bone that bends every joint as far as the clips ever
@@ -209,6 +233,243 @@ func _sampled_pose(row: int, bone: int) -> Transform3D:
     )
 
 
+func _store_pose(data: PackedFloat32Array, row: int, bone: int, pose: Transform3D) -> void:
+    var i := (row * _bones.size() + bone) * 12
+    for axis in 3:
+        for column in 3:
+            data[i + axis * 4 + column] = pose.basis[column][axis]
+        data[i + axis * 4 + 3] = pose.origin[axis]
+
+
+## Removes from the rows in `data` what turning parts turn, evenly over each clip.
+## Returns the row that tells the shader how to add it (`pose_turn_row`), empty if no
+## part turns.
+func _take_out_turns(data: PackedFloat32Array, table: PackedVector4Array) -> PackedFloat32Array:
+    var turn_row := PackedFloat32Array()
+    for bone in _bones.size():
+        if _shared_bones.has(bone):
+            continue
+        var axis := Vector3.ZERO
+        var main_role := AnimClipData.Role.IDLE
+        var main_clip := Vector4.ZERO
+        for role in _TURNING_ROLES:
+            if not _entries.has(role):
+                continue
+            var clip := table[role - AnimClipData.Role.IDLE]
+            var turned := _turning(clip, bone)
+            if turned.length() >= maxf(MIN_TURNS * TAU, axis.length()):
+                axis = turned
+                main_role = role
+                main_clip = clip
+        if axis == Vector3.ZERO:
+            continue
+        axis = axis.normalized()
+        var pivot := _pivot(main_role, main_clip, bone, axis)
+        var turns := Vector4.ZERO
+        # The rest pose stands in for clips that the model lacks.
+        _take_out_turn(data, bone, Vector4.ZERO, 0.0, axis, pivot, main_clip)
+        for role in _entries:
+            var clip := table[role - AnimClipData.Role.IDLE]
+            var amount := _turning(clip, bone).dot(axis) / TAU
+            if clip.y > 0.0 and absf(amount - roundf(amount)) < 0.25:
+                # A nodding part turns about a slightly different axis in each clip.
+                amount = roundf(amount)
+            # A step that the 16-bit texture holds exactly. The rest stays in the poses.
+            amount = 0.0 if absf(amount) < MIN_TURNS else snappedf(amount, 1.0 / 64.0)
+            turns[role - AnimClipData.Role.IDLE] = amount
+            _take_out_turn(data, bone, clip, amount, axis, pivot, main_clip)
+        if not _entries.has(AnimClipData.Role.MOVE):
+            turns.y = turns.x
+        turn_row.resize(_bones.size() * 12)
+        for k in 3:
+            turn_row[bone * 12 + k] = pivot[k]
+            turn_row[bone * 12 + 4 + k] = axis[k]
+        for k in 4:
+            turn_row[bone * 12 + 8 + k] = turns[k]
+    return turn_row
+
+
+## Turns a bone back in every row of a clip in which it turns `amount` times. A clip that
+## starts far from the angle at which `main_clip` does is brought to the same angle.
+func _take_out_turn(
+    data: PackedFloat32Array,
+    bone: int,
+    clip: Vector4,
+    amount: float,
+    axis: Vector3,
+    pivot: Vector3,
+    main_clip: Vector4
+) -> void:
+    var offset := 0.0
+    var reference := _sampled_pose(int(main_clip.x), bone).basis
+    var start := _sampled_pose(int(clip.x), bone).basis
+    if not _is_flat(reference) and not _is_flat(start):
+        var between := reference.orthonormalized().inverse() * start.orthonormalized()
+        var turn := between.get_rotation_quaternion()
+        offset = wrapf(2.0 * atan2(Vector3(turn.x, turn.y, turn.z).dot(axis), turn.w), -PI, PI)
+        # A small angle belongs to the pose, such as the tilt of an arm, and blends well.
+        if absf(offset) < TAU / 8.0:
+            offset = 0.0
+    var span := int(absf(clip.y))
+    for i in span + 1:
+        var back := Basis(axis, -offset - TAU * amount * i / maxi(span, 1))
+        var row := int(clip.x) + i
+        var pose := _sampled_pose(row, bone) * Transform3D(back, pivot - back * pivot)
+        _store_pose(data, row, bone, pose)
+
+
+## What a bone turns on through a clip, as axis * angle in the space of the baked mesh.
+## Zero for a part that swings and comes back, and in a loop for one that turns unevenly.
+func _turning(clip: Vector4, bone: int) -> Vector3:
+    var steps := PackedVector3Array()
+    var sum := Vector3.ZERO
+    var first := Basis.IDENTITY
+    var last := Basis.IDENTITY
+    var has_first := false
+    for i in int(absf(clip.y)) + 1:
+        var basis := _sampled_pose(int(clip.x) + i, bone).basis
+        if not _is_flat(basis):
+            basis = basis.orthonormalized()
+            if has_first:
+                sum += _rotation_vector(last.inverse() * basis)
+            else:
+                first = basis
+                has_first = true
+            last = basis
+        steps.append(sum)
+    if sum.length() < MIN_TURNS * TAU:
+        return sum
+    var axis := sum.normalized()
+    var least := 0.0
+    var most := 0.0
+    for i in steps.size():
+        var ahead := steps[i].dot(axis) - sum.length() * i / (steps.size() - 1)
+        least = minf(least, ahead)
+        most = maxf(most, ahead)
+    if clip.y > 0.0 and most - least > MAX_UNEVEN * maxf(sum.length(), TAU):
+        return Vector3.ZERO
+    if _rotation_vector(first.inverse() * last).length() > 0.1:
+        return sum
+    # Back in its first pose, it has made whole turns. A limb that circles adds up to a
+    # part of a turn, and a part that nods while it turns to a little less than a whole one.
+    var turns := roundf(sum.length() / TAU)
+    if absf(sum.length() / TAU - turns) > 0.25:
+        return Vector3.ZERO
+    return axis * turns * TAU
+
+
+## Axis * angle, the short way round.
+func _rotation_vector(basis: Basis) -> Vector3:
+    var turn := basis.get_rotation_quaternion()
+    if turn.w < 0.0:
+        turn = -turn
+    var axis := Vector3(turn.x, turn.y, turn.z)
+    var sine := axis.length()
+    return Vector3.ZERO if sine < 1.0e-6 else axis * (2.0 * atan2(sine, turn.w) / sine)
+
+
+## The point that a turning bone turns about: the origin of the joint that turns, its own or
+## one that it hangs from. That is exact, also while a hull bobs or an arm swings.
+func _pivot(role: AnimClipData.Role, clip: Vector4, bone: int, axis: Vector3) -> Vector3:
+    var estimate := _point_on_axis(clip, bone)
+    var rest := _sampled_pose(0, bone)
+    if _is_flat(rest.basis):
+        return estimate
+    var animation := _player.get_animation(_entries[role].body_animation_name())
+    for joint in _joint_chain(bone):
+        if _joint_turns(animation, joint, int(absf(clip.y))):
+            var origin := rest.affine_inverse() * _joint_origin(joint)
+            # Position keys can move the origin itself in a circle. Compared at the same place
+            # along the axis, as the hull may move one end of it more than the other.
+            var beside := origin + (estimate - origin).slide(axis)
+            var circles := _movement(clip, bone, beside) < _movement(clip, bone, origin) / 4.0
+            return beside if circles else origin
+    return estimate
+
+
+## A palette bone and all that it hangs from, as [node, skeleton bone or -1].
+func _joint_chain(bone: int) -> Array[Array]:
+    var result: Array[Array] = []
+    var node: Node = _bones[bone]["node"]
+    if _bones[bone].has("skeleton"):
+        _add_bone_chain(result, _bones[bone]["skeleton"], _bones[bone]["bone"])
+    while node != _root and node is Node3D:
+        result.append([node, -1])
+        if node is BoneAttachment3D and node.get_parent() is Skeleton3D:
+            var skeleton := node.get_parent() as Skeleton3D
+            _add_bone_chain(result, skeleton, skeleton.find_bone(node.bone_name))
+        node = node.get_parent()
+    return result
+
+
+func _add_bone_chain(chain: Array[Array], skeleton: Skeleton3D, bone: int) -> void:
+    while bone >= 0:
+        chain.append([skeleton, bone])
+        bone = skeleton.get_bone_parent(bone)
+
+
+## Place of a joint in the model, which must be in its rest pose.
+func _joint_origin(joint: Array) -> Vector3:
+    var place := _model_transform(joint[0])
+    if joint[1] >= 0:
+        place = place * _bone_transform(joint[0], joint[1])
+    return place.origin
+
+
+## True if the keys of a joint turn it on against its parent.
+func _joint_turns(animation: Animation, joint: Array, steps: int) -> bool:
+    var path := str(_player.get_node(_player.root_node).get_path_to(joint[0]))
+    if joint[1] >= 0:
+        path += ":" + (joint[0] as Skeleton3D).get_bone_name(joint[1])
+    var track := animation.find_track(NodePath(path), Animation.TYPE_ROTATION_3D)
+    if track < 0:
+        return false
+    var sum := Vector3.ZERO
+    var last := Basis(animation.rotation_track_interpolate(track, 0.0))
+    for i in range(1, steps + 1):
+        var time := animation.length * i / steps
+        var next := Basis(animation.rotation_track_interpolate(track, time))
+        sum += _rotation_vector(last.inverse() * next)
+        last = next
+    return sum.length() >= MIN_TURNS * TAU
+
+
+## Mean square distance of a point on a bone from its middle place in a clip.
+func _movement(clip: Vector4, bone: int, point: Vector3) -> float:
+    var count := int(absf(clip.y)) + 1
+    var sum := Vector3.ZERO
+    var squares := 0.0
+    var first := _sampled_pose(int(clip.x), bone) * point
+    for i in count:
+        var way := _sampled_pose(int(clip.x) + i, bone) * point - first
+        sum += way
+        squares += way.length_squared()
+    return maxf(squares / count - (sum / count).length_squared(), 0.0)
+
+
+## The point of a turning bone that is in the same place again when the bone is turned the
+## furthest from where the clip starts.
+func _point_on_axis(clip: Vector4, bone: int) -> Vector3:
+    var first := _sampled_pose(int(clip.x), bone)
+    var result := Vector3.ZERO
+    var largest := 0.0
+    if _is_flat(first.basis):
+        return result
+    for i in int(absf(clip.y)) + 1:
+        var pose := _sampled_pose(int(clip.x) + i, bone)
+        if _is_flat(pose.basis):
+            continue
+        var step := first.affine_inverse() * pose
+        var turn := _rotation_vector(step.basis.orthonormalized())
+        var angle := turn.length()
+        if angle > largest:
+            largest = angle
+            var axis := turn / angle
+            var across := step.origin.slide(axis)
+            result = (across + axis.cross(across) / tan(angle / 2.0)) / 2.0
+    return result
+
+
 ## A part scaled to nothing has no rotation and no inverse.
 func _is_flat(basis: Basis) -> bool:
     return absf(basis.determinant()) <= 1.0e-9
@@ -265,6 +526,10 @@ func _copy_strongest_weights(
         for k in _WEIGHTS:
             bones[i * _WEIGHTS + k] = first + int(influences[k].y)
             weights[i * _WEIGHTS + k] = influences[k].x / total
+        if weights[i * _WEIGHTS + 1] > 0.0:
+            for k in _WEIGHTS:
+                if weights[i * _WEIGHTS + k] > 0.0:
+                    _shared_bones[bones[i * _WEIGHTS + k]] = true
 
 
 ## Rows from the clip's start to its end, both included.
