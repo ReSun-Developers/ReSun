@@ -8,7 +8,7 @@ import math
 
 import numpy as np
 
-from buildup_poses import Bone, mix, ramp
+from buildup_poses import GONE, grow, mix, move, ramp, turn
 
 NAME = "nod_hand_of_nod"
 FOLDER, ART = "structures/nod", "structures/nod/nod_hand_of_nod_art.tres"
@@ -32,10 +32,15 @@ FINGERS = [(-0.50, (2.02, -0.80, 0.85), (2.53, -0.93, 0.74), (2.67, -0.96, 0.38)
            (-0.12, (2.10, -0.27, 0.91), (2.66, -0.31, 0.81), (2.82, -0.31, 0.41), (2.85, -0.31, 0.0), 0.165),
            (0.18, (2.12, 0.33, 0.88), (2.71, 0.42, 0.80), (2.85, 0.45, 0.42), (2.87, 0.46, 0.0), 0.165),
            (0.47, (2.04, 0.86, 0.77), (2.62, 1.03, 0.72), (2.77, 1.10, 0.40), (2.80, 1.11, 0.0), 0.150)]
-THUMB = ((1.18, -0.80, 0.70), (1.42, -1.69, 0.43), (1.34, -1.85, 0.0))
+# Thumb: root in the side of the hand, knuckle, last joint, tip; and the direction across it.
+THUMB = ((1.16, -0.82, 0.745), (1.29, -1.56, 0.52), (1.27, -1.675, 0.27), (1.23, -1.775, 0.0))
+ACROSS = (1, 0.30, 0.12)
+# Its ball, a thick muscle with the web to the first finger: middle, half width, height above and below, from inside the hand to the knuckle.
+BALL = [((1.10, -0.36, 0.90), 0.74, 0.11, 0.20), (THUMB[0], 0.60, 0.13, 0.20), ((1.21, -1.15, 0.640), 0.43, 0.150, 0.205), ((1.26, -1.40, 0.565), 0.315, 0.150, 0.185), (THUMB[1], 0.265, 0.130, 0.155)]
 MAST = (0.12, 0.90)
 DOME = (-0.50, 0.0)
-SLAB = (0.98, 1.98, 2.985)  # concrete under the hand: x of its corners, half width, x of the front edge
+SLAB = (0.98, 2.00, 2.985)  # concrete under the hand: x of its corner behind the little finger, half width, x of the front edge
+REACH = 0.44  # so much further back lies the corner behind the thumb
 # Rings round the forearm, read from the sprite: half turns over its surface and the x there; both begin under the drum. At their lower end
 # they leave the arm and run together into the right end of the inner lip of the cuff.
 HOOPS = (((0.46, -1.08), (0.60, -1.09), (0.70, -1.01), (0.82, -0.81), (0.95, -0.56), (1.0, -0.47)),
@@ -268,6 +273,7 @@ def cuff(b):
     b.loft([ring(0.02, 0.02, lambda x, y: 0.0), ring(0.0, 0.0, lambda x, y: min(0.08, lift(x, y) * 0.5)), ring(0.012, 0.012, lambda x, y: min(0.08, lift(x, y) * 0.5) + 0.012), ring(0.03, 0.04, lift),
             ring(0.130, 0.27, lambda x, y: lift(x, y) + 0.040), ring(0.145, 0.30, lambda x, y: lift(x, y) - 0.05), ring(0.32, 0.46, lambda x, y: lift(x, y) - 0.06)],
            ["groove", "rim", "rim", "rim", "groove", "groove"], cap=False, floor=False)
+    b.bone = "cuff inside"
     b.loft([ring(0.245, 0.345, lambda x, y: lift(x, y) - 0.08), ring(0.235, 0.33, lambda x, y: lift(x, y) + 0.105), ring(0.225, 0.325, lambda x, y: lift(x, y) + 0.115), ring(0.245, 0.37, lambda x, y: lift(x, y) + 0.150),
             ring(0.385, 0.66, lambda x, y: lift(x, y) + 0.190), ring(0.41, 0.70, lambda x, y: lift(x, y) + 0.07), ring(0.64, 0.98, lambda x, y: lift(x, y) + 0.03)],
            ["groove", "rim", "rim", "rim", "black", "black"], top="black", floor=False)
@@ -335,30 +341,51 @@ def fingertip(b, p2, p3, side, w):
 
 
 def thumb(b, damaged):
-    p0, p1, p2 = (np.array(p) for p in THUMB)
-    side = unit((1, 0.30, 0.16))
-    # A broad web runs out of the side of the hand and ends in a trimmed edge; the thumb itself comes from under it.
-    web = (((1.12, -0.38, 0.90), 0.72, 0.10, 0.16), (p0 + (0.02, 0, 0), 0.60, 0.10, 0.14), (mix(p0, p1, 0.86) + side * 0.06, 0.41, 0.085, 0.085))
-    along = p1 - p0
-    b.loft([block(c, along, side, w, u, d, 0.4) for c, w, u, d in web], "web", top="dark")
-    rings = [block(p0 + along * t + side * 0.06, along, side, w, u, d, 0.4) for t, w, u, d in ((0.88, 0.33, 0.05, 0.05), (0.88, 0.43, 0.10, 0.09), (1.01, 0.42, 0.09, 0.09), (1.02, 0.38, 0.07, 0.07))]
-    b.loft(rings, "team", top="team")
-    # Ridge from the first tendon along the outer edge down to the tip.
-    n = np.cross(along, side)
-    n = unit(n if n[2] > 0 else -n)
-    edge = [np.array(p) - side * w * 0.84 + n * u for p, w, u in ((p0, 0.60, 0.09), (mix(p0, p1, 0.45), 0.47, 0.09), (mix(p0, p1, 0.98), 0.37, 0.09))]
-    start = [on_top(0.50, -0.50)[0], skin(0.50, math.pi * 0.70)]
-    strip(b, start + edge, [(-0.25, -0.35, 0.8)] * 5, [0.10, 0.13, 0.14, 0.14, 0.12], 0.05, "team", sink=0.08)
+    """Built like a real one: a thick ball out of the side of the hand with the web to the first finger, the knuckle in a red collar, two short
+    square bones that go down under it, the last one with a red hem on its blunt end. A red ridge runs from the first tendon along its outer side to the
+    ground, a red hem along the web, as in the sprite and the render."""
+    p0, p1, p2, p3 = (np.array(p) for p in THUMB)
+    side, along = unit(ACROSS), unit(p1 - p0)
+    out = np.cross(along, side)
+    out = unit(out if out[2] > 0 else -out)
+    b.bone = "ta"
+    rings = [block(c, along, side, w, u, d, 0.55) for c, w, u, d in BALL]
+    c, w, u, d = (np.array(BALL[-1][0]), *BALL[-1][1:])
+    collar = [block(c + along * k, along, side, w + e, u + e, d + e, 0.45) for k, e in ((-0.075, 0.0), (-0.075, 0.030), (0.045, 0.026), (0.045, -0.07))]
+    b.loft(rings[:-1] + collar, ["web"] * 4 + ["team", "team", "dark"], top="dark")
+    # Hem of the web, from the collar to the palm.
+    hem = [np.array(c) + side * w - out * d * 0.45 for c, w, u, d in BALL[::-1][:4]]
+    strip(b, [hem[0] - along * 0.05, *hem[1:]], [unit(side - out * 0.5)] * 4, [0.10, 0.11, 0.11, 0.08], 0.045, "team", sink=0.06)
+    # Ridge along the outer side.
+    ridge = [np.array(c) - side * w * 0.90 + out * u * 0.80 for c, w, u, d in BALL[1:]]
+    lean = unit(out - side * 0.75)
+    strip(b, [ridge[0] - (ridge[1] - ridge[0]) * 0.55, *ridge], [lean] * 5, [0.13, 0.14, 0.14, 0.13, 0.12], 0.05, "team", sink=0.08)
+    b.bone = "hand"
+    strip(b, [on_top(0.50, -0.50)[0], skin(0.50, math.pi * 0.70), ridge[0] - (ridge[1] - ridge[0]) * 0.40], [(-0.25, -0.35, 0.8)] * 3, [0.10, 0.13, 0.13], 0.045, "team", sink=0.08)
+
+    def drum(at, r, w):
+        x, y, z = side
+        with b.at(loc=at, rot=(0, math.degrees(math.acos(z)), math.degrees(math.atan2(y, x)))):
+            b.lathe((0, 0, 0), [(0, -w, "dark"), (r, -w, "dark"), (r, w, "dark"), (0, w, "dark")], 10)
+
+    b.bone = "tb"
+    first, last = p2 - p1, p3 - p2
     if damaged:
-        bone(b, p1, p2, [(0.0, 0.24, 0.08, 0.09, "bone"), (0.26, 0.23, 0.08, 0.085, "bone")], side, torn_=6)
+        bone(b, p1 - first * 0.10, mix(p1, p2, 0.62), [(0.0, 0.245, 0.118, 0.125, "bone"), (0.5, 0.242, 0.122, 0.128, "bone"), (1.0, 0.230, 0.118, 0.123, "bone")], side, torn_=6)
         with b.at(loc=(1.88, -1.66, 0.13), rot=(0, 84, 25)):
-            bone(b, (0, 0, -0.46), (0, 0, 0.0), [(0, 0.14, 0.05, 0.05, "team"), (0.14, 0.17, 0.08, 0.08, "bone"), (0.95, 0.20, 0.09, 0.09, "bone")], (0, 1, 0), torn_=7)
+            bone(b, (0, 0, -0.40), (0, 0, 0.0), [(0, 0.160, 0.085, 0.085, "team"), (0.18, 0.180, 0.102, 0.102, "team"), (0.18, 0.168, 0.092, 0.092, "bone"), (1.0, 0.205, 0.112, 0.108, "bone")], (0, 1, 0), torn_=7)
         return
-    down = p2 - p1
-    bone(b, p1 - down * 0.06, p2, [(0, 0.29, 0.085, 0.09, "bone"), (0.35, 0.27, 0.09, 0.095, "bone"), (0.84, 0.19, 0.075, 0.08, "team"), (0.84, 0.205, 0.087, 0.092, "team"), (1.0, 0.17, 0.06, 0.07, "team")], side)
-    k = unit(np.cross(down, side))
-    k = k if k[2] > 0 else -k
-    strip(b, [mix(p1, p2, t) - side * w + k * 0.08 for t, w in ((-0.10, 0.300), (0.12, 0.240), (0.45, 0.205), (0.97, 0.150))], [k] * 4, [0.12, 0.10, 0.10, 0.09], 0.035, "team", sink=0.05)
+    # Wide out of the collar, tapering to the ground without a step; the joint is a dark gap.
+    bone(b, p1 - first * 0.10, p2, [(0.0, 0.250, 0.118, 0.125, "bone"), (0.96, 0.222, 0.114, 0.118, "bone"), (0.96, 0.16, 0.06, 0.06, "dark"), (1.0, 0.15, 0.05, 0.05, "dark")], side)
+    drum(p2, 0.080, 0.195)
+    b.bone = "tc"
+    bone(b, p2, p3, [(0.05, 0.219, 0.112, 0.116, "bone"), (0.78, 0.182, 0.100, 0.102, "team"), (0.78, 0.196, 0.113, 0.115, "team"), (1.0, 0.180, 0.103, 0.105, "team")], side)
+    for name, a, z, (w0, u0), (w1, u1) in (("tb", p1, p1 + first * 0.955, (0.247, 0.118), (0.222, 0.114)), ("tc", p2 + last * 0.05, p2 + last * 0.80, (0.219, 0.112), (0.182, 0.100))):
+        b.bone = name
+        up = np.cross(z - a, side)
+        up = unit(up if up[1] < 0 else -up)
+        lean = unit(up * 0.8 - side)
+        strip(b, [a - side * (w0 - 0.018) + up * (u0 - 0.018), z - side * (w1 - 0.018) + up * (u1 - 0.018)], [lean] * 2, 0.095, 0.032, "team", sink=0.05)
 
 
 def armour(b):
@@ -412,8 +439,8 @@ def hand(b, damaged):
     rings = [[tuple(skin(x, -math.tau * i / SIDES)) for i in range(SIDES)] for x, *_ in HAND[:WRIST + 1]]
     b.loft(rings, ["steel"] + ["band"] * 3, top="dark", floor=False)
     armour(b)
-    # Hoops around the forearm; see HOOPS. Their ends hold on to the cuff, so they unfold with it in the buildup.
-    b.bone = "cuff"
+    # Hoops around the forearm; see HOOPS. Their ends hold on to the cuff.
+    b.bone = "hoops"
     for points, ends in zip(HOOPS, HOOP_ENDS):
         for sign in (-1, 1):
             pts, nor = hoop(points, ends, sign)
@@ -436,21 +463,26 @@ def hand(b, damaged):
             spots, width = [(mix(knuckle, bend, -0.22) + up * 0.13, up)], [0.17]
         strip(b, [p for p, _ in spots + head], [n for _, n in spots + head], width + [0.29, 0.25, 0.10], 0.065, "team")
         with b.at(loc=knuckle + up * 0.175, rot=(0, math.degrees(math.asin(up[0])), 0)):
-            b.lathe((0, 0, 0), [(0.080, -0.02, "dark"), (0.074, 0.025, "dark"), (0.058, 0.028, "red"), (0.040, 0.060, "red"), (0, 0.070, "red")], 8)
+            b.lathe((0, 0, 0), [(0.080, -0.02, "dark"), (0.074, 0.025, "dark"), (0.058, 0.028, "dark"), (0, 0.028, "dark")], 8)
+            b.bone = f"lamp {i}"
+            b.lathe((0, 0, 0), [(0.058, 0.026, "red"), (0.040, 0.060, "red"), (0, 0.070, "red")], 8)
+            b.bone = "hand"
     ys = np.linspace(-0.53, 0.50, 9)
     spots = [on_top(0.05, y) for y in ys]
     strip(b, [p + n * 0.02 for p, n in spots], [n for _, n in spots], 0.13, 0.055, "team")
     thumb(b, damaged)
     # Drum on the wrist with its ribbed cap, and the light in front.
+    b.bone = "dome"
     x, y = DOME
     b.lathe((x, y, 0), [(0.385, 0.95, "drum"), (0.370, 1.14, "drum"), (0.345, 1.285, "drum"), (0.315, 1.285, "dome"), (0.29, 1.345, "dome"), (0.225, 1.410, "dome"), (0.125, 1.450, "dome"), (0, 1.458, "dome")], 20)
     for a in range(0, 360, 30):
         b.ridge((x, y, 0), a, 0.040, [(0.335, 1.285), (0.313, 1.360), (0.243, 1.430), (0.130, 1.470), (0.09, 1.45)], [(0.305, 1.275), (0.285, 1.335), (0.22, 1.400), (0.12, 1.440), (0.095, 1.440)], "dome")
     with b.at(loc=eye(), rot=(0, 78, EYE)):
         b.lathe((0, 0, 0), [(0.085, -0.03, "drum"), (0.080, 0.03, "drum"), (0.055, 0.035, "lamp"), (0.03, 0.05, "lamp"), (0, 0.055, "lamp")], 10)
+    b.bone = "hand"
     # Floodlight under the palm.
-    b.prism([(1.28, -0.30, 0.645), (1.28, 0.30, 0.645), (1.72, 0.30, 0.67), (1.72, -0.30, 0.67)][::-1], [(1.22, -0.34, 0.75), (1.22, 0.34, 0.75), (1.78, 0.34, 0.77), (1.78, -0.34, 0.77)][::-1], "dark", floor=False)
-    plate = [(1.28, -0.30, 0.645), (1.28, 0.30, 0.645), (1.72, 0.30, 0.67), (1.72, -0.30, 0.67)]
+    b.prism([(1.28, -0.30, 0.605), (1.28, 0.30, 0.605), (1.72, 0.30, 0.630), (1.72, -0.30, 0.630)][::-1], [(1.22, -0.34, 0.75), (1.22, 0.34, 0.75), (1.78, 0.34, 0.77), (1.78, -0.34, 0.77)][::-1], "dark", floor=False)
+    plate = [(1.28, -0.30, 0.605), (1.28, 0.30, 0.605), (1.72, 0.30, 0.630), (1.72, -0.30, 0.630)]
     b.face([b.bm.verts.new((x, y, z + 0.006)) for x, y, z in plate], "dark")
     b.bone = "palm light"  # comes on when the hand is down
     b.face([b.bm.verts.new(p) for p in plate], "light")
@@ -475,6 +507,7 @@ def mast(b, damaged):
     rods = [(-0.055, -0.055, 0.036, 1.24 if damaged else 2.22), (0.060, 0.060, 0.034, 1.27 if damaged else 2.03), (0.085, -0.075, 0.032, 1.16 if damaged else 1.52)]
     if not damaged:
         rods.append((0.0, 0.0, 0.050, 2.68))
+    b.bone = "rods"
     for k, (dx, dy, r, up) in enumerate(rods):
         whole = not damaged
         b.tube([(x + dx, y + dy, 1.85 if k == 3 else 0), (x + dx, y + dy, mix(up, 1.85, 0.5) if k == 3 else up * 0.6), (x + dx, y + dy, up)], [r, r, r * 0.75], 7, "mast", cap=True)
@@ -488,9 +521,11 @@ def mast(b, damaged):
         rings = [ring(mix(z, a, t), r, a - z) for t, r in ((0, 0.040), (0.37, 0.047), (0.70, 0.050), (0.71, 0.080), (1.0, 0.085))]
         b.loft(rings + broken(rings[-1], a - z, 8, 0.13), ["mast"] * 5 + ["torn", "torn"], top="torn")
         return
+    b.bone = "mast"
     # Bracket that leads a pipe back into the foot.
     b.tube([(x + 0.05, y - 0.05, 1.18), (x + 0.19, y - 0.10, 1.16), (x + 0.22, y - 0.11, 1.05), (x + 0.22, y - 0.11, 0.0)], 0.038, 6, "mast")
     for z in LAMPS:
+        b.bone = "rods" if z > 1.95 else "mast"
         lamp_box(b, x, y, z)
 
 
@@ -506,19 +541,23 @@ def lamp_box(b, x, y, z):
 
 def slab(x, y):
     """Position on the concrete slab: 0 at its curved front edge and at both corners, growing inwards."""
-    return 1 - np.abs(y / SLAB[1]) ** 3.2 - (np.maximum(x - SLAB[0], 0) / (SLAB[2] - SLAB[0])) ** 3.0
+    back = np.where(y < 0, SLAB[0] - REACH, SLAB[0])
+    return 1 - np.abs(y / SLAB[1]) ** 3.2 - (np.maximum(x - back, 0) / (SLAB[2] - back)) ** 3.0
 
 
 def pad(b):
     """Concrete slab as on Westwood's renders and in Rewire: straight behind, from the thumb round before the fingers in one
-    curve to the corner beside the little finger. It stays inside the 3x2 cells."""
+    curve to the corner beside the little finger. Behind the thumb it reaches further back, so that the tip stands well on it. It stays
+    inside the 3x2 cells."""
     b.bone = "pad"
     x0, half, x1 = SLAB
     front = []
     for a in np.linspace(-math.pi / 2, math.pi / 2, 29):
         c, d = math.cos(a), math.sin(a)
+        x0 = SLAB[0] - REACH * (a < 0)
         front.append((x0 + (x1 - x0) * c ** (2 / 3.0) if c > 1e-6 else x0, half * math.copysign(abs(d) ** (2 / 3.2), d)))
-    line = front + [(x0 - 0.10, half - 0.06), (x0 - 0.16, half - 0.20), (x0 - 0.34, 0.0), (x0 - 0.16, 0.20 - half), (x0 - 0.10, 0.06 - half)]
+    near = x0 - REACH
+    line = front + [(x0 - 0.10, half - 0.06), (x0 - 0.16, half - 0.20), (x0 - 0.42, 0.0), (near - 0.16, 0.22 - half), (near - 0.10, 0.06 - half)]
     c = np.array((1.6, 0.0))
     inner = [tuple(q + (c - q) / np.linalg.norm(c - q) * 0.030) for q in map(np.array, line)]
     b.loft([[(x, y, -0.02) for x, y in line], [(x, y, 0.035) for x, y in line], [(x, y, 0.050) for x, y in inner]], "pad", floor=False)
@@ -534,7 +573,7 @@ def shape(b, variant):
     if damaged:
         b.bone = "cuff"
         wound(b, CUFF_WOUND, 0.30, 0.13, ("rim", "black"), seed=8, away=(0.10, 0.50, -0.85))
-        rubble(b, ((2.16, -1.62, 0.16, "black"), (0.86, -1.70, 0.18, "black"), (1.46, -1.72, 0.12, "team"), (2.86, -0.72, 0.10, "team"), (-0.86, -1.62, 0.16, "rim"),
+        rubble(b, ((2.16, -1.62, 0.16, "black"), (0.98, -1.72, 0.18, "black"), (1.46, -1.72, 0.12, "team"), (2.86, -0.72, 0.10, "team"), (-0.86, -1.62, 0.16, "rim"),
                    (-1.55, -1.80, 0.11, "black"), (0.62, 1.55, 0.13, "mast")))
 
 
@@ -557,56 +596,78 @@ def lights(b, damaged):
 CHASE = {"seconds": 2.06, "steps": 12, "row_delay": 3}
 
 
-def buildup():
-    """The hand comes out of the ground fingers first, folds down and sets its fingertips on the ground."""
-    pivot = np.array((-0.9, 0.0, 0.35))
+SOURCES = [(NAME, "", np.eye(4), [], lambda bone, part, c: bone)]
 
-    def spin(a, v):
-        # Around Y; a negative angle lifts the fingers.
-        c, s = math.cos(a), math.sin(a)
-        return np.array((c * v[0] + s * v[2], v[1], -s * v[0] + c * v[2]))
 
-    def base(f):
-        return -math.radians(88) * (1 - ramp(f, 5, 8.6, "smooth")), np.array((mix(0.9, 0, ramp(f, 5, 8.6, "smooth")), 0, -4.3 * (1 - ramp(f, 0.4, 5.4))))
+def hinge(axis, degrees, at):
+    """Turn around any axis through a point."""
+    x, y, z = unit(axis)
+    k, a = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]]), math.radians(degrees)
+    m = np.eye(4)
+    m[:3, :3] += math.sin(a) * k + (1 - math.cos(a)) * k @ k
+    return move(*at) @ m @ move(*-np.asarray(at, float))
 
-    def whole(f):
-        a, move = base(f)
-        return tuple(move), a, (1, 1, 1)
 
-    def joint(chain):
-        # chain: (pivot, how far it is stretched out) of the joints up to this one, from the knuckle on.
-        def pose(f):
-            a, move = base(f)
-            open_ = 1 - ramp(f, 7.8, 11.5, "smooth")
-            at, angle = np.array(chain[0][0]), a
-            at = spin(a, at - pivot) + pivot + move
-            for i, (p, turn) in enumerate(chain):
-                if i:
-                    at = at + spin(angle, np.array(p) - np.array(chain[i - 1][0]))
-                angle -= math.radians(turn) * open_
-            return tuple(at - np.array(chain[-1][0])), angle, (1, 1, 1)
-        return pose
+def swing(f, start, end, power=2.0):
+    """0 to 1, slow at first and fast at the end: something heavy that falls or snaps shut."""
+    return min(1.0, max(0.0, (f - start) / (end - start))) ** power
 
-    def unfold(f):
-        s = mix(0.12, 1, ramp(f, 6.0, 8.6))
-        return (0.9 * (1 - ramp(f, 6.0, 8.6)), 0, -30.0 if f < 5.6 else -0.45 * (1 - ramp(f, 5.6, 8.0))), 0, (s, mix(0.5, 1, ramp(f, 6.0, 8.6)), 1)
 
+SPLAY = (-9, -3, 3, 9)  # degrees between the outstretched fingers
+SHUT = (11.0, 10.25, 9.5, 8.75)  # sprite frame in which each finger begins to close: the little one first, the thumb last
+THUMB_SHUT = 11.8
+
+
+def unfold(f):
+    """The order of NAHANDMK: the hand breaks out of the ground fingers first, stands upright, falls forwards; then cuff and mast. Around it a floor
+    that is there first, fingers that open and at the end close on it one by one, and lamps that light up last."""
+    s = lambda a, c: ramp(f, a, c, "smooth")  # noqa: E731
+    out = {}
+    k = ramp(f, 1.0, 3.2)
+    out["pad"] = grow(k, k, k, (0.75, 0, 0)) @ move(0, 0, -0.04 * (1 - k)) if k > 0 else GONE
+    # Up out of the ground with a turn of the wrist; then it falls, hits and settles.
+    fallen = swing(f, 6.6, 9.0, 1.8)
+    slide = 0.9 * (1 - s(5.8, 8.8))
+    rebound = 3.0 * math.sin(math.pi * min(1, max(0, f - 9.0) / 0.9))
+    root = np.array((-0.9, 0.0, 0.35))
+    hand = move(slide, 0, -4.35 * (1 - ramp(f, 1.6, 5.8))) @ turn("Z", 38 * (1 - s(2.0, 6.2)), root) @ turn("Y", -88 * (1 - fallen) - rebound, root)
+    out["hand"] = hand
+    # Fingers: half closed on the way up, opened wide at the top, shut at the end. 1 is stretched out.
+    for i, (_y, p0, p1, p2, p3, _w) in enumerate(FINGERS):
+        wake = 3.6 + 0.35 * i
+        stretch = mix(0.30, 1.0, s(wake, wake + 2.2)) + 0.10 * math.sin(math.pi * min(1, max(0, f - 6.6) / 2.6))
+        shut = swing(f, SHUT[i], SHUT[i] + 1.5)
+        stretch *= 1 - shut
+        axis = np.cross((0, 0, 1), np.subtract(p3, p0))
+        a = hand @ turn("Z", SPLAY[i] * s(wake, wake + 2.2) * (1 - shut), p0) @ hinge(axis, -14 * stretch, p0)
+        b = a @ hinge(axis, -56 * stretch, p1)
+        out[f"f{i}a"], out[f"f{i}b"], out[f"f{i}c"] = a, b, b @ hinge(axis, -14 * stretch, p2)
+        k = ramp(f, 12.7 + 0.35 * i, 13.2 + 0.35 * i)
+        up = unit(np.cross(np.subtract(p1, p0), np.cross((0, 0, 1), np.subtract(p1, p0))))
+        out[f"lamp {i}"] = hand @ grow(k, k, k, np.array(p0) + up * 0.17)
+    stretch = mix(0.25, 1.0, s(3.8, 6.0)) * (1 - swing(f, THUMB_SHUT, THUMB_SHUT + 1.4))
+    out["ta"] = hand @ hinge((1, 0.1, 0), -30 * stretch, BALL[0][0])
+    out["tb"] = out["ta"] @ hinge(ACROSS, -26 * stretch, THUMB[1])
+    out["tc"] = out["tb"] @ hinge(ACROSS, -34 * stretch, THUMB[2])
+    # The cuff opens round the wrist, one shell after the other; then its hoops, and the drum comes up out of the wrist.
+    for name, start, low, small in (("cuff", 5.6, 0.50, 0.25), ("cuff inside", 6.7, 0.42, 0.45)):
+        k = mix(small, 1, ramp(f, start, start + 2.4))
+        out[name] = move(slide, 0, -low * (1 - ramp(f, start, start + 2.0))) @ grow(k, k, k, (-0.9, 0, 0)) if f > start else GONE
+    k = mix(0.72, 1, s(8.8, 10.0))
+    out["hoops"] = grow(k, k, k, (-0.65, 0, 0.32)) if f > 8.8 else GONE
+    out["dome"] = hand @ move(0, 0, -0.52 * (1 - ramp(f, 9.4, 10.8)))
+    # The mast in two pulls.
+    out["mast"] = move(0, 0, -2.05 * (1 - ramp(f, 8.6, 10.6))) if f > 8.6 else GONE
+    out["rods"] = move(0, 0, -2.75 * (1 - ramp(f, 9.4, 12.4))) if f > 9.4 else GONE
+    # The light in the palm waits behind the dark plate of its housing.
     lamp = np.array((1.50, 0.0, 0.6575))
+    k = ramp(f, 13.4, 14.2)
+    out["palm light"] = hand @ move(0, 0, 0.012 * (f < 13.4)) @ grow(k, k, k, lamp)
+    return out
 
-    def shine(f):
-        """Hidden behind the dark plate of its housing until the fingertips stand on the ground."""
-        a, move = base(f)
-        s = max(0.001, ramp(f, 11.5, 12.3))
-        return tuple(spin(a, lamp + (0, 0, 0.012 * (f < 11.5)) - pivot) + pivot + move - lamp), a, (s, s, 1)
 
-    table = {"cuff": Bone((-0.9, 0, 0), unfold), "hand": Bone(tuple(pivot), whole), "palm light": Bone(tuple(lamp), shine)}
-    for i, (_y, p0, p1, p2, _p3, _w) in enumerate(FINGERS):
-        chain = ((p0, 8), (p1, 58), (p2, 12))
-        for k, letter in enumerate("abc"):
-            table[f"f{i}{letter}"] = Bone(chain[k][0], joint(chain[:k + 1]))
-    table["mast"] = Bone((MAST[0], MAST[1], 0), lambda f: ((0, 0, -30.0 if f < 5.6 else -2.5 * (1 - ramp(f, 5.6, 8.6))), 0, (1, 1, 1)))
-    table["pad"] = Bone((1.6, 0, 0), lambda f: ((0, 0, -30.0 if f < 8.6 else -0.09 * (1 - ramp(f, 8.6, 10.5))), 0, (1, 1, 1)))
-    return 15, table
+def buildup():
+    return {"buildup": (2.0, 15, 4, unfold)}
 
 
 # ---- paint ---------------------------------------------------------------------------------------------------
@@ -633,7 +694,7 @@ def paint(t, variant):
     x, y, z = p.T
     unround(t)
     # Lies open while the hand still stands upright in the buildup, or before the fingers are down.
-    t.ao[t["pad"]] = np.maximum(t.ao[t["pad"]], 0.75)
+    t.ao[t["pad"]] = np.maximum(t.ao[t["pad"]], 0.92)
     t.ao[t["palm"]] = np.maximum(t.ao[t["palm"]], 0.5)
 
     # Sleeve: smooth and black, from the cuff to the second hoop, with one long dark field that follows the hoops.
@@ -658,11 +719,12 @@ def paint(t, variant):
         gaps.append((one, nod_lamellae(t, one, round_[part], x[one], pitch, wide, -23, seed=k, lit=-1)))
     s = t["skin"]
     m.darken(t, s, 22 * step(0.016, 0.009, np.abs(x[s] - 0.98 - 0.10 * np.sin(3 * y[s]))) * (z[s] > 0.7))  # the one joint across, as on the render
-    down, side = unit(np.subtract(THUMB[1], THUMB[0])).astype(np.float32), unit((1, 0.30, 0.16)).astype(np.float32)
+    down, side = unit(np.subtract(THUMB[1], THUMB[0])).astype(np.float32), unit(ACROSS).astype(np.float32)
     s = t["web"]
     gaps.append((s, nod_lamellae(t, s, p[s] @ down, p[s] @ side, 0.082, 0.025, -23, seed=5)))
     s = t["bone"] & (y < -1.25) & (x < 2.2)  # the thumb
-    gaps.append((s, nod_lamellae(t, s, p[s] @ down, p[s] @ side, 0.072, 0.022, -20, seed=6)))
+    down = unit(np.subtract(THUMB[3], THUMB[1])).astype(np.float32)
+    gaps.append((s, nod_lamellae(t, s, p[s] @ down + 0.35 * p[s] @ side, p[s] @ side, 0.072, 0.022, -17, seed=6, wave=0.8)))
     s = t["bone"] & ~s
     bend = np.interp(y[s], [f[2][1] for f in FINGERS], [f[2][0] for f in FINGERS]) - 0.02
     over = (x[s] < bend) & (z[s] > 0.58)
@@ -670,8 +732,8 @@ def paint(t, variant):
     across = np.where(over, x[s] + 0.65 * y[s] - 0.35 * z[s], np.where(lies, 0.8 * x[s] - 0.5 * y[s] + 0.4 * z[s], z[s] + 0.55 * y[s] - 0.35 * x[s]))
     gaps.append((s, nod_lamellae(t, s, across, np.where(over, y[s] + 0.8 * z[s], y[s] + 0.8 * x[s]), 0.070, 0.022, -15, seed=9, wave=0.8)))
     s = t["palm"]
-    nod_steel(t, s, "machinery", 0)
-    m.darken(t, s, 9 * line(y[s], 0.14, 0.02))
+    gaps.append((s, nod_lamellae(t, s, y[s] * (1 + 0.25 * (1.5 - x[s])), x[s], 0.105, 0.020, -14, seed=12, wave=0.6)))
+    m.darken(t, s, 16 * step(0.018, 0.010, np.abs(x[s] - 1.02 - 0.08 * np.sin(3 * y[s]))))
     # The dust that lies between the knuckles and in the corner of the cuff.
     s = t["skin black"]
     spots = np.zeros(len(z), np.float32)
@@ -694,7 +756,7 @@ def paint(t, variant):
     m.smudge(t, t["skin black"], "stain", 0.45 * spots[t["skin black"]] * (0.55 + 0.45 * step(0.4, 0.6, noise(p[t["skin black"]], 16, 3, 49))))
     m.finish(t, t["skin web bone black palm band steel drum dark mast groove"])
     s = t["palm"]
-    nod_black(t, s, 0.75 * step(0.55, 0.15, x[s]))  # the underside of the wrist lies in the shadow of the cuff
+    nod_black(t, s, 0.45 * step(0.45, 0.10, x[s]))  # the underside of the wrist lies in the shadow of the cuff
     for s, gap in gaps:
         nod_black(t, s, 0.95 * gap)
     nod_black(t, sleeve, 0.85 * field)
@@ -704,17 +766,17 @@ def paint(t, variant):
     s = t["black"]
     nod_black(t, s, 0.85 * step(0.75, 0.55, noise(p[s], 2.2, 4, 61)) * (1 - spots[s]))
 
-    tip = (1.10, -1.72, 0.45, 0.30)
+    tip = (1.05, -1.60, 0.55, 0.26)
     calm_red(t, t["team"], 8, (tip, (2.05, -0.82, 1.0, 0.24), (2.13, 0.30, 1.05, 0.20), (0.10, -0.50, 1.2, 0.16)))
     calm_red(t, t["rim"], -5, ((-2.50, -1.75, 0.35, 0.36), (-0.75, -1.35, 0.30, 0.22)), seed=4, low=z[t["rim"]])
 
     # Worn concrete under the hand, lit by the lamp in the palm.
     s = t["pad"]
     inside = slab(x[s], y[s])
-    feet = np.array([f[4][:2] for f in FINGERS[damaged:]] + [THUMB[2][:2]] * (not damaged), np.float32)
+    feet = np.array([f[4][:2] for f in FINGERS[damaged:]] + [THUMB[3][:2]] * (not damaged), np.float32)
     lee = np.min(np.linalg.norm(p[s][:, None, :2] - feet[None], axis=2), axis=1) - 0.13
     t.edge[s] = 0  # no pale rim
-    nod_slab(t, s, np.maximum(inside * 0.75, 0.10), lee, stains=0.35, warm=True)
+    nod_slab(t, s, np.maximum(inside * 0.75, 0.10), lee + 0.08, stains=0.35, warm=True)
     # Lightest under the palm, and behind every foot the lamp up there casts a soft wedge of shadow.
     from_lamp = np.hypot((x[s] - 1.50) / 1.35, y[s] / 1.75)
     way = np.arctan2(y[s], x[s] - 1.50)
@@ -730,6 +792,9 @@ def paint(t, variant):
     to = np.stack([1.50 - x[s], -y[s], 0.10 - z[s]], 1)
     to /= np.maximum(np.linalg.norm(to, axis=1, keepdims=True), 1e-6)
     t.glow[s] = rgb(255, 214, 150) * (0.12 * step(0.25, 0.9, np.sum(to * n[s], 1)) * step(1.6, 0.6, np.hypot(x[s] - 1.50, y[s])))[:, None]
+    s = t["dark"] & (np.abs(x - 1.50) < 0.26) & (np.abs(y) < 0.33) & (z < 0.70)  # glass of the lamp, off until the hand is down
+    t.glow[s] = 0
+    nod_black(t, s)
     s = t["light"]
     t.col[s], t.glow[s], t.rough[s] = rgb(200, 180, 150), rgb(255, 214, 150) * 0.45, 0.4
     # Shine of the knuckle lamps on the plates around them.
