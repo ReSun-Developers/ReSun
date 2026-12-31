@@ -108,6 +108,7 @@ func _process(_delta):
 
 
 func _do_draw(node: Node2D):
+    _draw_dig_markers(node)
     for e in _entities:
         # Structures draw their own 3D wireframe select box (SelectComponent),
         # so the overlay only contributes the power label for them.
@@ -119,6 +120,28 @@ func _do_draw(node: Node2D):
         _draw_pips(node, e.cargo_pips, e.cargo_color, e.pass_pips)
         _draw_rank_insignia(node, e)
         _draw_power_label(node, e)
+
+
+## Downward chevrons stay at ground level even when the unit has no visible mesh.
+func _draw_dig_markers(node: Node2D) -> void:
+    var tree: SceneTree = get_tree()
+    if not tree.has_group(DigComponent.DIGGING):
+        return
+    var camera: Camera3D = get_viewport().get_camera_3d()
+    if not camera:
+        return
+    for member: Node in tree.get_nodes_in_group(DigComponent.DIGGING):
+        var unit: Node3D = member as Node3D
+        if camera.is_position_behind(unit.global_position) or not DigComponent.show_marker(unit):
+            continue
+        var center: Vector2 = camera.unproject_position(unit.global_position).round()
+        var stats: StatsComponent = unit.get_node("StatsComponent") as StatsComponent
+        var color: Color = PlayerManager.get_player_data(stats.player_id).color
+        node.draw_circle(center, 9.0, Color(0, 0, 0, 0.75))
+        for y: float in [-5.0, 0.0]:
+            var tip: Vector2 = center + Vector2(0, y + 4)
+            node.draw_line(tip, tip + Vector2(-5, -4), color, 2.0)
+            node.draw_line(tip, tip + Vector2(5, -4), color, 2.0)
 
 
 ## "POWER = {output}\nDRAIN = {drain}" centered in the bracket for selected
@@ -238,6 +261,8 @@ func _collect_entities():
 
         var parent: Node3D = ent.get_parent() as Node3D
         if not parent:
+            continue
+        if DigComponent.is_digging(parent) and not DigComponent.show_marker(parent):
             continue
         if camera.is_position_behind(parent.global_position) or ExitClip.is_hiding(parent):
             continue

@@ -13,6 +13,11 @@ const REGION_SIZE: float = 32.0
 const MAX_INSTANCES_PER_REGION: int = 512
 const HIDDEN_POSITION := Vector3(-9999.0, -9999.0, -9999.0)
 
+## Collapse the parked geometry as well, so it cannot cast a shadow.
+const _PARKED: Transform3D = Transform3D(
+    Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), HIDDEN_POSITION
+)
+
 ## A unit with a DIE clip leaves its instance behind: it plays the clip, then lies
 ## there for this many ticks. Purely visual; the entity itself is gone at once.
 const CORPSE_LINGER_TICKS: int = 90
@@ -122,7 +127,11 @@ func register(
         model_path = ModelBaker.bake_key(model_path, clips)
         if clip_set:
             custom = clip_set.start_settled(custom, AnimClipData.Role.IDLE, phase, _ticks)
+    var digger: MovementController = null
+    if entity_root.has_node("DigComponent"):
+        digger = entity_root.get_node_or_null("MovementController") as MovementController
     var entry: Dictionary = {
+        "digger": digger,
         "model_path": model_path,
         "mesh": mesh,
         "model_root": model_root,
@@ -146,7 +155,10 @@ func register(
     if not model_path.is_empty():
         if not _alloc_slot(entry, model_path, region, mesh, custom):
             push_warning("UnitMeshRenderer: region %s full for %s" % [region, model_path])
-            return false
+            if not digger:
+                return false
+            # Keep driving the node tree so it too disappears underground.
+            _tint_model_tree(entry)
     entry["sockets"] = _alloc_sockets(sockets, region, custom)
     _registry[entity_root] = entry
     if clip_set:
@@ -621,7 +633,7 @@ func _release_slot(model_path: String, region: Vector2i, slot: int) -> void:
         last_owner["slot"] = slot
     bucket["active_count"] = last
     multimesh.visible_instance_count = last
-    multimesh.set_instance_transform(last, Transform3D(Basis(), HIDDEN_POSITION))
+    multimesh.set_instance_transform(last, _PARKED)
     if last == 0:
         var mmi: MultiMeshInstance3D = bucket["mmi"]
         if is_instance_valid(mmi):
@@ -655,7 +667,7 @@ func _physics_process(_delta: float) -> void:
             # eject the slot too if previews ever outnumber region headroom.
             var parked: MultiMesh = _get_multimesh(entry["model_path"], entry["region"])
             if parked and entry["slot"] >= 0:
-                parked.set_instance_transform(entry["slot"], Transform3D(Basis(), HIDDEN_POSITION))
+                parked.set_instance_transform(entry["slot"], _PARKED)
             _park_sockets(entry)
             continue
         # Fog handling is visual-only (simulation keeps running). Enemy units
@@ -664,19 +676,19 @@ func _physics_process(_delta: float) -> void:
         # ghost where they last were. Friendly units and fog-off maps are
         # never hidden. GLB tree stays hidden throughout.
         var state := _fog_state(entity_node, entry)
+        var digger: MovementController = entry["digger"]
+        if digger and digger.is_submerged():
+            # A last sighting may remain in fog, but never start a ghost on the route.
+            if state != _FOG_GHOST or not entry["fogged"]:
+                state = _FOG_HIDDEN
+                entry["ghost_invalid"] = true
         var multimesh: MultiMesh = _get_multimesh(entry["model_path"], entry["region"])
         if state == _FOG_HIDDEN:
             entry["fogged"] = false
             entry["hidden"] = true
-            if entry["slot"] >= 0 and multimesh:
-                multimesh.set_instance_transform(
-                    entry["slot"], Transform3D(Basis(), HIDDEN_POSITION)
-                )
-            else:
-                _set_model_visible(model_root, false)
+            _hide_ghost_visual(entry, model_root, multimesh)
             if ghost_depot:
                 ghost_depot.release_entry(entity_node)
-            _park_sockets(entry)
             continue
         if state == _FOG_GHOST:
             entry["hidden"] = false
@@ -697,14 +709,11 @@ func _physics_process(_delta: float) -> void:
                 # Freeze at the current (last-known) transform once on fog entry.
                 entry["fogged"] = true
                 entry["cell"] = CellUtil.world_to_cell(entity_node.global_position)
-                if entry["slot"] >= 0 and multimesh:
-                    multimesh.set_instance_transform(
-                        entry["slot"], entity_node.global_transform * entry["offset"]
-                    )
-                else:
+                _place_body(entity_node, entry, multimesh)
+                if entry["slot"] < 0:
                     _freeze_fallback(entity_node, model_root)
                 _freeze_pose(entry)
-                _freeze_sockets(entry, entity_node)
+                _sync_sockets(entry, entity_node)
                 # ponytail: a ghost frozen in a region bucket whose key differs
                 # from its frozen position may frustum-cull late; negligible, and
                 # the slot re-migrates to the true position on reveal.
@@ -742,13 +751,31 @@ func _physics_process(_delta: float) -> void:
                     if ghost_depot:
                         ghost_depot.release_entry(entity_node)
         if entry["slot"] >= 0:
-            var synced: MultiMesh = _get_multimesh(entry["model_path"], entry["region"])
-            if synced:
-                var place := entity_node.global_transform
-                synced.set_instance_transform(entry["slot"], place * entry["offset"])
-                if entry["parts"] and entry["parts_from"] != place:
-                    _move_parts(entry, entity_node, place)
+            multimesh = _get_multimesh(entry["model_path"], entry["region"])
+        _place_body(entity_node, entry, multimesh)
+        if (
+            entry["slot"] >= 0
+            and entry["parts"]
+            and entry["parts_from"] != entity_node.global_transform
+        ):
+            _move_parts(entry, entity_node, entity_node.global_transform)
         _sync_sockets(entry, entity_node)
+
+
+func _visual_transform(entity: Node3D, entry: Dictionary) -> Transform3D:
+    var digger: MovementController = entry["digger"]
+    var place: Transform3D = entity.global_transform
+    return place * digger.dig_transform() if digger else place
+
+
+func _place_body(entity: Node3D, entry: Dictionary, multimesh: MultiMesh) -> void:
+    if entry["slot"] >= 0 and multimesh:
+        multimesh.set_instance_transform(
+            entry["slot"], _visual_transform(entity, entry) * entry["offset"]
+        )
+    elif entry["digger"] and is_instance_valid(entry["model_root"]):
+        var model: Node3D = entry["model_root"]
+        model.global_transform = _visual_transform(entity, entry) * entry["offset"]
 
 
 ## Lets the belts of a unit run as far as it has moved. A load that hangs below a Carryall
@@ -766,21 +793,10 @@ func _move_parts(entry: Dictionary, entity_node: Node3D, place: Transform3D) -> 
 
 ## Parks every socket instance off-world (preview / hidden fog).
 func _park_sockets(entry: Dictionary) -> void:
-    var hidden := Transform3D(Basis(), HIDDEN_POSITION)
     for socket in entry.get("sockets", []):
         var mm: MultiMesh = _get_multimesh(socket["key"], socket["region"])
         if mm and socket["slot"] >= 0:
-            mm.set_instance_transform(socket["slot"], hidden)
-
-
-## Writes socket transforms once at the moment of fog freeze.
-func _freeze_sockets(entry: Dictionary, entity_node: Node3D) -> void:
-    var turret: TurretComponent = entry.get("turret")
-    for socket in entry.get("sockets", []):
-        var mm: MultiMesh = _get_multimesh(socket["key"], socket["region"])
-        if mm == null or socket["slot"] < 0:
-            continue
-        mm.set_instance_transform(socket["slot"], _socket_world(entity_node, socket, turret))
+            mm.set_instance_transform(socket["slot"], _PARKED)
 
 
 ## Stops an animated body in its current pose. Its live state keeps running in
@@ -838,7 +854,7 @@ func _socket_world(entity_node: Node3D, socket: Dictionary, turret: TurretCompon
     var tilting: SocketData = socket["tilting"]
     if tilting and is_instance_valid(turret):
         local *= tilting.tilt(turret.get_pitch(socket["id"]))
-    return entity_node.global_transform * local
+    return _visual_transform(entity_node, _registry[entity_node]) * local
 
 
 func _set_model_visible(model_root: Node3D, visible: bool) -> void:
@@ -901,13 +917,11 @@ func _freeze_fallback(entity_node: Node3D, model_root: Node3D) -> void:
     )
 
 
-## Hides a ghost's visual without touching ghost membership — the invalidated
-## poll path uses this every frame so a stale ghost never re-renders.
+## Hides a unit and its sockets without changing its ghost membership.
 func _hide_ghost_visual(entry: Dictionary, model_root: Node3D, multimesh: MultiMesh) -> void:
     if entry["slot"] >= 0 and multimesh:
-        multimesh.set_instance_transform(entry["slot"], Transform3D(Basis(), HIDDEN_POSITION))
-    else:
-        _set_model_visible(model_root, false)
+        multimesh.set_instance_transform(entry["slot"], _PARKED)
+    _set_model_visible(model_root, false)
     _park_sockets(entry)
 
 

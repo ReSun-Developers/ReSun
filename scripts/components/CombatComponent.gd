@@ -249,10 +249,13 @@ func is_attacking(target: Node3D, ground_pos: Vector3, reach: float) -> bool:
     return _target == target if target else _target_pos == ground_pos
 
 
-## Aboard a transport, where it is not in the tree and has no place of its own, or below a
-## carryall. Such an entity neither fires nor is fired at.
+## Passengers, vehicles under a carryall and digging units are out of reach of weapons.
 static func is_out_of_play(entity: Node3D) -> bool:
-    return not entity.is_inside_tree() or CarryallComponent.is_carried(entity)
+    return (
+        not entity.is_inside_tree()
+        or CarryallComponent.is_carried(entity)
+        or DigComponent.is_digging(entity)
+    )
 
 
 ## True for a stand-and-shoot engagement (guard acquisition), false for one the
@@ -276,6 +279,8 @@ func set_target(entity: Node3D, hold_ground: bool = false) -> void:
         push_error("CombatComponent: set_target(null) — use set_ground_target() or clear_target()")
         return
     if DeployComponent.is_unit_deploying(get_parent()):
+        return
+    if DigComponent.is_digging(entity):
         return
     _target = entity
     _target_is_entity = true
@@ -433,7 +438,7 @@ func _physics_process(delta: float) -> void:
     # Only a shooter in the world can miss a target there.
     if is_inside_tree() and is_instance_valid(_target) and is_out_of_play(_target):
         clear_target()
-    if _is_on_hold():
+    if _is_on_hold() or DigComponent.is_digging(get_parent()):
         # Hold fire and freeze the engagement — no acquisition, no shots, no
         # chase moves. The target is kept, so fire resumes afterwards.
         _end_charges()

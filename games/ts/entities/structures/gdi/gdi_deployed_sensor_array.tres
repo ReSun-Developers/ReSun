@@ -16,6 +16,7 @@ armor = "light"
 cost = 1000
 tech_level = -1
 sight = 20
+sensors = true
 foundation = Vector2i(1, 1)
 height = 1.0
 owner = PackedStringArray("GDI")

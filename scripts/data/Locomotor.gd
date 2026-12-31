@@ -60,6 +60,17 @@ class_name Locomotor extends Resource
 ## 0 = dig only when surface travel is impossible.
 @export var subterranean_dig_distance: float = 0.0
 
+@export_group("Digging")
+## Time in seconds for each end of a journey below ground.
+@export_range(0.01, 10.0, 0.01, "or_greater") var subterranean_dive_seconds: float = 0.8
+@export_range(0.01, 10.0, 0.01, "or_greater") var subterranean_climb_seconds: float = 0.8
+## Maximum angle of the vehicle's nose as it passes through the surface.
+@export_range(0.0, 90.0) var subterranean_pitch_degrees: float = 35.0
+## How far below the ground the model is hidden, in metres.
+@export_range(0.01, 10.0, 0.01, "or_greater") var subterranean_depth: float = 2.5
+@export var dig_fx: FxData
+@export var dig_sound: String = ""
+
 
 ## Whether this locomotor can traverse a cell of the given land type. Fly and
 ## hover pass everything; others only pass land types with a positive speed.
