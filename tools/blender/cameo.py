@@ -44,7 +44,7 @@ def load(part, at=(0, 0, 0), turn=0.0, mask=None, is_host=False):
     for o in dst.objects + [o.parent for o in dst.objects if only and o.parent]:
         if o.type not in ("MESH", "ARMATURE") or (mask is not None and not int(o.name.split("__")[1][:4], 16) >> mask & 1): continue
         link(o)
-        if o.type == "ARMATURE": o.data.pose_position = "REST"; o.hide_render = True
+        if o.type == "ARMATURE": o.data.pose_position = "POSE" if "frame" in spec else "REST"; o.hide_render = True
         if o.parent is None: o.parent = place
         if o.type == "MESH":
             model.append(o)
@@ -56,6 +56,7 @@ for part, *where in spec.get("parts", ()): load(part, *where, is_host="slot" in 
 for part, at, turn in spec.get("addon", ()): load(part, Vector(at) + Vector((0, 0, lift)), turn)
 for part in spec.get("wall", ()):
     for cell in spec["cells"]: load(part, (2 * cell[0], 2 * cell[1], spec.get("raise", 0)), 0, neighbours(cell, spec["cells"]), "slab" in spec)
+if "frame" in spec: scene.frame_set(spec["frame"])
 if "slab" in spec:  # pavement is only a skin; the original icon shows a thick plate
     x0, y0, x1, y1, thick = spec["slab"]
     bpy.ops.mesh.primitive_cube_add(size=1); o = bpy.context.object
@@ -91,7 +92,9 @@ right, ahead = Vector((0.7071, 0.7071, 0)), Vector((-0.7071, 0.7071, 0))
 
 def bounds():
     bpy.context.view_layer.update()
-    pts = [world_to_camera_view(scene, cam, o.matrix_world @ v.co) for o in model for v in o.data.vertices]
+    graph = bpy.context.evaluated_depsgraph_get()
+    shown = [o.evaluated_get(graph) for o in model] if "frame" in spec else model  # as posed
+    pts = [world_to_camera_view(scene, cam, o.matrix_world @ v.co) for o in shown for v in o.data.vertices]
     return min(p.x for p in pts), max(p.x for p in pts), min(p.y for p in pts), max(p.y for p in pts)
 
 def onscreen(p):

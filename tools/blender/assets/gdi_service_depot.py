@@ -8,7 +8,7 @@ the pit in the damaged plate, rounder hoops; the bands on the cheeks of the hood
 
 Every place was measured in the original sprites (GADEPT, GADEPTBB and the animations). What moves there:
   GADEPT_A  always: lamps along the lines of the plate           -> lights()
-  GADEPT_B  always: the lens of the drum flares up and fades     -> lights()
+  GADEPT_B  always: the lens of the drum flares up and fades     -> variant "arm", bone "flare"; only at work, as the hood covers it otherwise
   GADEPT_C  a vehicle is repaired: hatch, arm, welding, back     -> variant "arm", clips "extend", "work", "retract"
   GADEPT_D  a vehicle is repaired: the whole floor flashes       -> variant "floor_lights", clip "flash"
 The variant "arm" holds all that moves: hood, drum, leaves of the hatch, arm. It is always shown and rests at the first frame of "extend",
@@ -31,9 +31,10 @@ BEVEL = 0.012
 SHARP = 33.0
 # 28 ticks: the drum flares once, the lamps of the plate run three rounds (GADEPT_A: 5 frames of 2 ticks, GADEPT_B: 7 of 4).
 CHASE = {"seconds": 28 / 15, "steps": 14, "row_delay": 1, "warm": (0.40, 0.36, 0.25), "pale": (0.42, 0.40, 0.34), "flare": (0.34, 0.33, 0.30), "deep": (0.20, 0.19, 0.18)}
-# The floor while it repairs, GADEPT_D: 7 frames of 2 ticks. Dark, then white, then lilac and fainter with every frame.
+# The floor while it repairs, GADEPT_D: 7 frames of 2 ticks, L 100 (pure white, one frame), 89, 76, 63, 53, 48, 48. Here the first ones are lower on purpose, so that
+# lines, ring and feet stay readable: L 82, 76, 68, 58, 53, 51 in the game (measured on the free floor), then dark. Brightness of the glow per step; the game shows the lit floor + 1.9 x glow (linear).
 FLOOR_SECONDS = 14 / 15
-FLASH = (1.0, 0.80, 0.58, 0.40, 0.25, 0.12)
+FLASH = (0.54, 0.48, 0.39, 0.26, 0.17, 0.12)
 
 MIDDLE, WIDE = (0.08, -0.10), 2.32  # the plate has seven sides in the sprite (one corner is under the machine), and is a little off the ring
 CORNERS = [22.5 + 360 / 7 * i for i in range(7)]
@@ -485,11 +486,9 @@ def lattice(b, x, y, z0, z1, half, part, open_side=False, thick=0.060):
 
 def arm(b, damaged):
     drum(b, damaged)
-    hood(b, damaged)
-    if not damaged:  # GADEPT_B: the lens flares up while it works
-        b.bone = "flare"
-        with b.at(loc=(DRUM[0], ENDS[0] - 0.006, DRUM[1]), rot=(90, 0, 0)):
-            b.lathe((0, 0, 0), [(DR * 0.70, 0.0, "flare"), (0.0, 0.0, "flare")], 24)
+    b.bone = "flare"  # GADEPT_B: the lens flares up while it works, damaged or not
+    with b.at(loc=(DRUM[0], ENDS[0] - 0.006, DRUM[1]), rot=(90, 0, 0)):
+        b.lathe((0, 0, 0), [(DR * 0.70, 0.0, "flare"), (0.0, 0.0, "flare")], 24)
     # Two leaves that slide around the drum; seen from the lens the right one is "leaf a".
     y0, y1 = GAP[0] + 0.012, GAP[1] - 0.012
     middle = (HATCH[0] + HATCH[1]) / 2
@@ -527,6 +526,7 @@ def arm(b, damaged):
             with b.at(rot=(35 + 50 * (i % 3), 0, 60 * i)):
                 b.prism([(-0.017, -0.017, 0), (0.017, -0.017, 0), (0.017, 0.017, 0), (-0.017, 0.017, 0)], [(-0.002, -0.002, 0.17), (0.002, -0.002, 0.17), (0.002, 0.002, 0.17), (-0.002, 0.002, 0.17)], "spark", floor=True)
         b.lathe((0, 0, 0), [(0.0, -0.055, "spark"), (0.055, 0.0, "spark"), (0.0, 0.055, "spark")], 8)
+    hood(b, damaged)  # last: at() does not work after a bite
 
 
 def pose(lid, up, hatch, boom, out, sway=0.0, burst=0.0, flare=0.0):
@@ -550,11 +550,6 @@ def work(t):
 # The last clip lies on top in Blender, so that previews at frame 0 show the arm stowed.
 JOINTS_ARM = {"screen": (None, (HINGE[0], 0, HINGE[1])), "drum": (None, (AX, AY, 0)), "leaf a": ("drum", (AX, AY, DRUM[1])), "leaf b": ("drum", (AX, AY, DRUM[1])), "boom": ("drum", (AX, AY, LOW)),
               "fore": ("boom", (AX, AY, LOW + BOOM)), "spark": ("fore", (AX, AY, LOW + BOOM - FORE - 0.03)), "flare": ("drum", (AX, ENDS[0], DRUM[1]))}
-JOINTS_TORN = {name: joint for name, joint in JOINTS_ARM.items() if name != "flare"}
-
-
-def without_flare(clip):
-    return lambda t: {name: at for name, at in clip(t).items() if name != "flare"}
 
 
 def flashes(b, damaged):
@@ -579,7 +574,7 @@ def flash(t):
 
 LIT = ({f"flash {i}": (None, (0, 0, 0)) for i in range(6)}, {"flash": (FLOOR_SECONDS, flash)}, "PRODUCTION")
 ARM = {"work": (CLIP, work), "retract": (OPENS, lambda t: extend(1 - t)), "extend": (OPENS, extend)}
-LOOPS = {"floor_lights": LIT, "floor_lights_damaged": LIT, "arm": (JOINTS_ARM, ARM, "SPECIAL"), "arm_damaged": (JOINTS_TORN, {k: (sec, without_flare(c)) for k, (sec, c) in ARM.items()}, "SPECIAL")}
+LOOPS = {"floor_lights": LIT, "floor_lights_damaged": LIT, "arm": (JOINTS_ARM, ARM, "SPECIAL"), "arm_damaged": (JOINTS_ARM, ARM, "SPECIAL")}
 CLIP_DATA = {"arm": {"clip_name": "extend"}}
 
 
@@ -613,14 +608,14 @@ SOURCES = [(NAME, "", np.eye(4), [], lambda bone, part, middle: bone), (NAME, "a
 
 
 def unfold(f):
-    """The closed hood comes up with the deck, tips open while the plate unfolds and shows the drum; the ring comes, and the hood closes over the
-    drum again, for that is how the depot waits."""
+    """The machine comes up with its hood open, as it stands in the sprite, and shows the drum; the plate unfolds beside it, the ring comes. In the last
+    frames the drum goes down and the hood shuts over it, for that is how the depot waits."""
     s = lambda a, c: ramp(f, a, c, "smooth")  # noqa: E731
     wide = max(0.04, s(1, 6.5))
-    ring = max(0.03, ramp(f, 9.5, 13.5))
-    lid, up = s(3.5, 8.5) - s(14.5, 19.5), s(6.0, 9.5) - s(13.5, 17.5)
+    ring = max(0.03, ramp(f, 9.5, 13.0))
+    shut = s(15.0, 19.6)
     return {"deck": grow(1, 1, max(0.05, ramp(f, 1, 2.5))), "plate": grow(wide, 0.35 + 0.65 * wide, 1, (-1.7, 0, 0)), "disc": grow(ring, ring, 1) if f >= 9.5 else move(0, 0, -30),
-            "screen": move(0, 0, -0.72 * (1 - ramp(f, 1, 3.0))) @ turn("Y", 90 * (1 - lid), (HINGE[0], 0, HINGE[1])), "drum": move(0, 0, -SINK * (1 - up) - 0.5 * (f < 5))}
+            "screen": move(0, 0, -2.1 * (1 - s(1, 6.5))) @ turn("Y", 90 * shut, (HINGE[0], 0, HINGE[1])), "drum": move(0, 0, -1.4 * (1 - s(4.0, 8.5)) - SINK * s(14.0, 18.0))}
 
 
 def buildup():
@@ -700,8 +695,11 @@ def paint_floor(t, damaged):
     # A breath of rubber where they drive in, and of dust along the ring.
     for y0 in (-0.36, 0.36):
         m.smudge(t, s, "rubber", 0.13 * step(0.17, 0.04, np.abs(v - y0)) * step(-0.60, 0.40, u) * step(0.36, 0.64, noise(p, (2.0, 9, 1), 3, 14)))
+    through = np.ones(len(t.p))  # how much of the light below comes through
+    through[s] = (1 - 0.65 * shade) * (1 - 0.6 * line)
     if t["disc"].any():
-        t.glow[s] = rgb(25, 26, 44) * ((1 - 0.65 * shade) * (1 - 0.6 * line) * (0.8 + 0.4 * noise(p, 1.1, 2, 21)))[:, None]
+        t.glow[s] = rgb(25, 26, 44) * (through[s] * (0.8 + 0.4 * noise(p, 1.1, 2, 21)))[:, None]
+    return through
 
 
 def paint_frame(t):
@@ -970,13 +968,12 @@ def paint(t, variant):
     ground = t["disc rim slope base"] | np.any([t[f"flash_{i}"] for i in range(len(FLASH))], axis=0)
     t.ao[ground] = np.maximum(t.ao[ground], 0.75)
     t.bend[ground] = 0
-    paint_floor(t, damaged)
-    if variant.startswith("floor_lights"):  # the same floor, lit: white at first, then a cold light that fades
+    through = paint_floor(t, damaged)
+    if variant.startswith("floor_lights"):  # the same floor, lit from below: nearly white at first, then lilac and fainter
         t.ao[:] = 0.9
         for i, k in enumerate(FLASH):
             s = t[f"flash_{i}"]
-            grate = 1 - 0.25 * (x[s] < GRATING)
-            t.glow[s] = blend(rgb(116, 118, 196), rgb(238, 238, 252), k) * (k * grate * (1 - 0.35 * (1 - k) * step(0.25, 0.75, noise(t.p[s], 2.2, 3, 33))))[:, None]
+            t.glow[s] = blend(rgb(200, 202, 255), rgb(246, 246, 255), k / FLASH[0]) * (k * through[s] ** 0.3)[:, None]
             end = RING - 0.055 - np.hypot(x[s], y[s])
             if damaged:  # the cracks and the soot of the floor below
                 k, d = cracks(t, s), to_holes(t.p[s])

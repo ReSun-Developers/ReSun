@@ -723,7 +723,7 @@ def paint_machines(t):
 
 
 def paint_pad(t, damaged):
-    """Black rubber with four worn white bars and a faint cross, laid on after finish(): matt, or the sky turns it grey."""
+    """Black rubber with four worn white arcs along its rim and a faint cross, laid on after finish(): matt, or the sky turns it grey."""
     import materials as m
     import numpy as np
     from paint_lib import noise, step
@@ -736,10 +736,11 @@ def paint_pad(t, damaged):
     r = np.hypot(u, v)
     m.darken(t, s, -5 * step(0.50, 0.66, noise(p, 3.0, 4, 41)) - 3 * step(0.55, 0.70, noise(p, (9, 9, 9), 3, 42)))
     m.smudge(t, s, "mud", 0.22 * step(0.72, 1.0, r + 0.5 * (noise(p, 4, 4, 43) - 0.5)))
-    for w, c in ((np.abs((u + v) * 0.7071), np.abs((v - u) * 0.7071)), (np.abs((v - u) * 0.7071), np.abs((u + v) * 0.7071))):
-        bar = step(0.042, 0.034, np.abs(w - 0.865)) * step(0.40, 0.385, c)
-        worn = step(0.70, 0.56, noise(p, 8, 4, 44))
-        m.smudge(t, s, "steel_light", 0.80 * bar * (0.35 + 0.65 * worn))
+    # The arcs lie between the arms of the cross, 26 degrees to both sides.
+    along = np.abs((np.degrees(np.arctan2(v, u)) % 90) - 45)
+    arc = step(0.046, 0.038, np.abs(r - 0.865)) * step(26.0, 25.0, along)
+    worn = step(0.70, 0.56, noise(p, 8, 4, 44))
+    m.smudge(t, s, "steel_light", 0.80 * arc * (0.35 + 0.65 * worn))
     cross = np.minimum(np.abs(u), np.abs(v))
     m.smudge(t, s, "steel_dark", 0.50 * step(0.030, 0.022, cross) * step(0.99, 0.97, r) * step(0.66, 0.50, noise(p, 7, 4, 45)))
     for d in (0.0, *STEPS):  # seats of the lamps, dark at rest

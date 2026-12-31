@@ -2,6 +2,7 @@
 
 parts: [folder of the model or file.blend#object, place, turn]; all parts of a building stand at its middle unless said otherwise.
 wall + cells: pieces that depend on their neighbours, one per cell.
+frame: picture of the clip that lies on top in the .blend; without it the parts stand as they were modelled.
 box: left, right, bottom, top of the model in the picture (0..1), when it shall run out of it.
 Addons: `parts` is the host, darker by `dim`; `addon` floats `lift` above `slot`, which lies at `at` in the picture (0..1)."""
 import os
@@ -40,7 +41,7 @@ CAMEOS = {
     "gdi_war_factory": building("gdi_war_factory", "door") | {"box": (0.02, 1.24, -0.04, 0.95)},
     "gdi_radar": {"parts": [["gdi_radar/gdi_radar_textured.blend#gdi_radar"], ["gdi_radar/gdi_radar_textured.blend#gdi_radar_dish"]], "box": (0.03, 0.97, -0.04, 1.22)},
     "gdi_silo": building("gdi_silo", "fill", "glass"),
-    "gdi_service_depot": building("gdi_service_depot", "arm", "floor_lights"),
+    "gdi_service_depot": building("gdi_service_depot", "arm") | {"frame": 48},  # end of "extend": hood open, arm out
     "gdi_helipad": building("gdi_helipad"),
     "gdi_tech_center": building("gdi_tech_center", "arc"),
     "gdi_upgrade_center": building("gdi_upgrade_center", "dish", "tube") | {"box": (0.02, 0.98, -0.03, 1.36)},
