@@ -1,571 +1,729 @@
-"""Kodiak, 4x2 cells: GDI's command ship, landed. The bow points to +X.
+"""Kodiak, GDI's command ship, landed: 7.4 m long, 3 m wide. The bow points to +X.
 
-Layout, height and team areas were measured on the sprite GAKODK; the forms follow the ship in Westwood's cutscenes and
-trailer: a slab-sided forward hull with a blunt, bevelled nose (window slot under a brow, chin plate, cabin on the slope), two
-boxy sponsons with a large and a small intake in front, a steel disc in the flank and two thrusters behind, a command tower
-that rises from the deck with a window row, a sensor bar with two toothed blades, aerials, swivelling thrusters on the flanks.
-The original has no buildup."""
+Volumes traced on the sprite (reports/gdi_kodiak.trace.json), forms after Westwood's film stills: one long slab-sided forward hull that ends
+in a sloping hood over a window slot and a chin, two boxy engine pods with deep intakes and a silver dome in the flank, a flat back with one
+large plate, and the command tower that grows out of it with a long front slope, its sensor drum and two blades on the roof.
+Everything smaller than that is paint. The original has no buildup: the ship stands on the map or it does not.
+Lamps after the original: both strobes on the pods (lights), the position lamp behind the nose ("bow") and the two landing lights
+that run through white, amber and red ("landing"); the damaged ship keeps the bow lamp and one flickering strobe."""
 import math
 
 import numpy as np
-
-from kit import solid
-from gdi_dropship import visible
-from nod_hand_of_nod import rubble, soot, torn, wound
+from buildup_poses import mix
+from kit import chunks, prune, solid
 
 NAME = "gdi_kodiak"
-FOLDER, ART = "structures/gdi", "structures/gdi/gdi_kodiak_art.tres"
-SIZE = 2048
-GRADE = (4, 0.85, 1.06)  # see paint_lib.grade
-VARIANTS = ("", "damaged")
-PARTS = ["gold", "sand", "brown", "olive", "team", "trim", "steel", "dark", "duct", "glass", "hatch", "fan", "leg", "lamp", "jet", "torn", "beam", "rib", "brass"]
-PLATES = ("gold", "sand", "brown", "olive", "rib")
-BEVEL = 0.020
+FOLDER = "structures/gdi"
+ART = "structures/gdi/gdi_kodiak_art.tres"
+SIZE = {"": 2048, "damaged": 2048, "bow": 64, "bow_damaged": 64, "landing": 256, "landing_damaged": 256}
+AO_IN_COLOUR = 0.0
+BEVEL = 0.012
 SHARP = 32
-
-MOVE = (-0.20, -0.25, 0.0)  # from the middle of the ship to the middle of the footprint
-POD_Y = 1.13
-# x, half width, lower and upper edge of the dark core
-POD = [(-3.02, 0.33, 0.22, 0.74), (-2.55, 0.35, 0.16, 0.82), (-1.50, 0.36, 0.13, 0.89), (0.02, 0.36, 0.12, 0.92)]
-CAP = [(-0.02, 0.36, 0.13, 0.91), (0.40, 0.36, 0.13, 0.90), (0.92, 0.32, 0.16, 0.71)]
-NECK = [(0.45, 0.38, 0.25, 0.88), (1.70, 0.36, 0.26, 0.86), (2.74, 0.36, 0.22, 0.88)]
-STERN, DECK, ROOT = (-2.20, -0.60, 1.02), (-1.12, -0.24, 1.09), (1.25, -0.36, 0.66)
-BREAK = -2.03  # where the stern of the sponson at -Y has broken off
-
-
-def at(line, x):
-    cols = np.array(line)
-    return tuple(float(np.interp(x, cols[:, 0], cols[:, k])) for k in range(1, 4))
-
-
-def pod_ring(s):
-    """Section of a sponson, the armoured flank (away from the hull) towards s: a sloped shoulder, a tucked lower edge."""
-    half = [(-1.0, 0.16), (-0.70, 0.0), (0.58, 0.0), (0.98, 0.24), (1.0, 0.60), (0.70, 0.94), (0.50, 1.0), (-0.74, 1.0), (-1.0, 0.86)]
-    return lambda x, hw, z0, z1: [(x, s * (POD_Y + hw * u), z0 + (z1 - z0) * v) for u, v in half]
+VARIANTS = ("", "damaged", "bow", "bow_damaged", "landing", "landing_damaged")
+PARTS = ["pod", "front", "frame", "intake", "vane", "band", "dome", "ring", "deck", "plate", "bar", "trench", "tower", "post", "blade", "drum", "steel",
+         "neck", "bow", "cabin", "slot", "chin", "lamp", "skid", "leg", "torn", "core", "beam", "scrap", "arm", "white", "amber", "red"]
+AXIS = -0.27  # the ship's middle lies here, as on the sprite
+POD = 1.12  # middle of a pod, from there
+TICK = 900 / 350 / 15  # seconds per picture of the original's lamps
+NAME_MIDDLE, NAME_GAP = 2.16, 0.185  # of the lettering on the neck; from there to the seam in it
+SENSOR = (-2.94, 0.05, 1.44)  # root of the blades
+BLADES = (((-2.16, 1.38, 1.39), 0.105, 0.19), ((-3.30, -0.50, 1.45), 0.085, 0.02))  # tip, half its width, how far it hangs
+STROBE = (-0.60, 1.20, 0.985)
+BOW_LAMP = (2.89, -0.425, 0.275)
+LANDING = ((2.22, -0.425, 0.275), (2.55, -0.425, 0.275))
+DOME = (-1.25, 0.47, 0.30)  # x, z, radius on the flank of a pod
 
 
-def neck_ring(x, hw, z0, z1):
-    h = z1 - z0
-    right = [(0.78 * hw, z0), (hw, z0 + 0.14 * h), (hw, z0 + 0.76 * h), (0.70 * hw, z1)]
-    return [(x, -y, z) for y, z in right] + [(x, y, z) for y, z in right[::-1]]
-
-
-def sleeve(b, section, line, x0, x1, grow, part, e=0.035, lean=0.0):
-    """Armour plate round a core: stands `grow` over it, with bevelled ends that dive into the gap. lean: slope of the ends."""
-    xs = [x0, x0 + e] + [r[0] for r in line if x0 + e + 0.02 < r[0] < x1 - e - 0.02] + [x1 - e, x1]
-    rows = []
-    for i, x in enumerate(xs):
-        hw, z0, z1 = at(line, x)
-        g = grow - (0.055 if i in (0, len(xs) - 1) else 0)
-        ring = section(x, hw + g, z0 - g, z1 + g)
-        rows.append([(px + lean * (pz - (z0 + z1) / 2), py, pz) for px, py, pz in ring])
+def along(b, rows, part, floor=True, cap=True):
+    """Skin along the ship: rows of (x, [(y, z)])."""
     with solid(b):
-        b.loft(rows, part, floor=False, cap=False)
+        b.loft([[(x, y, z) for y, z in line] for x, line in rows], part, floor=floor, cap=cap)
 
 
-def core(b, section, line, x0, x1, part="dark", floor=False, cap=False):
-    xs = [x0] + [r[0] for r in line if x0 + 0.02 < r[0] < x1 - 0.02] + [x1]
+def across(b, line, y0, y1, part, cut=0.0):
+    """Body with one side view, (x, z), from y0 to y1; cut: how much the outer sides lean in above."""
     with solid(b):
-        b.loft([section(x, *at(line, x)) for x in xs], part, floor=floor, cap=cap)
+        b.loft([[(x, y0, z) for x, z in line], [(x, y1, z) for x, z in line]], part)
 
 
-def slab(b, x0, x1, y0, y1, z0, z1, part, cut=0.02, slope=(0, 0)):
-    """Flat plate with bevelled rim; slope moves the front and rear edge of the top inwards."""
-    rows = [[(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0)], [(x0 + slope[0], y0, z1 - cut), (x1 - slope[1], y0, z1 - cut), (x1 - slope[1], y1, z1 - cut), (x0 + slope[0], y1, z1 - cut)],
-            [(x0 + slope[0] + cut, y0 + cut, z1), (x1 - slope[1] - cut, y0 + cut, z1), (x1 - slope[1] - cut, y1 - cut, z1), (x0 + slope[0] + cut, y1 - cut, z1)]]
-    with solid(b):
-        b.loft(rows, part, floor=z0 < 0.01)
+# x, how far out it goes, bottom, shoulder, top
+STATIONS = ((-3.44, 0.30, 0.33, 0.67, 0.75), (-3.22, 0.33, 0.27, 0.70, 0.78), (-1.90, 0.37, 0.12, 0.81, 0.93), (-0.84, 0.37, 0.11, 0.85, 0.98),
+            (-0.82, 0.32, 0.16, 0.81, 0.93), (-0.54, 0.32, 0.16, 0.81, 0.93), (-0.52, 0.37, 0.11, 0.85, 0.98), (0.12, 0.38, 0.11, 0.84, 0.955), (1.02, 0.36, 0.11, 0.60, 0.72))
+KINDS = ("frame", "pod", "pod", "band", "band", "band", "pod", "front", "frame", "frame", "intake")
 
 
-def wedge(b, y0, y1, line, part, e=0.03):
-    """Block across the ship from its outline (x, z), with bevelled ends."""
-    mx, mz = np.mean(line, axis=0)
-    rows = []
-    for y, k in ((y0, 1), (y0 + e, 0), (y1 - e, 0), (y1, 1)):
-        rows.append([(x + (mx - x) / max(abs(mx - x) + abs(mz - z), 1e-3) * e * k, y, z + (mz - z) / max(abs(mx - x) + abs(mz - z), 1e-3) * e * k) for x, z in line])
-    with solid(b):
-        b.loft(rows, part)
-
-
-def flank(b, s, y, x0, x1, z0, z1, part, thick=0.028):
-    """Small plate on a side wall."""
-    with solid(b):
-        b.loft([[(x0 + e, s * (y + w), z0 + e), (x1 - e, s * (y + w), z0 + e), (x1 - e, s * (y + w), z1 - e), (x0 + e, s * (y + w), z1 - e)] for e, w in ((0, -0.02), (0, thick * 0.5), (0.016, thick))], part, floor=False)
-
-
-def foot(b, x, y, s, wide=0.15, long=0.29):
-    """Landing gear: a stout ram, a hinged pad."""
-    b.beam((x, s * (y - 0.06), 0.26), (x, s * y, 0.06), 0.17, 0.13, "dark")
-    slab(b, x - long, x + long, *sorted((s * (y - wide), s * (y + wide))), 0.0, 0.085, "leg", 0.03, (0.07, 0.07))
-
-
-# ---- sponsons ------------------------------------------------------------------------------------------------
-
-def stern(b, s):
-    """Rear third: tapering armour and the two square thrusters."""
-    ring = pod_ring(s)
-    core(b, ring, POD, -3.02, BREAK, floor=True, cap=True)
-    sleeve(b, ring, POD, -2.92, BREAK - 0.01, 0.060, "gold")
-    slab(b, -2.84, -2.42, *sorted((s * (POD_Y - 0.17), s * (POD_Y + 0.10))), 0.82, 0.930, "sand", 0.03, (0.10, 0))
-    rail(b, s, -2.86, BREAK - 0.04)
-    for k in (-1, 1):
-        y = s * (POD_Y + 0.175 * k)
-        with b.at(loc=(-2.98, y, 0.475), rot=(0, -90, 0)):
-            from asset_lib import rect
-
-            b.loft([rect(0, 0, -0.08, 0.255, 0.165, 0.05), rect(0, 0, 0.14, 0.245, 0.158, 0.05), rect(0, 0, 0.30, 0.215, 0.150, 0.05), rect(0, 0, 0.30, 0.175, 0.118, 0.04), rect(0, 0, 0.21, 0.165, 0.110, 0.04)],
-                   ["olive", "steel", "dark", "duct"], top="duct", floor=False)
-            b.lathe((0, 0, 0.21), [(0.095, 0.0, "steel"), (0.092, 0.05, "steel"), (0.066, 0.055, "duct"), (0.045, 0.012, "jet"), (0, 0.012, "jet")], 10)
-
-
-def rail(b, s, x0, x1):
-    """Pale rail along the shoulder of a sponson."""
-    rows = []
-    for x in (x0, x1):
-        hw, z0, z1 = at(POD, x)
-        y, z = POD_Y + (hw + 0.06) * 0.60, z1 + 0.036
-        rows.append([(x, s * (y - 0.050), z), (x, s * (y + 0.040), z - 0.055), (x, s * (y + 0.066), z - 0.030), (x, s * (y + 0.040), z + 0.024), (x, s * (y - 0.030), z + 0.040)])
-    with solid(b):
-        b.loft(rows, "trim")
+def section(s, half, low, eave, top, less=0.0):
+    """Outline of a pod seen from the front; s: side of the ship. The outer shoulder is broader than the inner one."""
+    y = [-half + 0.07, half - 0.07, half, half, half - 0.045, half - 0.15, -half + 0.08, -half, -half]
+    z = [low, low, low + 0.10, eave - 0.03, eave + 0.55 * (top - eave), top, top, eave, low + 0.10]
+    if less:
+        y = [v - math.copysign(less, v) for v in y]
+        z = [w + less if i in (0, 1, 2, 8) else w - less for i, w in enumerate(z)]
+    return [(s * (POD + v), w) for v, w in zip(y, z)]
 
 
 def pod(b, s, damaged):
-    ring = pod_ring(s)
-    broken = damaged and s < 0
-    if broken:
-        # The stern lies on the ground, torn off at a joint.
-        with b.at(loc=(-0.10, 0.10, -0.105), rot=(4, 0, 5)):
-            stern(b, s)
-        y = s * POD_Y
-        for dy, z, far in ((-0.18, 0.62, 0.26), (0.14, 0.70, 0.20), (0.02, 0.36, 0.30), (0.20, 0.42, 0.16)):
-            b.beam((BREAK + 0.10, y + dy, z), (BREAK - far, y + dy * 0.8, z - 0.05), 0.05, 0.05, "beam")
-        core(b, ring, POD, BREAK, BREAK + 0.10, "torn", floor=True)
-    else:
-        stern(b, s)
-    core(b, ring, POD, BREAK + 0.10 * broken, 0.02)
-    # Middle: two big plates with the turbine between them, a roof plate across.
-    sleeve(b, ring, POD, BREAK + 0.02, -0.66, 0.060, "gold")
-    sleeve(b, ring, POD, -0.60, -0.02, 0.072, "sand")
-    slab(b, -1.10, -0.76, *sorted((s * (POD_Y - 0.20), s * (POD_Y + 0.08))), 0.92, 1.000, "olive", 0.025)
-    slab(b, -1.86, -1.36, *sorted((s * (POD_Y - 0.17), s * (POD_Y + 0.10))), 0.92, 1.005, "sand", 0.025)
-    rail(b, s, BREAK + 0.05, -0.72)
-    turbine(b, s)
-    # Pipe along the flank from the intake to the joint.
-    b.tube([(0.02, s * (POD_Y + 0.44), 0.36), (-0.34, s * (POD_Y + 0.44), 0.36), (-0.34, s * (POD_Y + 0.44), 0.56), (-0.66, s * (POD_Y + 0.42), 0.56)], 0.022, 6, "dark")
-    flank(b, s, POD_Y + 0.415, -1.86, -1.48, 0.36, 0.62, "gold")
-    # Lamp on a socket.
-    b.lathe((-0.44, s * (POD_Y + 0.12), 0.975), [(0.060, 0.0, "steel"), (0.050, 0.045, "steel"), (0.036, 0.045, "lamp"), (0.030, 0.085, "lamp"), (0.0, 0.098, "lamp")], 8)
-    # Bow of the sponson in the owner's colour: a tall box with a deep, grilled intake; its front leans forward at the top.
-    with solid(b):
-        rows = []
-        for x, g in ((0.00, 0.02), (0.035, 0.085), (0.40, 0.085), (0.86, 0.080), (0.90, 0.110), (1.00, 0.105), (1.005, 0.030), (0.70, 0.005)):
-            hw, z0, z1 = at(CAP, min(x, 0.92))
-            lean = 0.14 * (x > 0.6)
-            rows.append([(px + lean * (pz - 0.45), py, pz) for px, py, pz in ring(x, hw + g, z0 - g, z1 + g)])
-        b.loft(rows, ["team"] * 3 + ["brown"] * 3 + ["duct"], floor=False, top="duct")
-    for k in range(4):
-        y = POD_Y - 0.165 + 0.11 * k
-        b.beam((0.88, s * y, 0.20), (0.96, s * y, 0.68), 0.022, 0.05, "steel")
-    slab(b, 0.12, 0.44, *sorted((s * (POD_Y - 0.17), s * (POD_Y + 0.12))), 0.96, 1.035, "team", 0.025)
-    flank(b, s, POD_Y + 0.432, 0.14, 0.46, 0.60, 0.72, "dark", 0.03)
-    # Smaller intake between sponson and hull, set back a little.
-    with solid(b):
-        rows = []
-        for x, g in ((0.10, 0.0), (0.70, 0.0), (0.74, 0.030), (0.82, 0.028), (0.825, -0.035), (0.58, -0.05)):
-            y0, y1, z0, z1 = 0.46 - g, 0.80, 0.24 - g, 0.84 + g - 0.12 * max(0, x - 0.3)
-            rows.append([(x + 0.14 * (z - 0.45) * (x > 0.4), s * y, z) for y, z in ((y0, z0), (y1 + g * 0.3, z0), (y1 + g * 0.3, z1), (y0 + 0.05, z1), (y0, z1 - 0.06))])
-        b.loft(rows, ["gold", "brown", "brown", "brown", "duct"], floor=False, top="duct")
-    for k in range(2):
-        b.beam((0.74, s * (0.56 + 0.10 * k), 0.26), (0.81, s * (0.56 + 0.10 * k), 0.74), 0.022, 0.05, "steel")
-    foot(b, -2.12 if not broken else -1.72, POD_Y + 0.24, s)
-    foot(b, -0.42, POD_Y + 0.24, s)
-
-
-def turbine(b, s):
-    """Round steel disc in the flank, on the boundary of two plates."""
-    with b.at(loc=(-1.02, s * (POD_Y + 0.40), 0.50), rot=(-90 * s, 0, 0)):
-        b.lathe((0, 0, 0), [(0.335, -0.06, "dark"), (0.325, 0.045, "steel"), (0.290, 0.085, "steel"), (0.276, 0.050, "duct"), (0.268, 0.050, "fan"), (0.225, 0.112, "fan"), (0.130, 0.155, "fan"), (0.0, 0.172, "fan")], 20)
-
-
-def swivel(b, x, y, z, r, s):
-    """Swivelling thruster: a disc on the side of the hull, a bracket round it, the nozzle pointing down."""
-    with b.at(loc=(x, s * y, z), rot=(-90 * s, 0, 0)):
-        b.lathe((0, 0, 0), [(r, -0.10, "steel"), (r, 0.035, "brass"), (0.84 * r, 0.065, "brass"), (0.76 * r, 0.040, "dark"), (0.68 * r, 0.040, "brass"), (0.34 * r, 0.075, "brass"), (0.0, 0.080, "brass")], 14)
-    slab(b, x - 0.30 * r, x + 0.30 * r, *sorted((s * (y + 0.02), s * (y + 0.52 * r))), z - 0.95 * r, z + 0.10 * r, "steel", 0.03, (0.04, 0.04))
-    b.lathe((x, s * (y + 0.10 * r), z - 1.75 * r), [(0.42 * r, 0.0, "dark"), (0.52 * r, 0.02, "steel"), (0.46 * r, 0.40 * r, "steel"), (0.36 * r, 0.95 * r, "steel")], 10)
-
-
-# ---- hull ----------------------------------------------------------------------------------------------------
-
-def body(x, wide, low, top, chamfer=0.10):
-    return [(x, -wide, low + 0.12), (x, -wide * 0.8, low), (x, wide * 0.8, low), (x, wide, low + 0.12), (x, wide, top - chamfer), (x, wide - chamfer * 1.4, top), (x, chamfer * 1.4 - wide, top), (x, -wide, top - chamfer)]
-
-
-def middle(b, damaged):
-    """Hull between the sponsons: a dark core with machinery, thick plates on top."""
-    with solid(b):
-        b.loft([body(-2.72, 0.66, 0.30, 0.80), body(-2.10, 0.80, 0.18, 0.86), body(0.36, 0.80, 0.18, 0.86), body(0.74, 0.62, 0.24, 0.82)], "dark")
-    # Apron before the tower, slanting up to it.
-    wedge(b, -0.72, 0.72, [(-2.66, 0.80), (-2.05, 0.80), (-2.05, 1.00), (-2.12, 1.035), (-2.66, 1.06)], "brown")
-    # Slats in the slot across the deck.
-    for x in (-1.95, -1.84, -1.73):
+    x, *last = STATIONS[-1]
+    table, kinds = list(STATIONS), list(KINDS)
+    if damaged:  # more rows where the skin breaks
+        for share in (0.66, 0.33):
+            table.insert(2, tuple(mix(p, q, share) for p, q in zip(STATIONS[1], STATIONS[2])))
+            kinds.insert(1, "pod")
+    rows = [(x0, section(s, *size)) for x0, *size in table]
+    rows += [(x + 0.012, section(s, *last, 0.02)), (x + 0.012, section(s, *last, 0.065)), (x - 0.45, section(s, *last, 0.09))]
+    along(b, rows, kinds)
+    _, low, eave, top = last
+    for v in (-0.155, 0.0, 0.155):
+        y0, y1 = sorted((s * (POD + v - 0.026), s * (POD + v + 0.026)))
         with solid(b):
-            b.loft([[(x - 0.03, y, 0.79), (x + 0.03, y, 0.79), (x + 0.050, y, 0.95), (x + 0.015, y, 0.975), (x - 0.025, y, 0.95)] for y in (-0.66, 0.66)], "steel")
-    # Ribbed plate, cross bar with two rams, panels beside the hatch.
-    cut = 3 if damaged else 1
-    xs = np.linspace(-1.62, -0.63, cut + 1)
+            b.loft([[(px, y, z) for px, z in ((x - 0.40, low + 0.05), (x - 0.09, low + 0.05), (x - 0.17, top - 0.05), (x - 0.40, top - 0.05))] for y in (y0, y1)], "vane")
+    dome_x, dome_z, r = DOME
+    with b.at(loc=(dome_x, s * (POD + 0.355), dome_z), rot=(90 if s < 0 else -90, 0, 0)):
+        b.lathe((0, 0, 0), [(r + 0.055, -0.08, "ring"), (r + 0.055, 0.035, "ring"), (r + 0.02, 0.055, "ring"), (r, 0.055, "ring"), (r - 0.02, 0.0, "dome"),
+                            (r * 0.72, 0.075, "dome"), (r * 0.36, 0.12, "dome"), (0, 0.13, "dome")], 24)
+
+
+def feet(b, s):
+    """Two landing skids under each pod."""
+    for x0, x1, y in ((-2.78, -1.88, 1.40), (-1.22, -0.20, 1.50)):
+        across(b, [(x0, 0.0), (x1, 0.0), (x1 + 0.06, 0.07), (x1 - 0.10, 0.085), (x0 + 0.10, 0.085), (x0 - 0.06, 0.07)], s * (y - 0.10), s * (y + 0.09), "skid")
+        for x in (mix(x0, x1, 0.22), mix(x0, x1, 0.78)):
+            b.beam((x, s * (y - 0.02), 0.06), (x, s * (y - 0.18), 0.40), 0.10, 0.10, "leg")
+
+
+def intake(b, s):
+    """The smaller intake between a pod and the neck."""
+    def row(x, less=0.0):
+        y0, y1, z0, z1 = 0.40 + less, 0.79 - less, 0.34 + less, 0.80 - less
+        return x, [(s * y, z) for y, z in ((y0, z0), (y1, z0), (y1, z1), (y0, z1))]
+    along(b, [row(0.30), row(0.70), row(0.70, 0.055), row(0.28, 0.07)], ["deck", "frame", "intake"], floor=False)
+
+
+def back(b, damaged):
+    """The flat back between the pods, with the trench in front of the tower."""
+    def row(x, z, half=0.80):
+        return x, [(-half + 0.10, 0.30), (half - 0.10, 0.30), (half, 0.45), (half, z - 0.07), (half - 0.08, z), (-half + 0.08, z), (-half, z - 0.07), (-half, 0.45)]
+    under = [row(x, 1.10 - 0.043 * (x + 1.51)) for x in (-1.25, -1.00, -0.75)] if damaged else []
+    along(b, [row(-2.50, 0.80, 0.42), row(-2.30, 1.02, 0.52), row(-2.06, 1.04, 0.78), row(-2.05, 0.86, 0.78), row(-1.52, 0.86, 0.80), row(-1.51, 1.10), *under, row(-0.42, 1.06), row(0.42, 1.00), row(0.82, 0.84, 0.74)],
+          ["deck", "deck", "trench", "trench", "trench"] + ["deck"] * 3 * damaged + ["deck", "deck", "deck"])
+    across(b, [(-1.90, 0.80), (-1.72, 0.80), (-1.73, 0.93), (-1.87, 0.96)], -0.50, 0.50, "bar")
+
+
+def big_plate(b):
+    """The one large plate of the back: thick, with sloping rims."""
+    def ring(d, h):
+        return [(x, y, z + h) for x, y, z in ((-1.46 + d, -0.68 + d, 1.10), (-0.80 - d, -0.68 + d, 1.075), (-0.80 - d, 0.68 - d, 1.075), (-1.46 + d, 0.68 - d, 1.10))]
     with solid(b):
-        b.loft([[(x, -0.60, z), (x, 0.60, z), (x, 0.60, z2 - 0.03), (x, 0.565, z2), (x, -0.565, z2), (x, -0.60, z2 - 0.03)] for x, z, z2 in
-                [(-1.65, 0.82, 1.03), *((x, 0.82, 1.075) for x in xs), (-0.60, 0.82, 1.03)]], "rib")
-    slab(b, -0.555, -0.355, -0.76, 0.76, 0.82, 1.150, "gold", 0.045)
-    for s in (-1, 1):
-        slab(b, -0.60, -0.31, *sorted((s * 0.44, s * 0.74)), 0.92, 1.195, "sand", 0.035)
-        slab(b, -0.30, 0.44, *sorted((s * 0.34, s * 0.74)), 0.82, 1.060, "gold", 0.030, (0, 0.06))
-        b.beam((-0.62, s * 0.20, 1.105), (-1.02, s * 0.20, 1.105), 0.050, 0.050, "steel")
-        # Radiators along both sides (as in the trailer), sloping towards the sponsons.
-        for x0, x1 in ((-1.60, -1.13), (-1.09, -0.62)):
-            with solid(b):
-                b.loft([[(x, s * 0.625, 0.80), (x, s * 0.625, 1.055 - d), (x, s * 0.660, 1.060 - d), (x, s * 0.830, 0.940 - d), (x, s * 0.830, 0.80)] for x, d in ((x0, 0.03), (x0 + 0.03, 0), (x1 - 0.03, 0), (x1, 0.03))], "olive")
-        for x in (-2.35, -0.02):
-            if damaged and s < 0 and x < -2:
-                continue
-            b.beam((x, s * 0.60, 0.80), (x, s * 0.92, 0.72), 0.26, 0.16, "steel")
-    slab(b, -0.29, 0.40, -0.31, 0.31, 0.82, 1.020, "steel", 0.02)
-    slab(b, -0.22, 0.33, -0.25, 0.25, 1.00, 1.050, "hatch", 0.014)
-    for y in (-0.14, 0.14):
-        b.box((-0.245, y, 1.052), (0.05, 0.10, 0.045), "steel", taper=0.008, floor=True)
-    # Shoulders of the neck.
+        b.loft([ring(0, -0.06), ring(0, 0.055), ring(0.06, 0.105)], "plate")
+
+
+def bar(b):
+    across(b, [(-0.72, 1.00), (-0.44, 1.00), (-0.44, 1.10), (-0.50, 1.145), (-0.66, 1.15), (-0.72, 1.11)], -0.74, 0.74, "bar")
+
+
+def tower(b, damaged):
+    """Grows out of the back: long front slope, the row of windows in a steep face, a roof that ends far behind the foot."""
+    side = [(-2.05, 0.62), (-2.05, 1.08), (-2.66, 1.21), (-2.80, 1.375), (-2.92, 1.415), (-3.42, 1.385), (-3.50, 1.30), (-3.48, 1.10), (-2.95, 0.86), (-2.90, 0.62)]
+    lean = {1.21: 0.02, 1.375: 0.045, 1.415: 0.10, 1.385: 0.10, 1.30: 0.03}
+    def row(s):
+        return [(x, s * (0.545 - lean.get(z, 0.0)), z) for x, z in side]
     with solid(b):
-        b.loft([[(x, -w, 0.32), (x, w, 0.32), (x, w, z - 0.10), (x, w - 0.12, z), (x, 0.12 - w, z), (x, -w, z - 0.10)] for x, w, z in ((0.40, 0.70, 0.965), (0.47, 0.73, 1.00), (0.55, 0.71, 0.995), (0.64, 0.47, 0.975), (0.98, 0.44, 0.945), (1.02, 0.41, 0.90))], "brown")
+        b.loft([row(-1), row(1)], "tower")
+    b.box((-3.05, 0.0, 0.46), (0.24, 0.62, 0.92), "post")
+    b.lathe((SENSOR[0], SENSOR[1], SENSOR[2] - 0.055), [(0.19, 0.0, "drum"), (0.19, 0.075, "drum"), (0.15, 0.105, "drum"), (0, 0.105, "drum")], 16)
+    for tip, half, low in BLADES:
+        blade(b, SENSOR, tip, half, low)
 
 
-def tower(b):
-    """Command tower: rises from the deck in one long slope to a row of windows, flat roof, overhanging stern."""
+def blade(b, root, tip, half, low):
+    """Wing of the sensor: a narrow ochre arm, then a dark blade that hangs a little between root and tip."""
+    a, c = np.array(root, float), np.array(tip, float)
+    d = (c - a) / np.linalg.norm(c - a)
+    side = np.cross((0, 0, 1.0), d)
+    side /= np.linalg.norm(side)
+    def row(k, w, sag, thick=0.040):
+        q = a + (c - a) * k - (0, 0, sag * low)
+        return [tuple(q + side * half * w * u + (0, 0, thick * v + 0.05 * u * w)) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     with solid(b):
-        # From the keel of the overhang to the roof, narrower at the top.
-        rows = []
-        for y, k in ((-0.64, 0), (-0.50, 1), (0.50, 1), (0.64, 0)):
-            line = [(-3.02, 0.94), (-2.30, 0.94), (-2.10, 0.99), (-2.48, 1.155), (-2.66, 1.335), (-2.74, 1.360), (-3.24, 1.330), (-3.36, 1.190)]
-            low = [(-3.02, 0.94), (-2.30, 0.94), (-2.10, 0.99), (-2.46, 1.105), (-2.60, 1.135), (-2.70, 1.145), (-3.20, 1.140), (-3.32, 1.120)]
-            rows.append([(x, y, z) for x, z in (line if k else low)])
-        b.loft(rows, "gold")
-    # Windows in the steep band, two more in each cheek; seam blocks at the foot of the slope.
-    for y in (-0.38, -0.19, 0.0, 0.19, 0.38):
-        with solid(b):
-            b.loft([[(-2.495 - 0.18 * v + d * 0.045, y - w, 1.170 + 0.18 * v + d * 0.045), (-2.495 - 0.18 * v + d * 0.045, y + w, 1.170 + 0.18 * v + d * 0.045), (-2.495 - 0.18 * u + d * 0.045, y + w, 1.170 + 0.18 * u + d * 0.045), (-2.495 - 0.18 * u + d * 0.045, y - w, 1.170 + 0.18 * u + d * 0.045)]
-                    for v, u, w, d in ((0.20, 0.72, 0.080, -0.3), (0.20, 0.72, 0.080, 0.25))], "glass", floor=False)
-    b.beam((-2.475, -0.50, 1.180), (-2.475, 0.50, 1.180), 0.045, 0.045, "trim")
-    slab(b, -2.42, -2.20, -0.20, 0.20, 0.98, 1.080, "sand", 0.02, (0, 0.10))
-    slab(b, -3.16, -2.96, -0.34, 0.34, 1.32, 1.385, "olive", 0.02)
-    wedge(b, -0.46, 0.46, [(-3.00, 0.60), (-2.62, 0.60), (-2.30, 0.96), (-3.00, 0.96)], "brown")
-    for s in (-1, 1):
-        b.beam((-3.20, s * 0.44, 1.06), (-3.02, s * 0.44, 0.66), 0.10, 0.10, "dark")
-        # Engines at the stern of the tower.
-        with b.at(loc=(-3.28, s * 0.26, 1.225), rot=(0, -90, 0)):
-            b.lathe((0, 0, 0), [(0.080, -0.04, "steel"), (0.085, 0.09, "steel"), (0.060, 0.09, "duct"), (0.050, 0.03, "duct"), (0, 0.03, "duct")], 10)
-    # Sensor bar: a drum on a foot, two toothed blades; the long one reaches out over the sponson at +Y.
-    with b.at(loc=(-2.84, 0.20, 1.395), rot=(0, 0, -32)):
-        b.box((0, 0, -0.045), (0.16, 0.16, 0.05), "dark", taper=0.02)
-        with b.at(rot=(-88, 0, 0)):
-            b.lathe((0, 0, 0), [(0, -0.20, "dark"), (0.055, -0.20, "brown"), (0.075, -0.15, "gold"), (0.075, -0.03, "brown"), (0.083, 0.0, "gold"), (0.075, 0.03, "gold"), (0.075, 0.15, "brown"), (0.055, 0.20, "dark"), (0, 0.20, "dark")], 10)
-        for s, long in ((1, 1.00), (-1, 0.62)):
-            rows = [[(x, s * y, 0.02 * y * s + z) for x, z in ((-w, -0.014), (0.8 * w, -0.014), (0.8 * w, h), (-w, h))]
-                    for y, w, h in ((0.18, 0.050, 0.034), (0.18 + 0.16 * long, 0.140, 0.040), (0.18 + 0.74 * long, 0.125, 0.034), (0.18 + long, 0.050, 0.014))]
-            with solid(b):
-                b.loft(rows, "dark")
-            for k in range(4):
-                y = 0.18 + long * (0.22 + 0.17 * k)
-                b.box((-0.02, s * y, 0.024 + 0.02 * y * s), (0.30 - 0.02 * k, 0.040, 0.045), "dark")
-    for x, y in ((-3.08, 0.02), (-3.08, 0.30)):
-        b.tube([(x, y, 1.31), (x - 0.08, y, 1.60)], [0.013, 0.006], 5, "dark")
-
-
-# ---- neck and prow -------------------------------------------------------------------------------------------
-
-def neck(b, damaged):
-    """Forward hull: two long slabs with a joint, window row above, thrusters on the flanks."""
-    core(b, neck_ring, NECK, 0.45, 2.74)
-    sleeve(b, neck_ring, NECK, 0.90, 1.78, 0.066, "gold")
-    sleeve(b, neck_ring, NECK, 1.82, 2.62, 0.066, "sand")
-    slab(b, 1.00, 1.68, -0.17, 0.17, 0.90, 0.975, "brown", 0.02, (0.04, 0.04))
-    slab(b, 1.94, 2.50, -0.17, 0.17, 0.90, 0.972, "gold", 0.02, (0.04, 0.04))
-    for s in (-1, 1):
-        swivel(b, 1.36, 0.440, 0.445, 0.230, s)
-        # Loading grille, hatch, bumps over the lettering.
-        flank(b, s, 0.424, 2.06, 2.40, 0.300, 0.470, "brown", 0.024)
-        if not (damaged and s < 0):
-            flank(b, s, 0.424, 0.98, 1.12, 0.50, 0.68, "gold", 0.024)
-        # Landing lights below, ram and pad.
-        for x in (2.18, 2.50):
-            b.box((x, s * 0.375, 0.215), (0.10, 0.10, 0.085), "steel", taper=0.008, floor=True)
-            b.box((x, s * 0.428, 0.215), (0.056, 0.02, 0.050), "lamp", floor=True)
-        b.beam((1.74, s * 0.24, 0.30), (1.80, s * 0.44, 0.06), 0.13, 0.11, "dark")
-        slab(b, 1.58, 2.02, *sorted((s * 0.34, s * 0.58)), 0.0, 0.080, "leg", 0.03, (0.06, 0.06))
-        b.beam((3.50, s * 0.22, 0.24), (3.56, s * 0.32, 0.05), 0.14, 0.12, "dark")
-        slab(b, 3.34, 3.80, *sorted((s * 0.20, s * 0.44)), 0.0, 0.070, "leg", 0.03, (0.06, 0.06))
-        # Pipes behind the thruster of the nose, gun ball below.
-        for z in (0.285, 0.330):
-            b.tube([(2.60, s * 0.445, z), (3.00, s * 0.500, z)], 0.017, 5, "steel")
-
-
-def prow(b):
-    """Blunt, bevelled nose in the owner's colour: long sloping hood with the cabin on it, brow, window slot, chin."""
-    core(b, neck_ring, [(2.60, 0.40, 0.20, 0.90), (3.40, 0.40, 0.18, 0.88)], 2.60, 3.40)
-
-    def section(x, hw, z0, z1, rake=0.0, low=0.05, high=0.13):
-        """Slab sides, cut upper edges."""
-        right = [(hw - 0.05, z0), (hw, z0 + low), (hw, max(z1 - high, z0 + low + 0.02)), (hw - 0.11, z1)]
-        return [(x + rake * (z - z0), -y, z) for y, z in right] + [(x + rake * (z - z0), y, z) for y, z in right[::-1]]
-
-    # Collar, then the head with one joint.
+        b.loft([row(0.0, 0.50, 0.0), row(0.28, 0.55, 0.25), row(0.46, 0.62, 0.80), row(0.47, 0.62, 0.82)], "arm")
     with solid(b):
-        b.loft([section(2.66, 0.42, 0.20, 0.93), section(2.70, 0.475, 0.160, 0.985), section(2.98, 0.480, 0.155, 1.000), section(3.00, 0.45, 0.18, 0.97)], "team", floor=False, cap=False)
-    with solid(b):
-        b.loft([section(3.01, 0.45, 0.18, 0.965), section(3.04, 0.485, 0.150, 0.995), section(3.22, 0.485, 0.150, 0.975), section(3.66, 0.480, 0.150, 0.800), section(3.70, 0.450, 0.170, 0.760)], "team", floor=False, cap=True)
-    # Brow, slot with the windows, chin leaning back below.
-    with solid(b):
-        b.loft([section(3.64, 0.480, 0.560, 0.806, 0, 0.04), section(3.90, 0.475, 0.550, 0.715, 0, 0.03, 0.08), section(4.08, 0.455, 0.545, 0.635, 0, 0.02, 0.05), section(4.10, 0.435, 0.555, 0.610, 0, 0.01, 0.03)], "team")
-    with solid(b):
-        b.loft([section(3.64, 0.445, 0.42, 0.60, 0, 0.02, 0.04), section(3.98, 0.425, 0.42, 0.59, 0, 0.02, 0.04)], "glass")
-    with solid(b):
-        b.loft([section(3.66, 0.480, 0.140, 0.475, 0, 0.05, 0.03), section(3.86, 0.478, 0.140, 0.472, 0.28, 0.04, 0.03), section(3.96, 0.460, 0.155, 0.460, 0.32, 0.04, 0.03)], "team")
-    with solid(b):  # panel in the chin
-        b.loft([[(x + 0.32 * (z - 0.155), y, z) for y, z in ((-w, 0.190 + e), (w, 0.190 + e), (w, 0.410 - e), (-w, 0.410 - e))] for x, w, e in ((3.94, 0.37, 0), (3.980, 0.37, 0), (3.994, 0.355, 0.014))], "team", floor=False)
-    for y in (-0.30, -0.10, 0.10, 0.30):
-        b.box((3.995, y, 0.510), (0.03, 0.035, 0.080), "steel")
-    # Cabin: a low, bevelled house on the slope with four windows.
-    with solid(b):
-        b.loft([[(x0, -w, z0), (x0, w, z0), (x1, w, z1), (x1, -w, z1)] for x0, x1, w, z0, z1 in ((3.02, 3.66, 0.30, 0.960, 0.780), (3.06, 3.60, 0.285, 1.010, 0.845), (3.12, 3.44, 0.21, 1.055, 0.965))], "team", floor=False)
-    for y in (-0.165, -0.055, 0.055, 0.165):
-        b.beam((3.590, y * 1.12, 0.862), (3.475, y, 0.948), 0.088, 0.030, "glass")
-    for s in (-1, 1):
-        # Paired tubes on the brow, slot in the cheek, round thruster and lamps under the nose.
-        b.beam((3.92, s * 0.30, 0.712), (4.06, s * 0.30, 0.655), 0.075, 0.035, "steel")
-        b.box((3.97, s * 0.36, 0.170), (0.06, 0.09, 0.060), "lamp", floor=True)
-        flank(b, s, 0.482, 3.14, 3.58, 0.375, 0.440, "dark", 0.022)
-        flank(b, s, 0.482, 3.10, 3.28, 0.52, 0.68, "team", 0.024)
-        swivel(b, 3.13, 0.490, 0.300, 0.150, s)
+        b.loft([row(0.44, 0.85, 0.76, 0.030), row(0.62, 1.0, 1.0, 0.030), row(0.84, 0.85, 0.75, 0.028), row(1.0, 0.50, 0.0, 0.022)], "blade")
 
 
-def split_core(b):
-    """Cuts the dark cores at the joints of the armour, so that the hidden lengths between them can go."""
+def hull(x, half, low, top):
+    """Section of the forward hull."""
+    c = 0.055
+    return x, [(-half + 0.09, low), (half - 0.09, low), (half, low + 0.10), (half, top - c), (half - c, top), (-half + c, top), (-half, top - c), (-half, low + 0.10)]
+
+
+def forward(b, damaged):
+    """One long slab, a dark collar behind the nose, the hood, the window slot under its brow and the chin."""
+    along(b, [hull(0.55, 0.40, 0.24, 0.94), *(hull(x, 0.403, 0.23, 0.943) for x in (0.95, 1.25, 1.60) if damaged), hull(2.66, 0.41, 0.21, 0.95)], "neck", cap=False)
+    along(b, [hull(2.62, 0.375, 0.22, 0.915), hull(2.76, 0.375, 0.22, 0.915)], "slot")
+    side = [(2.72, 0.17), (3.72, 0.13), (3.82, 0.16), (3.93, 0.385), (3.93, 0.43), (3.80, 0.44), (3.80, 0.515), (3.97, 0.525), (3.96, 0.585), (3.62, 0.745), (3.24, 0.915), (2.72, 0.955)]
+    kinds = ["chin", "chin", "chin", "chin", "slot", "slot", "slot", "bow", "bow", "bow", "bow", "bow"]
+    c = 0.05
+    def row(y, d):
+        s = math.copysign(1, y)
+        out = []
+        for x, z in side:
+            high = max(0.0, min(1.0, (z - 0.55) / 0.2)) if x > 2.8 else 1.0 if z > 0.9 else 0.0
+            out.append((x, y, z - d * (high > 0.1)))
+        return out
+    first = len(b.bm.faces)
+    with solid(b):
+        b.loft([row(-0.42, c), row(-0.42 + c, 0), row(0.42 - c, 0), row(0.42, c)], "bow")
+    b.bm.faces.ensure_lookup_table()
+    n = len(side)
+    for i, f in enumerate(b.bm.faces[first:first + 3 * n]):
+        f[b.part] = b.ids[kinds[i % n]]
+    # The low cabin on the hood.
+    with solid(b):
+        b.loft([[(2.86, y, 0.90), (3.46, y, 0.78), (3.26, z, 0.975), (2.90, z, 0.985)] for y, z in ((-0.25, -0.20), (0.25, 0.20))], "cabin")
+
+
+def thruster(b, x, z, r, s):
+    """Swivel thruster in the flank: a ring with a short nozzle that looks down."""
+    with b.at(loc=(x, s * 0.40, z), rot=(90 if s < 0 else -90, 0, 0)):
+        b.lathe((0, 0, 0), [(r, -0.03, "ring"), (r, 0.05, "ring"), (r * 0.80, 0.075, "ring"), (r * 0.74, 0.045, "dome"), (0, 0.075, "dome")], 16)
+    y = s * (0.40 + 0.085)
+    b.lathe((x + 0.02, y, 0.0), [(r * 0.46, z - r * 1.30, "leg"), (r * 0.50, z - r * 0.55, "leg"), (r * 0.36, z - r * 0.15, "leg"), (0, z - r * 0.10, "leg")], 12)
+
+
+# ---- damage --------------------------------------------------------------------------------------------------
+
+def unit(v):
+    return np.asarray(v, float) / np.linalg.norm(v)
+
+
+def tear(b, first, part, places, seed, middle, thick=0.04, cuts=2):
+    """Breaks a hole through the thin skin made since face number `first`: straight, sharp corners, and the thickness of the plate all round.
+    part: one or several; places: [(centre, radius along x, y, z)], which run into one another; middle: a point under the skin."""
     import bmesh
+    from mathutils import Vector
 
-    part = b.bm.faces.layers.int["part"]
-    for x in (-2.96, -2.86, BREAK - 0.08, BREAK + 0.08, -0.72, -0.54, -0.07, 0.10, 0.84, 0.97, 1.72, 1.88, 2.56, 2.75, 2.95, 3.07):
-        faces = [f for f in b.bm.faces if f[part] == b.ids["dark"] and f.calc_area() > 0.02]
-        geom = list({*faces, *(e for f in faces for e in f.edges), *(v for f in faces for v in f.verts)})
-        bmesh.ops.bisect_plane(b.bm, geom=geom, dist=1e-4, plane_co=(x + MOVE[0], 0, 0), plane_no=(1, 0, 0))
+    bm, rng = b.bm, np.random.default_rng(seed)
+    parts = {b.ids[name] for name in part.split()}
+    holes = []
+    for centre, radius in places:
+        c = np.array(centre, float)
+        down_way = unit(np.array(middle) - c)
+        e1 = unit(np.cross(down_way, (0.0, 1.0, 0.2)))
+        holes.append((c, np.array(radius, float), rng.uniform(0.70, 1.25, 11), e1, np.cross(down_way, e1)))
+
+    def away(co, hole):
+        c, r, spikes, e1, e2 = hole
+        d = (np.array(co) - c) / r
+        way = math.atan2(d @ e2, d @ e1) / math.tau * 11
+        return float(np.linalg.norm(d)) / mix(spikes[int(way // 1) % 11], spikes[int(way // 1 + 1) % 11], way % 1)
+
+    def dist(co):
+        return min(away(co, hole) for hole in holes)
+
+    def mine():
+        bm.faces.ensure_lookup_table()
+        return [f for f in bm.faces[first:] if f[b.part] in parts and min(dist(f.calc_center_median()), *(dist(v.co) for v in f.verts)) < 1.35]
+
+    for _ in range(cuts):
+        edges = {e for f in mine() for e in f.edges if e.calc_length() > 0.16}
+        bmesh.ops.subdivide_edges(bm, edges=list(edges), cuts=1, use_grid_fill=True)
+    bmesh.ops.triangulate(bm, faces=[f for f in mine() if len(f.verts) > 3])
+    inside = {f for f in mine() if dist(f.calc_center_median()) < 1}
+    for _ in range(2):  # no single teeth
+        inside |= {f for g in inside for e in g.edges for f in e.link_faces if f not in inside and f[b.part] in parts and sum(any(h in inside for h in x.link_faces) for x in f.edges) > 1}
+    border = [e for e in dict.fromkeys(e for f in inside for e in f.edges) if sum(f in inside for f in e.link_faces) == 1 and len(e.link_faces) == 2]
+    down = {}
+    for v in dict.fromkeys(v for e in border for v in e.verts):
+        v.normal_update()
+        way = (Vector(middle) - v.co).normalized()
+        d = -v.normal if v.normal.dot(way) < 0 else v.normal
+        out = v.co - Vector(min(holes, key=lambda hole: away(v.co, hole))[0])
+        out = (out - d * out.dot(d)).normalized()
+        v.co += out * float(rng.uniform(-0.04, 0.03)) - d * float(rng.uniform(0.0, 0.035))
+        down[v] = bm.verts.new(v.co + d * thick * float(rng.uniform(0.35, 2.0)) + out * -0.02)
+    for e in border:
+        f = next(f for f in e.link_faces if f not in inside)
+        loop = next(x for x in f.loops if x.edge == e)
+        p, q = loop.vert, loop.link_loop_next.vert
+        b.face((q, p, down[p], down[q]), "torn")
+        b._seam(p, q)
+    bmesh.ops.delete(bm, geom=list(inside), context="FACES")
+
+
+def pocket(b, middle, deep):
+    """A black hollow behind each hole made by tear(), so that no back of a sheet shows in there."""
+    rims = {e for f in b.bm.faces if f[b.part] == b.ids["torn"] for e in f.edges if len(e.link_faces) == 1}
+    while rims:
+        loop_, grown = set(), [min(rims, key=lambda e: tuple(e.verts[0].co))]
+        while grown:
+            e = grown.pop()
+            if e in rims:
+                rims.remove(e)
+                loop_.add(e)
+                grown += [o for v in e.verts for o in v.link_edges if o in rims]
+        edges = sorted(loop_, key=lambda e: tuple(e.verts[0].co) + tuple(e.verts[1].co))
+        verts = list(dict.fromkeys(v for e in edges for v in e.verts))
+        hollow = sum((np.array(v.co) for v in verts), np.zeros(3)) / len(verts)
+        way = unit(middle - hollow)
+        size = max(np.linalg.norm(np.array(v.co) - hollow) for v in verts)
+        far = min(deep, 1.2 * size)
+        floor = {v: b.bm.verts.new(tuple(mix(np.array(v.co), hollow, 0.10) + way * far)) for v in verts}
+        tip = b.bm.verts.new(tuple(hollow + way * (far + 0.02)))
+        for e in edges:
+            loop = next(x for x in e.link_faces[0].loops if x.edge == e)
+            p, q = loop.vert, loop.link_loop_next.vert
+            b.face((q, p, floor[p], floor[q]), "core")
+            b.face((floor[q], floor[p], tip), "core")
+            b._seam(p, q)
+
+
+def scrap(b, corners, thick=0.022):
+    """A flat piece of plate that still stands or hangs in a hole; corners: its outline, any way round."""
+    p = np.array(corners, float)
+    n = unit(sum((np.cross(p[i] - p[0], p[i + 1] - p[0]) for i in range(1, len(p) - 1)), np.zeros(3))) * thick / 2
+    front, rear = ([b.bm.verts.new(tuple(q + s * n)) for q in p] for s in (1, -1))
+    b.face(front, "scrap")
+    b.face(rear[::-1], "scrap")
+    for i in range(len(p)):
+        k = (i + 1) % len(p)
+        b.face((front[k], front[i], rear[i], rear[k]), "scrap")
+
+
+def wreck(b):
+    """The wounds of the sprite: rear of the near pod down to its dome, the edge of the deck beside it, the big plate, the root of the neck."""
+    y = -POD
+    tear(b, 0, "pod frame", [((-3.06, y + 0.08, 0.82), (0.66, 0.56, 0.36)), ((-2.42, y - 0.22, 0.86), (0.40, 0.32, 0.30)), ((-2.02, y - 0.36, 0.80), (0.30, 0.22, 0.24)), ((-3.36, y - 0.24, 0.50), (0.26, 0.24, 0.24))],
+         4, (-2.70, y, 0.30))
+    tear(b, 0, "pod", [((-1.78, y + 0.36, 0.90), (0.46, 0.24, 0.26)), ((-1.26, y + 0.36, 0.95), (0.39, 0.21, 0.24))], 9, (-1.55, y, 0.40))
+    pocket(b, np.array((-2.30, y, 0.12)), 0.42)
+    tear(b, 0, "deck", [((-1.36, -0.80, 1.02), (0.24, 0.22, 0.22)), ((-0.92, -0.80, 1.00), (0.26, 0.18, 0.20)), ((-1.10, -0.36, 1.09), (0.43, 0.43, 0.18))], 11, (-1.10, -0.35, 0.60))
+    pocket(b, np.array((-1.10, -0.40, 0.45)), 0.45)
+    tear(b, 0, "plate", [((-1.10, -0.28, 1.17), (0.43, 0.40, 0.25)), ((-1.33, -0.62, 1.12), (0.17, 0.20, 0.22)), ((-0.93, -0.62, 1.12), (0.13, 0.20, 0.22))], 5, (-1.10, -0.30, 0.70))
+    tear(b, 0, "neck", [((1.22, -0.30, 0.94), (0.51, 0.38, 0.27)), ((0.98, -0.40, 0.74), (0.40, 0.28, 0.34)), ((1.62, -0.40, 0.86), (0.26, 0.18, 0.15))], 7, (1.25, 0.0, 0.40))
+    pocket(b, np.array((1.25, 0.0, 0.40)), 0.40)
+    for p, c, w in (((-3.30, y - 0.26, 0.34), (-2.20, y + 0.02, 0.46), 0.07), ((-2.94, y + 0.30, 0.50), (-2.86, y - 0.30, 0.40), 0.06), ((-2.42, y + 0.30, 0.56), (-2.36, y - 0.32, 0.46), 0.06),
+                    ((-1.42, -0.62, 0.86), (-0.80, -0.20, 0.80), 0.07), ((-1.95, -0.70, 0.72), (-1.10, -0.76, 0.78), 0.05), ((0.86, -0.20, 0.72), (1.62, -0.30, 0.76), 0.06), ((1.24, -0.36, 0.56), (1.16, -0.02, 0.84), 0.05)):
+        b.beam(p, c, w, w, "beam")
+    # Plates that stand on in the holes: frames across the pod, sheets that hang from a rim, one piece of the big plate in the pit.
+    for x, line in ((-2.92, ((-0.32, 0.20), (0.30, 0.20), (0.34, 0.52), (0.20, 0.60), (0.12, 0.44), (-0.02, 0.62), (-0.10, 0.40), (-0.24, 0.55), (-0.34, 0.42))),
+                    (-2.40, ((-0.34, 0.20), (0.32, 0.20), (0.35, 0.66), (0.22, 0.72), (0.10, 0.50), (-0.04, 0.70), (-0.16, 0.46), (-0.30, 0.68), (-0.36, 0.50)))):
+        scrap(b, [(x + 0.05 * v, y + v, w) for v, w in line], 0.03)
+    for corners in (((-3.24, y - 0.30, 0.44), (-2.92, y - 0.345, 0.42), (-2.86, y - 0.33, 0.62), (-2.98, y - 0.31, 0.56), (-3.08, y - 0.30, 0.70)),
+                    ((-2.74, y - 0.35, 0.40), (-2.30, y - 0.362, 0.42), (-2.34, y - 0.35, 0.60), (-2.46, y - 0.34, 0.76), (-2.54, y - 0.35, 0.58), (-2.68, y - 0.33, 0.66)),
+                    ((-2.76, y + 0.10, 0.56), (-2.44, y + 0.16, 0.52), (-2.40, y - 0.10, 0.44), (-2.62, y - 0.16, 0.42)),
+                    ((-2.20, y - 0.02, 0.70), (-1.90, y + 0.02, 0.74), (-1.86, y - 0.20, 0.62), (-2.04, y - 0.28, 0.54), (-2.26, y - 0.18, 0.58)),
+                    ((-1.92, -0.80, 0.70), (-1.62, -0.74, 0.76), (-1.58, -0.90, 0.80), (-1.80, -0.98, 0.72)),
+                    ((-1.36, -0.76, 0.78), (-1.10, -0.70, 0.84), (-1.04, -0.90, 0.88), (-1.26, -0.94, 0.80)),
+                    ((-1.34, -0.36, 0.86), (-1.00, -0.46, 0.94), (-0.94, -0.16, 1.00), (-1.14, -0.06, 0.96), (-1.30, -0.14, 0.88)),
+                    ((-0.98, -0.60, 0.86), (-0.78, -0.62, 0.92), (-0.80, -0.38, 0.96), (-0.94, -0.42, 0.88)),
+                    ((0.84, -0.412, 0.66), (1.04, -0.42, 0.70), (1.02, -0.45, 0.42), (0.90, -0.445, 0.30), (0.86, -0.43, 0.46)),
+                    ((1.58, -0.415, 0.80), (1.78, -0.415, 0.76), (1.72, -0.44, 0.56), (1.63, -0.43, 0.62)),
+                    ((0.96, -0.30, 0.74), (1.28, -0.22, 0.80), (1.22, -0.02, 0.86), (1.00, -0.06, 0.78)),
+                    ((1.36, -0.34, 0.76), (1.60, -0.32, 0.86), (1.56, -0.12, 0.90), (1.38, -0.16, 0.80))):
+        scrap(b, corners)
+
+
+def body(b, damaged):
+    for s in (-1, 1):
+        pod(b, s, damaged and s < 0)
+        feet(b, s)
+        intake(b, s)
+        thruster(b, 1.40, 0.50, 0.23, s)
+        thruster(b, 3.22, 0.36, 0.13, s)
+        x, y, z = STROBE
+        b.lathe((x, s * y, z - 0.02), [(0.075, 0, "steel"), (0.065, 0.045, "steel"), (0.050, 0.05, "lamp"), (0.035, 0.09, "lamp"), (0, 0.10, "lamp")], 10)
+        for x, y, z in (*LANDING, BOW_LAMP):
+            b.box((x, s * 0.41, z), (0.11, 0.05, 0.085), "steel", floor=True, taper=0.01)
+    back(b, damaged)
+    big_plate(b)
+    bar(b)
+    tower(b, damaged)
+    forward(b, damaged)
+    # Front gear: one foot under the neck, a skid under the chin.
+    for x0, x1, half in ((1.22, 1.58, 0.44), (3.38, 3.82, 0.36)):
+        across(b, [(x0, 0.0), (x1, 0.0), (x1 + 0.05, 0.07), (x0 - 0.05, 0.07)], -half, half, "skid")
+        b.box(((x0 + x1) / 2 - 0.05, 0, 0.17), (0.18, 0.34, 0.26), "leg")
+    if damaged:  # last: once faces are gone, solid() can no longer tell which ones are new
+        wreck(b)
+        chunks(b, ((-3.10, -1.62, 0, 0.16, 25, "pod"), (-2.62, -1.70, 0, 0.10, 70, "steel"), (1.02, -0.62, 0, 0.12, 40, "neck"), (0.78, -0.98 + 0.45, 0, 0.09, 10, "steel"),
+                   (-1.55, -1.70, 0, 0.09, 50, "pod"), (1.86, -0.66, 0, 0.13, 65, "neck"), (-0.72, -0.86, 0.94, 0.10, 20, "plate")))
 
 
 def shape(b, variant):
-    damaged = variant == "damaged"
-    with b.at(loc=MOVE):
-        middle(b, damaged)
-        for s in (-1, 1):
-            pod(b, s, damaged)
-        tower(b)
-        neck(b, damaged)
-        prow(b)
-        if damaged:
-            wound(b, STERN, 0.38, 0.20, PLATES, seed=4, away=(0.1, 0.2, -1), cuts=3, facing=True)
-            wound(b, DECK, 0.42, 0.16, PLATES, seed=9, away=(0, 0, -1), cuts=3, facing=True)
-            wound(b, ROOT, 0.40, 0.20, PLATES, seed=5, away=(0.1, 1, 0.25), squash=(1.25, 1, 1), cuts=3, facing=True)
-            wound(b, (-1.75, -1.46, 0.66), 0.34, 0.16, PLATES, seed=7, away=(0, 0.9, -0.4), cuts=3, facing=True)
-            for p, q in (((0.98, -0.30, 0.78), (1.50, -0.33, 0.50)), ((-1.42, -0.42, 1.04), (-0.94, -0.10, 1.06)), ((-2.50, -0.70, 0.98), (-2.10, -0.52, 1.02))):
-                b.beam(p, q, 0.045, 0.055, "beam")
-    if damaged:
-        rubble(b, ((0.62, -1.25, 0.17, "brown"), (0.95, -0.98, 0.11, "gold"), (1.30, -1.30, 0.13, "gold"), (1.75, -1.10, 0.09, "brown"), (0.85, -1.62, 0.09, "steel"), (-2.10, -2.08, 0.17, "gold"), (-2.62, -2.12, 0.10, "steel"), (-1.72, -2.10, 0.10, "brown")), seed=8)
-    split_core(b)
-    visible(b, 3)
+    if variant.startswith(("bow", "landing")):
+        return lens(b, variant)
+    with b.at(loc=(0, AXIS, 0)):
+        body(b, variant == "damaged")
+    prune(b, keep=("torn", "core", "beam", "scrap"))
 
 
-# Twelve frames at 900 / 350 ticks: strobes that flash white and fade blue.
-CHASE = {"seconds": 2.06, "steps": 12, "row_delay": 0, "energy": 3.0, "warm": (0.75, 0.80, 1.0), "flash": (0.95, 0.97, 1.0),
+# ---- lamps ---------------------------------------------------------------------------------------------------
+
+def lens(b, variant):
+    """The lit glasses: one body per colour on a bone of its own, of which the clip shows one at a time."""
+    spots = LANDING if variant.startswith("landing") else (BOW_LAMP,)
+    for i, colour in enumerate(("white", "amber", "red") if variant.startswith("landing") else ("white",)):
+        b.bone = colour
+        for x, y, z in spots:
+            b.box((x, y - 0.027, z), (0.085, 0.022, 0.062), colour, floor=True)
+
+
+HIDDEN = ((0, 0, -0.4), (0, 0, 0), (0.001, 0.001, 0.001))
+SHOWN = ((0, 0, 0), (0, 0, 0), (1, 1, 1))
+
+
+def bow(t):
+    """22 pictures, lit in the first six."""
+    return {"white": SHOWN if t * 22 < 4 else HIDDEN}
+
+
+def landing(t):
+    f = t * 12
+    return {name: SHOWN if a <= f < c else HIDDEN for name, a, c in (("white", 0, 1), ("amber", 1, 3), ("red", 3, 5))}
+
+
+def dead(t):
+    return {name: HIDDEN for name in ("white", "amber", "red")}
+
+
+_BOW = {"white": (None, (BOW_LAMP[0], BOW_LAMP[1], BOW_LAMP[2]))}
+_LANDING = {name: (None, (2.385, -0.425, 0.275)) for name in ("white", "amber", "red")}
+LOOPS = {"bow": (_BOW, {"blink": (22 * TICK, bow)}), "bow_damaged": (_BOW, {"blink": (22 * TICK, bow)}),
+         "landing": (_LANDING, {"blink": (12 * TICK, landing)}), "landing_damaged": (_LANDING, {"blink": (12 * TICK, dead)})}
+PLACE = {"bow": (0, AXIS, 0), "landing": (0, AXIS, 0)}
+NO_SHADOW = ("bow", "bow_damaged", "landing", "landing_damaged")
+CHASE = {"seconds": 12 * TICK, "steps": 12, "row_delay": 0, "energy": 3.0, "warm": (0.75, 0.80, 1.0), "flash": (0.95, 0.97, 1.0),
          "pale": (0.70, 0.75, 1.0), "flare": (0.40, 0.45, 1.0), "deep": (0.12, 0.12, 0.6)}
+# On, nearly off, on and out: two rows in one place, the second two pictures later.
+CHASE_DAMAGED = {"seconds": 11 * 900 / 220 / 15, "steps": 11, "row_delay": 2, "energy": 2.4, "warm": (0.05, 0.05, 0.08), "pale": (0.30, 0.32, 0.55), "flare": (0.25, 0.28, 0.6)}
 
 
 def lights(b, damaged):
-    with_x, with_y, _ = MOVE
+    x, y, z = STROBE
     for s in (1,) if damaged else (-1, 1):
-        x, y, z = with_x - 0.44, with_y + s * (POD_Y + 0.12), 1.07
-        b.glow((x, y, z + 0.005), (0, 0, 1), 0.34, 0.34, 0, up=(0, 1, 0))
-        b.glow((x + 0.03, y - 0.03, z - 0.01), (1, -1, 0.4), 0.34, 0.34, 0)
-    if not damaged:
-        for s in (-1, 1):
-            for x in (2.18, 2.50):
-                b.glow((with_x + x, with_y + s * 0.440, 0.215), (0, s, 0), 0.17, 0.17, 0)
+        at = np.array((x, AXIS + s * y, z + 0.05))
+        for row in (0, 1) if damaged else (0,):
+            b.glow(at + (0, 0, 0.05 + 0.004 * row), (0, 0, 1), 0.34, 0.34, row, up=(0, 1, 0))
+            b.glow(at + (0.04 + 0.004 * row, -0.04, 0.01), (1, -1, 0.4), 0.34, 0.34, row)
 
 
 # ---- paint ---------------------------------------------------------------------------------------------------
+# q: places in the coordinates of the ship, y from its middle. Joints far apart, T-shaped, never the same on both sides of an edge.
 
-def finer(t):
-    """The same painter with softened rims and four points per texel. The step tool smooths textures up to 1024 only; without this every seam,
-    chip and rim of a 2048 texture is cut hard at the texels and looks like a saw wherever it crosses them at an angle."""
-    import copy
+def one_of(sel, inside):
+    """Selection within a selection."""
+    out = np.zeros(len(sel), bool)
+    out[np.flatnonzero(sel)[inside]] = True
+    return out
 
-    from scipy import ndimage
 
-    # The baked rims are three texels wide; along a border that crosses the texels at an angle they come out in steps.
-    weight = np.maximum(ndimage.gaussian_filter(t.on.astype(np.float32), 1.3, truncate=2.4), 1e-4)
+def paint_pods(t, q, n):
+    import materials as m
+    from paint_lib import gdi_disc, gdi_emblem, noise, stamp, step
+    from paint_lib import mix as blend
 
-    def even(v):
-        return ndimage.gaussian_filter(v * t.on, 1.3, truncate=2.4) / weight
+    x, y, z = q.T
+    out = np.abs(y) - POD
+    s = t["pod"]
+    m.coat(t, s, "gdi_main", 1)
+    flank = s & (np.abs(n[:, 1]) > 0.7)
+    top = s & (n[:, 2] > 0.7)
+    near = y < 0
+    for sel, layout in ((flank & near, [(-9, -2.72, -9, 9, "gdi_main", -5), (-2.72, -1.62, -9, 9, "gdi_main", 3), (-1.62, -0.80, 0.60, 9, "gdi_light", -4), (-1.62, -0.80, -9, 0.60, "gdi_main", -2), (-0.56, 9, -9, 9, "gdi_main", 2)]),
+                        (flank & ~near, [(-9, -2.30, -9, 9, "gdi_main", -2), (-2.30, -0.80, -9, 9, "gdi_main", 2), (-0.56, 9, -9, 9, "gdi_main")])):
+        m.plates(t, sel, x[sel], z[sel], layout)
+    for sel, layout in ((top & near, [(-9, -2.35, -9, 9, "gdi_main", 1), (-2.35, -0.80, -9, 9, "gdi_light", -4), (-0.56, 9, -9, 9, "gdi_main", -3)]),
+                        (top & ~near, [(-9, -1.55, -9, 9, "gdi_light", -5), (-1.55, -0.80, -9, 9, "gdi_main", -3), (-0.56, 9, -9, 9, "gdi_main", 1)])):
+        m.plates(t, sel, x[sel], out[sel], layout, "roof")
+    # What sits on the flanks: one louvre, one service flap, the emblem behind the dome.
+    f = flank & near
+    m.vent(t, f, x[f], z[f], (-3.10, -2.86, 0.44, 0.62), 0.034, 0.030)
+    m.hatch(t, f, x[f], z[f], (-0.40, -0.10, 0.30, 0.58), 4, 0.03)
+    size, cx, cz = 0.44, -2.17, 0.49
+    side = np.sign(-y[flank])
+    u, v = 0.5 + side * (x[flank] - cx) / size, 0.5 + (z[flank] - cz) / size
+    kept = step(0.32, 0.44, noise(t.p[flank], 11, 4, 201))
+    t.col[flank] = blend(t.col[flank], m.P["gdi_shade"], 0.85 * kept * stamp(gdi_disc(), u, v))
+    t.col[flank] = blend(t.col[flank], m.shade(m.P["gdi_pale"][None], 7)[0], 0.92 * kept * stamp(gdi_emblem(), u, v))
+    m.hatch(t, top, x[top], out[top], (-2.00, -1.62, -0.12, 0.16), 4, 0.04)
+    # Sunken belt.
+    s = t["band"]
+    m.coat(t, s, "machinery", 1)
+    rib = step(0.10, 0.18, np.abs((x[s] / 0.070) % 1 - 0.5) - 0.12) * (np.abs(n[s, 0]) < 0.5)
+    m.darken(t, s, 7 - 14 * rib)
+    t.h[s] += 0.010 * rib
+    m.coat(t, t["frame"], "machinery", 0)
+    # Louvres across the back of the intakes, a few of them scraped.
+    s = t["intake"]
+    m.coat(t, s, "gap")
+    bar_ = step(0.02, 0.10, np.abs((z[s] / 0.095) % 1 - 0.5) - 0.24) * (np.abs(n[s, 0]) > 0.6)
+    t.col[s] = blend(t.col[s], m.P["steel_dark"] * 0.75, 0.9 * bar_)
+    t.h[s] += 0.012 * bar_
 
-    t.tan = np.dstack([np.where(t.on, even(t.tan[..., i]), t.tan[..., i]) for i in range(3)])
-    for name in ("edge", "ao"):
-        full = np.zeros(t.on.shape, np.float32)
-        full[t.on] = getattr(t, name)
-        setattr(t, name, even(full)[t.on].astype(np.float32))
 
-    k, size = len(t.p), t.size
-    index = np.full((size + 2, size + 2), -1, np.int32)
-    index[1:-1, 1:-1][t.on] = np.arange(k, dtype=np.int32)
-    rows, cols = np.nonzero(t.on)
-    slopes = []
-    for dr, dc in ((0, 1), (1, 0)):
-        after, before = index[rows + 1 + dr, cols + 1 + dc], index[rows + 1 - dr, cols + 1 - dc]
-        me = np.arange(k, dtype=np.int32)
-        after, before = (np.where((i >= 0) & (np.einsum("ij,ij->i", t.n[i], t.n) > 0.99) & (t.part[i] == t.part), i, me) for i in (after, before))
-        weight = 1 / np.maximum((after != me).astype(np.float32) + (before != me), 1)
-        slopes.append((after, before, weight))
+def paint_team(t, q, n):
+    """Fronts of the pods and the whole bow, clean; joints only where the form has them."""
+    import materials as m
+    from paint_lib import noise, step
 
-    def spread(v):
-        flat = v if v.ndim > 1 else v[:, None]
-        (a, b), out = [(flat[i] - flat[j]) * w[:, None] for i, j, w in slopes], []
-        for x, y in ((-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)):
-            out.append(flat + a * x + b * y)
-        return np.concatenate(out).reshape((4 * k,) + v.shape[1:]).astype(np.float32)
+    x, y, z = q.T
+    out = np.abs(y) - POD
+    s = t["front bow cabin chin"]
+    m.coat(t, s, "team", 6)
+    s = t["front"]
+    m.seam(t, s, x[s] - 0.125)
+    flank = s & (np.abs(n[:, 1]) > 0.7)
+    m.seam(t, flank, np.where(x[flank] > 0.14, z[flank] - 0.36, 9))
+    m.hatch(t, flank, x[flank], z[flank], (0.62, 0.86, 0.17, 0.30), 3, 0.02, seams="flap")
+    top = s & (n[:, 2] > 0.7)
+    m.seam(t, top, np.where(x[top] > 0.14, x[top] - 0.55, 9), "roof")
+    m.vent(t, top, x[top], out[top], (0.24, 0.44, -0.13, 0.12), 0.036, 0.032)
+    s = t["bow"]
+    flank = s & (np.abs(n[:, 1]) > 0.7)
+    top = s & (n[:, 2] > 0.4)
+    m.seam(t, top, np.where(np.abs(y[top]) < 0.40, x[top] - 3.60, 9), "roof")
+    m.seam(t, flank, np.where(z[flank] < 0.72, x[flank] - 3.48, 9))
+    m.hatch(t, flank, x[flank], z[flank], (2.92, 3.12, 0.46, 0.76), 4, 0.03, seams="flap")
+    s = t["cabin"]
+    face = s & (n[:, 0] > 0.3)
+    for c in (-0.125, 0.0, 0.125):
+        m.hole(t, face, y[face], x[face], (c - 0.052, c + 0.052, 3.285, 3.425), "glass", 0.02, 0.012, -8)
+    side = s & (np.abs(n[:, 1]) > 0.5)
+    m.hole(t, side, x[side], z[side], (2.98, 3.20, 0.915, 0.958), "glass", 0.01, 0.015, -8)
+    s = t["chin"]
+    face = s & (n[:, 0] > 0.3)
+    m.darken(t, s, 3)
+    groove = np.min([np.abs(z[face] - c) for c in (0.235, 0.275)], axis=0)
+    m.seam(t, face, np.where(np.abs(y[face]) < 0.30, groove, 9))
+    s = t["slot"]
+    m.coat(t, s, "gap", 2)
+    face = s & (n[:, 0] > 0.5)
+    pane = step(0.06, 0.12, np.abs((y[face] / 0.135) % 1 - 0.5) - 0.0)
+    t.col[face] = m.mix(t.col[face], m.P["glass"], pane)
+    t.rough[face] = np.where(pane > 0.5, 0.15, 0.9)
 
-    f = copy.copy(t)
-    f.p, f.ao, f.edge = spread(t.p), spread(t.ao).clip(0, 1), spread(t.edge).clip(0, 1)
-    f.n, f.part = np.tile(t.n, (4, 1)), np.tile(t.part, 4)
-    for name in ("col", "rough", "metal", "team", "glow", "h"):
-        v = getattr(t, name)
-        setattr(f, name, np.tile(v, (4,) + (1,) * (v.ndim - 1)))
-    return f
+
+def paint_back(t, q, n):
+    import materials as m
+    from paint_lib import step
+
+    x, y, z = q.T
+    s = t["deck"]
+    m.coat(t, s, "gdi_dark", 1)
+    top = s & (n[:, 2] > 0.7)
+    u, v = x[top], y[top]
+    m.plates(t, top, u, v, [(-9, -1.40, -9, 9, "gdi_dark", 3), (-1.40, -0.40, -9, 9, "gdi_dark", 4), (-0.40, 0.44, -9, -0.36, "gdi_light", -1), (-0.40, 0.44, 0.36, 9, "gdi_light", -3), (-0.40, 0.44, -0.36, 0.36, "gdi_main", -2), (0.44, 9, -9, 9, "gdi_dark", 5)], "roof")
+    # The steel hatch in the middle, with a worn warning stripe before it.
+    d = m.box(u, v, -0.30, 0.27, -0.28, 0.28, 0.05)
+    lid = one_of(top, d > 0)
+    m.coat(t, lid, "machinery", -2, 3)
+    m.retint(t, lid, strong=0.2)
+    m.seam(t, top, d, "roof")
+    m.seam(t, lid, np.where(m.box(x[lid], y[lid], -0.30, 0.27, -0.28, 0.28, 0.05) > 0.02, y[lid] + 0.02, 9), "roof")
+    m.stripes(t, top, u - v, step(0.0, 0.008, m.box(u, v, 0.315, 0.385, -0.30, 0.30)), 0.16, 0.45)
+    s = t["trench"]
+    m.coat(t, s, "gap", 3)
+    level = s & (n[:, 2] > 0.7)
+    m.darken(t, level, -11 * step(0.0, 0.08, np.abs((y[level] / 0.17) % 1 - 0.5) - 0.22))
+    s = t["plate"]
+    m.coat(t, s, "gdi_main", 5, 4)
+    top = s & (n[:, 2] > 0.7)
+    m.plates(t, top, x[top], y[top], [(-9, 9, -9, 0.30, "gdi_main", 5), (-9, -1.08, 0.30, 9, "gdi_main", 2), (-1.08, 9, 0.30, 9, "gdi_light", -4)], "roof")
+    s = t["bar"]
+    m.coat(t, s, "gdi_main", 1, 6)
+    top = s & (n[:, 2] > 0.7) & (x > -1)
+    m.plates(t, top, y[top], x[top], [(-9, -0.42, -9, 9, "gdi_light"), (-0.42, 0.50, -9, 9, "gdi_main"), (0.50, 9, -9, 9, "gdi_light", -3)], "roof")
+    ramp = s & (x < -1)
+    m.coat(t, ramp, "gdi_dark", -2)
+
+
+def paint_tower(t, q, n):
+    import materials as m
+    from paint_lib import mix as blend
+    from paint_lib import step
+
+    x, y, z = q.T
+    s = t["tower"]
+    m.coat(t, s, "gdi_main", 1, 8)
+    side = s & (np.abs(n[:, 1]) > 0.7)
+    m.plates(t, side, x[side], z[side], [(-9, -2.62, -9, 1.12, "gdi_dark", 4), (-9, 9, 1.12, 9, "gdi_main", 3), (-2.62, 9, -9, 1.12, "gdi_main", -3)])
+    # Dark belt round the head, with the side windows in it.
+    d = m.box(x[side], z[side], -3.36, -2.80, 1.205, 1.300, 0.02)
+    m.hole(t, side, x[side], z[side], (-3.36, -2.80, 1.205, 1.300), "gap", 0.02, 0.025, -7)
+    pane = step(0.0, 0.006, d - 0.012) * step(0.03, 0.09, np.abs((x[side] / 0.115) % 1 - 0.5))
+    t.col[side] = blend(t.col[side], m.P["glass"], pane)
+    t.rough[side] = np.where(pane > 0.5, 0.15, t.rough[side])
+    face = s & (n[:, 0] > 0.55)
+    m.coat(t, face, "gdi_light", 5, 9)
+    for c in (-0.33, -0.11, 0.11, 0.33):
+        m.hole(t, face, y[face], z[face], (c - 0.055, c + 0.055, 1.312, 1.352), "glass", 0.0, 0.012, -9)
+    slope = s & (n[:, 0] > 0.1) & (n[:, 0] < 0.55) & (z < 1.25)
+    m.plates(t, slope, y[slope], x[slope], [(-9, 0.18, -9, 9, "gdi_main", 2), (0.18, 9, -9, 9, "gdi_main", -4)], "roof")
+    m.vent(t, slope, y[slope], x[slope], (0.27, 0.45, -2.56, -2.26), 0.045, 0.038)
+    roof = s & (n[:, 2] > 0.8) & (z > 1.3)
+    m.plates(t, roof, x[roof], y[roof], [(-9, -3.12, -9, 9, "gdi_main", -1), (-3.12, 9, -9, 9, "gdi_main", 4)], "roof")
+    m.coat(t, t["post"], "machinery")
+    m.coat(t, t["arm"], "gdi_main", 3, 12)
+    s = t["blade"]
+    m.coat(t, s, "machinery", -4)
+    m.retint(t, s, to=(75, 9), w=0.7)
+    p = q[s] - np.array(SENSOR)
+    tips = [np.array(tip) - SENSOR for tip, _, _ in BLADES]
+    k = np.where(p[:, 1] > 0, p @ tips[0] / (tips[0] @ tips[0]), p @ tips[1] / (tips[1] @ tips[1]))
+    m.darken(t, s, -13 * step(0.30, 0.42, np.abs((k * 9.5) % 1 - 0.5)))  # broad ribs
+    m.coat(t, t["drum"], "steel_dark", -14)
+
+
+def neck_flank(t, q, n):
+    """The long side: name, ladder, louvre panel, the row of leaning windows, as on Westwood's film stills."""
+    import materials as m
+    from paint_lib import step
+
+    x, y, z = q.T
+    s = t["neck"]
+    m.coat(t, s, "gdi_main", 1, 11)
+    top = s & (n[:, 2] > 0.7)
+    m.plates(t, top, x[top], y[top], [(-9, 1.18, -9, 9, "gdi_main", -1), (1.18, 2.18, -9, 0.14, "gdi_light", -4), (1.18, 2.18, 0.14, 9, "gdi_main", -2), (2.18, 9, -9, 9, "gdi_main", 2)], "roof")
+    m.hatch(t, top, x[top], y[top], (2.28, 2.52, -0.16, 0.16), 4, 0.05)
+    s = s & (np.abs(n[:, 1]) > 0.7)
+    u, v = x[s], z[s]
+    m.plates(t, s, u, v, [(-9, 1.12, -9, 9, "gdi_main", -4), (1.12, 9, -9, 9, "gdi_main", 2)])
+    m.seam(t, s, np.where((y[s] < 0) | (v < 0.69), u - NAME_MIDDLE - np.sign(y[s]) * NAME_GAP, 9))  # between "3A" and "KODIAK", as in the stills
+    for i in range(4):  # panes that lean forward, wide apart
+        c = 1.86 + 0.23 * i
+        m.hole(t, s, u - 0.45 * (v - 0.77), v, (c - 0.070, c + 0.070, 0.715, 0.825), "glass", 0.0, 0.016, -8)
+    m.vent(t, s, u, v, (0.90, 1.05, 0.52, 0.80), 0.036, 0.032)
+    d = m.box(u, v, 1.20, 1.30, 0.44, 0.88) * (v > 0.72)
+    rung = step(0.0, 0.05, np.abs((v / 0.070) % 1 - 0.5) - 0.24)
+    m.darken(t, s, 26 * rung * step(0.0, 0.006, d))
+
+
+def lettering(t, q, n):
+    """Name on the flanks, after the wear: large, a little rubbed."""
+    import materials as m
+    from paint_lib import mix as blend
+    from paint_lib import noise, stamp, step, text_mask
+
+    x, y, z = q.T
+    s = t["neck"] & (np.abs(n[:, 1]) > 0.7)
+    text = stamp(text_mask("3A | KODIAK"), 0.5 - np.sign(y[s]) * (x[s] - NAME_MIDDLE) / 0.88, 0.5 + (z[s] - 0.565) / 0.165)
+    text = text * (np.abs(x[s] - NAME_MIDDLE - np.sign(y[s]) * NAME_GAP) > 0.032)  # the seam stands where the line of the name is
+    t.col[s] = blend(t.col[s], m.shade(m.P["gdi_pale"][None], 24)[0], 0.92 * text * step(0.27, 0.40, noise(t.p[s], 14, 4, 202)))
+
+
+def paint_steel(t, q, n):
+    import materials as m
+    import materials_gdi as g
+    from paint_lib import noise, rgb, step
+
+    m.coat(t, t["steel"], "steel_dark", -8)
+    s = t["dome"]
+    m.coat(t, s, "steel", -8)
+    g.bare_steel(t, s, 311, streak=0.4, dark=0.5)
+    m.coat(t, t["ring"], "machinery", 6)
+    m.rubbed(t, t["ring"])
+    m.coat(t, t["leg"], "machinery", 2)
+    m.coat(t, t["vane"], "steel_dark", -20)
+    s = t["skid"]
+    m.coat(t, s, "steel_dark", -14)
+    m.rubbed(t, s)
+    m.smudge(t, t["skid leg"], "mud", 0.55 * step(0.45, 0.62, noise(t.p[t["skid leg"]], 7, 4, 312)))
+    s = t["lamp"]
+    t.col[s], t.glow[s], t.rough[s] = rgb(190, 196, 214), rgb(52, 56, 76), 0.25
+
+
+GLASSES = {"white": (250, 250, 246), "amber": (255, 168, 0), "red": (255, 20, 6)}
+
+
+def paint_lens(t):
+    from paint_lib import rgb
+
+    for name, colour in GLASSES.items():
+        s = t[name]
+        t.col[s], t.glow[s], t.rough[s], t.metal[s] = rgb(*colour) * 0.6, rgb(*colour), 0.4, 0
 
 
 def paint(t, variant):
-    f = finer(t)
-    colours(f, variant)
-    for name in ("col", "rough", "metal", "team", "glow", "h"):
-        v = getattr(f, name)
-        setattr(t, name, v.reshape((4, -1) + v.shape[1:]).mean(0))
+    import materials as m
+    import materials_gdi as g
+    from paint_lib import noise, step
 
-
-def colours(t, variant):
-    from gdi_dropship import darken, emblem, outline, print_on, runs, soot as smoke, warning, weathered
-    from paint_lib import armour, fractures, line, metal, mix, noise, rgb, stamp, step, team_paint, text_mask
-
-    p, n = t.p, t.n
-    x, y, z = (p - np.array(MOVE, np.float32)).T
-    ay, side = np.abs(y), np.sign(y)
-    for part, colour in (("gold", (156, 122, 62)), ("sand", (168, 134, 74)), ("brown", (104, 84, 50)), ("olive", (118, 100, 58)), ("rib", (140, 110, 56))):
-        weathered(t, t[part], colour, axis=0, scale=0.85, amount=0.8 if part == "sand" else 1.0)
-    weathered(t, t["team"], axis=0, scale=0.85)
-    armour(t, t["trim"], rgb(158, 144, 112), 0.5, 0.45, 0.8)
-    armour(t, t["steel"], rgb(98, 95, 88), 0.6, 0.45, 0.8)
-    armour(t, t["hatch"], rgb(62, 63, 66), 0.5, 0.45, 0.8)
-    armour(t, t["leg"], rgb(112, 108, 102), 0.7, 0.6, 0.8)
-    metal(t, t["dark"], rgb(38, 35, 31), 0.6, 0.65, 0.4)
-    metal(t, t["duct"], rgb(20, 20, 21), 0.3, 0.75, 0.3)
-    metal(t, t["fan"], rgb(206, 210, 214), 0.15, 0.24, 0.55)
-    metal(t, t["brass"], rgb(204, 164, 88), 0.5, 0.32, 0.45)
-    metal(t, t["beam"], rgb(100, 82, 64), 1.0, 0.6, 0.45)
-    # The polished disc: a rim, eight petals, a cap; stains in the joints.
-    s = t["fan"]
-    u, v = x[s] + 1.02, z[s] - 0.50
-    d, a = np.hypot(u, v), np.arctan2(v, u)
-    joint = np.maximum(step(0.008, 0.003, np.abs(d - 0.105)), step(0.007, 0.002, np.abs(((a * 8 / math.tau) % 1) - 0.5) * math.tau / 8 * d) * (d > 0.105))
-    darken(t, s, joint, 0.50, 0.003)
-    t.col[s] *= (0.80 + 0.20 * step(0.27, 0.20, d) - 0.22 * step(0.52, 0.70, noise(p[s], (8, 8, 2.0), 3, 95)))[:, None]
-    # Damp and shade towards the belly, softly; steel gets its share of the rain.
-    s = t["team gold sand brown"]
-    t.col[s] *= (1 - 0.38 * step(0.46, 0.18, z[s] + 0.10 * (noise(p[s], 4, 3, 92) - 0.5)))[:, None]
-    s = t["trim steel hatch leg"]
-    t.col[s] *= (1 - 0.40 * step(0.47, 0.66, runs(p[s], n[s], 8, 90, 0)))[:, None]
-    # Windows: pale panes, some lit.
-    dead = variant == "damaged"
-    s = t["glass"]
-    t.col[s], t.rough[s], t.metal[s] = mix(rgb(20, 28, 36), rgb(62, 80, 94), noise(p[s], 7, 2, 3)), 0.12, 0.0
-    slot = (x[s] > 3.7) & (z[s] < 0.6)
-    t.col[s] = np.where(slot[:, None], rgb(16, 18, 20) * np.ones((s.sum(), 1)), t.col[s])
-    t.rough[s] = np.where(slot, 0.5, t.rough[s])
-    pane = np.where(x[s] < 0, np.floor((y[s] + 0.095) / 0.19), np.floor(y[s] / 0.11) + 9)
-    lit = ((pane * 7 + 3) % 5 < 2) & ~slot | slot & (np.abs(z[s] - 0.512) < 0.020) & (ay[s] < 0.28) & (n[s, 0] > 0.6)
-    t.glow[s] = rgb(255, 190, 105) * (0.16 * lit * (not dead))[:, None]
-    s = t["lamp"]
-    t.col[s], t.glow[s], t.rough[s] = rgb(225, 230, 245), rgb(150, 160, 215), 0.3
-    s = t["jet"]
-    t.col[s], t.glow[s], t.rough[s] = rgb(150, 165, 185), rgb(150, 185, 230) * 0.55 * (~(dead & (y[s] < 0)))[:, None], 0.3
-    # Ribs and seams.
-    s = t["rib"] & (n[:, 2] > 0.7)
-    darken(t, s, line(x[s], 0.082, 0.022) * (ay[s] < 0.52) * (np.abs(ay[s] - 0.0) > 0.03), 0.62, 0.010)
-    s = t["olive"] & (n[:, 2] > 0.3) & (ay > 0.62) & (ay < 0.84) & (x > -1.62) & (x < -0.6)
-    darken(t, s, line(x[s], 0.045, 0.018), 0.72, 0.012)
-    s = t["gold"] & (n[:, 2] > 0.7) & (x > -0.30) & (x < 0.44) & (ay < 0.75)
-    darken(t, s, outline(x[s], ay[s], 0.04, 0.54, 0.27, 0.125, 0.02, 0.010), 0.6)
-    s = t["hatch"]
-    darken(t, s, np.maximum(step(0.011, 0.006, np.abs(y[s])), line(x[s], 0.105, 0.016) * (np.abs(ay[s] - 0.125) < 0.075)), 0.6, 0.006)
-    s = t["steel"] & (n[:, 2] > 0.7) & (x > -0.30) & (x < 0.41) & (ay < 0.31)
-    warning(t, s, x[s] + y[s], (x[s] > 0.335) | (ay[s] > 0.262), 0.12)
-    s = t["brown sand"] & (n[:, 2] > 0.7) & (x < -2.0) & (ay < 0.6)
-    darken(t, s, np.maximum(outline(x[s], y[s], -2.98, 0, 0.13, 0.26, 0.02, 0.010), outline(x[s], ay[s], -2.26, 0.36, 0.10, 0.24, 0.02, 0.010)), 0.6)
-    # Emblem on the big stern plates, name on the neck, number on the flank and on the tower's roof.
-    s = t["gold brown sand olive"] & (np.abs(n[:, 1]) > 0.5) & (ay > POD_Y + 0.25) & (x < -2.0)
-    emblem(t, s, -side[s] * (x[s] + 2.62) / 0.36 + 0.5, (z[s] - 0.455) / 0.36 + 0.5)
-    s = t["sand"] & (np.abs(n[:, 1]) > 0.6) & (x > 1.8) & (x < 2.65) & (ay > 0.38)
-    u = -side[s] * (x[s] - 2.13)
-    print_on(t, s, stamp(text_mask("KODIAK"), u / 0.46 + 0.5, (z[s] - 0.530) / 0.105), (38, 30, 22), 0.85)
-    print_on(t, s, stamp(text_mask("3A"), -side[s] * (x[s] - 2.485) / 0.15 + 0.5, (z[s] - 0.530) / 0.105), (38, 30, 22), 0.85)
-    darken(t, s, step(0.010, 0.005, np.abs(x[s] - 2.395)) * (z[s] > 0.48), 0.6, 0.004)
-    # Triangular windows along the forward hull, ladder ticks beside its joints.
-    s = t["gold"] & (np.abs(n[:, 1]) > 0.6) & (x > 0.85) & (x < 1.80) & (ay > 0.38)
-    for c in (1.02, 1.29, 1.56):
-        w = np.abs(x[s] - c) + 0.9 * (0.735 - z[s])
-        hole = step(0.080, 0.072, w) * (z[s] < 0.735) * (z[s] > 0.660)
-        t.col[s] = mix(t.col[s], rgb(150, 160, 160), hole)
-        darken(t, s, step(0.012, 0.0, np.abs(w - 0.085)) * (z[s] < 0.745) * (z[s] > 0.650), 0.7)
-    s = t["gold sand"] & (np.abs(n[:, 1]) > 0.6) & (x > 0.9) & (x < 2.65) & (ay > 0.38)
-    darken(t, s, line(z[s], 0.052, 0.018) * (np.abs(x[s] - 1.735) < 0.018), 0.7, 0.005)
-    s = t["brown"] & (np.abs(n[:, 1]) > 0.8) & (x > 2.05) & (x < 2.42) & (ay > 0.43)
-    darken(t, s, line(x[s], 0.034, 0.014), 0.55, 0.008)
-    s = t["gold"] & (np.abs(n[:, 1]) > 0.6) & (x > -1.98) & (x < -1.40) & (ay > 1.3)
-    print_on(t, s, stamp(text_mask("01"), -side[s] * (x[s] + 1.67) / 0.24 + 0.5, (z[s] - 0.395) / 0.190), (38, 32, 26))
-    # Name over the tower's slope, as in the cutscene seen from above; seams of its plates.
-    s = t["gold"] & (n[:, 2] > 0.5) & (x < -2.05) & (x > -2.50) & (ay < 0.60)
-    emblem(t, s, (y[s] + 0.36) / 0.20 + 0.5, (-x[s] - 2.32) / 0.20 + 0.5)
-    print_on(t, s, stamp(text_mask("GDI"), (y[s] - 0.38) / 0.26 + 0.5, (-x[s] - 2.24) / 0.15), (38, 30, 22), 0.85)
-    s = t["gold"] & (n[:, 2] > 0.8) & (x < -2.7) & (ay < 0.55)
-    darken(t, s, outline(x[s], y[s], -2.98, 0, 0.22, 0.44, 0.03, 0.011), 0.55)
-    # Plate joints of the long flanks: upright only, each where a real plate ends.
-    s = t["gold sand"] & (ay > 0.75) & (x < 0) & ((n[:, 2] > 0.3) | (np.abs(n[:, 1]) > 0.5))
-    darken(t, s, step(0.011, 0.006, np.abs(x[s] + 1.40)) + step(0.011, 0.006, np.abs(x[s] + 2.62)), 0.55, 0.005)
-    # Seams on the owner's colour.
-    s = t["team"] & (x > 2.68) & (x < 2.99) & (np.abs(n[:, 1]) > 0.6)
-    darken(t, s, line(z[s], 0.052, 0.018) * (np.abs(x[s] - 2.945) < 0.018), 0.6, 0.005)
-    s = t["team"] & (n[:, 2] > 0.8) & (x > -0.1) & (x < 1.0) & (z > 1.0)
-    darken(t, s, line(x[s], 0.060, 0.022) * (np.abs(x[s] - 0.28) < 0.12), 0.6, 0.006)
-    # Soot at the intakes, at the swivelling thrusters and along the window slot.
-    s = t["team brown gold steel"] & (x > 0.5) & (x < 1.3) & (ay > 0.46)
-    smoke(t, s, step(0.72, 1.02, x[s] - 0.14 * (z[s] - 0.45) + 0.18 * (ay[s] < 0.80)), 0.65)
-    s = t["gold sand team steel brown"] & (ay > 0.36) & (x > 0.95) & (x < 3.5)
-    for cx, cz, cr in ((1.36, 0.445, 0.230), (3.13, 0.300, 0.150)):
-        d = np.hypot(x[s] - cx, 0.7 * (z[s] - cz)) / cr
-        smoke(t, s, step(1.75, 1.0, d) * step(cz + cr, cz - 0.5 * cr, z[s]), 0.60)
-    s = t["team"] & (x > 3.5)
-    smoke(t, s, step(0.10, 0.02, np.abs(z[s] - 0.515) - 0.02), 0.45)
-    # Scorched sterns, dust at the bottom, oil on the deck.
-    s = t["gold brown sand olive steel"] & (x < -2.5) & (ay > 0.75)
-    t.col[s] = mix(t.col[s], rgb(34, 29, 26), 0.75 * step(-2.70, -3.15, x[s] + 0.35 * (noise(p[s], 6, 3, 14) - 0.5)))
-    s = t["gold brown sand olive team steel dark leg"]
-    dust = step(0.30, 0.02, z[s] + 0.25 * (noise(p[s], 5, 4, 71) - 0.5))
-    t.col[s] = mix(t.col[s], rgb(104, 84, 58), 0.50 * dust * (1 - 0.6 * np.clip(t.team[s], 0, 1)))
-    torn(t, t["torn"])
+    if variant.startswith(("bow", "landing")):
+        return paint_lens(t)
+    q = t.p - np.array((0, AXIS, 0), np.float32)
+    n = t.n
+    x, y, z = q.T
+    paint_pods(t, q, n)
+    paint_back(t, q, n)
+    paint_tower(t, q, n)
+    neck_flank(t, q, n)
+    paint_team(t, q, n)
+    paint_steel(t, q, n)
+    ochre, team = t["pod deck plate bar tower neck arm scrap"], t["front bow cabin chin"]
+    slant = (np.sort(np.abs(n), 1)[:, 1] > 0.35) & t["bow deck neck"]  # bevels: painted like the top, worn in a few short places
+    slant &= noise(t.p, 1.9, 2, 336) < 0.62
+    g.hull_light(t, ochre, 0.5)
+    g.hull_light(t, team, 0.5, 321)
+    g.hull_wear(t, ochre & ~slant, 322, step(0.5, 0.2, z[ochre & ~slant]).astype(np.float32), 0.8)
+    g.hull_wear(t, team & ~slant, 323, step(0.5, 0.2, z[team & ~slant]).astype(np.float32), 0.4)
+    wall = t["pod neck"] & (np.abs(n[:, 1]) > 0.7)
+    g.rain_runs(t, wall, 0.86 - z[wall], 0.30, 324, 0.34)
+    p = t.p[ochre]  # broad sunburnt and dull fields
+    m.darken(t, ochre, 6 * step(0.50, 0.66, noise(p, (1.3, 2.4, 2.4), 5, 325)) - 4 * step(0.55, 0.68, noise(p, (1.9, 2.8, 2.8), 4, 326)))
+    m.weathered(t, team, 0.05)
+    m.flakes(t, ochre & ~slant, "used", size=0.7)
+    some = team & ~slant & (noise(t.p, 1.7, 3, 327) > 0.56)
+    m.flakes(t, some, k=0.4, size=0.5)
+    m.chips(t, ochre & ~slant & (noise(t.p, 1.5, 3, 329) > 0.50) | some, size=0.55)
+    g.nicks(t, ochre & ~slant | some, 328)
+    lettering(t, q, n)
+    m.foot(t, wall, 0.10, 0.30, k=0.45)
+    m.grime(t, ochre, 0.5)
+    m.contact(t, ~t["lamp"], 0.35)
+    m.finish(t, ~t["lamp torn core intake"], 0.7)
+    # What the sprite has part by part: bright flanks, the brightest place below the windows of the tower.
+    flank = np.abs(n[:, 1]) > 0.7
+    face = t["tower"] & (n[:, 0] > 0.55)
+    for sel, by in ((t["pod"] & flank, 15), (t["pod"] & ~flank, 7), (t["neck"] & flank, 18), (t["neck"] & ~flank, 12.5), (t["deck"], 6), (t["deck"] & (x > -0.42), 8), (t["pod"] & flank & (x < -2.0), 3), (t["arm"], 6), (slant, -7), (t["scrap"], 8), (t["bar plate"] & (x > -1.5), 3), (t["tower"] & ~face, 2), (face, 32), (t["front"] & flank, 8), (t["bow"] & flank, 4), (t["trench"], -8)):
+        w = step(0.10, 0.22, t.col[sel].max(1))
+        m.darken(t, sel, -by * w)
+    m.retint(t, ochre, turn=-0.5, strong=1.06)
+    t.metal[:] = np.minimum(t.metal, 0.3)
+    g.black_openings(t, t["slot intake trench"])
     if variant == "damaged":
-        crack = fractures(p * (0.8, 1.0, 1.0) + (0.3, 0, 0)) * t["gold brown sand olive rib team hatch trim"] * step(0.48, 0.56, noise(p, 1.1, 2, 32))
-        t.col *= 1 - 0.85 * crack[:, None]
-        t.h -= 0.006 * crack
-        for c, r in ((STERN, 0.75), (DECK, 0.60), (ROOT, 0.70), ((-1.85, -1.40, 0.70), 0.80), ((0.05, 0.05, 1.05), 0.30)):
-            soot(t, np.array(c) + MOVE, r)
+        paint_damage(t, q, n)
+
+
+def paint_damage(t, q, n):
+    import materials as m
+    from paint_lib import fractures, noise, step
+    from scipy.spatial import cKDTree
+
+    x, y, z = q.T
+    s = t["torn"]
+    m.coat(t, s, "machinery", 1)
+    m.smudge(t, s, "gdi_brown", 0.55 * step(0.50, 0.64, noise(t.p[s], 7, 4, 331)))
+    m.retint(t, s, to=(78, 7), w=0.7)
+    t.rough[s], t.metal[s] = 0.85, 0
+    s = t["beam"]
+    m.coat(t, s, "steel_dark", -14)
+    m.smudge(t, s, "gdi_brown", 0.7 * step(0.45, 0.60, noise(t.p[s], 9, 4, 335)))
+    t.ao[s] = np.maximum(t.ao[s], 0.5)
+    s = t["scrap"]
+    t.ao[s] = np.maximum(t.ao[s], 0.84)
+    m.darken(t, s, -8)
+    m.smudge(t, s, "soot", 0.5 * step(0.56, 0.70, noise(t.p[s], 4, 4, 338)))
+    s = t["core"]
+    m.coat(t, s, "gap", -5)
+    m.smudge(t, s, "gdi_brown", 0.35 * step(0.58, 0.68, noise(t.p[s], 8, 4, 332)))
+    t.ao[s] = np.minimum(t.ao[s], 0.6)
+    s = t["pod front plate deck bar neck tower trench"]
+    wound = t["torn"] & (z > 0.2)
+    d = np.minimum(cKDTree(t.p[wound][::3]).query(t.p[s], distance_upper_bound=0.9, workers=8)[0], 9)
+    m.wounds(t, s, 1.30 * d + 0.08 + 0.14 * step(0.40, 0.60, noise(t.p[s], 2.6, 3, 337)))
+    mask = np.zeros(len(z), np.float32)
+    mask[s] = fractures(t.p[s] * 0.62) * step(0.34, 0.18, d + 0.7 * (noise(t.p[s], 1.8, 3, 333) - 0.5)) * step(0.44, 0.52, noise(t.p[s], 5.5, 3, 334))
+    m.cracks(t, slice(None), mask)
+    s = t["lamp"] & (y < 0)
+    t.glow[s] = 0
+    m.darken(t, s, 35)

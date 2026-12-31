@@ -5,18 +5,18 @@
 
 [sub_resource type="ShaderMaterial" id="chase"]
 shader = ExtResource("2_shader")
-shader_parameter/steps = 12.0
-shader_parameter/row_delay = 0.0
-shader_parameter/energy = 3.0
-shader_parameter/warm = Color(0.75, 0.8, 1, 1)
+shader_parameter/steps = 11.0
+shader_parameter/row_delay = 2.0
+shader_parameter/energy = 2.4
+shader_parameter/warm = Color(0.05, 0.05, 0.08, 1)
 shader_parameter/flash = Color(0.95, 0.97, 1, 1)
-shader_parameter/pale = Color(0.7, 0.75, 1, 1)
-shader_parameter/flare = Color(0.4, 0.45, 1, 1)
+shader_parameter/pale = Color(0.3, 0.32, 0.55, 1)
+shader_parameter/flare = Color(0.25, 0.28, 0.6, 1)
 shader_parameter/deep = Color(0.12, 0.12, 0.6, 1)
 
 [sub_resource type="Animation" id="climb"]
 resource_name = "climb"
-length = 2.06
+length = 3.0
 loop_mode = 1
 tracks/0/type = "value"
 tracks/0/imported = false
@@ -25,7 +25,7 @@ tracks/0/path = NodePath("lights:instance_shader_parameters/cycle")
 tracks/0/interp = 1
 tracks/0/loop_wrap = false
 tracks/0/keys = {
-"times": PackedFloat32Array(0, 2.06),
+"times": PackedFloat32Array(0, 3.0),
 "transitions": PackedFloat32Array(1, 1),
 "update": 0,
 "values": [0.0, 1.0]

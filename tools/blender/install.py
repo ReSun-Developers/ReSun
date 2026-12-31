@@ -320,12 +320,13 @@ def no_shadow(path, nodes):
         write(path, new)
 
 
-def see_through(glb):
-    """Names of the nodes of a model with a blended material."""
+def shadowless_paths(glb, whole_model):
+    """The importer places skinned meshes under the exported rig's Skeleton3D."""
     data = read_glb(glb)[0]
     blended = {i for i, m in enumerate(data.get("materials", [])) if m.get("alphaMode") == "BLEND"}
-    meshes = {i for i, m in enumerate(data["meshes"]) if any(p.get("material") in blended for p in m["primitives"])}
-    return [n["name"] for n in data["nodes"] if n.get("mesh") in meshes]
+    meshes = {i for i, m in enumerate(data["meshes"]) if whole_model or any(p.get("material") in blended for p in m["primitives"])}
+    return [("rig/Skeleton3D/" if "skin" in n else "") + n["name"]
+            for n in data["nodes"] if n.get("mesh") in meshes]
 
 
 class Art:
@@ -393,7 +394,7 @@ def main():
         with open(os.path.join(models, model + ".glb"), "wb") as f:
             f.write(without_textures(source, glows[variant]))
         where[variant] = f"{there}{model}.glb"
-        clear = [n["name"] for n in read_glb(source)[0]["nodes"] if "mesh" in n] if variant in getattr(asset, "NO_SHADOW", ()) else see_through(source)
+        clear = shadowless_paths(source, variant in getattr(asset, "NO_SHADOW", ()))
         if clear:
             no_shadow(os.path.join(models, model + ".glb.import"), clear)
         for kind in MAPS:

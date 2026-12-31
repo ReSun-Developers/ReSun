@@ -1,7 +1,19 @@
-[gd_resource type="Resource" script_class="ArtData" load_steps=4 format=3]
+[gd_resource type="Resource" script_class="ArtData" load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/ArtData.gd" id="1_script"]
 [ext_resource type="Script" path="res://scripts/data/AnimClipData.gd" id="2_clip"]
+
+[sub_resource type="Resource" id="bow"]
+script = ExtResource("2_clip")
+model_path = "res://games/ts/assets/models/structures/gdi/gdi_kodiak_bow.glb"
+damaged_model_path = "res://games/ts/assets/models/structures/gdi/gdi_kodiak_bow_damaged.glb"
+offset = Vector3(0, 0, 0.27)
+
+[sub_resource type="Resource" id="landing"]
+script = ExtResource("2_clip")
+model_path = "res://games/ts/assets/models/structures/gdi/gdi_kodiak_landing.glb"
+damaged_model_path = "res://games/ts/assets/models/structures/gdi/gdi_kodiak_landing_damaged.glb"
+offset = Vector3(0, 0, 0.27)
 
 [sub_resource type="Resource" id="lights"]
 script = ExtResource("2_clip")
@@ -15,4 +27,4 @@ model_path = "res://games/ts/assets/models/structures/gdi/gdi_kodiak.glb"
 damaged_model_path = "res://games/ts/assets/models/structures/gdi/gdi_kodiak_damaged.glb"
 is_remappable = true
 placeholder_size = Vector3(8.0, 3.0, 4.0)
-animations = Array[ExtResource("2_clip")]([SubResource("lights")])
+animations = Array[ExtResource("2_clip")]([SubResource("bow"), SubResource("landing"), SubResource("lights")])
