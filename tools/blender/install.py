@@ -4,6 +4,7 @@ The asset file needs FOLDER ("vehicles/gdi") and ART ("vehicles/gdi_wolverine_ar
 share the model). Everything else in the art file stays as it is. What gets written there:
 CLIPS -> idle, move, fire, die. SOCKETS = [(id, variant, (x, y, z), barrel length[, yaw_free[, start of the barrel]])], in Blender
 axes. The barrel starts at the pivot, or this far from it: (x, y, z), the left one of a pair.
+PITCH_LIMITS = {variant: (minimum, maximum)} in degrees enables pitch about the joint in TILTS for that turret model.
 LOOPS = {variant: (joints, clips[, role[, needs power]])} -> clips of a structure. lights(), charge() and buildup() as well.
 charge() is the glow of a weapon that charges: CHARGE = {"seconds": 1.2, parameter of ChargeGlow.gdshader: value}, and CHARGE_DAMAGED
 for what differs when damaged.
@@ -340,13 +341,17 @@ class Art:
         self.subs.append("\n".join(head + [f"role = {number}"] * bool(number) + list(lines)))
         self.clips.append(name)
 
-    def socket(self, name, model, at, barrel, yaw_free=True, muzzle=None):
+    def socket(self, name, model, at, barrel, yaw_free=True, muzzle=None, *, pitch=None):
         x, y, z = at
         lines = [f'[sub_resource type="Resource" id="socket_{name}"]', 'script = ExtResource("3_socket")', f'id = "{name}"',
                  f"pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, {x:g}, {z:g}, {0.0 - y:g})"]
         lines += ["yaw_free = false"] * (not yaw_free) + [f"barrel_length = {barrel:g}"]
         if muzzle:
             lines.append(f"muzzle_offset = Vector3({muzzle[0]:g}, {muzzle[2]:g}, {0.0 - muzzle[1]:g})")
+        if pitch is not None:
+            (x, y, z), minimum, maximum = pitch
+            lines += ["pitch_free = true", f"pitch_pivot = Vector3({x:g}, {z:g}, {0.0 - y:g})",
+                      f"min_pitch = {minimum}", f"max_pitch = {maximum}"]
         lines += [f'model_path = "{model}"'] * bool(model)
         self.subs.append("\n".join(lines))
         self.sockets.append(f"socket_{name}")
@@ -496,8 +501,10 @@ def main():
                     print("clip left out until AnimClipData.gd has the role:", clip)
     if hasattr(asset, "CONNECTS"):
         art.lines.append("connects_to = PackedStringArray(" + ", ".join(f'"{x}"' for x in asset.CONNECTS) + ")")
+    limits = getattr(asset, "PITCH_LIMITS", {})
     for name_, variant, at, barrel, *free in getattr(asset, "SOCKETS", ()):
-        art.socket(name_, where.get(variant), at, barrel, *free)
+        pitch = (asset.TILTS[variant][0], *limits[variant]) if variant in limits else None
+        art.socket(name_, where.get(variant), at, barrel, *free, pitch=pitch)
     team = any(has_team_area(os.path.join(work, name, v or "body", "base.png")) for v in where)
     for path in (asset.ART,) if isinstance(asset.ART, str) else asset.ART:
         art.save(os.path.join(GAME, "art", path), where[""], where.get("damaged"), team)

@@ -16,6 +16,10 @@ script = ExtResource("3_socket")
 id = "main"
 pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.24, 0)
 barrel_length = 1.42
+pitch_free = true
+pitch_pivot = Vector3(0, -0.31, 0)
+min_pitch = -15.0
+max_pitch = 50.0
 model_path = "res://games/ts/assets/models/structures/nod/nod_laser_turret_turret.glb"
 
 [resource]
