@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="GlobalRules" load_steps=53 format=3 uid="uid://b7ai3dvldeg34"]
+[gd_resource type="Resource" script_class="GlobalRules" load_steps=54 format=3 uid="uid://b7ai3dvldeg34"]
 
 [ext_resource type="Script" uid="uid://b46r2xj1die61" path="res://scripts/data/GlobalRules.gd" id="1_script"]
 [ext_resource type="Resource" uid="uid://dqabewo4e4375" path="res://games/ts/resource_types/tiberium.tres" id="2_tib"]
@@ -53,6 +53,7 @@
 [ext_resource type="Resource" path="res://games/ts/locomotors/Jumpjet.tres" id="44_lm_jumpjet"]
 [ext_resource type="Resource" path="res://games/ts/locomotors/Subterranean.tres" id="45_lm_subterranean"]
 [ext_resource type="Resource" path="res://games/ts/locomotors/Ship.tres" id="46_lm_ship"]
+[ext_resource type="Resource" path="res://games/ts/locomotors/Mech.tres" id="46_lm_mech"]
 [ext_resource type="Resource" path="res://games/ts/projectiles/aaheatseeker.tres" id="47_pj_aaheatseeker"]
 [ext_resource type="Resource" path="res://games/ts/projectiles/aaheatseeker2.tres" id="48_pj_aaheatseeker2"]
 [ext_resource type="Resource" path="res://games/ts/projectiles/ballistic.tres" id="49_pj_ballistic"]
@@ -161,6 +162,7 @@ locomotors = {
 "Foot": ExtResource("38_lm_foot"),
 "Track": ExtResource("39_lm_track"),
 "Wheel": ExtResource("40_lm_wheel"),
+"Mech": ExtResource("46_lm_mech"),
 "Hover": ExtResource("41_lm_hover"),
 "Amphibious": ExtResource("42_lm_amphibious"),
 "Fly": ExtResource("43_lm_fly"),

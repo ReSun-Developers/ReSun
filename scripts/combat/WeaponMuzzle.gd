@@ -5,8 +5,9 @@ class_name WeaponMuzzle extends RefCounted
 
 
 ## World transform of the muzzle, with -Z along the barrel. A weapon on a socket follows
-## its turret; any other weapon follows the body of `entity`, which has one muzzle for the
-## first weapon and one for all others. `mirrored` is the other barrel of a pair.
+## its turret and the tilt of its barrel; any other weapon follows the body of `entity`,
+## which has one muzzle for the first weapon and one for all others. `mirrored` is the
+## other barrel of a pair.
 static func resolve(
     entity: Node3D,
     art: ArtData,
@@ -20,7 +21,7 @@ static func resolve(
     var barrel := 0.0
     var socket := turret.get_socket(socket_id) if turret else null
     if socket:
-        muzzle = turret.get_socket_world_transform(socket_id)
+        muzzle = turret.get_barrel_world_transform(socket_id)
         offset = socket.muzzle_offset
         barrel = socket.barrel_length
     elif art:
@@ -29,6 +30,5 @@ static func resolve(
         barrel = art.primary_barrel_length if first else art.secondary_barrel_length
     if mirrored:
         offset.x = -offset.x
-    # The barrel comes on top of the offset, so that a pitch (#406) can turn it alone.
     muzzle.origin = muzzle * (offset + Vector3.FORWARD * barrel)
     return muzzle

@@ -31,6 +31,9 @@ class_name Locomotor extends Resource
 @export var stand_upright: bool = false
 ## Turns instantly (IDLE → MOVING) instead of rotating in place first.
 @export var instant_turn: bool = false
+## Walks in straight legs and stops at each corner to turn. Its steps while it turns on
+## the spot, also just to aim, count as motion.
+@export var steps_to_turn: bool = false
 ## Smooths the walk path and eases spline segment ends.
 @export var organic_path: bool = false
 ## Ramp speed from 0 up to effective target speed at move start.

@@ -49,6 +49,47 @@ A turret that yaws is its own GLB:
 - On a structure the same turret also stands on the damaged body, so keep the mounting point there.
   Emission and lights in the turret follow the power of the structure like those of the body.
 
+### Tilting barrels
+
+The barrel of a turret can tilt up and down to its target. The turret stays one GLB with one material, on structures
+and on units alike.
+
+In the model:
+
+- Everything that tilts is an object of its own, and its name starts with `barrel__`: use `barrel__pitch`. All other
+  objects only turn. What is parented to a marked object tilts with it. There may be several (`barrel__pitch.001`);
+  they all tilt together. It must be an object, not a bone of a skinned mesh.
+- Model the barrel level, pointing to Blender +Y, also when it should rest at an angle.
+- Put the origin of the marked object on the joint. The axis runs through it along Blender X.
+- Both parts are rigid. So close the joint for the whole range, for example with a round mantlet, and look at the
+  model at both limits.
+- A model without a marked object tilts as a whole. So does the placeholder box.
+
+In the `SocketData`, in engine axes like the pivot:
+
+| Field | Value |
+|---|---|
+| `pitch_free` | `true`. Without it the marks mean nothing and the turret is one piece. |
+| `pitch_pivot` | The joint, measured from the socket's `pivot`: the origin of the marked object. A test compares the two. |
+| `min_pitch`, `max_pitch` | Limits in degrees between -90 and 90. 0 is level, up is positive. |
+| `rest_pitch` | Pitch without a target, within the limits. |
+
+`barrel_length` and `muzzle_offset` are those of the level barrel, see below. The engine tilts the muzzle about the joint
+and aims the line of the barrel, also when it passes above or below the joint. The barrel moves at the
+`rotation_speed` of the entity. Targets outside the limits are still fired at, from the limit.
+
+The Nod Laser Turret as an example. Its socket is 1.24 m above the ground, the joint at 0.93 m, and the barrel ends
+1.42 m in front of the axis:
+
+```
+pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.24, 0)
+barrel_length = 1.42
+pitch_free = true
+pitch_pivot = Vector3(0, -0.31, 0)
+min_pitch = -15.0
+max_pitch = 50.0
+```
+
 ### Muzzles
 
 Shots, muzzle flashes and beams start at the muzzle, a point in the art data. The model needs no node for it: the
@@ -84,7 +125,7 @@ section is for units only; structure clips are separate GLBs.
 | Clip | Plays | Notes |
 |---|---|---|
 | `idle` | looping, while the unit stands | |
-| `move` | looping, while it moves or turns | |
+| `move` | looping, while it moves or turns | Units with the `Mech` locomotor also play it when only the body turns to aim. For all others that is `idle`. |
 | `fire` | once per shot | Only while standing. Keep it shorter than the weapon's reload time. |
 | `die` | once | Must end on the ground. The body then lies there for 3 seconds. Aircraft that die in the air do not play it. |
 
@@ -288,6 +329,20 @@ be invisible in both frames as well, because the scene stays in view at rest.
 On other factories a `PRODUCTION` clip is hidden, except while a unit leaves, and on a service depot, except while
 it repairs. There `damaged_model_path` matters when the clip covers a part of the body that is broken in the damaged
 one: a floor light without it closes the hole in the floor of a damaged depot for as long as it repairs.
+
+## Service depot arm
+
+A part that is always there and has several animations is one GLB with the role `SPECIAL`, such as the hood, drum
+and arm of a service depot. Leave it out of the body and out of its damaged model. The depot plays `extend` once,
+`work` in a loop and `retract` once. `extend` has to end in the first frame of `work`, and `retract` in the first
+frame of `extend`, which is the rest pose.
+
+In the structure's `ArtData`, add one `AnimClipData`: `role = SPECIAL`, `model_path`, `clip_name` (`"extend"`, the
+animation of the rest pose) and `loop = false`. `damaged_model_path` is the part shown at half health. It is optional:
+without it the same part stands on the damaged body. It needs every animation of the intact one, under the same names
+and with the same poses, because the two swap at any moment. If a length differs, the engine fits the damaged one to
+the intact one. Without one of the animations it stands still for that long. A structure can have several `SPECIAL`
+entries. Each one plays only the animations that it has.
 
 ## Charging weapons
 
