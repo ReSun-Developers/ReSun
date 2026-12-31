@@ -549,58 +549,42 @@ def yard_paint(t, damaged):
 
 
 def side_glazing(t, sel, upper):
-    """Paint the two banks on the armour, using the slopes of their own jambs."""
+    """Three flush panes painted directly onto each sloping wall."""
     import materials as m
     from paint_lib import mix as blend, rgb, step
 
     u, _, z = t.p[sel].T
     if upper:
-        # The gallery narrows towards the vent deck. Its three lights fan
-        # out from one header towards a shared sill.
+        # The upper row narrows towards the vent deck.
         h = (z - 1.231) / 0.308
         left, right = -1.119 + 0.253*h, -0.371 + 0.022*h
-        height, frame, post = 0.402, 0.043, 0.046
+        height, clip = 0.402, 0.025
     else:
-        # Shorter band under the drum, with the rear jamb leaning back.
+        # The rear edge leans back under the drum.
         h = (z - 0.658) / 0.367
         left, right = -2.175 - 0.170*h, -1.560 + 0.018*h
-        height, frame, post = 0.478, 0.061, 0.048
-    rear, front = u-left, right-u
-    sill, lintel = height*h, height*(1-h)
-    corner = (front+sill-(0.025 if upper else 0.082))*0.707
-    edge = np.minimum.reduce((rear, front, sill, lintel, corner))
-    # A continuous steel frame. Shade the underside of the head and catch
-    # the light on the forward bevel and sill, including the mitred corner.
-    border = step(-frame-0.007, -frame+0.006, edge)
-    inset = step(-0.005, 0.005, edge)
-    lit = step(0.0, 0.026, np.minimum(rear, lintel)-np.minimum.reduce((front, sill, corner)))
-    bevel = step(-frame, -frame+0.018, edge)*step(0.0, -0.018, edge)
-    m.darken(t, sel, border*(10 - bevel*(8 + 18*lit)))
-    t.h[sel] += 0.008*border - 0.026*inset
+        height, clip = 0.478, 0.082
 
-    # Shared mullions taper with the opening. Use painted edges for the
-    # lit face and its shadow so they remain visible in the smaller mips.
-    span = right-left
-    along = rear / np.maximum(span, 0.1)
-    offset = rear - np.where(along < 0.5, 0.305, 0.685)*span
-    bar = step(post/2+0.005, post/2-0.005, abs(offset))
-    bevel = step(-post/2, -0.005, offset)*step(post/2, post/2-0.009, offset)
-    # The lower dividers stay in the shadow of the roof drum.
-    reflect = 0.82 if upper else 0.55
-    dark = np.broadcast_to(m.P["gap"], (len(u), 3))
-    steel = blend(dark, m.P["nod_panel"], reflect*bevel)
-    # Dark smoked glass with a reflected strip of sky fading under the
-    # header. The centre light faces away from the sky.
-    shade = step(0.0, 0.056, np.minimum(lintel, rear))*step(post/2, post/2+0.035, abs(offset))
+    rear, front = u-left, right-u
+    bottom, top = height*h, height*(1-h)
+    corner = (front+bottom-clip)*0.707
+    edge = np.minimum.reduce((rear, front, bottom, top, corner))
+    bank = step(-0.005, 0.005, edge)
+
+    # Narrow gaps expose the same wall paint in shadow. No trim or relief.
+    along = rear / (right-left)
+    gap = np.minimum(abs(along-0.305), abs(along-0.685))
+    pane = step(0.013, 0.029, gap)
+    shade = step(0.0, 0.056, np.minimum(top, rear))
     sky = step(0.34, 0.91, h + 0.12*along)
     centre = (along > 0.305) & (along < 0.685)
+    dark = np.broadcast_to(m.P["gap"], (len(u), 3))
     glass = blend(dark, rgb(55, 66, 75), sky)
     glass *= (shade*(0.78 - 0.20*centre))[:, None]
-    t.col[sel] = blend(t.col[sel], blend(glass, steel, bar), inset)
-    t.ao[sel] = blend(t.ao[sel], 0.135 + 0.14*shade + 0.40*bar, inset)
-    t.metal[sel] = blend(t.metal[sel], 0.69 - 0.23*bar, inset)
-    t.rough[sel] = blend(t.rough[sel], 0.45 + 0.18*bar, inset)
-    t.h[sel] += 0.018*inset*bar
+    t.col[sel] = blend(t.col[sel], glass, bank*pane)
+    t.ao[sel] = blend(t.ao[sel], 0.135 + 0.14*shade, bank)
+    t.metal[sel] = blend(t.metal[sel], 0.69, bank*pane)
+    t.rough[sel] = blend(t.rough[sel], 0.45, bank*pane)
 
 
 def wall_paint(t):
