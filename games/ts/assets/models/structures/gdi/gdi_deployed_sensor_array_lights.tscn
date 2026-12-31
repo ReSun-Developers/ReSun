@@ -7,7 +7,7 @@
 shader = ExtResource("2_shader")
 shader_parameter/steps = 7.0
 shader_parameter/warm = Color(0.55, 0.62, 1, 1)
-shader_parameter/energy = 3.0
+shader_parameter/energy = 2.0
 
 [sub_resource type="Animation" id="climb"]
 resource_name = "climb"

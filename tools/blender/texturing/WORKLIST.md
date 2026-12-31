@@ -27,7 +27,6 @@ Order of work:
 |---|---|---|---|
 | `gdi_wall` | **New texture** | 5 | 82 % grey (15-66 wanted); mustard inset looks like wooden boards; 77 texels/m although it is the most repeated object |
 | `gdi_component_tower` | Small fixes | 2 | too dark for the wall set (L 37, 44-57 wanted); lilac lid |
-| `gdi_deployed_sensor_array` | Small fixes | 6 | as mobile_sensor_array |
 | `gdi_firestorm_wall` | Small fixes | 5 | smooth sand frame, no seams; lilac rails |
 | `gdi_gate_a` | Small fixes | 2 | slats are pinkish beige and look like wood; no transition between post and slab |
 | `gdi_gate_b` | Small fixes | 6 | same paint as gate_a; lit L 33 against 50 comes from orientation only: lift the shadow side in both |
@@ -64,11 +63,9 @@ Order of work:
 
 | Asset | Verdict | Values outside | What is wrong |
 |---|---|---|---|
-| `gdi_amphibious_apc` | Small fixes | 4 | speckles; dark round hatches look like stains |
 | `gdi_drop_pod` | Small fixes | 6 | dark (L 35) and 45 % grey; blue-green window is a one-off |
 | `gdi_hunter_seeker` | Small fixes | 6 | 370 texels/m; no medium-size shape (band 4-8 px 1.4), reads as noise |
 | `gdi_mcv` | Small fixes | 3 | three finishes on one hull (speckles, stripes, clean orange) |
-| `gdi_mobile_sensor_array` | Small fixes | 5 | lightest hull (L 69, family 52-58) and cleanest; more seams, wear, darker tone |
 
 ## Nod vehicles
 

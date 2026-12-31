@@ -1,35 +1,39 @@
 """Deployed Mobile Sensor Array, 1x1 cell: the vehicle on its four legs with the mast up and the dish open.
 
-All shapes of the vehicle and its paint come from gdi_mobile_sensor_array.py. As in the original sprite (GADPSA) the
+The vehicle and its paint come from gdi_mobile_sensor_array.py, so both stand exactly in the same place. As in the original sprite (GADPSA) the
 vehicle looks to the lower right of the screen, which is +X here, and the buildup starts with the vehicle as it drives:
-the legs swing out, the mast goes up on two rams, a folded dish comes out of its head and opens like an umbrella."""
+the legs swing out, the mast goes up on two rams, a folded dish comes out of a mount on its head and opens to the sky."""
 import math
 
 import gdi_mobile_sensor_array as vehicle
 from buildup_poses import Bone, mix, ramp
+from gdi_amphibious_apc import dress
 
 NAME = "gdi_deployed_sensor_array"
-FOLDER = "structures/gdi"
-ART = "structures/gdi/gdi_deployed_sensor_array_art.tres"
+FOLDER, ART = "structures/gdi", "structures/gdi/gdi_deployed_sensor_array_art.tres"
 SIZE = 1024
-GRADE = (4, 0.85, 1.06)  # see paint_lib.grade
+AO_IN_COLOUR = 0.0
+BEVEL, SHARP = vehicle.BEVEL, vehicle.SHARP
 VARIANTS = ("", "damaged")
 PARTS = vehicle.PARTS
 # The sprite's glint on the dish: five frames of 4 ticks each.
-CHASE = {"seconds": 1.4, "steps": 7, "warm": (0.55, 0.62, 1.0), "energy": 3.0}
+CHASE = {"seconds": 1.4, "steps": 7, "warm": (0.55, 0.62, 1.0), "energy": 2.0}
 
-PETALS, HUB_R, MID_R, RIM_R = 9, 0.075, 0.225, 0.370
-HUB = (vehicle.MAST_X, -0.560, 2.400)
-TILT = math.radians(28)  # the dish looks forward and this much down
-AXIS = (0.0, math.cos(TILT), -math.sin(TILT))
-UP = (0.0, math.sin(TILT), math.cos(TILT))
-FOCUS = 0.250
-LOST, LOOSE = (6, 7), 5  # petals of the damaged dish that are gone or hang
+PETALS, HUB_R, MID_R, RIM_R = 9, 0.070, 0.205, 0.335
+DEEP = 1.1  # depth of the bowl: DEEP * r * r
+AXIS_Y = vehicle.PIVOT[1] + vehicle.PIVOT[2] - vehicle.MAST_Z  # middle of the raised mast
+TOP = vehicle.PIVOT[2] - vehicle.PIVOT[1] + vehicle.SLIDE + 0.990
+HUB = (vehicle.MAST_X, -0.450, 2.392)  # over the front edge of the mast's head
+TILT = math.radians(60)  # the bowl opens to the sky: forward and this much up. Its rim passes over the head of the mast
+AXIS = (0.0, math.cos(TILT), math.sin(TILT))
+UP = (0.0, -math.sin(TILT), math.cos(TILT))
+FOCUS = 0.175
+LOST, SNAPPED = (6, 7), 4  # petals of the damaged dish that are gone or broken off half way
 
 
 def dish_point(r, angle, back=0.0):
     """Point of the dish in the axes of the vehicle; back moves it behind the surface."""
-    deep = 1.75 * r * r - back
+    deep = DEEP * r * r - back
     side, high = r * math.sin(angle), r * math.cos(angle)
     return tuple(HUB[i] + (side if i == 0 else 0.0) + high * UP[i] + deep * AXIS[i] for i in range(3))
 
@@ -38,24 +42,20 @@ def petal_angle(k):
     return math.tau * (k + 0.5) / PETALS
 
 
-def petal(b, k):
+def petal(b, k, snapped=False):
+    """Curved plate, 2.5 cm thick. snapped: ends in a torn edge behind its middle."""
     half = math.pi / PETALS * 0.965
     a = petal_angle(k)
-    front, back = ([[dish_point(r, a + s * half, d) for s in (-1, 1)] for r in (HUB_R, MID_R, RIM_R)] for d in (0.0, 0.022))
+    radii = (HUB_R, MID_R, RIM_R)
+    ends = ((MID_R + 0.050, MID_R + 0.012) if snapped else (RIM_R, RIM_R))
+    front, back = ([[dish_point(ends[j] if i == 2 else r, a + s * half, d) for j, s in enumerate((-1, 1))] for i, r in enumerate(radii)] for d in (0.0, 0.025))
     f, g = ([[b.bm.verts.new(p) for p in row] for row in side] for side in (front, back))
     for i in (0, 1):
         b.face((f[i][0], f[i + 1][0], f[i + 1][1], f[i][1]), "dish")
-        b.face((g[i][1], g[i + 1][1], g[i + 1][0], g[i][0]), "dish_back")
+        b.face((g[i][1], g[i + 1][1], g[i + 1][0], g[i][0]), "back")
         for s, order in ((0, 1), (1, -1)):
-            quad = (g[i][s], g[i + 1][s], f[i + 1][s], f[i][s])[::order]
-            b.face(quad, "dish_back")
-    b.face((f[2][0], g[2][0], g[2][1], f[2][1]), "dish_back")
-    for side in (f, g):
-        for i in range(3):
-            b._seam(side[i][0], side[i][1])
-        for i in (0, 1):
-            for s in (0, 1):
-                b._seam(side[i][s], side[i + 1][s])
+            b.face((g[i][s], g[i + 1][s], f[i + 1][s], f[i][s])[::order], "back")
+    b.face((f[2][0], g[2][0], g[2][1], f[2][1]), "torn" if snapped else "back")
 
 
 def along(s, up=0.0, side=0.0):
@@ -64,29 +64,20 @@ def along(s, up=0.0, side=0.0):
 
 
 def dish(b, damaged):
+    # Short arm on the front of the mast's head, trunnion, hub.
     b.bone = "arm"
-    # Arm out of the head of the mast, joint, hub.
-    b.tube([(HUB[0], -0.90, HUB[2] + 0.03), (HUB[0], -0.72, HUB[2] + 0.03), along(-0.075)], [0.060, 0.060, 0.048], 8, "mast_steel", cap=True)
-    b.tube([along(-0.100), along(-0.050), along(0.010), along(0.020)], [0.060, 0.092, 0.092, 0.070], 9, "mast_dark", cap=True)
-    if not damaged:
-        for a in (0.0, 120.0, 240.0):
-            c = math.radians(a)
-            b.tube([along(0.0, 0.060 * math.cos(c), 0.060 * math.sin(c)), along(FOCUS, 0.018 * math.cos(c), 0.018 * math.sin(c))], 0.008, 4, "mast_steel")
-    else:
-        b.tube([along(0.0, 0.05), along(FOCUS * 0.55, 0.045), along(FOCUS * 0.8, 0.10)], 0.008, 4, "mast_steel", cap=True)
-    if not damaged:
-        b.tube([along(FOCUS - 0.035), along(FOCUS), along(FOCUS + 0.035)], [0.030, 0.036, 0.024], 7, "feed", cap=True)
+    x, y, z = along(-0.058)
+    b.box((x, (AXIS_Y + 0.150 + y) / 2, z - 0.030), (0.105, y - AXIS_Y - 0.150, 0.110), "joint", floor=True, taper=0.008)
+    b.tube([(x - 0.088, y, z), (x + 0.088, y, z)], 0.052, 10, "joint", cap=True)
+    b.tube([along(-0.050), along(0.008), along(0.022)], [0.070, 0.070, 0.052], 11, "joint", cap=True)
+    # The receiver stays when the dish breaks: the game shows its light in both states.
+    b.tube([along(0.0), along(FOCUS - 0.030)], [0.030, 0.024], 7, "joint")
+    b.tube([along(FOCUS - 0.050), along(FOCUS - 0.030), along(FOCUS + 0.030), along(FOCUS + 0.045)], [0.026, 0.052, 0.052, 0.034], 9, "feed", cap=True)
     for k in range(PETALS):
         if damaged and k in LOST:
             continue
         b.bone = f"petal_{k}"
-        if damaged and k == LOOSE:
-            # Its hinge has given way: turned back around the hub's edge and dropped a little.
-            first = len(b.bm.verts)
-            petal(b, k)
-            turn_about(b, first, dish_point(HUB_R, petal_angle(k)), hinge(k), -48)
-        else:
-            petal(b, k)
+        petal(b, k, damaged and k == SNAPPED)
 
 
 def hinge(k):
@@ -96,71 +87,72 @@ def hinge(k):
     return (out[1] * AXIS[2] - out[2] * AXIS[1], out[2] * AXIS[0] - out[0] * AXIS[2], out[0] * AXIS[1] - out[1] * AXIS[0])
 
 
-def turn_about(b, first, centre, axis, degrees):
-    from mathutils import Matrix, Vector
-
-    b.bm.verts.ensure_lookup_table()
-    m = Matrix.Rotation(math.radians(degrees), 3, Vector(axis))
-    for v in b.bm.verts[first:]:
-        v.co = m @ (v.co - Vector(centre)) + Vector(centre)
-
-
-def wound(b, corners, inward, part, seed):
-    """Closes an opening of four corners with a plate that has a torn hole; its edge is bent inwards."""
-    import random
-
-    rnd = random.Random(seed)
-    lerp = lambda a, c, t: tuple(u + (v - u) * t for u, v in zip(a, c))  # noqa: E731
-    outer = []
-    for i in range(4):
-        a, c = corners[i], corners[(i + 1) % 4]
-        outer += [a, lerp(a, c, 1 / 3), lerp(a, c, 2 / 3)]
-    middle = tuple(sum(c[i] for c in corners) / 4 for i in range(3))
-    edge = [lerp(p, middle, rnd.uniform(0.16, 0.50)) for p in outer]
-    deep = [tuple(u + v * rnd.uniform(0.5, 1.0) for u, v in zip(lerp(p, middle, 0.12), inward)) for p in edge]
-    rows = [[b.bm.verts.new(p) for p in row] for row in (outer, edge, deep)]
-    n = len(outer)
-    for k, name in ((0, part), (1, "torn")):
-        for i in range(n):
-            j = (i + 1) % n
-            b.face((rows[k][i], rows[k][j], rows[k + 1][j], rows[k + 1][i]), name)
-    for row in rows:
-        for i in range(n):
-            b._seam(row[i], row[(i + 1) % n])
-
-
 def shape(b, variant):
     damaged = variant == "damaged"
     v = vehicle
+    x, y, z = v.PIVOT
     with b.at(rot=(0, 0, -90)):
         v.running_gear(b, "base", axles=False)
         v.hull(b)
         v.mast_bed(b)
         v.legs(b, True, lambda sx, sy: ("f" if sy > 0 else "r") + ("r" if sx > 0 else "l"))
         v.rams(b, 90, ("ram_0", "ram_1", "ram_2"))
-        b.bone = "mast"
-        x, y, z = v.PIVOT
-        # Turned up around the pivot.
-        with b.at(loc=(0, y + z, z - y), rot=(90, 0, 0)):
-            if damaged:
-                rows = v.mast(b, skip=((2, 6), (2, 5)))
-                lo, hi = rows[2], rows[3]
-                for side, inward, seed in ((6, (-0.05, 0, 0), 5), (5, (-0.03, 0, 0.045), 8)):
-                    j = (side + 1) % 8
-                    wound(b, (lo[side], lo[j], hi[j], hi[side]), inward, "mast", seed)
-            else:
-                v.mast(b)
         dish(b, damaged)
+        b.bone = "mast"
+        with b.at(loc=(0, y + z, z - y + v.SLIDE), rot=(90, 0, 0)):  # turned up around the pivot
+            v.mast(b)
         if damaged:
             debris(b)
+    if damaged:
+        wound(b, "mast", HIT, (v.MAST_X, AXIS_Y, HIT[2]), 0.75, 5)
+        wound(b, "base", (-0.040, -0.250, 0.845), (-0.160, -0.500, 0.600), 1.0, 9)
+        with b.at(rot=(0, 0, -90)):  # what the holes show
+            b.box((v.MAST_X, AXIS_Y, HIT[2] - 0.110), (0.21, 0.19, 0.62), "core", floor=True)
+            b.bone = "base"
+            pit(b, (-0.338, 0.002), (-0.700, -0.170), 0.400, (0.845, 0.700))
+            # Bent frame and a pipe in the dark.
+            b.beam((-0.320, -0.400, 0.640), (0.000, -0.330, 0.700), 0.045, 0.060, "torn")
+            b.tube([(-0.130, -0.690, 0.560), (-0.150, -0.400, 0.610), (-0.080, -0.190, 0.560)], 0.030, 7, "torn")
+    # The buildup starts with the mast down and the dish folded: what they hide at the end is seen then.
+    v.close(b, spare=lambda bone, part, normal: part in ("dish", "back", "tip", "bed", "deck", "rod") or (bone == "mast" and part != "core"))
+
+
+HIT = (0.350, AXIS_Y + 0.205, 1.700)  # the hole in the mast
+
+
+def pit(b, xs, ys, floor, tops):
+    """Dark inside of the housing, seen from within: floor and four walls whose tops lie just under its plates."""
+    (x0, x1), (y0, y1) = xs, ys
+    v = {(i, j, k): b.bm.verts.new((xs[i], ys[j], tops[j] if k else floor)) for i in (0, 1) for j in (0, 1) for k in (0, 1)}
+    for face in (((0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)), ((0, 0, 0), (0, 1, 0), (0, 1, 1), (0, 0, 1)), ((1, 0, 0), (1, 0, 1), (1, 1, 1), (1, 1, 0)),
+                 ((0, 0, 0), (0, 0, 1), (1, 0, 1), (1, 0, 0)), ((0, 1, 0), (1, 1, 0), (1, 1, 1), (0, 1, 1))):
+        b.face([v[c] for c in face], "core")
+
+
+def wound(b, bone, at, middle, flat, seed):
+    """Hole of 0.15 m round `at` (axes of the vehicle) in whatever is there, its torn edge bent towards `middle`."""
+    import bmesh
+    from kit import burst
+    from mathutils import Vector
+
+    at = Vector(struct(at))
+    b.bone = bone
+    # Smaller faces round it first: burst() only drops whole ones.
+    for i in range(3):
+        for off in (-0.17, -0.10, -0.035, 0.035, 0.10, 0.17):
+            near = [f for f in b.bm.faces if all(min(v.co[k] for v in f.verts) < at[k] + 0.12 and max(v.co[k] for v in f.verts) > at[k] - 0.12 for k in range(3))]
+            way = Vector([float(k == i) for k in range(3)])
+            bmesh.ops.bisect_plane(b.bm, geom=list({x for f in near for x in (*f.verts, *f.edges)}) + near, plane_co=at + off * way, plane_no=way)
+    b.bm.verts.ensure_lookup_table()
+    burst(b, 0, lambda p: ((p - at) * Vector((1, 1, flat))).length < 0.150, struct(middle), 0.050, 0.030, seed)
 
 
 def debris(b):
-    """The two lost petals lie on a guard and on the deck."""
+    """The lost petals: one leans on the guard, one lies on the deck."""
     from mathutils import Euler, Matrix, Vector
 
     b.bone = "base"
-    for k, at, rot in ((6, (0.520, -0.480, 0.385), (4, 3, 35)), (7, (0.200, -0.330, 0.405), (8, -4, 250))):
+    for k, at, rot in ((6, (0.500, -0.500, 0.372), (4, 3, 35)), (7, (0.215, -0.150, 0.420), (10, -5, 250))):
         first = len(b.bm.verts)
         petal(b, k)
         a = petal_angle(k)
@@ -180,7 +172,7 @@ def lights(b, damaged):
     if not damaged:
         with b.at(rot=(0, 0, -90)):
             x, y, z = along(FOCUS + 0.030)
-            b.glow((x + 0.03, y + 0.03, z + 0.03), (0.612, 0.612, 0.5), 0.34, 0.34, 0)
+            b.glow((x + 0.03, y + 0.03, z + 0.03), (0.612, 0.612, 0.5), 0.24, 0.24, 0)
 
 
 def struct(p):
@@ -194,10 +186,13 @@ def buildup():
     v = vehicle
 
     def lift(f):
-        return 90 * ramp(f, 14, 29, "smooth")
+        # Never quite flat: with the mast exactly on the axes the game shaded the top of its foot dark in some frames and light in others.
+        return mix(0.06, 90, ramp(f, 14, 29, "smooth"))
 
     def mast(f):
-        return (0, 0, 0), math.radians(90 - lift(f)), (1, 1, 1)
+        a = math.radians(lift(f))
+        back = v.slid(lift(f)) - v.SLIDE
+        return (back * math.cos(a), 0, back * math.sin(a)), math.radians(90) - a, (1, 1, 1)
 
     first, _ = v.ram_line(0)
     last, final = v.ram_line(90)
@@ -205,7 +200,7 @@ def buildup():
     def ram(stage):
         def pose(f):
             length, a = v.ram_line(lift(f))
-            back = (0.0, 0.42 * (length - first) / (last - first) - 0.42, length - last)[stage]
+            back = (0.0, v.OUT * (length - first) / (last - first) - v.OUT, length - last)[stage]
             return (back * math.cos(a), 0, back * math.sin(a)), final - a, (1, 1, 1)
 
         return pose
@@ -219,13 +214,13 @@ def buildup():
 
         return pose
 
-    inside = (v.MAST_X, -1.0, HUB[2] + 0.03)
+    inside, above = (v.MAST_X, AXIS_Y, TOP - 0.20), (v.MAST_X, AXIS_Y, TOP + 0.10)
 
     def shift(f, pivot):
-        """Out of the head of the mast, growing; far away as long as the mast is moving."""
-        t = ramp(f, 29, 32.5, "smooth")
-        s = mix(0.22, 1.0, t)
-        place = [mix(i, h, t) + (p - h) * s for i, h, p in zip(inside, HUB, pivot)]
+        """Folded and small out of the hatch on top of the mast, then over to its front edge, growing; far away as long as the mast is moving."""
+        t = ramp(f, 30.5, 32.5, "smooth")
+        s = mix(0.30, 1.0, ramp(f, 30.5, 33, "smooth"))
+        place = [mix(mix(i, a, ramp(f, 29, 30.5, "smooth")), h, t) + (p - h) * s for i, a, h, p in zip(inside, above, HUB, pivot)]
         move = [a - p for a, p in zip(place, pivot)]
         return struct(move) if f >= 28.5 else (0, 0, -30.0), (s, s, s)
 
@@ -236,7 +231,7 @@ def buildup():
     def fold(k):
         def pose(f):
             loc, s = shift(f, dish_point(HUB_R, petal_angle(k)))
-            return loc, math.radians(66) * (1 - ramp(f, 31.5, 35.5, "smooth")), s
+            return loc, math.radians(66) * (1 - ramp(f, 32.5, 35.5, "smooth")), s
 
         return pose
 
@@ -253,61 +248,127 @@ def buildup():
     return 36, table
 
 
-def paint(t, variant):
-    from paint_lib import fractures, line, metal, mix, noise, rgb, step
+def dish_axes(p):
+    """Distance from the axis of the dish, angle round it in degrees, distance in front of the hub."""
+    import numpy as np
 
+    q = p - np.array(HUB, np.float32)
+    up, front = q @ np.array(UP, np.float32), q @ np.array(AXIS, np.float32)
+    return np.hypot(q[:, 0], up), np.degrees(np.arctan2(q[:, 0], up)), front
+
+
+def lay_down(t):
+    """Texels back into the axes of the vehicle, and the mast back down: then the paint of the vehicle fits. Gives the real places."""
     import numpy as np
 
     v = vehicle
-    here = t.p.copy()
-    # Back to the axes of the vehicle, and the mast back down.
     p, n = (np.stack([-a[:, 1], a[:, 0], a[:, 2]], 1) for a in (t.p, t.n))
-    mast = t[v.MAST_PARTS] & ~((p[:, 1] > -0.80) & (p[:, 2] > 2.0))
+    real = p.copy()
+    mast = t[v.MAST_PARTS] & ~(t["core"] & (p[:, 2] < 1.0))
     y0, z0 = v.PIVOT[1:]
-    p[mast] = np.stack([p[mast, 0], y0 + (p[mast, 2] - z0), z0 - (p[mast, 1] - y0)], 1)
+    p[mast] = np.stack([p[mast, 0], y0 + (p[mast, 2] - z0 - v.SLIDE), z0 - (p[mast, 1] - y0)], 1)
     n[mast] = np.stack([n[mast, 0], n[mast, 2], -n[mast, 1]], 1)
     t.p, t.n = p, n
-    v.paint(t, variant)
-    # The dish: dark ribbed back, pale inside with rings, joints between the petals.
-    q = np.stack([p[:, 0] - HUB[0], (p - np.array(HUB)) @ np.array(UP), (p - np.array(HUB)) @ np.array(AXIS)], 1)
-    r, a = np.hypot(q[:, 0], q[:, 1]), np.degrees(np.arctan2(q[:, 0], q[:, 1]))
-    s = t["dish_back"]
-    metal(t, s, rgb(92, 96, 106), 0.9, 0.45, 0.55)
-    ok = np.ones(int(s.sum())) if variant != "damaged" else (r[s] < 0.40) * 1.0
-    rib = np.maximum(line(a[s] - 20, 40, 5.0), line(r[s] - MID_R, 9, 0.014)) * ok
-    t.col[s] = mix(t.col[s], rgb(142, 144, 150), 0.7 * rib)
-    t.h[s] += 0.004 * rib
+    # The clip starts with the mast down: no shade of the raised one on what is open then, or the paint jumps when the vehicle deploys.
+    bare = t["mast clamp bed house yoke"]
+    t.ao[bare] = np.maximum(t.ao[bare], 0.75)
+    # Same for the legs: what is the front while they are folded stands in the gap beside the tracks later.
+    legs = t["leg foot"] & (p[:, 2] > 0.03)
+    t.ao[legs] = np.maximum(t.ao[legs], 0.66)
+    return real
+
+
+def paint_dish(t, real, pale, dark):
+    """Dark ribbed back, pale worn inside with rings, joints between the petals. What lies about has no rings."""
+    import materials as m
+    import numpy as np
+    from paint_lib import step
+
+    r, a, _ = dish_axes(real)
+    whole = (r < RIM_R + 0.02) & (real[:, 2] > 1.8)
+    s = t["back"]
+    m.coat(t, s, *dark)
+    f = s & whole
+    rib = np.maximum(step(0.020, 0.014, np.abs((a[f] / 40) % 1 - 0.5) * np.radians(40) * r[f]), step(0.018, 0.012, np.abs(r[f] - MID_R)))
+    m.darken(t, f, -9 * rib)
+    t.h[f] += 0.012 * rib
     s = t["dish"]
-    metal(t, s, rgb(186, 188, 180), 0.6, 0.42, 0.35)
-    ok = np.ones(int(s.sum())) if variant != "damaged" else (r[s] < 0.40) * 1.0
-    rings = np.maximum(line(r[s] - 0.145, 9, 0.007), line(r[s] - 0.295, 9, 0.007)) * ok
-    t.col[s] *= 1 - 0.4 * np.maximum(rings, line(a[s], 40, 3.0) * step(0.11, 0.10, r[s]) * ok)[:, None]
+    m.coat(t, s, *pale)
+    t.ao[s] = np.maximum(t.ao[s], 0.85)  # it lies in its own shade; the sprite's is the palest place
+    f = s & whole
+    ring = np.maximum(step(0.009, 0.005, np.abs(r[f] - 0.145)), step(0.009, 0.005, np.abs(r[f] - 0.265)))
+    # The half towards the mast lies in the shade, as in the sprite.
+    m.darken(t, f, 14 * step(0.12, -0.12, real[f, 1] - HUB[1] - 0.06))
+    m.darken(t, f, 12 * ring + 16 * step(0.095, 0.075, r[f]) + 9 * step(RIM_R - 0.022, RIM_R - 0.014, r[f]))
+    s = t["joint"]
+    m.coat(t, s, "steel_dark", -20)
     s = t["feed"]
-    t.col[s], t.rough[s] = rgb(150, 164, 214), 0.25
-    t.glow[s] = rgb(70, 92, 200) * 0.8
-    if variant != "damaged":
-        return
+    m.coat(t, s, "machinery", 4)
+    r, _, d = dish_axes(real)
+    f = s & (d > FOCUS + 0.028)
+    t.col[f], t.rough[f], t.metal[f] = (0.44, 0.50, 0.70), 0.2, 0
+    t.glow[f] = (0.17, 0.23, 0.50)
+
+
+def wounded(t, real, lamps="box spot beacon tail"):
+    """Damage: burnt metal in the holes, soot close around them, breaks that run out of them, dead lamps, a shot wind screen."""
+    import materials as m
+    import numpy as np
+    from paint_lib import fractures, mix, noise, step
+
     s = t["torn"]
-    t.col[s] = rgb(84, 76, 68) * (0.45 + 0.9 * noise(p[s], 22, 4, 9))[:, None]
-    t.rough[s], t.metal[s] = 0.9, 0.3
-    # Soot around the hole in the mast, at the broken dish and on the housing.
-    soot = np.zeros(len(p))
-    for centre, size in (((0.34, -0.93, 1.72), 0.46), (tuple(HUB), 0.30), ((-0.10, -0.35, 0.86), 0.36)):
-        q = np.stack([-here[:, 1], here[:, 0], here[:, 2]], 1)
-        away = np.linalg.norm(q - np.array(centre), axis=1)
-        soot = np.maximum(soot, step(size, size * 0.35, away + 0.26 * (noise(here, 8, 4, 33) - 0.5)))
-    # Breaks run out from the wounds only: it is steel.
-    solid = t["hull mast mast_team team"]
-    crack = fractures(here * 1.5) * solid * step(0.05, 0.45, soot) * step(0.44, 0.54, noise(here, 2.6, 2, 32))
-    t.col *= 1 - 0.80 * crack[:, None]
-    t.h -= 0.005 * crack
-    # The window has a star of cracks and a hole.
-    s = t["glass"]
-    star = fractures(here * 3.2)[s]
-    t.col[s] = mix(t.col[s], rgb(170, 178, 190), 0.65 * star)
-    gone = step(0.085, 0.075, np.hypot(p[s, 0] + 0.06, p[s, 2] - 0.775) + 0.05 * (noise(p[s], 30, 2, 35) - 0.5)) * (n[s, 1] > 0.5)
-    t.col[s], t.rough[s] = mix(t.col[s], rgb(8, 8, 9), gone), mix(t.rough[s], 0.9, gone)
-    t.col[:] = mix(t.col, rgb(24, 23, 25), 0.82 * soot)
-    t.rough[:] = np.maximum(t.rough, 0.9 * soot)
-    s = t["feed lamp tail"]
-    t.glow[s], t.col[s] = 0.0, rgb(92, 90, 84)
+    m.coat(t, s, "steel_dark", -20)
+    m.coat(t, t["core"], "gap", 0)
+    away = np.full(len(real), 9.0, np.float32)
+    for at, size in ((HIT, 1.0), ((-0.040, -0.250, 0.845), 1.0), ((0.05, HUB[1] - 0.02, HUB[2]), 0.75)):
+        away = np.minimum(away, np.linalg.norm((real - np.array(at, np.float32)) * np.array((1, 1, 0.75), np.float32), axis=1) / size)
+    away = away + 0.16 * (noise(real, 9, 4, 33) - 0.5)
+    on = ~t["core"] & ~t["torn"]
+    m.smudge(t, on, "soot", 0.80 * step(0.30, 0.13, away[on]))
+    crack = fractures(real * 1.5) * t["mast house cab"] * step(0.46, 0.26, away) * step(0.42, 0.54, noise(real, 2.6, 2, 32))
+    m.cracks(t, on, crack[on])
+    s = t["pane"] & (t.n[:, 1] > 0.42)
+    hit = np.hypot(t.p[s, 0] + 0.075, t.p[s, 2] - 0.740) + 0.05 * (noise(t.p[s], 30, 2, 35) - 0.5)
+    star = fractures(real * 3.0)[s] * step(0.18, 0.10, hit)
+    t.col[s] = mix(t.col[s], np.array((0.42, 0.46, 0.48), np.float32), 0.7 * star)
+    t.col[s] = mix(t.col[s], m.P["gap"], step(0.056, 0.046, hit))
+    s = t[lamps]
+    lit = s & (t.glow.max(1) > 0.002)
+    t.glow[s] = 0
+    t.col[lit] = m.shade(np.broadcast_to(m.P["machinery"], (int(lit.sum()), 3)), 14)
+
+
+def deep(t, real):
+    """Last of all: dull torn edges, and the inside behind the holes, black and uneven, lighter only where a frame or a cable runs through it."""
+    import numpy as np
+    from paint_lib import noise, rgb, step
+
+    s = t["torn"]  # small sheets that lie flat flash white in the sun
+    t.col[s], t.rough[s], t.metal[s] = np.minimum(t.col[s], 0.26), 0.95, 0
+    s = t["core"]
+    c = rgb(13, 12, 11) * (0.5 + 1.2 * noise(real[s], 14, 4, 71))[:, None]
+    rib = step(0.40, 0.46, np.abs((real[s, 1] / 0.115) % 1 - 0.5)) * step(0.35, 0.55, noise(real[s], 7, 3, 72))
+    t.col[s] = c * (1 + 1.6 * rib)[:, None]
+    t.rough[s], t.metal[s], t.team[s] = 1.0, 0, 0
+
+
+def paint(t, variant):
+    import materials as m
+    import numpy as np
+
+    v = vehicle
+    damaged = variant == "damaged"
+    m.edge_distance(t)  # in the true axes, before they change
+    real = lay_down(t)
+    under = t["mast"] & (t.n[:, 2] < -0.45)  # what one sees of the mast when it stands
+    t.ao[under] = np.maximum(t.ao[under], 0.92)
+
+    def layout(t):
+        v.layout(t)
+        paint_dish(t, real, ("steel_dark", -4), ("steel_dark", -32))
+        if damaged:
+            wounded(t, real)
+
+    dress(t, layout, v.PAINTED, v.METAL + " dish back" + (" torn" if damaged else ""), v.TONES, v.worn, v.soiled)
+    if damaged:
+        deep(t, real)
