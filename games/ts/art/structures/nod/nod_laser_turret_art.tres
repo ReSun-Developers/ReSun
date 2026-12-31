@@ -8,6 +8,7 @@
 script = ExtResource("2_clip")
 role = 5
 model_path = "res://games/ts/assets/models/structures/nod/nod_laser_turret_buildup.glb"
+clip_name = "buildup"
 loop = false
 
 [sub_resource type="Resource" id="socket_main"]

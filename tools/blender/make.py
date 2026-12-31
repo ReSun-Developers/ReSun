@@ -64,6 +64,36 @@ def pieces(obj, order, table):
     return out
 
 
+def tilting(obj, joint, bones, order):
+    """Turrets: cuts out the parts that tilt, as an object of their own with its origin in the joint.
+    TILTS = {variant: (joint, names set as b.bone)}."""
+    import bmesh
+    import bpy
+
+    out, whole = [], obj.name
+    obj.name = obj.data.name = "uncut"  # else the base gets ".001" behind its name
+    for name, tilts, at in ((whole, False, (0, 0, 0)), ("barrel__pitch", True, joint)):
+        mesh = obj.data.copy()
+        mesh.name = name
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        group = bm.faces.layers.int["bone"]
+        gone = [f for f in bm.faces if (order[f[group]] in bones) != tilts]
+        if not gone or len(gone) == len(bm.faces):
+            sys.exit(f"TILTS: one side of the joint is empty, parts are {order}")
+        bmesh.ops.delete(bm, geom=gone, context="FACES")
+        bmesh.ops.translate(bm, vec=[-v for v in at], verts=bm.verts)
+        bm.faces.layers.int.remove(group)
+        bm.to_mesh(mesh)
+        bm.free()
+        o = bpy.data.objects.new(name, mesh)
+        o.location = at
+        bpy.context.collection.objects.link(o)
+        out.append(o)
+    bpy.data.objects.remove(obj)
+    return out
+
+
 def in_blender(asset, work, step, variant):
     import asset_lib as lib
     import bpy
@@ -128,6 +158,8 @@ def in_blender(asset, work, step, variant):
         del obj["bones"]
         if joints:
             objs.append(rig_lib.rig(obj, order, joints, clips))
+        elif variant in getattr(asset, "TILTS", {}):
+            objs = tilting(obj, *asset.TILTS[variant], order)
         elif hasattr(asset, "PIECES"):
             objs = pieces(obj, order, asset.PIECES)
         elif "bone" in obj.data.attributes:

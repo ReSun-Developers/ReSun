@@ -6,11 +6,12 @@ with a red lamp, two side cylinders, rods that carry the emitter ring, a heavy d
 as a leaning red and black block, and the gun as a voxel model; from there come the pale drums and the share of red.
 The player ruled: everything above the grey ring turns, so the block belongs to the turret; the plate fills the cell.
 The origin of the turret lies over the middle of the ring, but on the axis of the barrel, so that the muzzle of the game is the
-emitter ring. The buildup clip can only show parts of the body, so the body holds a block of its own: CORE of the full size, out of
-sight inside the turning one. The clip lets it rise inside the ring and then draws it at full size."""
+emitter ring. The game hides a turret during the buildup, so the clip is made of both models (SOURCES): block and gun come up through the
+ring together, the gun upright and both at CORE of their size so that they fit; then they grow to full size and the gun leans into its rest."""
 import math
 
-from buildup_poses import Bone, disc as spread, late, mix, ramp, rise
+import numpy as np
+from buildup_poses import GONE, grow, mix, move, ramp, turn
 from kit import prune, solid
 
 NAME = "nod_laser_turret"
@@ -25,7 +26,9 @@ SOCKETS = [("main", "turret", RING, 1.42)]
 LOW, HIGH = (0.0, 0.93), (-0.22, 1.35)  # y and z of the two joints
 R_LOW, R_HIGH = 0.185, 0.160
 RING_TOP = 0.262
+TILTS = {"turret": ((0.0, LOW[0], LOW[1] - AXIS), ("arm", "gun", "hose"))}  # what tilts, and the joint it turns in; -15 to 50 degrees
 CORE = 0.74
+SOURCES = [(NAME, "", np.eye(4), [], lambda bone, part, c: bone), (NAME, "turret", move(*RING), [], lambda bone, part, c: bone)]
 ROUND = 24  # sides of cone and belt
 CONE = (0.446, 0.045), (0.382, 0.205)  # radius, height
 # Plate: its middle and the distance of its corners. It fills the cell; the turret stands in the middle of the cell.
@@ -127,9 +130,6 @@ def pedestal(b, damaged):
     b.bone = "base"
     cone(b, damaged)
     if not damaged:
-        b.bone = "dome"
-        with b.at(loc=(0, 0, 0.266 * (1 - CORE)), scale=CORE):
-            block(b, ROUND)
         return
     b.bone = "plate"
     for x, y, size, turned, part in ((0.34, -0.66, 0.20, 20, "stone"), (0.10, -0.82, 0.12, 75, "team"), (0.56, -0.56, 0.12, 140, "black"), (0.44, -0.82, 0.08, 40, "team")):
@@ -160,20 +160,34 @@ def along(b, x, z, profile, segs, tilt=0.0, y=0.0):
         b.lathe((0, 0, 0), profile, segs)
 
 
-def turret(b):
+def swivel(b):
+    """What only turns: the block and the lower drum, the joint of the gun."""
+    b.bone = "block"
+    block(b, ROUND)
+    b.bone = "joint"
+    drum(b, *LOW, R_LOW, 0.190)
+
+
+def polar(r, angle):
+    """Point at the distance r from the joint LOW, angle from the front over the top, as (y, z)."""
+    return LOW[0] + r * math.cos(math.radians(angle)), LOW[1] + r * math.sin(math.radians(angle))
+
+
+def tilting(b):
+    """What also goes up and down, by -15 to +50 degrees round LOW."""
     from asset_lib import rect, rect_y
 
-    block(b, ROUND)
-    # Lower drum, the toothed arc that lifts the gun, the arm to the upper drum.
-    drum(b, *LOW, R_LOW, 0.190)
+    b.bone = "arm"
+    # The toothed arc that lifts the gun, the arm to the upper drum.
     drum(b, *HIGH, R_HIGH, 0.205)
     teeth, count = [], 4
     for i in range(count):
         for a, r in ((0, 0.285), (0.30, 0.285), (0.5, 0.335), (0.80, 0.335)):
-            t = math.radians(2 + 60 * (i + a) / count)
+            t = math.radians(6 + 57 * (i + a) / count)
             teeth.append((LOW[0] + r * math.cos(t), LOW[1] + r * math.sin(t)))
     b.slab([(0.0, 0.92)] + teeth + [(0.0, 1.22)], "x", -0.045, 0.045, "steel")
     b.beam((0, LOW[0] - 0.02, LOW[1]), (0, HIGH[0] + 0.02, HIGH[1] - 0.12), 0.150, 0.170, "gun")
+    b.bone = "gun"
     # Barrel: spring at the back, sleeve with grooves, two rings in the owner's colour, hot muzzle.
     along(b, 0, AXIS, [(0.092, -0.020, "rib"), (0.092, 0.165, "barrel"), (0.104, 0.170, "barrel"), (0.104, 0.780, "team"), (0.124, 0.790, "team"), (0.124, 0.840, "barrel"),
                        (0.096, 0.850, "barrel"), (0.096, 1.010, "team"), (0.118, 1.020, "team"), (0.112, 1.070, "team"), (0.066, 1.078, "glow"), (0, 1.030, "glow")], 12)
@@ -192,37 +206,49 @@ def turret(b):
     for s in (-1, 1):  # two small red bulbs at the back
         along(b, 0.034 * s, 1.300, [(0, -0.531, "glow"), (0.024, -0.518, "glow"), (0.027, -0.480, "glow")], 6)
     # Heavy tail that hangs down behind, a ribbed ridge in the owner's colour on its back.
-    along(b, 0, 1.160, [(0, -0.670, "steel"), (0.088, -0.665, "team"), (0.116, -0.640, "team"), (0.120, -0.590, "gun"), (0.146, -0.580, "gun"), (0.150, -0.180, "gun"), (0.120, 0.060, "gun")], 12, tilt=13, y=-0.16)
+    along(b, 0, 1.160, [(0, -0.670, "steel"), (0.078, -0.660, "team"), (0.101, -0.636, "team"), (0.106, -0.590, "gun"), (0.128, -0.580, "gun"), (0.140, -0.180, "gun"), (0.120, 0.060, "gun")], 12, tilt=11, y=-0.16)
     with b.at(loc=(0, -0.16, 1.160), rot=(13, 0, 0)):
-        b.box((0, -0.370, 0.148), (0.110, 0.380, 0.050), "team", taper=0.014)
-    for path in ([(0.06, -0.40, 1.04), (0.08, -0.46, 0.80), (0.03, -0.58, 0.64), (-0.04, -0.44, 0.565), (-0.05, -0.30, 0.57)],
-                 [(-0.05, -0.60, 0.98), (-0.09, -0.76, 0.80), (-0.04, -0.72, 0.655), (0.05, -0.50, 0.60), (0.06, -0.30, 0.58)]):
+        b.box((0, -0.370, 0.133), (0.110, 0.380, 0.050), "team", taper=0.014)
+    b.bone = "hose"
+    # Cables: nearly circles round the joint, so that they slide into the block when the tail goes down and out of it when it rises.
+    for path in ([(0.06, 0.52, 162), (0.08, 0.56, 185), (0.05, 0.58, 205), (-0.01, 0.56, 225), (-0.05, 0.50, 242), (-0.05, 0.43, 253)],
+                 [(-0.05, 0.67, 168), (-0.09, 0.68, 184), (-0.07, 0.64, 202), (0.00, 0.58, 220), (0.05, 0.51, 236), (0.06, 0.45, 249)]):
+        path = [(x, *polar(q, a)) for x, q, a in path]
         b.tube(smooth(path, 3), 0.024, 6, "hose")
 
 
 def shape(b, variant):
     if variant == "turret":
         with b.at(loc=(0, 0, -AXIS)):
-            turret(b)
-        prune(b, turns=20, ups=(0, 12, 32, 60))
+            swivel(b)
+            tilting(b)
+        prune(b, keep=("joint", "arm", "hose"), turns=20, ups=(0, 12, 32, 60))  # what lies hidden with the gun level shows when it tilts
     else:
         pedestal(b, variant == "damaged")
 
 
+def unfold(f):
+    """Plate, cone, then the turret out of its ring. Matrices from the finished building."""
+    s = lambda a, c: ramp(f, a, c, "smooth")  # noqa: E731
+    k = max(0.05, ramp(f, 1, 4.5))
+    k1 = mix(CORE, 1, s(12.5, 16.5))
+    out = {"plate": grow(k, k, k, (*PLATE, 0)), "base": move(0, 0, -0.30 * (1 - s(4, 8)))}
+    lift = move(0, 0, -2.75 * (1 - s(7.5, 13))) @ grow(k1, k1, k1, (0, 0, 0.266)) if f > 7.5 else GONE
+    out["block"] = out["joint"] = out["arm"] = lift
+    upright = 1 - s(12.5, 18.5)
+    out["gun"] = lift @ move(0, 0.09 * upright, 0.40 * upright) @ turn("X", 90 * upright, (0, *HIGH))
+    k = ramp(f, 17, 19.5)
+    out["hose"] = lift @ grow(k, k, k, (0, -0.32, 0.60)) if k > 0 else GONE
+    return out
+
+
 def buildup():
-    up = late(1.0, 9, 16)
-
-    def full(f):
-        """Rises small, so that it fits through the ring, and opens out once it stands clear of the rim."""
-        return *up(f)[:2], (mix(1, 1 / CORE, ramp(f, 15.5, 20, "smooth")),) * 3
-
-    return 20, {"plate": Bone((0, 0, 0), spread(1, 6)), "base": Bone((0, 0, 0), rise(0.30, 5, 10)), "dome": Bone((0, 0, 0.266), full)}
+    return {"buildup": (2.0, 20, 4, unfold)}
 
 
 def worn_team(t, sel, tone, seed=0):
     """The owner's colour without scratches: faded fields, rain on the sides, short ragged chips at the edges."""
     import materials as m
-    import numpy as np
     from paint_lib import mix, noise, step
 
     m.coat(t, sel, "team", tone, seed)
@@ -242,7 +268,6 @@ def worn_team(t, sel, tone, seed=0):
 
 def paint(t, variant):
     import materials as m
-    import numpy as np
     from materials_nod import crack_lines, nod_black, nod_grime, nod_plates, nod_steel, unround
     from paint_lib import line, mix, noise, rgb, step
     from scipy.spatial import cKDTree
@@ -258,6 +283,13 @@ def paint(t, variant):
     floor = t["steel"] & (z < CONE[1][1] + 0.08) & (np.hypot(x, y) < 0.345)
     if not turning:
         t.ao[floor], t.bend[floor] = 1, 0
+    else:  # so do the sides of the shell where the upper drum covers them later: no round black print of it there
+        print_ = t["gun"] & (np.abs(x) > 0.085) & (np.hypot(y - HIGH[0], z - HIGH[1]) < R_HIGH * 1.01)
+        t.ao[print_] = np.maximum(t.ao[print_], 0.75)
+        # Base and gun move against each other: no deep shade that would stay behind as a print when the gun tilts.
+        near = np.hypot(y - LOW[0], z - LOW[1]) < 0.42
+        t.ao[near] = np.maximum(t.ao[near], 0.65)
+        t.ao[t["hose"]] = np.maximum(t.ao[t["hose"]], 0.8)
 
     # Leaning block: near black. Cone: a little lighter. Broad streaks run down on both, as on the render.
     s = t["black"]
@@ -328,7 +360,8 @@ def paint(t, variant):
     nod_black(t, s, 0.35)
     m.rubbed(t, t["dark barrel"])
     s = t["team"]
-    worn_team(t, s, 44, seed=4)
+    if s.any():
+        worn_team(t, s, 44, seed=4)
     if turning:
         s = t["team"] & gun & (y < -0.25) & (y > -0.70) & (n[:, 2] > 0.3)
         gap = line((y[s] + 0.16) * 0.974 + (z[s] - 1.16) * 0.225, 0.064, 0.026)
@@ -377,7 +410,6 @@ def paint(t, variant):
 
 def hot(t, sel, k):
     """Steel that glows with heat; k: 0 to about 1.5."""
-    import numpy as np
     from paint_lib import mix, rgb
 
     k = np.asarray(k, np.float32)
@@ -393,7 +425,6 @@ CRACKS = [[(0.02, -0.50), (-0.14, -0.62), (-0.26, -0.52), (-0.44, -0.66)], [(-0.
 def paint_plate(t, s):
     """Dark worn metal with ochre stains and a pale rubbed rim, the look of the first model."""
     import materials as m
-    import numpy as np
     from paint_lib import noise, step
 
     p, d = t.p[s], m.edge_distance(t)[s]
