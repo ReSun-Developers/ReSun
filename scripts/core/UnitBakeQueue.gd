@@ -6,7 +6,7 @@ class_name UnitBakeQueue extends Node
 ## for at most one model per frame. A unit that appears before its model's turn bakes
 ## it at once (see UnitMeshRenderer.register), and the queue then skips the model.
 
-## Models to bake: {path, is_remappable, clips, key}.
+## Models to bake: {path, is_remappable, clips, part, key}.
 var _queue: Array[Dictionary] = []
 var _job: ModelBaker.Job = null
 var _task: int = -1
@@ -32,7 +32,9 @@ func _process(_delta: float) -> void:
         var bake: Dictionary = _queue.pop_front()
         if ModelBaker.is_baked(bake["key"]):
             continue
-        _job = ModelBaker.start_model(bake["path"], bake["is_remappable"], bake["clips"])
+        _job = ModelBaker.start_model(
+            bake["path"], bake["is_remappable"], bake["clips"], bake["part"]
+        )
         if _job:
             _task = WorkerThreadPool.add_task(ModelBaker.merge_job.bind(_job))
         return
@@ -56,12 +58,21 @@ func _on_model_loaded(path: String) -> void:
             _add(path, art.is_remappable, art.body_clips())
         for socket in art.sockets:
             if socket and socket.model_path == path:
-                _add(path, art.is_remappable)
+                for part in TurretBarrel.parts_of(socket):
+                    _add(path, art.is_remappable, [], part)
 
 
-func _add(path: String, is_remappable: bool, clips: Array[AnimClipData] = []) -> void:
-    var key := ModelBaker.bake_key(path, clips)
+func _add(
+    path: String,
+    is_remappable: bool,
+    clips: Array[AnimClipData] = [],
+    part: TurretBarrel.Part = TurretBarrel.Part.ALL,
+) -> void:
+    var key := ModelBaker.bake_key(path, clips, part)
     if ModelBaker.is_baked(key) or _queue.any(func(b: Dictionary) -> bool: return b["key"] == key):
         return
-    _queue.append({"path": path, "is_remappable": is_remappable, "clips": clips, "key": key})
+    var bake: Dictionary = {
+        "path": path, "is_remappable": is_remappable, "clips": clips, "part": part, "key": key
+    }
+    _queue.append(bake)
     set_process(true)

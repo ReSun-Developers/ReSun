@@ -214,6 +214,8 @@ func validate() -> PackedStringArray:
         if seen_sockets.has(socket.id):
             errors.append("%s: duplicate socket id %s" % [id, socket.id])
         seen_sockets[socket.id] = true
+        for error in socket.validate():
+            errors.append("%s: %s" % [id, error])
     return errors
 
 

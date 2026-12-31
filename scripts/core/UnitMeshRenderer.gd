@@ -158,7 +158,8 @@ func register(
     return true
 
 
-## Allocates one instance slot per socket in the entity's region. Each socket
+## Allocates one instance slot per socket in the entity's region, two for a socket whose
+## barrel tilts: `tilting` is its SocketData for the instance that does. Each socket
 ## is a bucket keyed by a real turret model path or a synthetic placeholder key.
 func _alloc_sockets(sockets: Array, region: Vector2i, custom: Color) -> Array:
     var entries: Array = []
@@ -174,6 +175,7 @@ func _alloc_sockets(sockets: Array, region: Vector2i, custom: Color) -> Array:
             "slot": -1,
             "pivot": socket.get("pivot", Transform3D.IDENTITY),
             "mesh": mesh,
+            "tilting": socket.get("tilting"),
         }
         if not _alloc_slot(entry, key, region, mesh, custom):
             push_warning("UnitMeshRenderer: no slot for socket %s in region %s" % [key, region])
@@ -811,7 +813,7 @@ func _migrate_sockets(entry: Dictionary, new_region: Vector2i) -> void:
             )
 
 
-## Syncs every socket instance transform from the entity and its turret yaw.
+## Syncs every socket instance transform from the entity and its turret aim.
 func _sync_sockets(entry: Dictionary, entity_node: Node3D) -> void:
     var sockets: Array = entry.get("sockets", [])
     if sockets.is_empty():
@@ -825,13 +827,17 @@ func _sync_sockets(entry: Dictionary, entity_node: Node3D) -> void:
 
 
 ## World transform of a socket: entity transform composed with the pivot, yawed
-## by the socket's current turret angle (0 for fixed or unconfigured sockets).
+## by the socket's current turret angle (0 for fixed or unconfigured sockets), and tilted
+## by its pitch if it is a barrel.
 func _socket_world(entity_node: Node3D, socket: Dictionary, turret: TurretComponent) -> Transform3D:
     var pivot: Transform3D = socket["pivot"]
     var yaw := 0.0
     if turret and is_instance_valid(turret) and not socket["id"].is_empty():
         yaw = turret.get_yaw(socket["id"])
     var local := Transform3D(Basis(Vector3.UP, yaw) * pivot.basis, pivot.origin)
+    var tilting: SocketData = socket["tilting"]
+    if tilting and is_instance_valid(turret):
+        local *= tilting.tilt(turret.get_pitch(socket["id"]))
     return entity_node.global_transform * local
 
 

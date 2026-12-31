@@ -506,15 +506,26 @@ func _needs_body_facing() -> bool:
     return false
 
 
-## Slews every yaw-free socket at the target once per tick, in and out of range.
+## Turns and tilts every socket that can at the target once per tick, in and out of range.
 ## Going by socket instead of by channel covers a socket no weapon uses, a socket
 ## shared by several channels, and a socket whose channel is mid-burst.
 func _aim_turrets(delta: float) -> void:
     if _turret == null:
         return
     for socket in _turret.get_sockets():
-        if socket and socket.yaw_free:
-            _aimed_sockets[socket.id] = _turret.slew(socket.id, _effective_target_pos(), delta)
+        if socket and (socket.yaw_free or socket.pitch_free):
+            var aimed := _turret.slew(socket.id, _effective_target_pos(), delta)
+            if socket.pitch_free:
+                aimed = _turret.elevate(socket.id, _shot_end(), delta) and aimed
+            _aimed_sockets[socket.id] = aimed
+
+
+## Where a shot at the target ends: the middle of its body, as for beams.
+func _shot_end() -> Vector3:
+    if is_instance_valid(_target) and _target.is_inside_tree():
+        # The place itself for a target without a body.
+        return WeaponDetonation.body_middle(_target)
+    return _engagement_pos()
 
 
 ## Raw engagement point: the entity's origin while one is held, otherwise the
@@ -587,14 +598,12 @@ func _tick_channel(channel: FireChannel, delta: float, body_aligned: bool, close
             _fire_socket(channel, index)
         return
 
-    if channel.yaw_free and _turret:
-        var aimed := true
+    channel.aimed = body_aligned or (channel.yaw_free and _turret != null)
+    if _turret:
         for socket_id in channel.socket_ids:
-            if not _aimed_sockets.get(socket_id, false):
-                aimed = false
-        channel.aimed = aimed
-    else:
-        channel.aimed = body_aligned
+            # A fixed socket is only in here when its barrel tilts.
+            if not _aimed_sockets.get(socket_id, not channel.yaw_free):
+                channel.aimed = false
     if close:
         channel.aimed = true
 
