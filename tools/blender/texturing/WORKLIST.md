@@ -33,8 +33,6 @@ Order of work:
 | Asset | Verdict | Values outside | What is wrong |
 |---|---|---|---|
 | `nod_montauk` | **New texture** | 7 | seven of eight values outside; rust blotches, roughness 0.45 (others 0.65) |
-| `nod_radar` | Small fixes | 4 | mound too light (L 54), lilac-grey, no red accent (C95 22) |
-| `nod_tech_center` | Small fixes | 5 | beige-grey dome is concrete or steel, unclear; bands under target |
 
 ## Nod walls, defences, deployed units
 

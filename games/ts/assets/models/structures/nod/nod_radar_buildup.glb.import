@@ -43,6 +43,11 @@ _subresources={
 "use_external/enabled": true,
 "use_external/fallback_path": "res://games/ts/assets/models/structures/nod/nod_radar_material.tres",
 "use_external/path": "res://games/ts/assets/models/structures/nod/nod_radar_material.tres"
+},
+"nod_radar_dish": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://games/ts/assets/models/structures/nod/nod_radar_dish_material.tres",
+"use_external/path": "res://games/ts/assets/models/structures/nod/nod_radar_dish_material.tres"
 }
 }
 }

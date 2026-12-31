@@ -12,6 +12,7 @@ damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_radar_dish
 script = ExtResource("2_clip")
 role = 5
 model_path = "res://games/ts/assets/models/structures/nod/nod_radar_buildup.glb"
+clip_name = "buildup"
 loop = false
 
 [resource]
