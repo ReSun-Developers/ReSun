@@ -7,3 +7,5 @@ script = ExtResource("1_script")
 id = "GDI_UPGRADE_CENTER"
 is_remappable = true
 placeholder_size = Vector3(4.0, 2.0, 6.0)
+power_up1_loc = Vector3(1, 0.62, 1.62)
+power_up2_loc = Vector3(-1, 0.62, 1.62)
