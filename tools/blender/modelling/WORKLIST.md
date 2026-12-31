@@ -14,14 +14,11 @@ The War Factory is the measure for calm shapes. `gdi_radar`: the code builds an 
 | `gdi_drop_pod` | 17.0 % | 1.4 cm | 34 % of the triangles in pieces under 6 cm, bars 1.4 cm |
 | `gdi_dropship` | 0 % | 2.4 cm | Nose lamp hangs 6.7 cm in front of the hull; the rest is a model for GDI aircraft (no plates, 7.7 cm chamfers) |
 | `gdi_firestorm_wall` | 0 % | 12.0 cm | Fits the grid; the damaged piece has 117 cm2 of coplanar faces |
-| `gdi_hunter_seeker` | 2.3 % | 1.4 cm | Struts 1.4 cm, tips 0.8 cm; twin of the Nod one although the factions should differ |
 | `gdi_kodiak` | 5.9 % | 2.6 cm | 46 plates, most of them hatches and windows for paint; 8 intake slats touch nothing (6.8 cm) |
 | `gdi_mcv` | 5.7 % | 2.0 cm | 0.74 m2 of hull, dark parts and team strips in one plane (x = +-0.6): flicker; 1,551 triangles leave room for real wheels or tracks |
 | `gdi_orca_bomber` | 6.7 % | 3.0 cm | 132 % of the recommendation; 23 plates and strips at the bomb doors can be painted |
 | `gdi_orca_transport` | 13.1 % | 2.0 cm | Guard bars 3 to 4 cm at the nose are the smallest structure of the aircraft; 18 plates; make bars 6 cm or fewer |
 | `gdi_radar` | - | - | The model in the game does not come from the code (1,852 against 3,325 triangles): save its source or write it back into assets/gdi_radar.py; masts 1.2 cm at the tip |
-| `nod_harpy` | 6.6 % | 5.2 cm | Rotor 1.5 cm thick, skids 4.8 cm, 31 % of the triangles in pieces under 6 cm |
-| `nod_hunter_seeker` | 15.4 % | 1.4 cm | Struts 1.4 cm; twin of the GDI one |
 | `nod_icbm` | 8.3 % | 4.2 cm | Tail lamps loose (4.8 cm); 0.07 m2 coplanar at the outrigger legs; clamps 4.2 cm |
 | `nod_montauk` | 1.5 % | 5.3 cm | Head has no contact with the body (3 cm); 408 pieces, 284 of them fill less than 0.05 % of the picture each |
 | `nod_stealth_tank` | 23.0 % | 2.6 cm | 23 plates (23 %), lids on the four pods can be painted |

@@ -46,7 +46,6 @@ Order of work:
 | Asset | Verdict | Values outside | What is wrong |
 |---|---|---|---|
 | `gdi_drop_pod` | Small fixes | 6 | dark (L 35) and 45 % grey; blue-green window is a one-off |
-| `gdi_hunter_seeker` | Small fixes | 6 | 370 texels/m; no medium-size shape (band 4-8 px 1.4), reads as noise |
 | `gdi_mcv` | Small fixes | 3 | three finishes on one hull (speckles, stripes, clean orange) |
 
 ## Nod vehicles
@@ -54,7 +53,6 @@ Order of work:
 | Asset | Verdict | Values outside | What is wrong |
 |---|---|---|---|
 | `nod_icbm` | **New texture** | 6 | bare tube: bands 1.5-1.6 (2.1-5.3 wanted), range 25 L |
-| `nod_hunter_seeker` | Small fixes | 6 | 357 texels/m, 41 % metal pixels; flat |
 | `nod_weed_eater` | Small fixes | 4 | hull L 49, family 23-30 |
 | `nod_mobile_repair_vehicle` | Fits | 2 | only two values outside; best contrast of the Nod vehicles |
 | `nod_stealth_tank` | Fits | 4 | bands nearly inside the range, clear plates |
@@ -68,5 +66,3 @@ Order of work:
 | `gdi_carryall` | Small fixes | 3 | soft folds instead of plates; L 33, C95 35 |
 | `gdi_orca_bomber` | Small fixes | 4 | same skin, a little lighter; too grey (39 %) |
 | `gdi_orca_transport` | Small fixes | 4 | lit L 42 against 32 for the fighter in the same air group; hazard stripes on four sides |
-| `nod_harpy` | Small fixes | 8 | flat: bands 0.9-2.0 (1.5-3.8 wanted); team colour carries all the shape |
-| `nod_banshee` | Fits | 4 | only aircraft with sharp plates and gloss; roughness 0.43 should become the glossy-shell value |

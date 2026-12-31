@@ -1,18 +1,19 @@
 """Nod Harpy, attack helicopter, 2.85 m long without its rotor. Front is +Y.
 
-There is no large Westwood render of it: size, side view and team areas after the original voxel model (APACHE, 0.059 m per
-voxel): hanging beak, long dark canopy, covers in the owner's colour over the engines and along the boom, a slanted fin
-around the tail fan, grey pods over the skids. Red beak, mast and gun after the sidebar icon. The voxel model has no main
-rotor; here it has one with four sickle blades, moving on its own bone."""
+Size, side view and team areas after the original voxel model (APACHE, 0.059 m per voxel): hanging beak, long dark canopy, covers in the
+owner's colour over the engines and along the boom, a slanted fin around the tail fan, grey pods over the skids. In the stills of the cutscene
+it is one black, unbroken line from the beak to the fin; the red beak comes from the sidebar icon. The voxel model has no main rotor;
+here it has one with four broad sickle blades on a bone of their own."""
 import math
 
-from nod_banshee import bead, claw, half_ring, round_y, signals
+from kit import prune
 
 NAME = "nod_harpy"
 FOLDER, ART = "aircraft/nod", "aircraft/harpy_art.tres"
-SIZE = 1024
+SIZE = 768
+AO_IN_COLOUR = 0.0
 SHARP = 40
-PARTS = ["hull", "plate", "team", "glass", "steel", "dark", "blade", "hub", "tyre", "gun", "jet", "red", "green", "white", "lamp"]
+PARTS = ["hull", "plate", "team", "glass", "steel", "dark", "blade", "hub", "tyre", "gun", "jet", "red", "lamp", "mouth", "fan"]
 BEVEL = 0.007
 
 MAST, ROTOR_R = (0, 0.160, 0.790), 1.16
@@ -20,8 +21,33 @@ FAN, FAN_R = (0, -1.130, 0.400), 0.128
 GUN = (0, 0.930, 0.165)
 # Canopy on the right side: foot of the windscreen, sill, roof. Front seat, then the higher back seat.
 A, B, C = (0.050, 1.215, 0.330), (0.080, 1.030, 0.462), (0.088, 0.815, 0.520)
-E, D, F = (0.092, 0.815, 0.570), (0.104, 0.680, 0.650), (0.100, 0.520, 0.668)
+E, D, F = (0.092, 0.815, 0.570), (0.104, 0.680, 0.650), (0.100, 0.520, 0.661)
 SA, SB, SC, SD, SF = (0.082, 1.190, 0.308), (0.138, 1.010, 0.350), (0.176, 0.800, 0.400), (0.188, 0.660, 0.425), (0.196, 0.520, 0.440)
+
+
+def half_ring(y, half):
+    """Mirrored outline for a loft towards +Y; half: (x, z) on the right side from the bottom up."""
+    pts = [half[0]] + [(-x, z) for x, z in half] + half[:0:-1]
+    return [(x, y, z) for x, z in pts]
+
+
+def round_y(y, cx, cz, hx, hz, n=12, power=2.6):
+    """Rounded outline for a loft towards +Y."""
+    out = []
+    for i in range(n):
+        a = math.tau * (i + 0.5) / n
+        c, s = math.cos(a), math.sin(a)
+        out.append((cx - hx * math.copysign(abs(c) ** (2 / power), c), y, cz + hz * math.copysign(abs(s) ** (2 / power), s)))
+    return out
+
+
+def bead(b, at, r, part, out=(0, 0, 1), segs=8):
+    """Lamp in a dark rim."""
+    from mathutils import Vector
+
+    turn = Vector((0, 0, 1)).rotation_difference(Vector(out)).to_euler()
+    with b.at(loc=at, rot=[math.degrees(a) for a in turn]):
+        b.lathe((0, 0, 0), [(r * 1.35, -r, "dark"), (r * 1.25, r * 0.25, "dark"), (r, r * 0.25, part), (r * 0.7, r * 0.85, part), (0, r * 1.05, part)], segs)
 
 
 def strip(b, rows, thick, part):
@@ -61,18 +87,16 @@ def fuselage(b):
             strip(b, [(0.420, (0.226, 0.250), (0.216, 0.415)), (0.620, (0.213, 0.236), (0.204, 0.405)), (0.930, (0.168, 0.236), (0.160, 0.345)), (1.130, (0.117, 0.258), (0.110, 0.302))], 0.016, "plate")
             # Cover of the engine, open in front, and the rail along the boom.
             cover = [(-0.330, 0.150, 0.500, 0.030, 0.052), (-0.200, 0.180, 0.495, 0.062, 0.078), (0.080, 0.212, 0.490, 0.082, 0.108), (0.330, 0.224, 0.478, 0.080, 0.110), (0.440, 0.222, 0.472, 0.068, 0.092)]
-            b.loft([round_y(y, x, z, hx, hz, 10, 3.0) for y, x, z, hx, hz in cover] + [round_y(0.446, 0.222, 0.472, 0.050, 0.070, 10, 3.0), round_y(0.350, 0.222, 0.472, 0.044, 0.062, 10, 3.0)],
+            b.loft([round_y(y, x, z, hx, hz, 12, 3.0) for y, x, z, hx, hz in cover] + [round_y(0.446, 0.222, 0.472, 0.050, 0.070, 12, 3.0), round_y(0.350, 0.222, 0.472, 0.044, 0.062, 12, 3.0)],
                    ["team"] * 4 + ["steel", "dark"], top="dark")
-            strip(b, [(-0.905, (0.062, 0.532), (0.058, 0.580)), (-0.600, (0.082, 0.522), (0.076, 0.582)), (-0.230, (0.118, 0.505), (0.108, 0.590))], 0.013, "team")
+            strip(b, [(-0.905, (0.062, 0.532), (0.058, 0.580)), (-0.600, (0.082, 0.522), (0.076, 0.582)), (-0.390, (0.102, 0.512), (0.094, 0.586)), (-0.340, (0.072, 0.511), (0.066, 0.584))], 0.013, "team")  # runs into the skin just behind the cover
             # Exhaust, turned outwards.
-            with b.at(loc=(0.178, -0.285, 0.465), rot=(90, 0, 28)):
-                b.lathe((0, 0, 0), [(0.050, -0.10, "steel"), (0.056, 0.050, "steel"), (0.046, 0.055, "steel"), (0.040, 0.020, "jet"), (0, 0.020, "jet")], 8)
+            with b.at(loc=(0.186, -0.302, 0.465), rot=(90, 0, 28)):
+                b.lathe((0, 0, 0), [(0.050, -0.10, "steel"), (0.056, 0.050, "steel"), (0.046, 0.055, "steel"), (0.040, 0.036, "jet"), (0, 0.036, "jet")], 10)
             # Stub with a rocket pod, the long grey body over the skid.
             b.prism([(0.150, -0.020, 0.270), (0.330, 0.050, 0.262), (0.330, 0.330, 0.262), (0.150, 0.400, 0.270)], [(0.150, 0.000, 0.330), (0.330, 0.060, 0.300), (0.330, 0.320, 0.300), (0.150, 0.380, 0.330)], "plate", floor=True)
             with b.at(loc=(0.330, 0.190, 0.248), rot=(-90, 0, 0)):
-                b.lathe((0, 0, 0), [(0.0, -0.250, "jet"), (0.034, -0.250, "dark"), (0.040, -0.275, "steel"), (0.052, -0.265, "steel"), (0.078, -0.150, "plate"), (0.082, 0.180, "plate"), (0.074, 0.235, "steel"), (0.060, 0.235, "gun"), (0.0, 0.215, "gun")], 10)
-            # Talon under the pod and a short fin over it.
-            claw(b, [(0.372, -0.010, 0.215), (0.420, 0.080, 0.165), (0.425, 0.230, 0.150), (0.400, 0.390, 0.185)], [0.022, 0.026, 0.018, 0.003], "steel", 5)
+                b.lathe((0, 0, 0), [(0.0, -0.250, "jet"), (0.034, -0.250, "dark"), (0.040, -0.275, "steel"), (0.052, -0.265, "plate"), (0.078, -0.150, "plate"), (0.082, 0.180, "plate"), (0.076, 0.235, "steel"), (0.062, 0.235, "mouth"), (0.0, 0.215, "mouth")], 12)
             # Tailplane, bent down at its end like a claw.
             b.loft([[(0.050, -0.560, 0.535), (0.050, -0.700, 0.552), (0.050, -0.800, 0.540), (0.050, -0.700, 0.520)], [(0.255, -0.655, 0.520), (0.255, -0.765, 0.532), (0.255, -0.845, 0.522), (0.255, -0.765, 0.510)],
                     [(0.318, -0.740, 0.440), (0.330, -0.800, 0.446), (0.318, -0.860, 0.440), (0.306, -0.800, 0.434)]], "plate")
@@ -81,15 +105,13 @@ def fuselage(b):
     b.loft([half_ring(-0.420, [(0.018, 0.600), (0.024, 0.630), (0.012, 0.640)]), half_ring(-0.080, [(0.050, 0.620), (0.056, 0.690), (0.030, 0.712)]), half_ring(0.120, [(0.072, 0.640), (0.076, 0.712), (0.040, 0.738)]),
             half_ring(0.360, [(0.070, 0.640), (0.070, 0.698), (0.036, 0.718)]), half_ring(0.480, [(0.060, 0.630), (0.056, 0.660), (0.030, 0.672)])], "plate")
     b.lathe((MAST[0], MAST[1], 0), [(0.052, 0.700, "steel"), (0.044, 0.750, "steel"), (0.030, 0.756, "steel"), (0.030, 0.800, "steel")], 8)
-    b.tube([(0.050, -0.18, 0.66), (0.056, -0.27, 0.86)], [0.006, 0.003], 3, "dark")
 
 
 def skid(b):
     x = 0.345
-    b.tube([(x, 1.000, 0.115), (x, 0.965, 0.050), (x, 0.900, 0.024), (x, 0.300, 0.024), (x, -0.200, 0.024), (x, -0.255, 0.040)], [0.016, 0.022, 0.024, 0.024, 0.024, 0.016], 6, "tyre", cap=True)
+    b.tube([(x, 1.000, 0.115), (x, 0.965, 0.050), (x, 0.900, 0.024), (x, 0.300, 0.024), (x, -0.200, 0.024), (x, -0.255, 0.040)], [0.022, 0.028, 0.030, 0.030, 0.030, 0.020], 6, "tyre", cap=True)
     for y0, y1 in ((0.640, 0.600), (0.060, 0.090)):
-        b.beam((0.120, y1, 0.200), (x, y0, 0.030), 0.050, 0.030, "steel")
-    b.beam((x, 0.700, 0.052), (x, 0.0, 0.052), 0.046, 0.012, "steel")
+        b.beam((0.120, y1, 0.200), (x, y0, 0.034), 0.074, 0.050, "steel")
 
 
 def fin(b):
@@ -125,34 +147,29 @@ def fin(b):
             for s in (1, -1):
                 b._seam(r[s][i], r[s][j])
     b._seam(inner[1][0], inner[-1][0])
-    for a in (20, 140, 260):
-        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
-        b.beam((-0.040, FAN[1], FAN[2]), (-0.040, FAN[1] + 0.135 * c + 1e-4, FAN[2] + 0.135 * s), 0.014, 0.014, "steel")
 
 
 def tail_fan(b):
+    """Four broad blades: seven thin ones only flickered."""
     with b.at(loc=FAN, rot=(0, 90, 0)):
-        for k in range(7):
-            a = math.tau * k / 7
-            pts = []
-            for rad, turn, rise in ((0.030, -0.35, -1), (FAN_R, -0.20, -0.6), (FAN_R, 0.20, 0.6), (0.030, 0.35, 1)):
-                pts.append((rad * math.cos(a + turn), rad * math.sin(a + turn), 0.014 * rise))
-            b.face([b.bm.verts.new((u, v, w + 0.0025)) for u, v, w in pts], "blade")
-            b.face([b.bm.verts.new((u, v, w - 0.0025)) for u, v, w in pts[::-1]], "blade")
-        b.lathe((0, 0, 0), [(0.0, -0.030, "hub"), (0.034, -0.026, "hub"), (0.034, 0.026, "hub"), (0.0, 0.034, "hub")], 8)
+        for k in range(4):
+            a = math.tau * k / 4
+            pts = [(rad * math.cos(a + turn), rad * math.sin(a + turn), 0.016 * rise) for rad, turn, rise in ((0.030, -0.45, -1), (FAN_R, -0.36, -0.7), (FAN_R, 0.36, 0.7), (0.030, 0.45, 1))]
+            b.face([b.bm.verts.new((u, v, w + 0.003)) for u, v, w in pts], "fan")
+            b.face([b.bm.verts.new((u, v, w - 0.003)) for u, v, w in pts[::-1]], "fan")
+        b.lathe((0, 0, 0), [(0.0, -0.038, "hub"), (0.044, -0.032, "hub"), (0.044, 0.032, "hub"), (0.0, 0.040, "hub")], 10)
 
 
 def rotor(b):
-    """Four thin sickle blades with cuffs around a dome."""
-    x0, y0, z0 = MAST
+    """Four broad sickle blades with cuffs around a dome."""
     with b.at(loc=MAST):
-        b.lathe((0, 0, 0), [(0.030, -0.030, "hub"), (0.070, -0.018, "hub"), (0.074, 0.010, "hub"), (0.046, 0.034, "hub"), (0.0, 0.044, "hub")], 10)
+        b.lathe((0, 0, 0), [(0.036, -0.036, "hub"), (0.084, -0.022, "hub"), (0.088, 0.014, "hub"), (0.056, 0.042, "hub"), (0.0, 0.052, "hub")], 12)
     for k in range(4):
         with b.at(loc=MAST, rot=(0, 0, 45 + 90 * k)):
-            b.beam((0.050, 0, 0), (0.215, 0, 0.004), 0.040, 0.026, "hub")
+            b.beam((0.050, 0, 0), (0.235, 0, 0.004), 0.062, 0.036, "hub")
             rows = []
             # Station along the blade: distance, leading edge, trailing edge, height, half thickness.
-            for r, lead, trail, z, h in ((0.190, 0.026, -0.030, 0.004, 0.007), (0.300, 0.044, -0.050, 0.004, 0.007), (0.780, 0.040, -0.054, 0.000, 0.006), (0.960, 0.026, -0.066, -0.003, 0.005), (1.080, -0.010, -0.090, -0.005, 0.005), (ROTOR_R, -0.074, -0.118, -0.008, 0.003)):
+            for r, lead, trail, z, h in ((0.200, 0.034, -0.040, 0.004, 0.011), (0.330, 0.058, -0.066, 0.005, 0.012), (0.780, 0.056, -0.072, 0.002, 0.011), (0.950, 0.044, -0.084, -0.002, 0.010), (1.080, 0.004, -0.106, -0.005, 0.008), (ROTOR_R, -0.066, -0.126, -0.008, 0.005)):
                 rows.append([(r, trail, z), (r, lead * 0.6 + trail * 0.4, z - h), (r, lead, z), (r, lead * 0.6 + trail * 0.4, z + h)])
             b.loft(rows, "blade")
 
@@ -160,9 +177,8 @@ def rotor(b):
 def chin(b):
     x, y, z = GUN
     b.lathe((x, y, z), [(0.0, -0.070, "gun"), (0.040, -0.062, "gun"), (0.058, -0.030, "gun"), (0.058, 0.030, "gun")], 8)
-    for s in (-1, 1):
-        b.tube([(0.026 * s, y - 0.02, z - 0.034), (0.026 * s, y + 0.240, z - 0.040)], 0.013, 6, "steel", cap=True)
-        b.tube([(0.026 * s, y + 0.205, z - 0.040), (0.026 * s, y + 0.265, z - 0.040)], 0.019, 6, "gun", cap=True)
+    b.tube([(0, y - 0.02, z - 0.036), (0, y + 0.200, z - 0.040)], 0.026, 8, "steel", cap=True)
+    b.tube([(0, y + 0.190, z - 0.040), (0, y + 0.265, z - 0.040)], 0.036, 8, "gun", cap=True)
     b.box((0, y - 0.075, z - 0.018), (0.070, 0.090, 0.050), "gun", floor=True, taper=0.008)
 
 
@@ -170,38 +186,39 @@ def shape(b, variant):
     b.bone = "hull"
     fuselage(b)
     fin(b)
-    for s, colour in ((-1, "red"), (1, "green")):
+    for s in (-1, 1):
         with b.at(mirror=s < 0):
-            bead(b, (0.410, 0.200, 0.275), 0.015, colour, (1, 0, 0.35))
-            bead(b, (0.092, 1.205, 0.222), 0.022, "lamp", (0.45, 1, -0.05))
-    bead(b, (0, -1.385, 0.420), 0.014, "white", (0, -1, 0.2))
+            bead(b, (0.086, 1.215, 0.236), 0.030, "lamp", (0.40, 1, 0.10))
+    bead(b, (0, -1.378, 0.430), 0.024, "red", (0, -1, 0.35))
     b.bone = "beacon"
-    bead(b, (0, -0.250, 0.645), 0.016, "red")
+    bead(b, (0, -0.250, 0.650), 0.024, "red")
     b.bone = "gun"
     chin(b)
     b.bone = "fan"
     tail_fan(b)
     b.bone = "rotor"
     rotor(b)
+    # The top of the hull stays under canopy and fairing: its rim shows beside them in narrow slits.
+    prune(b, keep=("rotor", "fan", "gun"), spare=lambda bone, part, normal: part == "hull" and normal.z > 0.8, turns=24, ups=(3, 14, 32, 60))
 
 
 JOINTS = {"hull": (None, (0, 0, 0.45)), "rotor": ("hull", MAST), "fan": ("hull", FAN), "gun": ("hull", GUN), "beacon": ("hull", (0, -0.250, 0.640))}
 
 
 def fly(t, turns):
-    on = (2 * t) % 1 < 0.14
+    on = (2 * t) % 1 < 0.12
     return {"rotor": ((0, 0, 0), (0, 0, 360 * turns * t)), "fan": ((0, 0, 0), (-360 * turns * t, 0, 0)),
             "beacon": ((0, 0, 0), (0, 0, 0), (1, 1, 1) if on else (0.02, 0.02, 0.02))}
 
 
 def idle(t):
     a = math.tau * t
-    return {**fly(t, 5), "hull": ((0, 0, 0), (0.25 * math.sin(2 * a), 0.25 * math.sin(3 * a), 0)), "gun": ((0, 0, 0), (0, 0, 14 * math.sin(a)))}
+    return {**fly(t, 8), "hull": ((0, 0, 0), (0.25 * math.sin(2 * a), 0.25 * math.sin(3 * a), 0)), "gun": ((0, 0, 0), (0, 0, 14 * math.sin(a)))}
 
 
 def move(t):
     a = math.tau * t
-    return {**fly(t, 5), "hull": ((0, 0, 0.012 * math.sin(a)), (-6 + 0.6 * math.sin(a + 1), 1.2 * math.sin(a), 0))}
+    return {**fly(t, 8), "hull": ((0, 0, 0.012 * math.sin(a)), (-6 + 0.6 * math.sin(a + 1), 1.2 * math.sin(a), 0))}
 
 
 def fire(t):
@@ -210,79 +227,114 @@ def fire(t):
     return {**fly(t, 2), "hull": ((0, -0.020 * kick, 0), (1.6 * kick, 0, 0)), "gun": ((0, -0.030 * kick * (0.5 + 0.5 * math.cos(t * 10 * math.tau)), 0), (0, 0, 0))}
 
 
-CLIPS = {"idle": (2.0, idle), "move": (2.0, move), "fire": (0.7, fire)}
+# The blades move 32 to 34 degrees from one frame of the clip to the next in all three clips: no divisor of 90, so they never seem to stand still.
+CLIPS = {"idle": (3.0, idle), "move": (3.0, move), "fire": (0.7, fire)}
 
 
 def paint(t, variant):
-    from gdi_orca_fighter import frames, outline
-    from nod_tick_tank import sign
-    from paint_lib import armour, line, metal, mix, noise, rgb, step, team_paint
-
+    import materials as m
+    import materials_nod as nod
     import numpy as np
+    from nod_tick_tank import enamel, sign, skin
+    from paint_lib import mix, noise, rgb, step
 
     p, n = t.p, t.n
     x, y, z = p.T
     ax, side = np.abs(x), np.sign(x)
 
-    def darken(sel, mask, amount=0.65, depth=0.003):
-        t.col[sel] *= 1 - amount * mask[:, None]
-        t.h[sel] -= depth * mask
+    def joint(sel, d, width=0.011, by=20):
+        """Seam between two plates."""
+        w = step(width, 0.4 * width, np.abs(d))
+        m.darken(t, sel, by * w)
+        t.h[sel] -= 0.003 * w
 
-    armour(t, t["hull"], rgb(62, 62, 69), 0.9, 0.4)
-    armour(t, t["plate"], rgb(92, 92, 100), 0.9, 0.35)
-    team_paint(t, t["team"], 0.84, 0.72)
-    metal(t, t["steel"], rgb(130, 130, 138), 1.0, 0.42, 0.7)
-    metal(t, t["dark"], rgb(30, 30, 34), 0.5, 0.6, 0.4)
-    metal(t, t["tyre"], rgb(58, 58, 64), 1.0, 0.5, 0.5)
-    metal(t, t["gun"], rgb(66, 66, 72), 1.0, 0.42, 0.65)
-    metal(t, t["hub"], rgb(150, 150, 156), 0.8, 0.40, 0.7)
-    metal(t, t["blade"], rgb(50, 50, 55), 0.5, 0.5, 0.35)
-    # Glass: nearly black, lighter towards the top, soft streaks along it; frames on the edges.
-    s = t["glass"]
-    up = step(0.0, 0.17, z[s] - np.interp(y[s], (0.52, 0.80, 1.19), (0.440, 0.400, 0.300)))
-    streak = step(0.42, 0.62, noise(p[s] @ np.array([[1, 0, 0], [0.35, 0, 0], [1.3, 0, 0]], np.float32), 2.4, 2, 81))
-    t.col[s] = mix(rgb(11, 14, 18), rgb(66, 88, 96), 0.60 * up * (0.35 + 0.65 * streak))
-    t.rough[s], t.metal[s] = 0.09, 0.0
-    lines = [(SA, A), (A, B), (B, C), (E, D), (D, F), (SB, B), (SC, C), (SD, D), (SA, SB), (SB, SC), (SC, SD), (SD, SF), (SF, F), (C, E)]
-    lines += [(q, (-q[0], q[1], q[2])) for q in (A, B, C, E, D, F)]
-    frames(t, s, lines, 0.0105, (108, 108, 114))
-    # Warheads in the pods: seven tubes in a dark plate.
-    s = t["gun"] & (ax > 0.24)
-    u, v = ax[s] - 0.330, z[s] - 0.248
-    d = np.min([np.hypot(u - r * math.cos(a), v - r * math.sin(a)) for r, a in [(0, 0)] + [(0.037, math.radians(60 * i + 30)) for i in range(6)]], axis=0)
-    t.col[s] = mix(t.col[s], rgb(14, 13, 14), step(0.0165, 0.0140, d))
-    t.col[s] = mix(t.col[s], rgb(176, 170, 158), step(0.0095, 0.0070, d))
-    s = t["plate"] & (ax > 0.24) & (np.hypot(ax - 0.330, z - 0.248) < 0.09)
-    for v in (0.300, 0.010):
-        darken(s, step(0.007, 0.003, np.abs(y[s] - v)), 0.7)
-    t.col[s] = mix(t.col[s], rgb(206, 204, 196), 0.85 * step(0.018, 0.014, np.abs(y[s] - 0.340)))
-    # Covers of the engines: the sign, a vent of four slots, one hatch.
-    s = t["team"] & (ax > 0.15) & (np.abs(n[:, 0]) > 0.45)
-    sign(t, s, side[s] * (y[s] - 0.262), z[s] - 0.490, 0.205)
-    s = t["team"] & (ax > 0.15) & (n[:, 2] > -0.2)
-    darken(s, line(y[s] + 0.030, 0.030, 0.013) * step(0.062, 0.056, np.abs(y[s] + 0.030)) * step(0.060, 0.052, np.abs(z[s] - 0.500)), 0.85, 0.006)
-    darken(s, step(0.007, 0.003, np.abs(y[s] - 0.115)), 0.6)
-    s = t["hull plate team"] & (y < -0.10) & (y > -0.55) & (ax < 0.24)
-    t.col[s] = mix(t.col[s], rgb(24, 23, 24), 0.55 * step(-0.55, -0.30, y[s]) * step(0.08, 0.15, ax[s]))
-    # Body: sleeve joints of the boom, door outline, ribs of the mast fairing.
+    skin(t, t["hull"], "machinery", 8, 1, wear=0.5, rain=0.6, black=True)
+    skin(t, t["plate"], "nod_main", 3, 2, wear=0.8, rain=0.9)
+    skin(t, t["steel"], "steel_dark", 2, 3, wear=0.6)
+    skin(t, t["dark gun"], "machinery", -6, 4, wear=0.5, black=True)
+    skin(t, t["tyre"], "machinery", 8, 5, wear=0.9)
+    skin(t, t["hub"], "machinery", 6, 6, wear=0.5, rain=0.0)
+    skin(t, t["blade"], "machinery", -9, 7, wear=0.0, rain=0.0)
+    skin(t, t["fan"], "steel_dark", -12, 8, wear=0.0, rain=0.0)
+
+    # Hull: sleeves of the boom, a longer plate low on the flank, the outline of a door on the cheek.
     s = t["hull"] & (y < -0.30)
-    for v in (-0.420, -0.640, -0.860):
-        darken(s, step(0.007, 0.003, np.abs(y[s] - v)), 0.65)
+    for at in (-0.420, -0.700):
+        joint(s, y[s] - at)
+    s = t["hull"] & (y > -0.05) & (y < 0.53) & (np.abs(n[:, 0]) > 0.5)
+    joint(s, y[s] - 0.225 - 0.25 * (z[s] - 0.35))
+    m.darken(t, s, -5 * step(-0.004, 0.004, y[s] - 0.225 - 0.25 * (z[s] - 0.35)))
     s = t["plate"] & (y > 0.42) & (np.abs(n[:, 0]) > 0.6) & (z < 0.43)
-    darken(s, outline(y[s], z[s], 0.560, 0.325, 0.085, 0.055, 0.02, 0.006), 0.65)
+    joint(s, y[s] - 0.780 + 0.3 * (z[s] - 0.32))
+    # Ribs of the cooler behind the mast.
     s = t["plate"] & (ax < 0.08) & (z > 0.60) & (y < 0.0)
-    darken(s, line(y[s], 0.040, 0.014) * step(0.030, 0.026, ax[s]) * (y[s] > -0.30), 0.8, 0.005)
-    # Fin: number of slots and a bright edge strip in front of the fan.
-    s = t["team"] & (y < -0.86)
-    d = np.hypot(y[s] - FAN[1], z[s] - FAN[2])
-    darken(s, step(0.006, 0.003, np.abs(d - 0.172)) * (np.abs(n[s, 0]) > 0.6), 0.6)
-    darken(s, step(0.006, 0.003, np.abs(z[s] - 0.200 - 0.25 * (y[s] + 1.3))) * (np.abs(n[s, 0]) > 0.6) * (y[s] < -1.20), 0.6)
-    # Blades: worn leading edge, pale bands near the tips.
-    s = t["blade"] & (z > 0.7)
-    r = np.hypot(x[s] - MAST[0], y[s] - MAST[1])
-    t.col[s] = mix(t.col[s], rgb(196, 194, 186), step(0.020, 0.016, np.abs(r - 1.045)))
-    t.ao[t["blade hub"]] = np.maximum(t.ao[t["blade hub"]], 0.85)
-    # Dust low down.
+    nod.nod_black(t, s, 0.8 * step(0.013, 0.009, np.abs(((y[s] + 0.30) / 0.052) % 1 - 0.5) * 0.052) * step(0.034, 0.029, ax[s]) * (y[s] > -0.300) * (y[s] < -0.04))
+    m.finish(t, t["hull plate steel dark tyre gun hub"], 0.35)
+    t.metal[t["plate steel hub tyre"]] = 0.3
+    # Rubbed pale along the back of the spine and on the upper edge of the cheeks, where the light of the renders lies.
+    s = t["plate"] & (n[:, 2] > 0.6)
+    m.darken(t, s, -7 * step(0.40, 0.62, noise(p[s] * np.array((1, 0.5, 1), np.float32), 6, 3, 88)))
+    # Soot behind the exhausts.
+    s = t["hull plate"] & (y < -0.24) & (y > -0.62)
+    m.smudge(t, s, "gap", 0.6 * step(-0.60, -0.30, y[s]) * step(0.06, 0.12, ax[s]) * step(0.36, 0.60, noise(p[s] * np.array((1, 0.3, 1), np.float32), 10, 3, 89) + 0.12))
+
+    # The owner's colour: beak, covers, rails, fin.
+    s = t["team"]
+    rail = (ax[s] > 0.045) & (y[s] < -0.33) & (y[s] > -0.92) & (z[s] > 0.49)
+    enamel(t, s, 5, 2, chips=0.7 * np.where(rail, step(0.56, 0.62, noise(p[s] * np.array((0, 1, 0), np.float32), 5, 2, 90)), 1), cuts=0.3)  # on the rails in a few groups only
+    s = t["team"] & (ax > 0.15) & (n[:, 2] > -0.3) & (y < 0.44) & (y > -0.34)
+    joint(s, y[s] - 0.105, 0.010, 24)
+    # Outlet of the engine: four long slits.
+    s = t["team"] & (ax > 0.15) & (np.abs(n[:, 0]) > 0.35) & (y < 0.08)
+    v = z[s] - 0.500
+    w = step(0.0105, 0.0075, np.abs(((v + 0.070) / 0.035) % 1 - 0.5) * 0.035) * step(0.057, 0.053, np.abs(v)) * step(0.082, 0.077, np.abs(y[s] + 0.050 + 0.3 * v))
+    nod.nod_black(t, s, w)
+    t.h[s] -= 0.004 * w
+    s = t["team"] & (ax > 0.15) & (np.abs(n[:, 0]) > 0.45) & (y > 0.105)
+    sign(t, s, side[s] * (y[s] - 0.268), z[s] - 0.482, 0.200, worn=0.3, tone=190)
+    # Fin: a groove round the fan, and the rudder.
+    s = t["team"] & (y < -0.86) & (np.abs(n[:, 0]) > 0.6)
+    joint(s, np.where(z[s] < 0.33, (z[s] - 0.215 - 0.25 * (y[s] + 1.3)) * 0.97, 9), 0.011, 24)
+
+    # Canopy: black glass, a cold light on the roof panes, narrow dark frames.
+    s = t["glass"]
+    up = step(0.02, 0.17, z[s] - np.interp(y[s], (0.52, 0.80, 1.19), (0.440, 0.400, 0.300)))
+    sweep = step(0.44, 0.60, noise(p[s] @ np.array([[1, 0, 0], [0.35, 0, 0], [1.3, 0, 0]], np.float32), 2.4, 2, 81))
+    t.col[s] = mix(rgb(8, 10, 13), rgb(58, 74, 80), 0.75 * up * (0.25 + 0.75 * sweep))
+    t.rough[s], t.metal[s], t.ao[s] = 0.24, 0.0, np.maximum(t.ao[s], 0.8)
+    edges = [(SA, A), (A, B), (B, C), (E, D), (D, F), (SB, B), (SD, D), (SA, SB), (SB, SC), (SC, SD), (SD, SF), (SF, F), (C, E)]
+    edges += [(q, (-q[0], q[1], q[2])) for q in (A, B, C, E, D, F)]
+    q, near = np.stack([ax[s], y[s], z[s]], 1), np.full(int(s.sum()), 9.0)
+    for a, c in edges:
+        a, c = np.array(a), np.array(c)
+        k = np.clip((q - a) @ (c - a) / ((c - a) @ (c - a)), 0, 1)
+        near = np.minimum(near, np.linalg.norm(q - a - k[:, None] * (c - a), axis=1))
+    frame = step(0.0125, 0.0095, near)
+    t.col[s] = mix(t.col[s], m.shade(np.broadcast_to(m.P["nod_main"], (len(near), 3)), -7), frame)
+    t.rough[s], t.h[s] = mix(t.rough[s], np.float32(0.55), frame), 0.001 * frame
+
+    # Pods: four tubes in a dark plate, one joint.
+    s = t["mouth"]
+    skin(t, s, "steel_dark", -10, 9, wear=0.0)
+    u, v = ax[s] - 0.330, z[s] - 0.248
+    d = np.min([np.hypot(u - 0.028 * a, v - 0.028 * c) for a in (-1, 1) for c in (-1, 1)], axis=0)
+    nod.nod_black(t, s, step(0.0215, 0.0180, d))
+    s = t["plate"] & (np.hypot(ax - 0.330, z - 0.248) < 0.09) & (ax > 0.24)
+    joint(s, y[s] - 0.310, 0.012, 26)
+    joint(s, y[s] - 0.030, 0.012, 26)
+
+    # Blades: dull black, the tips a shade lighter. No bright bands: they turn into dotted rings.
+    s = t["blade"]
+    far = np.hypot(x[s] - MAST[0], y[s] - MAST[1])
+    m.darken(t, s, -10 * step(0.985, 1.000, far))
+    t.rough[s], t.metal[s] = 0.62, 0.0
+    t.ao[t["blade hub fan"]] = np.maximum(t.ao[t["blade hub fan"]], 0.85)
+
+    # Dust from below, and the lamps.
     s = t["tyre hull plate steel"] & (z < 0.34)
-    t.col[s] = mix(t.col[s], rgb(112, 96, 74), 0.35 * step(0.30, 0.04, z[s] + 0.12 * (noise(p[s], 9, 4, 42) - 0.5)))
-    signals(t, {"jet": ((120, 52, 24), (236, 112, 34))})
+    dust = step(0.24, 0.03, z[s] + 0.12 * (noise(p[s], 9, 4, 42) - 0.5))
+    t.col[s] = mix(t.col[s], rgb(92, 76, 54), 0.40 * dust)
+    t.rough[s] = mix(t.rough[s], np.float32(0.9), 0.5 * dust)
+    for name, colour, glow in (("lamp", (255, 252, 236), (255, 246, 214)), ("red", (200, 28, 18), (235, 30, 18)), ("jet", (90, 38, 18), (138, 50, 14))):
+        s = t[name]
+        t.col[s], t.glow[s], t.rough[s], t.metal[s], t.team[s] = rgb(*colour), rgb(*glow), 0.3, 0.0, 0.0

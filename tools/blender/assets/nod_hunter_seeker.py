@@ -1,27 +1,27 @@
-"""Nod Hunter-Seeker droid, 1.2 m high. Front is +Y.
+"""Nod Hunter-Seeker droid, 1.25 m high. Front is +Y.
 
-The original used one droid for both sides, so this one is a close cousin of gdi_hunter_seeker.py (flat curved head, camera on a
-double stalk, thin neck, small pointed body with thrusters and probe wires). As on the picture in the game it flies on two fans
-in the owner's colour, on arms at the sides. Nod's shapes: a sharp, hooded head with one red eye, and a body made of four folded
-claws that open a little like fingers."""
+The original used one droid for both sides, so this one is a close cousin of gdi_hunter_seeker.py: flat curved head, cameras on a stalk,
+telescopic neck, small pointed body with thrusters. As on the picture in the game it flies on two fans in the owner's colour, on arms at
+the sides. Nod's shapes: a sharp, hooded head with one red eye, and a body made of four folded claws that open a little like fingers."""
 import math
 
-from gdi_hunter_seeker import fan, fan_and_camera, leg, lens, neck, plate, shared, shell, spin, thruster
-from gdi_titan import darken
+from gdi_hunter_seeker import CAMERA, cameras, fan, floating, glass, leaning, lens, neck, plate, shell, spare, spin, thruster
+from kit import prune
 
 NAME = "nod_hunter_seeker"
 FOLDER, ART = "vehicles/nod", "vehicles/nod_hunter_seeker_art.tres"
-SIZE = 1024
-PARTS = ["hull", "limb", "team", "steel", "dark", "gun", "eye", "lens", "jet", "tail"]
+SIZE = 576
+AO_IN_COLOUR = 0.0
+SHARP = 38
+PARTS = ["hull", "limb", "beak", "claw", "team", "ring", "steel", "dark", "gun", "eye", "lens", "jet", "blade"]
 CLAWS = {f"claw{k}": 45 + 90 * k for k in range(4)}
 HINGE = (0.132, 0.508)  # distance from the middle and height
 FANS = {"rotor_l": -1, "rotor_r": 1}
-ARM = (0.292, -0.075, 0.985)
-TILT = (6, 26)  # each fan leans back and outwards
+ARM = (0.315, -0.092, 0.990)
+TILT = (6, 24)  # each fan leans back and outwards
 
 # Outer line of a folded claw, from its hinge down to the tip: distance from the middle, height, half width, thickness.
-CLAW = [(0.150, 0.557, 0.088, 0.026), (0.171, 0.509, 0.104, 0.035), (0.164, 0.422, 0.091, 0.038), (0.138, 0.326, 0.068, 0.036),
-        (0.106, 0.231, 0.044, 0.031), (0.068, 0.157, 0.023, 0.022), (0.023, 0.092, 0.004, 0.005)]
+CLAW = [(0.152, 0.562, 0.092, 0.030), (0.176, 0.505, 0.110, 0.040), (0.166, 0.405, 0.094, 0.042), (0.128, 0.285, 0.064, 0.040), (0.078, 0.165, 0.032, 0.032), (0.026, 0.085, 0.010, 0.014)]
 
 
 def claw(b):
@@ -32,23 +32,17 @@ def claw(b):
         k = math.hypot(y1 - y0, z1 - z0)
         u, v = -(z1 - z0) / k, (y1 - y0) / k  # points out of the body
         back = w * w * 0.9 / max(y, 0.05)     # the plate bends round the body
-        rings.append([(-w, y - back - u * d, z - v * d), (w, y - back - u * d, z - v * d), (w, y - back, z), (w * 0.35, y + 0.006 * u, z + 0.006 * v),
-                      (-w * 0.35, y + 0.006 * u, z + 0.006 * v), (-w, y - back, z)][::-1])
-    b.loft(rings, ["limb", "hull", "hull", "hull", "limb", "steel"])
-    # Raised rib in the owner's colour on the shoulder of the claw.
-    b.loft([[(x * s, y0, z0) for x, y0, z0 in ((-0.026, y, z), (-0.026, y + 0.018, z + 0.002), (0.026, y + 0.018, z + 0.002), (0.026, y, z))]
-            for y, z, s in ((0.173, 0.513, 1.0), (0.169, 0.448, 0.9), (0.153, 0.378, 0.55))], "team")
+        rings.append([(-w, y - back - u * d, z - v * d), (w, y - back - u * d, z - v * d), (w, y - back, z), (0, y + 0.012 * u, z + 0.012 * v), (-w, y - back, z)][::-1])
+    b.loft(rings, "claw")
 
 
 def shape(b, variant):
     b.bone = "base"
-    b.lathe((0, 0, 0), [(0, 0.205, "gun"), (0.026, 0.210, "dark"), (0.061, 0.283, "dark"), (0.085, 0.335, "jet"), (0.090, 0.350, "dark"), (0.120, 0.457, "dark"), (0.127, 0.548, "limb"),
-                        (0.157, 0.561, "limb"), (0.157, 0.578, "limb"), (0.139, 0.578, "dark"), (0.122, 0.508, "gun"), (0, 0.508, "gun")], 16)
+    b.lathe((0, 0, 0), [(0, 0.205, "gun"), (0.064, 0.285, "dark"), (0.092, 0.350, "dark"), (0.122, 0.457, "dark"), (0.130, 0.552, "limb"), (0.166, 0.562, "limb"), (0.166, 0.590, "limb"),
+                        (0.142, 0.590, "gun"), (0.130, 0.508, "gun"), (0.060, 0.506, "gun")], 16)
     for a in (0, 90, 180, 270):
         with b.at(rot=(0, 0, a)):
-            thruster(b, 0.110, 0.365, 0.043, "dark")
-    for a in (60, 180, 300):  # probe wires
-        leg(b, a, 0.240, 0.085)
+            thruster(b, 0.112, 0.360, 0.052, "dark")
     for name, a in CLAWS.items():
         b.bone = name
         with b.at(rot=(0, 0, a)):
@@ -56,74 +50,85 @@ def shape(b, variant):
     b.bone = "base"
     neck(b)
     # Head: long and flat, with a hood over one deep eye and a hooked beak under it.
-    b.loft([shell(-0.205, 0.866, 0.892, 0.034), shell(-0.130, 0.852, 0.918, 0.086), shell(-0.020, 0.838, 0.944, 0.132), shell(0.120, 0.812, 0.962, 0.156), shell(0.250, 0.790, 0.962, 0.150),
-            shell(0.360, 0.782, 0.940, 0.122), shell(0.430, 0.786, 0.910, 0.092)], "hull")
-    b.loft([shell(0.180, 0.772, 0.812, 0.120), shell(0.340, 0.756, 0.798, 0.104), shell(0.460, 0.742, 0.784, 0.062), shell(0.545, 0.706, 0.732, 0.010)], "limb")
-    b.loft([shell(0.250, 0.940, 0.976, 0.112), shell(0.380, 0.920, 0.958, 0.098), shell(0.478, 0.898, 0.920, 0.052)], "limb")
-    plate(b, 0.000, 0.260, 0.984, 0.082, "team")
-    lens(b, (0, 0.432, 0.848), (4, 0, 0), 0.055, deep=0.05, segs=12)
+    b.bone = "head"
+    b.loft([shell(-0.205, 0.864, 0.894, 0.040), shell(-0.130, 0.850, 0.920, 0.090), shell(-0.020, 0.836, 0.946, 0.138), shell(0.120, 0.810, 0.964, 0.162), shell(0.250, 0.786, 0.964, 0.156),
+            shell(0.360, 0.776, 0.940, 0.128), shell(0.430, 0.780, 0.910, 0.098)], "hull")
+    b.loft([shell(0.170, 0.768, 0.812, 0.128), shell(0.340, 0.750, 0.798, 0.112), shell(0.460, 0.732, 0.784, 0.070), shell(0.560, 0.690, 0.724, 0.018)], "beak")
+    b.loft([shell(0.240, 0.938, 0.984, 0.120), shell(0.380, 0.918, 0.968, 0.108), shell(0.490, 0.894, 0.924, 0.062)], "limb")
+    plate(b, -0.020, 0.230, 0.990, 0.098, "team")
+    lens(b, (0, 0.432, 0.846), (4, 0, 0), 0.060, deep=0.05)
     for s in (-1, 1):
         with b.at(mirror=s < 0):
-            lens(b, (0.106, 0.385, 0.846), (4, 0, -62), 0.020, "lens", 0.03, 7)
-            b.prism([(0.060, -0.120, 0.862), (0.128, 0.040, 0.860), (0.128, 0.040, 0.906), (0.060, -0.120, 0.916)],
-                    [(0.196, -0.108, 0.990), (0.200, -0.044, 0.990), (0.200, -0.044, 1.022), (0.196, -0.108, 1.022)], "limb")
+            b.prism([(0.060, -0.130, 0.856), (0.130, 0.050, 0.854), (0.130, 0.050, 0.912), (0.060, -0.120, 0.900)],
+                    [(0.205, -0.115, 0.982), (0.210, -0.035, 0.982), (0.210, -0.035, 1.026), (0.205, -0.115, 1.026)], "limb")
     for name, s in FANS.items():
-        fan(b, (ARM[0] * s, ARM[1], ARM[2]), (TILT[0], TILT[1] * s, 0), 0.70, "team", name, "team")
-    fan_and_camera(b, ring=False)
+        fan(b, (ARM[0] * s, ARM[1], ARM[2]), (TILT[0], TILT[1] * s, 0), 0.78, "team", name, "ring")
+    cameras(b)
+    prune(b, keep=(*FANS, *CLAWS, "jet"), spare=spare, turns=24, ups=(3, 14, 32, 60))
     b.bm.normal_update()
 
 
-JOINTS = {"base": (None, (0, 0, 0.45)), "head": ("base", (0, 0, 0.62)), "camera": ("head", (0, -0.120, 1.140)), **{n: ("head", (ARM[0] * s, ARM[1], ARM[2])) for n, s in FANS.items()},
+JOINTS = {"base": (None, (0, 0, 0.45)), "head": ("base", (0, 0, 0.62)), "camera": ("head", (0, CAMERA[1] - 0.05, CAMERA[2])), **{n: ("head", (ARM[0] * s, ARM[1], ARM[2])) for n, s in FANS.items()},
           **{n: ("base", (-HINGE[0] * math.sin(math.radians(a)), HINGE[0] * math.cos(math.radians(a)), HINGE[1])) for n, a in CLAWS.items()}}
 
 
-def grip(pose, degrees):
-    """Opens the claws, each around its own hinge."""
+def grip(pose, degrees, turns):
+    """Opens the claws, each around its own hinge, and turns the fans against each other."""
     for n, a in CLAWS.items():
         r = math.radians(a)
         pose[n] = ((0, 0, 0), (degrees * math.cos(r), degrees * math.sin(r), 0))
+    for n, s in FANS.items():
+        pose[n] = spin(s * turns, TILT[0], TILT[1] * s)
     return pose
 
 
-def idle(t):
-    a = math.tau * t
-    look = 18 * math.sin(a)
-    return grip({"base": ((0, 0, 0.040 + 0.022 * math.sin(2 * a)), (1.6 * math.sin(2 * a + 1), 1.6 * math.sin(a), 0)), "head": ((0, 0, 0), (1.5 * math.sin(2 * a), 0, look)),
-                 "camera": ((0, 0, 0), (0, 0, -1.8 * look)), **{n: spin(8 * t, TILT[0], TILT[1] * s) for n, s in FANS.items()}}, 5 - 5 * math.cos(2 * a))
-
-
-def move(t):
-    a = math.tau * t
-    return grip({"base": ((0, 0, 0.060 + 0.014 * math.sin(a)), (-14 + 1.2 * math.sin(a + 1), 2.4 * math.sin(a), 0)), "head": ((0, 0, 0), (9, 0, 3 * math.sin(a + 0.6))),
-                 "camera": ((0, 0, 0), (4 * math.sin(a), 0, 10 * math.sin(a))), **{n: spin(4 * t, TILT[0], TILT[1] * s) for n, s in FANS.items()}}, 2 + 2 * math.sin(a))
-
-
-CLIPS = {"idle": (4.0, idle), "move": (1.2, move)}
+# The fans turn 24 and 32 degrees from one frame of the clip to the next, see gdi_hunter_seeker.py.
+CLIPS = {"idle": (4.0, lambda t: grip(floating(t), 6 - 6 * math.cos(2 * math.tau * t), 8 * t)), "move": (1.5, lambda t: grip(leaning(t), 2 + 2 * math.sin(math.tau * t), 4 * t))}
 
 
 def paint(t, variant):
-    from paint_lib import armour, line, mix, nod_emblem, nod_shield, rgb, stamp, step, team_paint
-
+    import materials as m
     import numpy as np
+    from nod_tick_tank import enamel, sign, skin
+    from paint_lib import rgb, step
 
     p, n = t.p, t.n
     x, y, z = p.T
-    armour(t, t["hull"], rgb(62, 62, 68), 1.0, 0.4, 1.6)
-    armour(t, t["limb"], rgb(98, 100, 110), 1.0, 0.4, 1.6)
-    s = t["hull limb"]
-    t.metal[s] = np.maximum(t.metal[s], 0.35)
-    shared(t, rgb(255, 60, 34), rgb(235, 26, 12))
-    team_paint(t, t["team"], 0.88, 0.70)
+    r = np.hypot(x, y)
+
+    def joint(sel, d, width=0.012, by=20):
+        """Seam between two plates."""
+        w = step(width, 0.4 * width, np.abs(d))
+        m.darken(t, sel, by * w)
+        t.h[sel] -= 0.003 * w
+
+    skin(t, t["hull"], "machinery", 6, 1, wear=0.7, rain=0.6, black=True)
+    skin(t, t["limb"], "nod_main", 6, 2, wear=0.8, rain=0.5)
+    skin(t, t["beak"], "steel_dark", -8, 3, wear=0.8, rain=0.4)
+    skin(t, t["claw"], "nod_main", 2, 4, wear=0.35, rain=0.9)
+    skin(t, t["steel"], "steel_dark", 0, 5, wear=0.6)
+    skin(t, t["dark gun"], "machinery", -6, 6, wear=0.5, black=True)
+    skin(t, t["blade"], "steel_dark", -14, 7, wear=0.0, rain=0.0)
+    s = t["hull"] & (y > -0.18)
+    joint(s, y[s] - 0.288 - 0.3 * (z[s] - 0.86))
+    # Claws: a band across the shoulder in the owner's colour, darker towards the point.
+    s = t["claw"]
+    m.darken(t, s, 10 * step(0.32, 0.14, z[s]))
+    s = t["gun steel"] & (r < 0.10) & (z > 0.50) & (z < 0.80)
+    m.darken(t, s, 14 * step(0.012, 0.006, np.abs(((z[s] - 0.50) / 0.055) % 1 - 0.5) * 0.055))
+    m.finish(t, t["hull limb beak claw steel dark gun"], 0.35)
+    t.metal[t["limb beak claw steel"]] = 0.3
+    enamel(t, t["team ring"], 4, 2, chips=0.7)
+    s = t["claw"] & (z > 0.400) & (z < 0.492) & (r > 0.115)
+    enamel(t, s, 2, 3, chips=0.15)
+    s = t["claw"] & (r > 0.115)
+    joint(s, np.minimum(np.abs(z[s] - 0.397), np.abs(z[s] - 0.495)), 0.010, 10)
+    # The sign on both cheeks.
+    s = t["hull"] & (np.abs(n[:, 0]) > 0.45) & (y > -0.05) & (y < 0.28)
+    sign(t, s, np.sign(x[s]) * (y[s] - 0.194), z[s] - 0.884, 0.142, worn=0.2)
+    glass(t, "eye", (120, 14, 8), (255, 92, 60), (232, 34, 16))
+    glass(t, "lens", (60, 8, 6), (170, 40, 28), (120, 16, 8))
     s = t["jet"]
-    t.col[s], t.rough[s], t.glow[s] = rgb(240, 80, 40), 0.4, rgb(235, 52, 20)
-    # Emblem on the cheeks in the owner's colour, a seam behind the hood.
-    s = t["hull"] & (np.abs(n[:, 0]) > 0.45) & (y > 0) & (z > 0.70)
-    u, v = 0.5 + (y[s] - 0.168) * np.sign(x[s]) / 0.156, 0.5 + (z[s] - 0.878) / 0.156
-    m = stamp(nod_emblem(), u, v)
-    t.col[s] = mix(mix(t.col[s], rgb(20, 20, 22), stamp(nod_shield(), u, v)), rgb(216, 216, 216), m)
-    t.team[s] = np.maximum(t.team[s], m)
-    s = t["hull"] & (y > -0.15) & (z > 0.70)
-    darken(t, s, line(y[s] - 0.262, 9, 0.010), 0.65, 0.004)
-    s = t["hull"] & (z < 0.6)
-    darken(t, s, line(z[s] - 0.335, 9, 0.012), 0.6, 0.004)
-    t.col[s] *= (1 - 0.35 * step(0.36, 0.20, z[s]))[:, None]
+    t.col[s], t.rough[s], t.glow[s], t.metal[s] = rgb(255, 140, 70), 0.4, rgb(235, 82, 28), 0
+    t.ao[t["blade"]] = t.ao[t["blade"]].clip(0.8, 1)
+    t.rough[t["blade"]], t.metal[t["blade"]] = 0.62, 0.2
