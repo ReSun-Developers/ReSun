@@ -31,6 +31,7 @@ CENTRE = (-1.45, 0.0)
 DOOR = (1.36, 1.25)  # half width of the opening at the ground and at the lintel
 BACK = -0.95  # where the head ends and the open hall begins
 SLATS = 7
+PLATE_SHARE = 0.74  # of the height of a slat; the rest is the black gap over it
 VENTS = [(-0.42, y) for y in (-1.03, 0.0, 1.03)]
 CHIMNEY, STACK, DRUM, COWL = (-1.97, 0.88), (-2.08, -0.35), (-2.42, -1.10), (-1.50, 1.14)
 HOLE = (-1.62, -2.36, 0.62)
@@ -152,8 +153,8 @@ def head(b, damaged):
         d = [np.array(p) * (1, s, 1) for p in (rings[2][3], rings[2][4], rings[2][5])]
         bar(b, c[0] + (0.02, 0, 0), c[1] + (0.01, s * 0.01, 0), 0.10, 0.09, "frame")
         bar(b, c[1] + (0.01, s * 0.01, 0), c[2] + (0, s * 0.01, 0), 0.10, 0.09, "frame")
-        # Three broad black panes at the side between two dark posts, one more round the corner.
-        for lo, hi, u in ((c[0:2], d[0:2], 0.05), (c[0:2], d[0:2], 0.97), (c[1:3], d[1:3], 0.34), (c[1:3], d[1:3], 0.64), (c[1:3], d[1:3], 0.93)):
+        # Two broad black panes at the side with one post between them, a third one round the corner.
+        for lo, hi, u in ((c[0:2], d[0:2], 0.05), (c[0:2], d[0:2], 0.97), (c[1:3], d[1:3], 0.48), (c[1:3], d[1:3], 0.95)):
             bar(b, mix(lo[0], lo[1], u), mix(hi[0], hi[1], u), 0.080, 0.075, "post")
 
 
@@ -191,43 +192,35 @@ def hall(b, damaged):
 
 
 def lattice(b, damaged):
-    """The roof: girders with diagonals in every bay, some trusses deeper down."""
+    """The roof: few broad girders with one diagonal in every bay, over a black pit. Bars under 7 cm run into each other at the normal zoom."""
     b.bone = "hull"
-    z = ROOF - 0.03
-    xs, ys = np.linspace(-3.02, -1.04, 7), np.linspace(-1.62, 1.62, 8)
+    z = ROOF - 0.06
+    xs, ys = np.linspace(-3.00, -1.06, 5), np.linspace(-1.60, 1.60, 6)
 
     def width(x):
         return float(np.interp(x, (-3.10, -2.88, -2.50, -2.0), (1.10, 1.46, 1.68, 1.76)))
 
-    gone = {(2, 4), (3, 4), (3, 5), (4, 4), (4, 5), (3, 3)} if damaged else set()
+    gone = {(1, 3), (2, 3), (3, 3), (2, 2)} if damaged else set()
     for i, x in enumerate(xs):
         w = width(x)
-        pieces = [(-w, w)] if not (damaged and i in (3, 4)) else [(-w, 0.05 + 0.15 * (i - 3)), (0.98 - 0.2 * (i - 3), w)]
-        for y0, y1 in pieces:
-            girder(b, (x, y0, z), (x, y1, z), 0.085, 0.12, "beam")
+        for y0, y1 in ([(-w, 0.02 + 0.12 * (i - 2)), (1.02 - 0.12 * (i - 2), w)] if damaged and i in (2, 3) else [(-w, w)]):
+            girder(b, (x, y0, z), (x, y1, z), 0.110, 0.10, "beam")
     for j, y in enumerate(ys):
-        x0 = -2.62 if j in (0, 7) else -2.86 if j in (1, 6) else -3.08
-        if damaged and j in (4, 5):
-            girder(b, (x0, y, z - 0.004), (-2.30, y, z - 0.004), 0.078, 0.11, "beam")
-            girder(b, (-1.22, y, z - 0.004), (BACK, y, z - 0.004), 0.078, 0.11, "beam")
-        else:
-            girder(b, (x0, y, z - 0.004), (BACK, y, z - 0.004), 0.078, 0.11, "beam")
+        x0 = -2.62 if j in (0, 5) else -3.06
+        for x1, x2 in ([(x0, -2.26), (-1.25, BACK)] if damaged and j == 3 else [(x0, BACK)]):
+            girder(b, (x1, y, z - 0.004), (x2, y, z - 0.004), 0.105, 0.10, "beam")
         if j == len(ys) - 1:
             continue
         for i in range(len(xs) - 1):
-            if (i, j) in gone or (i in (0, 1) and j in (0, 6)):
+            if (i, j) in gone or (i == 0 and j in (0, 4)):
                 continue
             a, c = (xs[i], y), (xs[i + 1], ys[j + 1])
             if (i + j) % 2:
                 a, c = (xs[i], ys[j + 1]), (xs[i + 1], y)
-            girder(b, (*a, z + 0.004), (*c, z + 0.004), 0.055, 0.07, "rust" if (i * 3 + j * 5) % 11 == 0 else "beam")
-    for x in (xs[1], xs[5]):
-        girder(b, (x, -1.60, z - 0.24), (x, 1.60, z - 0.24), 0.05, 0.07, "rust")
-        for y in ys[1:-1:2]:
-            girder(b, (x, y, z - 0.24), (x, y + 0.446, z - 0.02), 0.035, 0.05, "rust")
+            girder(b, (*a, z - 0.012), (*c, z - 0.022), 0.062, 0.08, "beam")
     if damaged:  # girders that hang down into the hole
-        bar(b, (-2.02, 0.10, z), (-1.86, 0.52, z - 0.52), 0.055, 0.09, "beam")
-        bar(b, (-1.24, 0.55, z), (-1.62, 0.66, z - 0.44), 0.05, 0.08, "rust")
+        bar(b, (-2.03, 0.10, z), (-1.86, 0.52, z - 0.52), 0.085, 0.11, "beam")
+        bar(b, (-1.30, 0.40, z), (-1.62, 0.66, z - 0.44), 0.07, 0.10, "rust")
 
 
 def fittings(b, damaged):
@@ -347,11 +340,11 @@ def door(b, damaged):
         b.bone = f"d{k}"
         lo, hi = slat(k)
         w0, w1 = (mix(*DOOR, z / HEAD) - 0.012 for z in (lo, hi))
-        # Like clapboard: the lower edge stands out over the slat below.
+        # A flat plate that ends sharply above and below, over a set-back strip that stays black: louvres, not logs.
         ins = 0.075
         a, c = np.array((front(lo), 0, lo)) - n * ins, np.array((front(hi), 0, hi)) - n * ins
-        up = unit(c - a)
-        prof = [a - n * 0.035, a + n * 0.045, a + up * 0.04 + n * 0.055, c - up * 0.04 + n * 0.018, c + n * 0.0, c - n * 0.045]
+        e = a + (c - a) * PLATE_SHARE
+        prof = [a - n * 0.035, a + n * 0.052, e + n * 0.052, e - n * 0.022, c - n * 0.022, c - n * 0.045]
         prof[0][2], prof[1][2] = max(prof[0][2], 0.015), max(prof[1][2], 0.015)
         s = [mix(w0, w1, np.clip((p[2] - lo) / (hi - lo), 0, 1)) for p in prof]
         # The outline runs counter-clockwise seen from -Y.
@@ -405,7 +398,54 @@ def door(b, damaged):
         b.tube([at(s * 1.10, HINGE + 0.02, 0.07), at(s * 1.32, HINGE + 0.02, 0.07)], 0.055, 8, "steel", cap=True)
 
 
+# Room in the texture: what the player sees of the walls, the head and the roof gets the most, the hidden pit and the backs the least.
+ROOM = {"pit": 0.45, "floor": 0.35, "hall": 0.45, "drum": 0.45, "light": 0.5, "pad": 0.80, "team": 0.80, "leg": 0.6, "rust": 0.8, "torn": 0.8}
+
+
+def roomy(obj, size, gap=6):
+    """asset_lib.unwrap() with a share of the texture for every island: ROOM by part, and a third for what looks away from the game's camera,
+    which never turns. The whole model has 118 texels per metre when all share alike, the walls and the roof 160 or more this way."""
+    import bmesh
+    import bpy
+    from asset_lib import activate
+    from mathutils import Vector
+
+    activate(obj)
+    obj.data.uv_layers.new(name="UVMap")
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.unwrap(method="ANGLE_BASED", margin=0.0)
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.average_islands_scale()
+    bm = bmesh.from_edit_mesh(obj.data)
+    uv, part, view = bm.loops.layers.uv.active, bm.faces.layers.int["part"], Vector((0.612372, -0.612372, 0.5))
+    left = set(bm.faces)
+    while left:
+        island, todo = [], [left.pop()]
+        while todo:
+            f = todo.pop()
+            island.append(f)
+            for loop in f.loops:
+                for other in loop.edge.link_faces:
+                    if other in left and any((k[uv].uv - loop[uv].uv).length < 1e-6 for k in other.loops if k.vert == loop.vert):
+                        left.discard(other)
+                        todo.append(other)
+        seen = sum(f.calc_area() * max(0.0, f.normal.dot(view)) for f in island) / max(1e-9, sum(f.calc_area() for f in island))
+        k = ROOM.get(PARTS[island[0][part] - 1], 1.0) * (0.35 if seen < 0.03 else 1.0)
+        middle = sum((loop[uv].uv for f in island for loop in f.loops), Vector((0, 0))) / sum(len(f.loops) for f in island)
+        for f in island:
+            for loop in f.loops:
+                loop[uv].uv = middle + (loop[uv].uv - middle) * k
+    bmesh.update_edit_mesh(obj.data)
+    bpy.ops.uv.pack_islands(rotate=True, rotate_method="ANY", shape_method="CONCAVE", margin_method="FRACTION", margin=gap / size)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
 def shape(b, variant):
+    if variant in ("", "damaged"):
+        import asset_lib
+
+        asset_lib.unwrap = roomy
     if variant.startswith("door"):
         door(b, variant == "door_damaged")
         return
@@ -495,6 +535,9 @@ def buildup():
     return 22, table
 
 
+WALL, BEAM, DOOR_TONE = -8.0, 24, 7  # L up: skin of the long wall, girders, slats
+
+
 # ---- paint ---------------------------------------------------------------------------------------------------
 
 def battered(t):
@@ -556,34 +599,63 @@ SPLITS = [[(0.95, -2.95), (1.35, -2.50), (1.30, -2.05), (1.85, -1.75), (2.40, -1
           [(1.85, -1.75), (1.80, -1.30), (2.15, -0.95)], [(2.40, -1.80), (2.75, -2.10)], [(2.60, 1.90), (2.25, 1.45), (2.30, 0.95)], [(2.25, 1.45), (1.80, 1.50)]]
 
 
-def long_wall(t, s, turn, z, reach):
-    """What the sprite shows on the long walls, as paint: soft plates, darker towards the rear; two dark upright joints below the slit; a worn pale line that
-    comes down beside the window and bends along the slit; a pale foot; streaks that run down the slope. turn: degrees round the building."""
+JOINTS_HIGH, JOINTS_LOW, SLIT = (205, 222, 240, 279), (214, 233, 252, 270.5, 278.5, 289), 0.47  # degrees round the building; height of the slit
+TONES_HIGH, TONES_LOW = (-3, 3, -4, 2, 5), (-2, 4, -5, 2, 6, 0, 4)
+
+
+def sharp(at, x, wide=0.012):
+    """1 where x is above `at`; the border is one or two texels wide."""
+    from paint_lib import step
+
+    return step(at - wide / 2, at + wide / 2, x)
+
+
+def used(t, sel, u, v, k=1.0, seed=0, run=0.0, stain=1.0):
+    """Wear with clear borders instead of haze: rubbed and dirty patches with torn edges, short runs, few in all; two thirds stay plain. u, v: metres
+    across and along; run: how much the patches are drawn out along v, 0 to 1."""
+    import materials as m
+    from paint_lib import noise, step
+
+    def field(fx, fy, octaves, i):
+        return noise(np.stack([u * fx, v * fy * (1 - 0.7 * run), u * 0 + 1.7 * i], 1).astype(np.float32), 1.0, octaves, 500 + seed + i)
+
+    rag = 0.12 * (field(26, 26, 3, 1) - 0.5)
+    m.darken(t, sel, k * (-6 * sharp(0.585, field(3.4, 3.4, 3, 2) + rag, 0.02) + 7 * sharp(0.590, field(3.9, 3.0, 3, 3) + rag, 0.02)))
+    m.darken(t, sel, k * 8 * sharp(0.640, field(15, 2.6, 3, 4) + rag, 0.02))
+    m.smudge(t, sel, "stain", 0.30 * k * stain * sharp(0.625, field(6.5, 4.5, 4, 5) + rag, 0.02) * step(0.45, 0.55, field(1.4, 1.4, 2, 6)))
+
+
+def flank(t, s, near, z, reach):
+    """The long wall as plates with sharp joints, a slit with a worn metal lip and a dark foot; all of it paint. near: degrees round the building,
+    the same on both sides. Returns the weight of what has to be black after finish()."""
     import materials as m
     from paint_lib import mix, noise, step
 
-    near = np.where(turn > 180, turn, 360 - turn)  # both sides alike in place, but with their own spots
-    q = np.stack([np.radians(turn) * 2.4, z, z * 0], 1).astype(np.float32)
-    by = -7 * step(222, 284, near) + 3
-    for edge, tone in ((219, 6), (233, -9), (245, 9), (268, -9), (281, 7)):  # plates apart in tone, their borders a hand wide and never drawn
-        by = by + tone * step(edge - 0.7, edge + 0.7, near + 0.8 * (noise(q, 3, 2, 71) - 0.5))
-    by = by + 14 * (noise(q * (15, 0.9, 1), 1.0, 3, 72) - 0.5) + 7 * (noise(q * (42, 1.6, 1), 1.0, 2, 73) - 0.5)
-    for at in (271.5, 277.5):
-        off = np.abs(np.radians(near - at) * reach + 0.02 * (noise(q, 5, 2, 74) - 0.5))
-        by = by + 26 * step(0.046, 0.034, off) * step(0.42, 0.40, z) * step(0.09, 0.12, z)
-    m.darken(t, s, by)
-    # The pale line: 6 cm of worn metal, broken up, no lighter than the frame of the window.
-    off = np.minimum(np.where(z > 0.55, np.abs(np.radians(near - 268.6) * reach), 9), np.where((near > 268.0) & (near < 274.5), np.abs(z - 0.555), 9))
-    worn = step(0.034, 0.022, off + 0.024 * (noise(q, 14, 3, 75) - 0.5)) * step(0.36, 0.56, noise(q, 7, 3, 76))
-    foot = step(0.034, 0.02, np.abs(z - 0.115) + 0.03 * (noise(q, 9, 3, 77) - 0.5)) * step(266, 270, near) * step(287, 283, near) * step(0.36, 0.52, noise(q, 5, 3, 78))
-    w = np.maximum(0.80 * worn, 0.55 * foot)
-    t.col[s] = mix(t.col[s], m.shade(np.broadcast_to(m.P["steel"], (len(z), 3)), -16), w)
-    t.rough[s] = mix(t.rough[s], np.float32(0.55), w)
+    arc = np.radians(near) * 2.7  # the same from top to bottom, so that marks run down the slope
+    above = z > SLIT
+    by, off = np.zeros(len(z), np.float32), np.full(len(z), 9.0, np.float32)
+    for part, joints, tones in ((above, JOINTS_HIGH, TONES_HIGH), (~above, JOINTS_LOW, TONES_LOW)):
+        index = np.searchsorted(joints, near)
+        by = np.where(part, np.array(tones, np.float32)[index], by)
+        for at in joints:
+            off = np.where(part, np.minimum(off, np.abs(np.radians(near - at) * reach)), off)
+    m.darken(t, s, -by)
+    used(t, s, arc, -z * 1.3, 0.75, seed=1, run=0.6, stain=0.35)
+    # Below the slit a lip of bare metal, in pieces, as in Westwood's drawing; a worn edge beside some of the joints.
+    q = np.stack([arc, z, z * 0], 1).astype(np.float32)
+    lip = sharp(0.0, 0.024 - np.abs(z - (SLIT - 0.062))) * sharp(0.47, noise(q, (3.1, 1, 1), 2, 81)) * sharp(0.40, noise(q, (17, 30, 1), 3, 82), 0.04)
+    edge = sharp(0.0, 0.007 - np.abs(off - 0.026)) * sharp(0.52, noise(q, (2.0, 5.0, 1), 3, 83), 0.03)
+    w = np.maximum(0.9 * lip, 0.35 * edge)
+    t.col[s] = mix(t.col[s], m.shade(np.broadcast_to(m.P["steel"], (len(z), 3)), -14), w)
+    # Earth at the foot, in patches of different height.
+    foot = 0.30 * step(0.42, 0.62, noise(q, (1.5, 0.01, 1), 2, 84)) * (0.5 + noise(q, (9, 9, 1), 3, 85))
+    m.smudge(t, s, "mud", 0.50 * sharp(0.0, foot - z, 0.02))
+    return sharp(0.0, 0.017 - off, 0.010)
 
 
 def paint(t, variant):
     import materials as m
-    from materials_nod import calm_red, crack_lines, nod_bare, nod_black, nod_grime, nod_plates, nod_slab, nod_slot, nod_steel, unround
+    from materials_nod import calm_red, crack_lines, nod_bare, nod_black, nod_slab, nod_slot, nod_steel, unround
     from paint_lib import fractures, metal, mix, nod_emblem, nod_shield, noise, rgb, stamp, step
 
     if variant == "vents":
@@ -600,90 +672,97 @@ def paint(t, variant):
     reach = np.hypot(x + 1.45, y)
     outer = (reach > 1.75) & (np.abs(n[:, 2]) < 0.95)
     slots = []
+    lines = np.zeros(len(z), np.float32)
     if t["wall"].any():
-        s = t["wall"]
-        m.coat(t, s, "nod_main", -14)
+        m.coat(t, t["wall"], "nod_main", -14)
+        m.retint(t, t["wall"], to=(100, 0.8))
         s = t["wall"] & outer & (x < 0.75)
-        nod_plates(t, s, turn[s], z[s], (), base=-31, seed=2)
-        nod_grime(t, s, np.radians(turn[s]) * 2.2, z[s], 0.45, seed=3, broad=5.0)
-        t.rough[s] = np.maximum(t.rough[s], 0.72)
-        long_wall(t, s, turn[s], z[s], reach[s])
-        s = t["wall"] & ~s
-        nod_grime(t, s, y[s] + x[s], z[s], 0.9, seed=5)
+        m.darken(t, s, -WALL)
+        lines[s] = flank(t, s, np.where(turn[s] > 180, turn[s], 360 - turn[s]), z[s], reach[s])
+        used(t, t["wall"] & ~s, y[t["wall"] & ~s], z[t["wall"] & ~s], 0.8, seed=5, run=0.5)
         # A slot runs round the wall, in long pieces; it is a line of paint, as wide as in the drawing.
         s = t["wall"] & outer & (x < 0.6)
         for first, last in ((206, 226), (229, 247), (251, 279), (282, 293), (67, 78), (81, 109), (113, 131), (134, 154), (160, 200)):
             along = np.minimum(turn[s] - first, last - turn[s]) * np.radians(1) * reach[s]
-            slots.append((s, z[s] - 0.47, along))
-    nod_steel(t, t["frame"], "nod_dark", -12)
+            slots.append((s, z[s] - SLIT, along))
+    nod_steel(t, t["frame"], "nod_dark", -14, 0.4)
+    # The coping is the light border between the dark wall and the roof.
+    s = t["frame"] & (z > 1.02) & (z < 1.18) & (x < -0.25)
+    nod_steel(t, s, "nod_panel", 2, 0.4)
+    used(t, s, np.radians(turn[s]) * 2.0, reach[s], 0.9, seed=6)
     nod_steel(t, t["leg"], "machinery", 0)
     if t["post"].any():
-        nod_steel(t, t["post"], "machinery", -4, 0.5)
+        nod_steel(t, t["post"], "nod_panel", -8, 0.4)
     s = t["roof"]
     if s.any():
         # Under the vents, which come up after the roof in the buildup: no shadow of them on it before that.
         k = s & (z > RIDGE - 0.04) & (np.min([np.hypot((x - a) / 0.66, y - c) for a, c in VENTS], axis=0) < 0.66)
         t.ao[k], t.bend[k], t.edge[k] = np.maximum(t.ao[k], 0.92), 0, 0
-        m.coat(t, s, "nod_main", -3)
-        nod_grime(t, s, y[s], x[s], 0.8, seed=8, broad=4.0)
+        m.coat(t, s, "nod_main", -4)
+        m.retint(t, s, to=(100, 0.8))
+        used(t, s, y[s], x[s], 1.0, seed=8)
     s = t["visor"]
     if s.any():
-        nod_steel(t, s, "nod_panel", 0)
-        nod_grime(t, s, y[s], z[s], 0.9, seed=9, broad=5.0)
-    # Girders of the roof: pale worn steel, as light from above as the plates in the sprite; what lies deep under them is dark.
+        nod_steel(t, s, "nod_panel", 8, 0.4)
+        used(t, s, y[s], z[s], 1.1, seed=9)
+    # Girders of the roof: pale worn steel above, dark at the sides, so that they stand sharply over the black pit.
     s = t["beam"]
     if s.any():
-        nod_steel(t, s, "nod_panel", 25, 0.8)
-        m.smudge(t, s, "stain", 0.35 * step(0.58, 0.70, noise(p[s], 3.2, 4, 21)))
-        m.darken(t, s, 22 * step(1.05, 0.75, z[s]))
-    nod_steel(t, t["drum"], "nod_main", -4)
-    nod_steel(t, t["pipe"], "nod_panel", 22, 1.0, 0.55)
+        nod_steel(t, s, "nod_panel", BEAM, 0.3)
+        used(t, s, x[s], y[s], 1.1, seed=21)
+        m.darken(t, s, 13 * (z[s] < ROOF - 0.02))  # the diagonals lie a little lower: the square bays are seen first
+    nod_steel(t, t["drum"], "nod_dark", -12)
+    nod_steel(t, t["pipe"], "nod_panel", 22, 0.5, 0.55)
     s = t["pipe"] & (z > 1.35)
     if s.any():  # smoke stains under the mouth of both chimneys, streaks of water below the ring
         top = np.where(y[s] > 0.3, 3.90, 3.10)
         a = np.degrees(np.arctan2(y[s] - np.where(y[s] > 0.3, CHIMNEY[1], STACK[1]), x[s] - np.where(y[s] > 0.3, CHIMNEY[0], STACK[0])))
         run = noise(np.stack([a * 0.06, z[s] * 0.8, a * 0], 1).astype(np.float32), 1.0, 4, 11)
-        m.darken(t, s, 12 * step(0.50, 0.66, run) + 24 * step(0.42, 0.05, top - z[s] + 0.25 * (run - 0.5)))
+        m.darken(t, s, 11 * sharp(0.60, run, 0.03) + 24 * step(0.36, 0.10, top - z[s] + 0.5 * (run - 0.5)))
     metal(t, t["rust"], rgb(116, 60, 38), 0.8, 0.75, 0.2)
     s = t["glass"]
     if s.any():
         m.coat(t, s, "glass", -10)
         t.rough[s], t.metal[s] = 0.45, 0.0
-    # The pit: dark, with a red glow round the furnaces.
-    nod_steel(t, t["pit"], "machinery", 6)
-    s = t["pit"]
-    m.darken(t, s, 9 * step(1.0, 0.3, z[s]))
-    nod_steel(t, t["hall"], "machinery", 0)
+    # The pit: black, with a red glow round the furnaces.
+    nod_steel(t, t["pit"], "machinery", 0)
+    nod_steel(t, t["hall"], "machinery", -4)
     s = t["floor"]
     if s.any():
-        nod_steel(t, s, "nod_dark", -4)
-        t.ao[s] = np.maximum(t.ao[s], 0.30)
+        nod_steel(t, s, "machinery", -4)
         warm = np.exp(-((y[s] / 0.75) ** 2) - ((x[s] + 2.85) / 0.45) ** 2) + 0.7 * np.exp(-((x[s] + 1.55) / 0.4) ** 2 - ((np.abs(y[s]) - 1.38) / 0.35) ** 2)
-        t.glow[s] = rgb(120, 22, 8) * np.clip(warm, 0, 1)[:, None]
+        t.glow[s] = rgb(90, 15, 6) * np.clip(warm, 0, 1)[:, None]
     s = t["light"]
     t.col[s], t.glow[s], t.rough[s] = rgb(210, 60, 36), rgb(255, 60, 28), 0.3
     if door_:
         s = t["door"]
         length = HEAD / SLATS
-        k = np.floor(z[s] / length)
-        nod_steel(t, s, "nod_main", 13, 0.8)
-        # As in the sprite: every slat is made of a few plates of unequal length, sharply apart in tone, lighter in the field above.
-        rng = np.random.default_rng(21)
-        by, edge = np.zeros(int(s.sum()), np.float32), np.full(int(s.sum()), 9.0, np.float32)
-        for slat_ in range(SLATS):
-            row, last = k == slat_, 99.0
-            cuts = [-9.0, *sorted(-1.3 + 2.6 * (i + rng.uniform(0.15, 0.85)) / 4 for i in range(int(rng.integers(3, 5)))), 9.0]
-            for a, c in zip(cuts, cuts[1:]):
-                tone = rng.choice([v for v in (-9.0, 1.0, 6.0, 12.0) if abs(v - last) > 6])
-                one = row & (y[s] >= a) & (y[s] < c)
-                by[one], last = tone, tone
-                edge[one] = np.minimum(y[s][one] - a, c - y[s][one])
-        streak = noise(p[s], (3, 14, 0.9), 3, 25)
-        m.darken(t, s, -by - 5 * step(0.8, 1.2, z[s]) + 9 * (0.5 - streak) + 14 * step(0.012, 0.006, edge) + 7 * step(0.05, 0.0, z[s] % length))
-        t.h[s] -= 0.004 * step(0.012, 0.006, edge)
-        nod_grime(t, s, y[s], z[s], 1.1, seed=12)
-    m.retint(t, t["wall frame leg roof visor door beam pipe"], to=(272, 4.0), w=0.55)  # the sun of the game makes grey olive
-    m.finish(t, t["wall frame leg roof visor beam drum pipe pit hall door post"])
+        deep = (x[s] - front(z[s])) / math.hypot(1, 0.6)  # metres in front of the plane of the opening: plates -0.02, gaps -0.10
+        gap, high = deep < -0.040, z[s] - NORMAL[2] * (deep + 0.075)
+        k = np.floor(high / length)
+        nod_steel(t, s, "nod_panel", DOOR_TONE, 0.3)
+        # The sprite's door has pale upright strips between darker fields: here two rails and the two ends of every slat, with sharp joints that
+        # stand over each other. Shifted joints read as a brick wall.
+        side = np.abs(y[s])
+        rail = sharp(0.0, 0.055 - np.abs(side - 0.72))
+        tones = np.random.default_rng(21).permutation(np.linspace(-4, 4, SLATS)).astype(np.float32)[np.clip(k, 0, SLATS - 1).astype(int)]
+        m.darken(t, s, -tones - 12 * rail - 3 * (side > 0.72) - 5 * sharp(0.8, high))
+        used(t, s, y[s], high * 1.166, 1.0, seed=12, run=0.3)
+        edge = np.abs(np.abs(side - 0.72) - 0.055)
+        lines[s] = np.maximum(sharp(0.0, 0.009 - edge, 0.008), gap | (n[s, 2] > 0.7))
+        # The lower lip of a slat is worn bright, in pieces.
+        q = np.stack([y[s], k * 3.7, k * 0], 1).astype(np.float32)
+        lip = (z[s] - NORMAL[2] * 0.052) % length
+        m.darken(t, s, -10 * sharp(0.0, 0.020 - lip, 0.008) * sharp(0.46, noise(q, (3.4, 1, 1), 3, 13), 0.03))
+    m.retint(t, t["frame leg visor door pipe post"], to=(272, 3.0), w=0.55)  # the sun of the game makes grey olive
+    m.finish(t, t["wall roof pipe pit"])
+    m.finish(t, t["frame leg visor drum hall door post"], 0.35)  # on small parts the wide ink of walls is a haze over everything
+    # Dark paint of L 25 gives back 4 % of the light, and the sky on its gloss as much again: half metal takes that veil off.
+    for names, rough_, metal_ in (("wall", 0.80, 0.5), ("roof frame leg post", 0.74, 0.45), ("beam visor door", 0.66, 0.35)):
+        s = t[names]
+        t.rough[s], t.metal[s] = np.clip(rough_ + 0.12 * (noise(p[s], 4.0, 3, 421) - 0.5), 0.5, 0.95), metal_
+    nod_black(t, t["pit floor drum hall"], 0.75)
+    nod_black(t, t["beam"] & ((n[:, 2] < 0.7) | (z < 0.95)), 0.85)
 
     # Bare metal: the furnace, the collars of the vents, the knuckles of the props. The lightest of the building, cool against the dark skin.
     s = t["steel"]
@@ -703,31 +782,24 @@ def paint(t, variant):
     m.darken(t, s, 7 * step(0.50, 0.64, noise(p[s], (7, 7, 3), 4, 12)))
     m.smudge(t, s, "rust", 0.5 * step(0.62, 0.72, noise(p[s], (8, 8, 2.5), 4, 13)))
     nod_black(t, t["slot"])
-    s = t["wall"] & outer & (x < 0.75)
-    if s.any():
-        # The sky lifts dark paint: below L 29 only less light helps. Plates and joints go into the occlusion map too.
-        near = np.where(turn[s] > 180, turn[s], 360 - turn[s])
-        plate = 0.5 * step(232, 234, near) * step(246, 244, near) + 0.5 * step(267, 269, near) * step(282, 280, near)
-        t.ao[s] *= 0.80 - 0.22 * plate
-        t.metal[s] = np.maximum(t.metal[s], 0.12)
-        off = np.min([np.abs(np.radians(near - at) * reach[s]) for at in (271.5, 277.5)], axis=0)
-        nod_black(t, s, 0.62 * step(0.040, 0.028, off) * step(0.42, 0.40, z[s]) * step(0.09, 0.12, z[s]))
+    nod_black(t, t["wall door"], 0.94 * lines[t["wall door"]])
+    t.h[t["wall door"]] -= 0.006 * lines[t["wall door"]]
     for s, off, along in slots:
-        nod_slot(t, s, off, along, half=0.034)
+        nod_slot(t, s, off, along, half=0.036)
 
     def pane(sel, u, v, half, high, slant=0.0):
-        """Window painted on the wall: a black pane in a frame that is worn pale below. u, v: metres from its middle."""
-        d = np.minimum(half - np.abs(u - slant * v), high - np.abs(v))
-        rim = step(-0.050, -0.040, d) * step(0.004, -0.004, d)
-        t.col[sel] = m.shade(t.col[sel], rim * (5 + 12 * step(0.0, -0.05, v) * step(0.4, 0.6, noise(p[sel], 9, 3, 51))))
-        nod_black(t, sel, 0.96 * step(-0.004, 0.006, d))
-        t.h[sel] -= 0.010 * step(-0.004, 0.006, d)
+        """Window painted on the wall: a black pane in a frame of bare steel, lighter below. u, v: metres from its middle."""
+        d = np.minimum(half - np.abs(u - slant * v), high - np.abs(v) * 1.3)
+        rim = sharp(-0.034, d, 0.008) * sharp(-0.002, -d, 0.008)
+        t.col[sel] = mix(t.col[sel], m.shade(np.broadcast_to(m.P["steel_dark"], (len(u), 3)), -10 + 12 * sharp(0.0, -v)), rim)
+        nod_black(t, sel, 0.96 * sharp(0.0, d, 0.008))
+        t.h[sel] += 0.010 * rim - 0.012 * sharp(0.0, d, 0.012)
 
-    s = t["wall"] & outer & (z > 0.62) & (z < 1.06)
-    for middle in (251.5, 257.6, 263.7, 88.4, 94.5, 100.6):
-        k = s & (np.abs(turn - middle) < 4.5)
+    s = t["wall"] & outer & (z > 0.58) & (z < 1.08)
+    for middle in (250.6, 258.0, 265.4, 94.6, 102.0, 109.4):
+        k = s & (np.abs(turn - middle) < 5.0)
         if k.any():
-            pane(k, np.radians(turn[k] - middle) * reach[k], z[k] - 0.835, 0.088, 0.125)
+            pane(k, np.radians(turn[k] - middle) * reach[k], z[k] - 0.80, 0.098, 0.215)
     nod_black(t, t["glass"], 0.85)
 
     # Props and fan slats: the owner's colour.
@@ -741,12 +813,15 @@ def paint(t, variant):
         s = t["door"]
         length = HEAD / SLATS
         # The sign of the Brotherhood: frame and tail in the owner's colour on a black shield.
-        u, v = (y[s] + 0.56) / 1.12, ((z[s] - 0.52) * math.hypot(1, 0.6) + 0.56) / 1.12
-        out = n[s, 0] > 0.3
+        # It is thrown onto the slats from the game's camera, so that the steps between plates and gaps do not cut it into strips.
+        view = np.array((0.612372, -0.612372, 0.5))
+        way = (-0.023 - (x[s] - front(z[s])) / math.hypot(1, 0.6)) / (NORMAL @ view)
+        u, v = (y[s] + way * view[1] + 0.56) / 1.12, ((z[s] + way * view[2] - 0.55) * math.hypot(1, 0.6) + 0.56) / 1.12
+        out = (n[s, 0] > 0.3) | (n[s, 2] > 0.5)
         worn = step(0.24, 0.36, noise(p[s], 9, 4, 17))
         shield, sign = stamp(nod_shield(), u, v) * out, stamp(nod_emblem(), u, v) * out * worn
-        nod_black(t, s, 0.85 * shield)
-        tone = 0.72 * (0.82 + 0.3 * noise(p[s], 6, 3, 28)) * (0.75 + 0.25 * step(0.0, 0.04, z[s] % length))
+        nod_black(t, s, 0.85 * shield * (1 - sign))
+        tone = 0.72 * (0.82 + 0.3 * noise(p[s], 6, 3, 28)) * (1 - 0.35 * (way > 0.02))
         t.col[s] = mix(t.col[s], np.repeat(tone[:, None], 3, 1).astype(np.float32), sign)
         t.team[s] = np.maximum(t.team[s], sign)
         t.metal[s] *= 1 - sign

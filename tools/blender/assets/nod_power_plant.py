@@ -11,7 +11,7 @@ import math
 from buildup_poses import Bone, late, mix, ramp
 from kit import prune, solid
 from materials_nod import (
-    crack_lines, nod_bare, nod_black, nod_casing, nod_flue, nod_grille, nod_grime, nod_hose, nod_plates, nod_slab, nod_slot, nod_steel, nod_team, unround,
+    crack_lines, nod_bare, nod_black, nod_casing, nod_flue, nod_grille, nod_hose, nod_slab, nod_slot, nod_steel, nod_team, unround,
 )
 
 NAME = "nod_power_plant"
@@ -22,6 +22,7 @@ AO_IN_COLOUR, DOUBLE = 0.0, True  # shadow only in the occlusion map; painted at
 BEVEL = 0.012
 SHARP = 30.0
 PARTS = ["tower", "band", "collar", "inside", "foot", "dish", "under", "fin", "housing", "box", "pipe", "sleeve", "mouth", "hose", "conduit", "torn"]
+TONE = -1.0  # L of the chimney's paint
 CHASE = {"seconds": 2.4, "steps": 9, "warm": (0.6, 0.6, 0.65), "pale": (0.8, 0.8, 0.86), "flare": (0.65, 0.65, 0.75), "deep": (0.45, 0.45, 0.52)}
 
 TOWER = (0.0, 0.58)
@@ -300,6 +301,41 @@ def shape(b, variant):
 
 # --- Paint ---
 
+def stack_steel(t, sel, across, down, tone=0.0, ochre=1.0, seed=0):
+    """Tall Nod chimney, whole and without seams: matt dark steel with ochre streaks and burnt lanes that have clear ragged borders, as in the
+    sprite. across: metres round the form, the same from top to bottom, so that the marks run to one point; down: metres downwards. Before finish();
+    matt() after it. In the game, with the shade of the side away from the sun: L 14 / 32 / 38 (10th, 50th, 90th percentile), an ochre fifth of C 13."""
+    import materials as m
+    import numpy as np
+    from paint_lib import noise, step
+
+    def field(fx, fy, octaves, k):
+        return noise(np.stack([across * fx, down * fy, across * 0 + 1.3 * k], 1).astype(np.float32), 1.0, octaves, 400 + seed + k)
+
+    m.coat(t, sel, "nod_main", tone, seed)
+    m.retint(t, sel, to=(272, 1.2))  # the sun adds the yellow
+    rag = 0.10 * (field(34, 11, 3, 1) - 0.5)  # tears every border up in the same way
+    # Wide burnt lanes, then narrow runs of soot and of bare, rubbed steel between them.
+    m.darken(t, sel, 6.5 * step(0.560, 0.585, field(4.2, 0.55, 3, 2) + rag) - 4.5 * step(0.425, 0.400, field(4.2, 0.55, 3, 2) + rag))
+    m.darken(t, sel, 7 * step(0.600, 0.625, field(13, 1.5, 3, 3) + rag) - 6 * step(0.665, 0.690, field(17, 2.2, 3, 4) + rag))
+    # Ochre: short streaks in crowds, thin in between.
+    crowd = step(0.40, 0.62, field(1.9, 1.3, 2, 5))
+    streak = step(0.600, 0.628, field(20, 3.4, 4, 6) + rag + 0.075 * crowd - 0.053)
+    spot = step(0.660, 0.690, field(34, 24, 3, 7) + 0.05 * crowd)
+    m.smudge(t, sel, "stain", ochre * np.maximum(0.46 * streak, 0.40 * spot) * (0.75 + 0.5 * (field(40, 20, 2, 8) - 0.5)))
+
+
+def matt(t, sel, rough=0.84, metal=0.5):
+    """Takes the mirrored sky off dark paint. Paint of L 25 gives back 4 % of the light, and as much again comes from the sky on its gloss, three
+    times as much where the form turns away: a grey veil. Half metal mirrors in the colour of the paint instead, and roughness keeps the edges
+    dark. After finish()."""
+    import numpy as np
+    from paint_lib import noise
+
+    t.rough[sel] = np.clip(rough + 0.12 * (noise(t.p[sel], 4.0, 3, 421) - 0.5), 0.6, 0.95)
+    t.metal[sel] = metal
+
+
 def paint(t, variant):
     import materials as m
     import numpy as np
@@ -318,12 +354,13 @@ def paint(t, variant):
 
     s = t["tower"]
     u, v = np.radians(azimuth[s]) * 0.80, z[s]  # the same width from top to bottom, so that streaks run to one point
-    nod_plates(t, s, u, v, (), seed=2)  # one skin: the player wants no joints here
-    nod_grime(t, s, u, -v, seed=3, broad=5.0)  # these seeds leave no dark place in the middle of the lit side
+    stack_steel(t, s, u, -v, TONE)  # one skin: the player wants no joints here
     off = np.min([np.abs(turn(azimuth[s], a)) for a in SLOTS], axis=0) * np.radians(1) * radius[s]
     ragged = off + 0.09 * (noise(np.stack([u, 0.3 * v, u * 0], 1).astype(np.float32), 11, 3, 216) - 0.4)
     m.darken(t, s, 4 * step(0.12, 0.0, ragged) * step(1.30, 1.98, v) * (v < 1.98))  # soot below the slots, soft
     m.darken(t, s, 5.5 * step(-22, 10, azimuth[s]) * step(150, 110, azimuth[s]))  # the side that the sprite has in the shade
+    # The sprite is evenly light from the left edge to there; the sun of the game alone makes the left side too light and the middle too dark.
+    m.darken(t, s, 5 * step(-58, -92, azimuth[s]) * step(-175, -150, azimuth[s]) - 5.5 * step(-66, -42, azimuth[s]) * step(2, -20, azimuth[s]))
 
     s = t["foot"]
     nod_steel(t, s, "nod_panel", -4)
@@ -369,6 +406,8 @@ def paint(t, variant):
 
     m.chips(t, t["tower foot"], size=0.8)
     m.finish(t, ~t["dish torn fin collar housing pipe sleeve mouth hose"])
+    matt(t, t["tower"])
+    matt(t, t["foot inside"], metal=0.35)
     s = t["fin"]
     top = np.interp(share[s], [k for k, _, _ in PLATE[:3:-1]], [h for _, h, _ in PLATE[:3:-1]])
     nod_team(t, s, low=np.where((share[s] < 1) & (z[s] > 0.48), z[s] - top, z[s]))
