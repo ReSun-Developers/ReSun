@@ -30,10 +30,10 @@ func _teardown() -> void:
     _sh.rebuild()
 
 
-func _spawn(id: String, cell: Vector2i = START) -> MovementController:
+func _spawn(id: String, cell: Vector2i = START, player: int = 0) -> MovementController:
     var info: Dictionary = {
         "world_pos": CellUtil.cell_to_world(cell),
-        "player_id": 0,
+        "player_id": player,
         "parent": Engine.get_main_loop().root,
     }
     var unit: Node3D = _ef.spawn(id, info)
@@ -201,3 +201,30 @@ func test_a_short_order_across_a_water_ring_digs_to_dry_land() -> void:
     _until(mover, mover.is_idle)
     TestHelper.assert_eq(_cell(mover), near, "emerges on the island")
     _teardown()
+
+
+func test_attack_order_below_ground_surfaces_only_when_in_range() -> void:
+    for distance: int in [30, 2]:
+        _setup()
+        var mover: MovementController = _spawn("NOD_DEVILS_TONGUE")
+        var combat: CombatComponent = mover.get_parent().get_node("CombatComponent")
+        var effects: Array[bool] = []
+        mover.digging_started.connect(func(up: bool) -> void: effects.append(up))
+        mover.move_to(CellUtil.cell_to_world(END))
+        _until(mover, func() -> bool: return _cell(mover).y == 50)
+        var here: Vector2i = _cell(mover)
+        var target_cell: Vector2i = here + Vector2i.RIGHT * distance
+        var target: Node3D = _spawn("NOD_TICK_TANK", target_cell, 1).get_parent()
+        TestHelper.assert_true(mover.is_submerged(), "the tank is traveling underground")
+        combat.set_target(target)
+        TestHelper.assert_eq(combat.get_target(), target, "the attack order is accepted")
+        if distance == 30:
+            TestHelper.assert_true(mover.is_submerged(), "redirects below ground without surfacing")
+            TestHelper.assert_eq(effects, [false], "no dirt or sound reveals its route")
+        _until(mover, mover.is_idle)
+        TestHelper.assert_eq(effects, [false, true], "a single climb to attack")
+        TestHelper.assert_true(not mover.is_underground(), "the tank can fire")
+        TestHelper.assert_true(_cell(mover).distance_to(target_cell) <= 4.25, "within weapon range")
+        if distance == 2:
+            TestHelper.assert_eq(_cell(mover), here, "already in range, so climbs in place")
+        _teardown()

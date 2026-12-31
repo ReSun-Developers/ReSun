@@ -5,7 +5,8 @@ const DIGGING: StringName = &"digging_units"
 const SENSORS: StringName = &"deployed_sensors"
 
 var _left_groups: Array[StringName] = []
-var _layer: int
+var _hit_layer: int
+var _pick_layer: int
 var _vision_active: bool
 @onready var _unit: Node3D = get_parent() as Node3D
 @onready var _mover: MovementController = _unit.get_node("MovementController")
@@ -50,6 +51,7 @@ func _phase_changed(phase: MovementController.DigPhase) -> void:
     if below == is_digging(_unit):
         return
     var vision: VisionComponent = _unit.get_node_or_null("VisionComponent")
+    var select: SelectComponent = _unit.get_node_or_null("SelectComponent")
     var box: Area3D = _unit.get_node_or_null("HitboxComponent")
     if below:
         _unit.add_to_group(DIGGING)
@@ -58,13 +60,15 @@ func _phase_changed(phase: MovementController.DigPhase) -> void:
                 _left_groups.append(group)
                 _unit.remove_from_group(group)
         if box:
-            _layer = box.collision_layer
+            _hit_layer = box.collision_layer
             box.collision_layer = 0
+        if select:
+            _pick_layer = select.collision_layer
+            select.collision_layer = 0
         if vision:
             _vision_active = vision.is_physics_processing()
             vision.suspend()
             vision.set_physics_process(false)
-        var select: SelectComponent = _unit.get_node_or_null("SelectComponent")
         if select and SelectionManager.hovered_entity == select:
             SelectionManager.clear_hover_preview()
         if (
@@ -79,7 +83,9 @@ func _phase_changed(phase: MovementController.DigPhase) -> void:
             _unit.add_to_group(group)
         _left_groups.clear()
         if box:
-            box.collision_layer = _layer
+            box.collision_layer = _hit_layer
+        if select:
+            select.collision_layer = _pick_layer
         if vision:
             vision.set_physics_process(_vision_active)
     SpatialHash.instance.rebuild()
