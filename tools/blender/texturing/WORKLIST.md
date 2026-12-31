@@ -49,7 +49,6 @@ Order of work:
 
 | Asset | Verdict | Values outside | What is wrong |
 |---|---|---|---|
-| `nod_stealth_tank` | Fits | 4 | bands nearly inside the range, clear plates |
 
 ## Aircraft
 
