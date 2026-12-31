@@ -21,13 +21,14 @@ BEVEL = 0.012
 SHARP = 32
 VARIANTS = ("", "damaged", "bow", "bow_damaged", "landing", "landing_damaged")
 PARTS = ["pod", "front", "frame", "intake", "vane", "band", "dome", "ring", "deck", "plate", "bar", "trench", "tower", "post", "blade", "drum", "steel",
-         "neck", "bow", "cabin", "slot", "chin", "lamp", "skid", "leg", "torn", "core", "beam", "scrap", "arm", "white", "amber", "red"]
+         "neck", "bow", "cabin", "slot", "chin", "lamp", "skid", "leg", "torn", "core", "beam", "scrap", "arm", "rim", "aerial", "white", "amber", "red"]
 AXIS = -0.27  # the ship's middle lies here, as on the sprite
 POD = 1.12  # middle of a pod, from there
 TICK = 900 / 350 / 15  # seconds per picture of the original's lamps
 NAME_MIDDLE, NAME_GAP = 2.16, 0.185  # of the lettering on the neck; from there to the seam in it
-SENSOR = (-2.94, 0.05, 1.44)  # root of the blades
-BLADES = (((-2.16, 1.38, 1.39), 0.105, 0.19), ((-3.30, -0.50, 1.45), 0.085, 0.02))  # tip, half its width, how far it hangs
+SENSOR = (-3.04, 0.0, 1.565)
+SCAN_AXIS = np.array((0.24, math.sqrt(1 - 0.24 ** 2), 0.0))
+RAKE = math.tan(math.radians(19))  # intake brow projects ahead of the sill
 STROBE = (-0.60, 1.20, 0.985)
 BOW_LAMP = (2.89, -0.425, 0.275)
 LANDING = ((2.22, -0.425, 0.275), (2.55, -0.425, 0.275))
@@ -48,8 +49,8 @@ def across(b, line, y0, y1, part, cut=0.0):
 
 # x, how far out it goes, bottom, shoulder, top
 STATIONS = ((-3.44, 0.30, 0.33, 0.67, 0.75), (-3.22, 0.33, 0.27, 0.70, 0.78), (-1.90, 0.37, 0.12, 0.81, 0.93), (-0.84, 0.37, 0.11, 0.85, 0.98),
-            (-0.82, 0.32, 0.16, 0.81, 0.93), (-0.54, 0.32, 0.16, 0.81, 0.93), (-0.52, 0.37, 0.11, 0.85, 0.98), (0.12, 0.38, 0.11, 0.84, 0.955), (1.02, 0.36, 0.11, 0.60, 0.72))
-KINDS = ("frame", "pod", "pod", "band", "band", "band", "pod", "front", "frame", "frame", "intake")
+            (-0.82, 0.32, 0.16, 0.81, 0.93), (-0.54, 0.32, 0.16, 0.81, 0.93), (-0.52, 0.37, 0.11, 0.85, 0.98), (0.12, 0.38, 0.11, 0.84, 0.955), (1.04, 0.36, 0.125, 0.73, 0.835))
+KINDS = ("frame", "pod", "pod", "band", "band", "band", "pod", "front", "front", "rim", "intake")
 
 
 def section(s, half, low, eave, top, less=0.0):
@@ -62,6 +63,18 @@ def section(s, half, low, eave, top, less=0.0):
     return [(s * (POD + v), w) for v, w in zip(y, z)]
 
 
+def mouth(x, line):
+    """Tilt the whole duct section, including the lip and the recessed throat."""
+    return [(x + RAKE * (z - 0.48), y, z) for y, z in line]
+
+
+def vane(b, x, y, half, low, top, depth):
+    """A recessed divider parallel to the lip, extending to the back wall."""
+    with solid(b):
+        line = ((-depth, low), (-0.05, low), (-0.05, top), (-depth, top))
+        b.loft([[(x + dx + RAKE * (z - 0.48), v, z) for dx, z in line] for v in (y - half, y + half)], "vane")
+
+
 def pod(b, s, damaged):
     x, *last = STATIONS[-1]
     table, kinds = list(STATIONS), list(KINDS)
@@ -69,18 +82,18 @@ def pod(b, s, damaged):
         for share in (0.66, 0.33):
             table.insert(2, tuple(mix(p, q, share) for p, q in zip(STATIONS[1], STATIONS[2])))
             kinds.insert(1, "pod")
-    rows = [(x0, section(s, *size)) for x0, *size in table]
-    rows += [(x + 0.012, section(s, *last, 0.02)), (x + 0.012, section(s, *last, 0.065)), (x - 0.45, section(s, *last, 0.09))]
-    along(b, rows, kinds)
-    _, low, eave, top = last
-    for v in (-0.155, 0.0, 0.155):
-        y0, y1 = sorted((s * (POD + v - 0.026), s * (POD + v + 0.026)))
-        with solid(b):
-            b.loft([[(px, y, z) for px, z in ((x - 0.40, low + 0.05), (x - 0.09, low + 0.05), (x - 0.17, top - 0.05), (x - 0.40, top - 0.05))] for y in (y0, y1)], "vane")
+    rows = [[(x0, y, z) for y, z in section(s, *size)] for x0, *size in table[:-1]]
+    for dx, inset in ((0.0, 0.0), (0.025, 0.028), (0.025, 0.065), (-0.31, 0.085)):
+        rows.append(mouth(x + dx, section(s, *last, inset)))
+    with solid(b):
+        b.loft(rows, kinds)
+    _, low, _, top = last
+    for v in (-0.15, 0.0, 0.15):
+        vane(b, x, s * (POD + v), 0.023, low + 0.07, top - 0.07, 0.31)
     dome_x, dome_z, r = DOME
     with b.at(loc=(dome_x, s * (POD + 0.355), dome_z), rot=(90 if s < 0 else -90, 0, 0)):
         b.lathe((0, 0, 0), [(r + 0.055, -0.08, "ring"), (r + 0.055, 0.035, "ring"), (r + 0.02, 0.055, "ring"), (r, 0.055, "ring"), (r - 0.02, 0.0, "dome"),
-                            (r * 0.72, 0.075, "dome"), (r * 0.36, 0.12, "dome"), (0, 0.13, "dome")], 24)
+                            (r * 0.86, 0.104, "dome"), (r * 0.64, 0.183, "dome"), (r * 0.34, 0.229, "dome"), (0, 0.24, "dome")], 20)
 
 
 def feet(b, s):
@@ -93,10 +106,19 @@ def feet(b, s):
 
 def intake(b, s):
     """The smaller intake between a pod and the neck."""
-    def row(x, less=0.0):
-        y0, y1, z0, z1 = 0.40 + less, 0.79 - less, 0.34 + less, 0.80 - less
-        return x, [(s * y, z) for y, z in ((y0, z0), (y1, z0), (y1, z1), (y0, z1))]
-    along(b, [row(0.30), row(0.70), row(0.70, 0.055), row(0.28, 0.07)], ["deck", "frame", "intake"], floor=False)
+    lip = 1.10
+    def row(x, inset):
+        y0, y1 = 0.395 + inset, 0.765 - inset
+        z0, z1 = 0.18 + inset, 0.695 - inset
+        c = 0.045
+        line = [(y0 + c, z0), (y1 - c, z0), (y1, z0 + c), (y1, z1 - c),
+                (y1 - c, z1), (y0 + c, z1), (y0, z1 - c), (y0, z0 + c)]
+        return mouth(x, [(s * y, z) for y, z in line])
+    with solid(b):
+        b.loft([row(0.39, 0), row(lip, 0), row(lip + 0.02, 0.018), row(lip + 0.02, 0.05), row(lip - 0.24, 0.065)],
+               ["deck", "deck", "rim", "intake"], floor=False)
+    for y in (0.53, 0.63):
+        vane(b, lip, s * y, 0.017, 0.235, 0.64, 0.24)
 
 
 def back(b, damaged):
@@ -104,7 +126,7 @@ def back(b, damaged):
     def row(x, z, half=0.80):
         return x, [(-half + 0.10, 0.30), (half - 0.10, 0.30), (half, 0.45), (half, z - 0.07), (half - 0.08, z), (-half + 0.08, z), (-half, z - 0.07), (-half, 0.45)]
     under = [row(x, 1.10 - 0.043 * (x + 1.51)) for x in (-1.25, -1.00, -0.75)] if damaged else []
-    along(b, [row(-2.50, 0.80, 0.42), row(-2.30, 1.02, 0.52), row(-2.06, 1.04, 0.78), row(-2.05, 0.86, 0.78), row(-1.52, 0.86, 0.80), row(-1.51, 1.10), *under, row(-0.42, 1.06), row(0.42, 1.00), row(0.82, 0.84, 0.74)],
+    along(b, [row(-2.50, 0.80, 0.42), row(-2.30, 1.02, 0.52), row(-2.06, 1.04, 0.78), row(-2.05, 0.86, 0.78), row(-1.52, 0.86, 0.80), row(-1.51, 1.10), *under, row(-0.42, 1.06), row(0.32, 1.00), row(0.56, 0.91, 0.745)],
           ["deck", "deck", "trench", "trench", "trench"] + ["deck"] * 3 * damaged + ["deck", "deck", "deck"])
     across(b, [(-1.90, 0.80), (-1.72, 0.80), (-1.73, 0.93), (-1.87, 0.96)], -0.50, 0.50, "bar")
 
@@ -114,7 +136,7 @@ def big_plate(b):
     def ring(d, h):
         return [(x, y, z + h) for x, y, z in ((-1.46 + d, -0.68 + d, 1.10), (-0.80 - d, -0.68 + d, 1.075), (-0.80 - d, 0.68 - d, 1.075), (-1.46 + d, 0.68 - d, 1.10))]
     with solid(b):
-        b.loft([ring(0, -0.06), ring(0, 0.055), ring(0.06, 0.105)], "plate")
+        b.loft([ring(0, -0.06), ring(0, 0.026), ring(0.06, 0.078)], "plate")
 
 
 def bar(b):
@@ -130,24 +152,27 @@ def tower(b, damaged):
     with solid(b):
         b.loft([row(-1), row(1)], "tower")
     b.box((-3.05, 0.0, 0.46), (0.24, 0.62, 0.92), "post")
-    b.lathe((SENSOR[0], SENSOR[1], SENSOR[2] - 0.055), [(0.19, 0.0, "drum"), (0.19, 0.075, "drum"), (0.15, 0.105, "drum"), (0, 0.105, "drum")], 16)
-    for tip, half, low in BLADES:
-        blade(b, SENSOR, tip, half, low)
+    # Westwood's flight close-up shows a gold scanner gearbox above a dark bearing.
+    x, y, z = SENSOR
+    b.lathe((x, y, z - 0.195), [(0.155, 0, "drum"), (0.155, 0.09, "drum"), (0.120, 0.12, "drum"), (0, 0.12, "drum")], 12)
+    across(b, [(x - 0.20, z - 0.06), (x - 0.12, z - 0.11), (x + 0.14, z - 0.11),
+               (x + 0.22, z - 0.035), (x + 0.22, z + 0.045), (x + 0.11, z + 0.11),
+               (x - 0.15, z + 0.11), (x - 0.20, z + 0.055)], -0.19, 0.19, "arm")
+    for sign in (-1, 1):
+        blade(b, sign)
+        b.beam((x - 0.11, sign * 0.13, z + 0.08), (x - 0.20, sign * 0.13, z + 0.51), 0.038, 0.038, "aerial")
 
 
-def blade(b, root, tip, half, low):
-    """Wing of the sensor: a narrow ochre arm, then a dark blade that hangs a little between root and tip."""
-    a, c = np.array(root, float), np.array(tip, float)
-    d = (c - a) / np.linalg.norm(c - a)
-    side = np.cross((0, 0, 1.0), d)
-    side /= np.linalg.norm(side)
-    def row(k, w, sag, thick=0.040):
-        q = a + (c - a) * k - (0, 0, sag * low)
-        return [tuple(q + side * half * w * u + (0, 0, thick * v + 0.05 * u * w)) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+def blade(b, sign):
+    """Opposed level vanes on a common axis. The top ribs are painted."""
+    axis = sign * SCAN_AXIS
+    side = np.cross((0, 0, 1), axis)
+    def row(at, half, height):
+        q = np.array(SENSOR) + axis * at
+        return [tuple(q + side * half * u + (0, 0, height * v)) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     with solid(b):
-        b.loft([row(0.0, 0.50, 0.0), row(0.28, 0.55, 0.25), row(0.46, 0.62, 0.80), row(0.47, 0.62, 0.82)], "arm")
-    with solid(b):
-        b.loft([row(0.44, 0.85, 0.76, 0.030), row(0.62, 1.0, 1.0, 0.030), row(0.84, 0.85, 0.75, 0.028), row(1.0, 0.50, 0.0, 0.022)], "blade")
+        b.loft([row(0.15, 0.065, 0.038), row(0.29, 0.068, 0.038), row(0.36, 0.138, 0.045),
+                row(1.02, 0.115, 0.038), row(1.15, 0.060, 0.025)], ["arm", "blade", "blade", "blade"])
 
 
 def hull(x, half, low, top):
@@ -331,7 +356,7 @@ def body(b, damaged):
         thruster(b, 1.40, 0.50, 0.23, s)
         thruster(b, 3.22, 0.36, 0.13, s)
         x, y, z = STROBE
-        b.lathe((x, s * y, z - 0.02), [(0.075, 0, "steel"), (0.065, 0.045, "steel"), (0.050, 0.05, "lamp"), (0.035, 0.09, "lamp"), (0, 0.10, "lamp")], 10)
+        b.lathe((x, s * y, z - 0.02), [(0.075, 0, "steel"), (0.065, 0.045, "steel"), (0.050, 0.05, "lamp"), (0.035, 0.09, "lamp"), (0, 0.10, "lamp")], 8)
         for x, y, z in (*LANDING, BOW_LAMP):
             b.box((x, s * 0.41, z), (0.11, 0.05, 0.085), "steel", floor=True, taper=0.01)
     back(b, damaged)
@@ -453,6 +478,7 @@ def paint_pods(t, q, n):
     m.darken(t, s, 7 - 14 * rib)
     t.h[s] += 0.010 * rib
     m.coat(t, t["frame"], "machinery", 0)
+    m.coat(t, t["rim"], "gdi_main", 2)
     # Louvres across the back of the intakes, a few of them scraped.
     s = t["intake"]
     m.coat(t, s, "gap")
@@ -555,8 +581,8 @@ def paint_tower(t, q, n):
     t.rough[side] = np.where(pane > 0.5, 0.15, t.rough[side])
     face = s & (n[:, 0] > 0.55)
     m.coat(t, face, "gdi_light", 5, 9)
-    for c in (-0.33, -0.11, 0.11, 0.33):
-        m.hole(t, face, y[face], z[face], (c - 0.055, c + 0.055, 1.312, 1.352), "glass", 0.0, 0.012, -9)
+    for c in (-0.38, -0.228, -0.076, 0.076, 0.228, 0.38):
+        m.hole(t, face, y[face], z[face], (c - 0.061, c + 0.061, 1.265, 1.353), "glass", 0.0, 0.012, -9)
     slope = s & (n[:, 0] > 0.1) & (n[:, 0] < 0.55) & (z < 1.25)
     m.plates(t, slope, y[slope], x[slope], [(-9, 0.18, -9, 9, "gdi_main", 2), (0.18, 9, -9, 9, "gdi_main", -4)], "roof")
     m.vent(t, slope, y[slope], x[slope], (0.27, 0.45, -2.56, -2.26), 0.045, 0.038)
@@ -568,10 +594,11 @@ def paint_tower(t, q, n):
     m.coat(t, s, "machinery", -4)
     m.retint(t, s, to=(75, 9), w=0.7)
     p = q[s] - np.array(SENSOR)
-    tips = [np.array(tip) - SENSOR for tip, _, _ in BLADES]
-    k = np.where(p[:, 1] > 0, p @ tips[0] / (tips[0] @ tips[0]), p @ tips[1] / (tips[1] @ tips[1]))
-    m.darken(t, s, -13 * step(0.30, 0.42, np.abs((k * 9.5) % 1 - 0.5)))  # broad ribs
-    m.coat(t, t["drum"], "steel_dark", -14)
+    span = np.abs(p @ SCAN_AXIS)
+    ribs = step(0.29, 0.45, np.abs(((span - 0.40) / 0.16) % 1 - 0.5)) * (n[s, 2] > 0.75)
+    m.darken(t, s, -14 * ribs)
+    t.h[s] += 0.011 * ribs
+    m.coat(t, t["drum aerial"], "steel_dark", -8)
 
 
 def neck_flank(t, q, n):
@@ -589,9 +616,10 @@ def neck_flank(t, q, n):
     u, v = x[s], z[s]
     m.plates(t, s, u, v, [(-9, 1.12, -9, 9, "gdi_main", -4), (1.12, 9, -9, 9, "gdi_main", 2)])
     m.seam(t, s, np.where((y[s] < 0) | (v < 0.69), u - NAME_MIDDLE - np.sign(y[s]) * NAME_GAP, 9))  # between "3A" and "KODIAK", as in the stills
-    for i in range(4):  # panes that lean forward, wide apart
-        c = 1.86 + 0.23 * i
-        m.hole(t, s, u - 0.45 * (v - 0.77), v, (c - 0.070, c + 0.070, 0.715, 0.825), "glass", 0.0, 0.016, -8)
+    for c in (1.57, 1.93, 2.29):
+        # Trapezoidal ports widen towards the roof.
+        port = (u - c) / np.clip(0.42 + 0.58 * (v - 0.715) / 0.11, 0.42, 1.0)
+        m.hole(t, s, port, v, (-0.105, 0.105, 0.715, 0.825), "glass", 0.0, 0.016, -8)
     m.vent(t, s, u, v, (0.90, 1.05, 0.52, 0.80), 0.036, 0.032)
     d = m.box(u, v, 1.20, 1.30, 0.44, 0.88) * (v > 0.72)
     rung = step(0.0, 0.05, np.abs((v / 0.070) % 1 - 0.5) - 0.24)
@@ -608,7 +636,7 @@ def lettering(t, q, n):
     s = t["neck"] & (np.abs(n[:, 1]) > 0.7)
     text = stamp(text_mask("3A | KODIAK"), 0.5 - np.sign(y[s]) * (x[s] - NAME_MIDDLE) / 0.88, 0.5 + (z[s] - 0.565) / 0.165)
     text = text * (np.abs(x[s] - NAME_MIDDLE - np.sign(y[s]) * NAME_GAP) > 0.032)  # the seam stands where the line of the name is
-    t.col[s] = blend(t.col[s], m.shade(m.P["gdi_pale"][None], 24)[0], 0.92 * text * step(0.27, 0.40, noise(t.p[s], 14, 4, 202)))
+    t.col[s] = blend(t.col[s], m.P["steel_dark"], 0.88 * text * step(0.27, 0.40, noise(t.p[s], 14, 4, 202)))
 
 
 def paint_steel(t, q, n):
@@ -623,7 +651,8 @@ def paint_steel(t, q, n):
     m.coat(t, t["ring"], "machinery", 6)
     m.rubbed(t, t["ring"])
     m.coat(t, t["leg"], "machinery", 2)
-    m.coat(t, t["vane"], "steel_dark", -20)
+    m.coat(t, t["vane"], "steel", 2)
+    m.coat(t, t["vane"] & (n[:, 0] > 0.8), "steel", 26)
     s = t["skid"]
     m.coat(t, s, "steel_dark", -14)
     m.rubbed(t, s)
@@ -690,6 +719,9 @@ def paint(t, variant):
     m.retint(t, ochre, turn=-0.5, strong=1.06)
     t.metal[:] = np.minimum(t.metal, 0.3)
     g.black_openings(t, t["slot intake trench"])
+    dome = t["dome"] & (x < 0)
+    t.metal[dome] = 0.82
+    t.rough[dome] = np.clip(t.rough[dome], 0.30, 0.40)
     if variant == "damaged":
         paint_damage(t, q, n)
 
