@@ -217,12 +217,13 @@ JOINTS = joints()
 # clip, and touchdown and lift-off fall on frames: between two of them a planted foot does not slip.
 SPEED, SECONDS, DOWN = 4.8, 16 / 30, 9 / 16
 TRAVEL = SPEED * SECONDS * DOWN  # metres that the body goes while a foot is down
-LAND = 0.582  # how far before the hip the flat foot would be at touchdown
+LAND = 0.606  # how far before the hip the flat foot would be at touchdown
 TOE, HEEL = 0.350 * 1.2, 0.310 * 1.2  # from the ankle to the tip of the toes and to the end of the heel
 TOES_UP, SLAP = 14, 0.22  # degrees at touchdown; share of the contact after which the sole is flat
 STRETCH = 0.985 * (HIP - ANKLE) * LEG  # longest distance from hip to ankle, with the knee a little bent
-DROP, BOB, CLEAR = 0.120, 0.008, 0.045  # how far the hips sink, how far they go up and down, height of the swing
-TURN = 4.0  # degrees that the body turns with the legs
+DROP, BOB, CLEAR = 0.120, 0.032, 0.072  # how far the hips sink, how far they go up and down, height of the swing
+LATE = 0.05  # share of the cycle by which the body follows the feet: it is lowest just after a foot lands
+TURN, SWAY = 6.0, 0.042  # degrees that the body turns with the legs, how far it goes over the standing foot
 
 
 def smooth(a, b, x):
@@ -231,9 +232,11 @@ def smooth(a, b, x):
 
 
 def hips(t):
-    """How far the hips are down, and how far the hip of a foot that lands at t = 0 is forward. Highest over the standing foot."""
+    """How far the hips are down, and how far the hip of a foot that lands at t = 0 is forward. Highest over the standing foot; they fall
+    quickly on the foot that lands and rise slowly."""
     a = math.tau * (t - 0.5 * DOWN)
-    return DROP - BOB * math.cos(2 * a), -LEG_X * math.sin(math.radians(TURN * math.sin(a)))
+    b = a - math.tau * LATE
+    return DROP - BOB * (math.cos(2 * b) + 0.2 * math.sin(4 * b)), -LEG_X * math.sin(math.radians(TURN * math.sin(a)))
 
 
 def tipped(nose):
@@ -274,20 +277,31 @@ def tread(t):
     pace = (1 - DOWN) / DOWN / d
     v0, v1 = (y0 - planted(1.0 - d)[0]) * pace * 0.5, (planted(d)[0] - y1) * pace * 0.5
     y = (2 * s**3 - 3 * s**2 + 1) * y0 + (s**3 - 2 * s**2 + s) * v0 + (3 * s**2 - 2 * s**3) * y1 + (s**3 - s**2) * v1
-    nose = planted(1.0)[2] * (1 - smooth(-0.10, 0.64, s)) / (1 - smooth(-0.10, 0.64, 0)) - TOES_UP * smooth(0.55, 1.0, s)
-    return y, tipped(nose)[1] + CLEAR * math.sin(math.pi * s) ** 0.7, nose
+    nose = planted(1.0)[2] * (1 - smooth(-0.10, 0.50, s)) / (1 - smooth(-0.10, 0.50, 0)) - TOES_UP * smooth(0.50, 0.85, s)
+    # Highest when the knee is in front: a foot lifted early would come into the shin above it.
+    return y, tipped(nose)[1] + CLEAR * math.sin(math.pi * s**1.4) ** 0.8, nose
+
+
+def level(leg, lean, pitch):
+    """Turn of the foot in its joint so that it only pitches: the leg above it is turned forward by `leg` and to the side by `lean` (degrees)."""
+    w, b, p = (math.radians(v) for v in (leg, lean, pitch))
+    s, c = math.sin(b), math.cos(b)
+    side, up = c * math.sin(p) * math.cos(w) - math.cos(p) * math.sin(w), math.sin(p) * math.sin(w) + c * math.cos(p) * math.cos(w)
+    return tuple(math.degrees(v) for v in (math.atan2(side, up), -math.asin(s * math.cos(w)), math.atan2(s * math.sin(w), c)))
 
 
 def legs(pose, feet, drop, side_shift=0.0, hips=None):
-    """feet: {side: (forward, lift, nose down in degrees)}; hips: how far each hip is forward while the body turns"""
+    """feet: {side: (forward, lift, nose down in degrees)}; hips: how far each hip is forward while the body turns.
+    side_shift: how far the hips go to the side; the legs lean against it, so the feet stay where they are."""
     from rig_lib import leg
 
     for side, (forward, lift, tilt) in feet.items():
         ahead = (hips or {}).get(side, 0.0)
         thigh, shin, foot = leg(forward - ahead, lift, (HIP - KNEE) * LEG, (KNEE - ANKLE) * LEG, drop)
-        pose[f"thigh_{side}"] = ((side_shift, ahead, -drop), (thigh, 0, 0))
+        lean = math.degrees(math.asin(side_shift / ((HIP - ANKLE) * LEG - drop - lift)))
+        pose[f"thigh_{side}"] = ((side_shift, ahead, -drop), (thigh, lean, 0))
         pose[f"shin_{side}"] = ((0, 0, 0), (shin, 0, 0))
-        pose[f"foot_{side}"] = ((0, 0, 0), (foot - tilt, 0, 0))
+        pose[f"foot_{side}"] = ((0, 0, 0), level(thigh + shin, lean, thigh + shin + foot - tilt))
     return pose
 
 
@@ -299,14 +313,18 @@ def idle(t):
 
 
 def move(t):
+    """After the original film: the body stands high on one leg while the other foot is carried forward level, comes down on the heel, and the
+    weight falls on it: the body drops, rolls to that side and nods. The guns hang and swing up and down, each against its own leg."""
     t += 4 / 16  # begins with the right foot flat under the body and the left one passing it: near to standing
     a = math.tau * (t - 0.5 * DOWN)
     sway, swing = math.cos(a), math.sin(a)  # 1: over the right foot; 1: right leg behind
+    falls, late = math.cos(a + 0.6), math.cos(a - 0.5)  # the roll comes with the landing, the guns come after the body
     drop, reach = hips(t)
-    pose = {"torso": ((0.028 * sway, 0, -drop), (-2.0, 1.5 * sway, -TURN * swing)),
-            "arm_r": ((0, 0, 0), (5 * swing, 0, 0)), "arm_l": ((0, 0, 0), (-5 * swing, 0, 0)),
-            "forearm_r": ((0, 0, 0), (3 + 2 * swing, 0, 0)), "forearm_l": ((0, 0, 0), (3 - 2 * swing, 0, 0))}
-    return legs(pose, {"r": tread(t), "l": tread(t + 0.5)}, drop, 0.028 * sway, {"r": reach, "l": -reach})
+    nod = -2.0 - 1.6 * (drop - DROP) / BOB
+    pose = {"torso": ((SWAY * sway, 0, -drop), (nod, 3.0 * falls, -TURN * swing)),
+            "arm_r": ((0, 0, 0), (7 * swing, -3.0 * falls, 0)), "arm_l": ((0, 0, 0), (-7 * swing, -3.0 * falls, 0)),
+            "forearm_r": ((0, 0, 0), (9 * late, 0, 0)), "forearm_l": ((0, 0, 0), (-9 * late, 0, 0))}
+    return legs(pose, {"r": tread(t), "l": tread(t + 0.5)}, drop, SWAY * sway, {"r": reach, "l": -reach})
 
 
 def fire(t):
@@ -470,8 +488,8 @@ def dress(t, layout, painted, metal, tones, wear, soil=None, high=0.55, light=0.
 
 
 # Last change of tone, measured in the game: parts, faces, L darker, share of the colour strength that stays.
-TONES = (("team", "all", -8, 1.04), ("hood", "top", 4, 1.08), ("hood", "side", 2, 1.08), ("chest", "all", -14, 1.10), ("collar", "all", 2, 1.08), ("shell", "all", -8, 1.10), ("limb", "top", 0, 1.08), ("limb", "side", -13, 1.10),
-         ("shin", "all", -9, 1.10), ("foot", "top", -2, 1.10), ("foot", "side", -16, 1.12))
+TONES = (("team", "all", -11, 1.04), ("hood", "top", -6, 1.08), ("hood", "side", -9, 1.08), ("chest", "all", -24, 1.10), ("collar", "all", -8, 1.08), ("shell", "all", -18, 1.10), ("limb", "top", -9, 1.08), ("limb", "side", -23, 1.10),
+         ("shin", "all", -19, 1.10), ("foot", "top", -9, 1.10), ("foot", "side", -24, 1.12))
 
 
 def own_numbers(t):

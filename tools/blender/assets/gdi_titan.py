@@ -291,23 +291,35 @@ for _side, _s in (("r", 1), ("l", -1)):
 # The walk. 6 cells of speed are 3.6 m/s. A foot is on the ground for DOWN of the cycle, more than half of it, so that both are down at each change.
 # The steps are long and few: the heel lands first, the foot stays flat behind until the leg is stretched or the greave would touch the toes, and
 # leaves over the toe joint, while the toe plate stays level on the ground.
-SPEED, SECONDS, DOWN = 3.6, 18 / 30, 0.555
+SPEED, SECONDS, DOWN = 3.6, 18 / 30, 11 / 18
 TRAVEL = SPEED * SECONDS * DOWN  # metres that the body goes while a foot is down
-LAND = 0.470  # how far before its place at rest the flat foot would be at touchdown
-TOES_UP, SLAP = 6, 0.16  # degrees at touchdown; share of the contact after which the sole is flat
+LAND = 0.560  # how far before its place at rest the flat foot would be at touchdown
+TOES_UP, SLAP = 12, 0.20  # degrees at touchdown; share of the contact after which the sole is flat
 STRETCH = 0.985 * (UPPER + LOWER)  # longest distance from hip to ankle
-DROP, BOB, CLEAR, DROOP = 0.060, 0.008, 0.060, 8  # how far the hips sink and move up and down, height of the swing, how far the toes hang in it
+DROP, BOB, CLEAR, DROOP = 0.050, 0.018, 0.075, 6  # how far the hips sink and move up and down, height of the swing, how far the toes hang in it
+LATE = 0.05  # share of the cycle by which the hips follow the feet: they are lowest just after a foot lands
+SWAY = 0.018  # how far the hips go over the standing foot; more would show, because the hull above the ring stands still
 
 
-def legs(pose, feet, drop=0.0):
-    """feet: {side: (forward, lift, pitch, droop)}; the hips go down by drop. droop: how far the toes hang while the heel is up."""
+def level(leg, lean, pitch):
+    """Turn of the foot in its joint so that it only pitches: the leg above it is turned forward by `leg` and to the side by `lean` (degrees)."""
+    w, b, p = (math.radians(v) for v in (leg, lean, pitch))
+    s, c = math.sin(b), math.cos(b)
+    side, up = c * math.sin(p) * math.cos(w) - math.cos(p) * math.sin(w), math.sin(p) * math.sin(w) + c * math.cos(p) * math.cos(w)
+    return tuple(math.degrees(v) for v in (math.atan2(side, up), -math.asin(s * math.cos(w)), math.atan2(s * math.sin(w), c)))
+
+
+def legs(pose, feet, drop=0.0, side_shift=0.0):
+    """feet: {side: (forward, lift, pitch, droop)}; the hips go down by drop. droop: how far the toes hang while the heel is up.
+    side_shift: how far the hips go to the side; the legs lean against it, so the feet stay where they are."""
     for side, (forward, lift, pitch, droop) in feet.items():
         thigh, shin = bend((HIP[0], HIP[1] - drop), (ANKLE[0] + forward, ANKLE[1] + lift))
         t, s = thigh - REST[0], shin - REST[1]
-        pose[f"thigh_{side}"] = ((0, 0, -drop), (t, 0, 0))
+        lean = math.degrees(math.asin(side_shift / (HIP[1] - ANKLE[1] - drop - lift)))
+        pose[f"thigh_{side}"] = ((side_shift, 0, -drop), (t, lean, 0))
         pose[f"shin_{side}"] = ((0, 0, 0), (s - t, 0, 0))
         pose[f"spike_{side}"] = ((0, 0, 0), (swing(s, lift), 0, 0))
-        pose[f"foot_{side}"] = ((0, 0, 0), (pitch - s, 0, 0))
+        pose[f"foot_{side}"] = ((0, 0, 0), level(s, lean, pitch))
         # While the heel is up the toe plate stays nearly level.
         pose[f"toe_{side}"] = ((0, 0, 0), (max(0.0, -pitch) - droop, 0, 0))
     return pose
@@ -333,7 +345,7 @@ def smooth(a, b, x):
 
 def hips(t):
     """How far the hips are down; highest over the standing foot, which landed at t = 0."""
-    return DROP - BOB * math.cos(2 * math.tau * (t - 0.5 * DOWN))
+    return DROP - BOB * math.cos(2 * math.tau * (t - 0.5 * DOWN - LATE))
 
 
 def tipped(nose):
@@ -355,13 +367,11 @@ def space(forward, lift, nose, droop, drop):
     foot = -math.radians(nose)
     joint = turned(TOE, ANKLE, foot)
     hang = foot + math.radians(max(0.0, nose) - droop)
-    tops = [[turned(p, ANKLE, foot) for p in ((-0.235, 0.150), (0.165, 0.122), (0.190, 0.060))],
-            [(joint[0] + y, joint[1] + z) for y, z in (turned(p, TOE, hang) for p in ((0.241, 0.055), (0.255, 0.118), (0.470, 0.100), (0.610, 0.028)))]]
-    edge = [turned((y, z), ANKLE, shin) for y, z in ((0.222, 0.212), (0.110, 0.215), (0.0, 0.219), (-0.115, 0.222))]
-    out = []
-    for line in tops:
-        for (y0, z0), (y1, z1) in zip(line, line[1:]):
-            out += [z - (z0 + (z1 - z0) * (y - y0) / (y1 - y0)) for y, z in edge if min(y0, y1) <= y <= max(y0, y1) and abs(y1 - y0) > 0.01]
+    top = [turned(p, ANKLE, foot) for p in ((-0.330, 0.060), (-0.295, 0.140), (-0.235, 0.150), (0.165, 0.122))]
+    top += [(joint[0] + y, joint[1] + z) for y, z in (turned(p, TOE, hang) for p in ((0.255, 0.118), (0.470, 0.100), (0.610, 0.028)))]
+    line = [(-0.225, 0.272), (-0.115, 0.222), (0.222, 0.212)]
+    edge = [turned((p[0] + (q[0] - p[0]) * i / 8, p[1] + (q[1] - p[1]) * i / 8), ANKLE, shin) for p, q in zip(line, line[1:]) for i in range(9)]
+    out = [z - (z0 + (z1 - z0) * (y - y0) / (y1 - y0)) for (y0, z0), (y1, z1) in zip(top, top[1:]) for y, z in edge if y0 <= y <= y1 and y1 - y0 > 0.001]
     return min(out, default=1.0)
 
 
@@ -373,7 +383,7 @@ def planted(g):
             nose = i / 10
             y, z = tipped(nose)
             far = math.hypot(ANKLE[0] + flat + y - HIP[0], HIP[1] - drop - ANKLE[1] - z)
-            if far <= STRETCH and space(flat + y, z, nose, 0, drop) >= 0.012:
+            if far <= STRETCH and space(flat + y, z, nose, 0, drop) >= 0.004:
                 break
     y, z = tipped(nose)
     return flat + y, z, nose
@@ -391,9 +401,14 @@ def walk(t):
     pace = (1 - DOWN) / DOWN / d
     v0, v1 = (y0 - planted(1.0 - d)[0]) * pace * 0.5, (planted(d)[0] - y1) * pace * 0.5
     y = (2 * s**3 - 3 * s**2 + 1) * y0 + (s**3 - 2 * s**2 + s) * v0 + (3 * s**2 - 2 * s**3) * y1 + (s**3 - s**2) * v1
-    nose = planted(1.0)[2] * (1 - smooth(0.10, 0.86, s)) - TOES_UP * smooth(0.60, 1.0, s)
+    nose = planted(1.0)[2] * (1 - smooth(0.0, 0.70, s)) - TOES_UP * smooth(0.60, 1.0, s)
     droop = DROOP * smooth(0.0, 0.25, s) * (1 - smooth(0.45, 0.80, s))
-    return y, tipped(nose)[1] + 0.395 * math.sin(math.radians(droop)) + CLEAR * math.sin(math.pi * s) ** 0.8, -nose, droop
+    # The foot comes level as early as the greave above it allows.
+    for more in range(60):
+        lift = tipped(nose + more)[1] + 0.395 * math.sin(math.radians(droop)) + CLEAR * math.sin(math.pi * s) ** 0.8
+        if s > 0.7 or space(y, lift, nose + more, droop, hips(t)) >= 0.006:
+            break
+    return y, lift, -nose - more, droop
 
 
 def idle(t):
@@ -403,10 +418,10 @@ def idle(t):
 
 
 def move(t):
-    t += 0.5 * DOWN  # begins with the right foot flat under the body and the left one passing it: near to standing
-    drop = hips(t)
-    pose = {"pelvis": ((0, 0, -drop), (0, 1.5 * math.cos(math.tau * (t - 0.5 * DOWN)), 0))}
-    legs(pose, {"r": walk(t), "l": walk(t + 0.5)}, drop)
+    t += 5 / 18  # begins with the right foot flat under the body and the left one passing it: near to standing
+    drop, sway = hips(t), math.cos(math.tau * (t - 0.5 * DOWN))
+    pose = {"pelvis": ((SWAY * sway, 0, -drop), (0, 1.5 * sway, 0))}
+    legs(pose, {"r": walk(t), "l": walk(t + 0.5)}, drop, SWAY * sway)
     # The spikes begin to give way before the ground asks for it, and come back slowly.
     for side, late in (("r", 0.0), ("l", 0.5)):
         back = 0.0
@@ -486,7 +501,7 @@ def paint_turret(t):
     s = t["shell"]
     m.coat(t, s, "gdi_main", 14)
     side = s & flank
-    m.plates(t, side, y[side], z[side], [(-9, -0.235, -9, 9, "gdi_main", 6), (-0.235, 0.122, -9, 9, "gdi_light", 12), (0.122, 9, -9, 9, "gdi_light", 1)], "flap")
+    m.plates(t, side, y[side], z[side], [(-9, -0.235, -9, 9, "gdi_main", 0), (-0.235, 0.122, -9, 9, "gdi_light", 12), (0.122, 9, -9, 9, "gdi_light", 1)], "flap")
     m.vent(t, side, y[side] + 0.10 * (z[side] - 1.8), z[side], (-0.520, -0.345, 1.745, 1.880), 0.034, 0.028)
     brow = s & (n[:, 1] > 0.6) & (y > 0)
     m.coat(t, brow, "gdi_main", 9)
@@ -499,7 +514,7 @@ def paint_turret(t):
     s = t["roof"]
     m.coat(t, s, "gdi_light", 0)
     u, v = x[s], y[s]
-    m.plates(t, s, u, v, [(-9, 9, -9, -0.225, "gdi_main", 5), (-9, -0.010, -0.225, 9, "gdi_light", 9), (-0.010, 9, -0.225, 9, "gdi_light", 2)], "flap")
+    m.plates(t, s, u, v, [(-9, 9, -9, -0.225, "gdi_main", -3), (-9, -0.010, -0.225, 9, "gdi_light", 9), (-0.010, 9, -0.225, 9, "gdi_light", 2)], "flap")
     # Dark grille with thin bars.
     grille = m.hole(t, s, u, v, (-0.290, -0.140, 0.030, 0.215), "gap", 0.02, 0, deep=0.012)
     bars = step(0.36, 0.42, np.abs((v / 0.037) % 1 - 0.5)) * grille
@@ -715,8 +730,8 @@ def used(t, variant, true):
 
 
 # Last change of tone of the upper part, measured in the game: parts, faces, L darker, share of the colour strength that stays.
-TONES = (("shell", "top", -8, 1.06), ("shell", "side", -11, 1.08), ("roof", "top", -5, 1.06), ("cupola", "top", -8, 1.06), ("cupola", "side", -8, 1.06), ("disc arm", "top", -7, 1.06),
-         ("disc arm", "side", -9, 1.08), ("pod sensor", "top", -5, 1.04), ("pod sensor", "side", -6, 1.04))
+TONES = (("shell", "top", -10, 1.06), ("shell", "side", -18, 1.08), ("roof", "top", -8, 1.06), ("cupola", "top", -13, 1.06), ("cupola", "side", -9, 1.06), ("disc arm", "top", -9, 1.06),
+         ("disc arm", "side", -9, 1.08), ("pod sensor", "top", -8, 1.04), ("pod sensor", "side", -11, 1.04))
 
 
 def paint(t, variant):
@@ -727,14 +742,15 @@ def paint(t, variant):
     on = np.ones(len(t.p), bool)
     baked, place, true = t.ao, t.p[:, 0].copy(), t.p.copy()
     # Small plates: less of the grain of rolled sheets, which looks like brushed wood here, and half of the clouds; the detail comes from used().
-    kinds, patches = m.KIND, m.PATCH
+    kinds, patches, seams = m.KIND, m.PATCH, m.SEAM
     m.KIND = {**kinds, **{k: (0.5 * kinds[k][0], 0.45 * kinds[k][1], *kinds[k][2:]) for k in ("gdi", "team", "steel")}}
     m.PATCH = {k: (0.5 * a, 0.5 * b) for k, (a, b) in patches.items()}
     if variant:
+        m.SEAM = {**seams, "flap": (0.021, 12.0, 0.003)}
         t.p[:, 2] += RING
         true = t.p
         # No dark borders where two volumes meet: inner corners get no ink.
-        t.ao = 0.57 + 0.43 * baked
+        t.ao = 0.48 + 0.52 * baked
         paint_turret(t)
         painted, metal = t["shell roof pod sensor cupola disc arm belly"], t["breast breech sleeve barrel smoke lip exhaust spot lamp"]
         quiet = ~t["mouth bore"] & (t.glow.max(1) < 0.01)
@@ -754,7 +770,14 @@ def paint(t, variant):
         s = t[part] & ((t.n[:, 2] > 0.45) == (where == "top"))
         m.darken(t, s, by * step(0.16, 0.34, t.col[s].max(1)))
         m.retint(t, s, 0, strong)
-    hull_light(t, painted, 0.45 if variant else 1.0, at=true[painted])
+    if variant:
+        # Lower plates a step darker, all over the face and with a soft change, so that the light falls on the form from above.
+        z = true[:, 2]
+        m.darken(t, t["shell"] & (t.n[:, 2] < 0.45), 15 * step(1.76, 1.62, z[t["shell"] & (t.n[:, 2] < 0.45)]))
+        m.darken(t, t["pod"] & (t.n[:, 2] < 0.45), 13 * step(1.47, 1.41, z[t["pod"] & (t.n[:, 2] < 0.45)]))
+        m.darken(t, t["sensor"] & (t.n[:, 2] < 0.45), 8 * step(2.20, 2.02, z[t["sensor"] & (t.n[:, 2] < 0.45)]))
+        m.darken(t, t["breech sleeve breast"] & (t.n[:, 2] < 0.45), 6)
+    hull_light(t, painted, 0.60 if variant else 1.0, at=true[painted])
     # Used, finer than on buildings; earth from the soles up to the knee.
     toes = t["toe"] if not variant else ~on
     m.flakes(t, painted & (t.team < 0.5) & ~toes, k=0.75, size=0.45)
@@ -776,9 +799,9 @@ def paint(t, variant):
     t.metal[painted | (t["drum bar lever ball spike"] if not variant else t["breast breech sleeve"])] *= 0.30
     if variant:
         black_openings(t, ~t["antenna spot barrel"])
-    m.KIND, m.PATCH = kinds, patches
+    m.KIND, m.PATCH, m.SEAM = kinds, patches, seams
     t.p[:, 0] = place
-    t.ao = (0.65 + 0.35 * baked) if not variant else 0.45 + 0.55 * baked
+    t.ao = (0.65 + 0.35 * baked) if not variant else 0.36 + 0.64 * baked
 
 
 # The older paint, for the models that are not repainted by TEXTURING.md yet (they import these from here).
