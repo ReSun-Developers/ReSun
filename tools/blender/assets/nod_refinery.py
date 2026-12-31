@@ -8,13 +8,14 @@ import random
 
 import gdi_harvester as harvester
 import grabber
+import nod_harvester
 from buildup_poses import Bone, disc, late, ramp
 from kit import holed, prune, solid
-from materials_nod import nod_black, nod_flue, nod_grime, nod_plates, nod_slab, nod_steel, nod_team, unround
+from materials_nod import nod_black, nod_grime, nod_plates, nod_slab, nod_steel, nod_team, unround
 
 NAME = "nod_refinery"
 FOLDER, ART = "structures/nod", "structures/nod/nod_refinery_art.tres"
-SIZE = {"": 2048, "damaged": 2048, "flame": 256, "container": 512, "container_damaged": 512}
+SIZE = {"": 2048, "damaged": 2048, "flame": 256, "container": 1024, "container_damaged": 1024}
 VARIANTS = ("", "damaged", "flame", "container", "container_damaged")
 AO_IN_COLOUR, DOUBLE = 0.0, True  # shadow only in the occlusion map; painted at double size
 PARTS = ["panel", "dark", "team", "roof", "drum", "copper", "steel", "pale", "black", "cap", "duct", "pad", "strip", "bay", "lamp", "inside", "torn", "snap", "inner", "flame", "collar"] + grabber.PARTS
@@ -318,10 +319,22 @@ def hat(z, r=0.14, wide=0.24):
     return [(r, z - 0.035, "black"), (wide - 0.02, z - 0.035, "black"), (wide, z - 0.015, "black"), (wide, z + 0.020, "black"), (wide - 0.015, z + 0.035, "pale"), (r + 0.004, z + 0.105, "pale")]
 
 
+def lattice(b):
+    """Low round fence of brass at the foot of the columns: two rings, and between them bars that stand like triangles in front of a black wall."""
+    n = 18
+    b.lathe((*DRUM, 0), [(0.572, 1.04, "black"), (0.545, 1.24, "black")], 2 * n)
+    b.lathe((*DRUM, 0), [(0.665, 1.04, "drum"), (0.665, 1.085, "drum"), (0.650, 1.10, "drum"), (0.575, 1.10, "drum")], 2 * n)
+    b.lathe((*DRUM, 0), [(0.545, 1.235, "drum"), (0.625, 1.235, "drum"), (0.635, 1.25, "drum"), (0.625, 1.285, "drum"), (0.555, 1.285, "drum"), (0.540, 1.27, "black"), (0.540, 1.11, "roof"), (0.0, 1.12, "roof")], 2 * n)
+    at = lambda k, r, z: (DRUM[0] + r * math.cos(math.tau * k / n), DRUM[1] + r * math.sin(math.tau * k / n), z)  # noqa: E731
+    for k in range(n):
+        for side in (-0.5, 0.5):
+            b.beam(at(k + side, 0.632, 1.085), at(k, 0.608, 1.25), 0.040, 0.042, "drum")
+
+
 def columns(b, damaged):
     """Drum of brass lattice, two pale columns, cross pipes and the black pipe that runs down beside the tall one."""
     b.bone = "columns"
-    b.lathe((*DRUM, 0), [(0.645, 1.05, "black"), (0.645, 1.095, "drum"), (0.60, 1.235, "drum"), (0.585, 1.25, "drum"), (0.555, 1.25, "drum"), (0.54, 1.235, "black"), (0.54, 1.11, "roof"), (0.0, 1.12, "roof")], 28)
+    lattice(b)
     (x0, y0), (x1, y1) = COLUMNS
     low = [(0.14, 1.10, "pale"), *hat(1.50), *hat(2.00), (0.140, 2.24, "pale"), (0.125, 2.36, "pale"), (0.085, 2.42, "black"), (0.075, 2.48, "black"), (0.0, 2.49, "black")]
     tall = [(0.19, 1.10, "black"), (0.19, 1.14, "black"), (0.14, 1.16, "pale"), (0.14, 2.76, "pale"), (0.120, 2.84, "black"), (0.095, 2.90, "black"), (0.0, 2.91, "black")]
@@ -701,18 +714,6 @@ def worn_team(t, sel, tone, spots, seed=0, low=None):
         now[sel] = mix(now[sel], field, w)
 
 
-def lattice(t, sel, along, up, high, pitch=0.23, bar=0.040):
-    """Crossed bars between two rims, with black behind them: 1 on the bars. along, up: metres; high: height of the band."""
-    import numpy as np
-    from paint_lib import step
-
-    k = pitch / high
-    slope = math.hypot(1, k) / 1.0
-    off = lambda q: np.abs((q / pitch + 0.5) % 1 - 0.5) * pitch / slope  # noqa: E731
-    d = np.minimum(off(along + up * k * 0.5), off(along - up * k * 0.5))
-    return np.maximum(step(bar / 2 + 0.006, bar / 2 - 0.006, d), np.maximum(step(0.030, 0.020, up), step(high - 0.030, high - 0.020, up)))
-
-
 def paint_flame(t):
     import numpy as np
     from paint_lib import mix, noise, rgb, step
@@ -728,13 +729,13 @@ def paint_flame(t):
 def paint(t, variant):
     import materials as m
     import numpy as np
-    from paint_lib import line, mix, noise, rgb, step
+    from paint_lib import mix, noise, rgb, step
 
     if variant == "flame":
         return paint_flame(t)
     damaged = variant.endswith("damaged")
     if variant.startswith("container"):
-        grabber.load_paint(t)
+        grabber.load_paint(t, nod_harvester.livery, (112, 112, 114))
         return grabber.paint(t, (72, 73, 79), (176, 38, 30), worn=damaged)
     p, n = t.p, t.n
     x, y, z = p.T
@@ -759,7 +760,6 @@ def paint(t, variant):
     t.col[s] = mix(t.col[s], mix(rgb(106, 99, 66), rgb(142, 122, 74), noise(p[s], 5, 4, 34)), 0.72 * dust)
     t.rough[s] = np.clip(t.rough[s] + 0.22 + 0.2 * dust, 0, 0.95)
     m.darken(t, s, 9 * step(0.16, 0.0, np.abs(local[s] + np.radians(HALF) * r[s] * math.cos(math.radians(HALF))) - GAP[0] + 0.02))  # soft shade out of the wide joint
-    emblem(t, s & (index == 12) & (n[:, 2] > 0.3), local, z)
 
     # Roof: tar, nearly black, with grit in it.
     s = t["roof"]
@@ -793,15 +793,12 @@ def paint(t, variant):
     t.col[s] = mix(t.col[s], rgb(124, 50, 36) * (0.72 + 0.56 * noise(p[s], 6, 4, 8))[:, None], 0.92 * prime)
     m.smudge(t, s, "gap", 0.55 * step(0.50, 0.68, noise(p[s] * np.array((1, 1, 0.2), np.float32), 8, 4, 9)))
 
-    # Brass lattice of the drum.
+    # Brass of the fence round the columns.
     s = t["drum"]
-    turn = np.arctan2(y[s] - DRUM[1], x[s] - DRUM[0])
-    side = np.abs(n[s, 2]) < 0.75
-    bars = np.where(side, lattice(t, s, turn * 0.62, z[s] - 1.095, 0.140, math.tau * 0.62 / 18), 1.0)
-    nod_steel(t, s, "gdi_main", -4)
+    t.ao[s] = np.maximum(t.ao[s], 0.5)
+    nod_steel(t, s, "gdi_main", 2)
     m.retint(t, s, to=(82, 24))
     m.darken(t, s, 16 * (noise(p[s], 14, 4, 54) - 0.5) + 10 * step(0.5, 0.66, noise(p[s], 5, 3, 55)))
-    t.h[s] += 0.012 * bars
 
     m.chips(t, t["panel"] & ~(damaged & np.isin(index, list(HOLES))), size=0.8)  # the frayed plates have edges everywhere
     m.finish(t, t["panel roof steel duct pale cap copper bay drum collar"])
@@ -822,8 +819,6 @@ def paint(t, variant):
     nod_black(t, t["inside inner"], 0.85)
     s = t["inside"]
     t.col[s] = mix(t.col[s], rgb(64, 44, 34), 0.35 * step(0.55, 0.68, noise(p[s], 6, 4, 56)))
-    s = t["drum"]
-    nod_black(t, s, 0.9 * (1 - bars))
     s = t["bay"]
     nod_black(t, s, 0.95 * step(0.38, 0.55, z[s]))
     t.ao[s] *= 1 - 0.45 * step(0.38, 0.55, z[s])
@@ -836,6 +831,7 @@ def paint(t, variant):
     torn_steel(t, t["snap"], 1.0)
     if damaged:
         ruined(t, r)
+    emblem(t, t["panel"] & (index == 12) & (n[:, 2] > 0.3), local, z)
 
 
 PLATE_TONE, ROOF_TONE, PALE_TONE, CAP_TONE, COPPER_TONE, TEAM_TONE, COLLAR_TONE = -11.0, -33.0, -10.0, 9.0, (2.0, -13.0), 33.0, -14.0
@@ -861,17 +857,22 @@ def collar(t, sel):
 
 
 def emblem(t, sel, local, z):
-    """Nod's sign on the plate beside the bay, worn: it faces the player."""
+    """Nod's sign on the plate beside the bay, which faces the player: frame and tail in the owner's colour on a black shield, whole. Wear
+    only makes it paler or darker, for a few flakes out of its thin lines already make another sign of it. After finish()."""
     import numpy as np
-    from paint_lib import mix, nod_emblem, nod_shield, noise, rgb, stamp, step
+    from paint_lib import mix, nod_emblem, nod_shield, noise, stamp
 
-    p, long = t.p[sel], math.hypot(1, FOOT - TOP)
-    u, v = (local[sel] - 0.03) / 0.60 + 0.5, (z[sel] - 0.56) * long / 0.60 + 0.5
-    worn = step(0.66, 0.58, noise(p, 9, 4, 16))
-    t.col[sel] = mix(t.col[sel], rgb(17, 17, 18), 0.92 * stamp(nod_shield(), u, v) * (0.4 + 0.6 * worn))
-    mark = stamp(nod_emblem(), u, v) * worn
-    t.col[sel] = mix(t.col[sel], rgb(196, 196, 196), mark)
-    t.team[sel] = np.maximum(t.team[sel], mark)
+    p, long, size = t.p[sel], math.hypot(1, FOOT - TOP), 0.56
+    u, v = (local[sel] - 0.018) / size + 0.5, (z[sel] - 0.50) * long / size + 0.5
+    shield, sign = stamp(nod_shield(), u, v), stamp(nod_emblem(), u, v)
+    nod_black(t, sel, 0.85 * shield * (1 - sign))
+    tone = 0.80 * (0.82 + 0.36 * noise(p, 7, 4, 28))
+    t.col[sel] = mix(t.col[sel], np.repeat(tone[:, None], 3, 1).astype(np.float32), sign)
+    t.team[sel] = np.maximum(t.team[sel], sign)
+    t.metal[sel] *= 1 - sign
+    t.rough[sel] = mix(t.rough[sel], np.float32(0.7), sign)
+    t.ao[sel] = mix(t.ao[sel], np.float32(1.0), sign)
+    t.h[sel] *= 1 - shield
 
 
 def roof_vents(t, sel, dx, dy):
