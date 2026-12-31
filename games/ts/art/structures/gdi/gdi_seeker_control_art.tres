@@ -11,5 +11,5 @@ role = 11
 script = ExtResource("1_script")
 id = "GDI_SEEKER_CONTROL"
 is_remappable = true
-placeholder_size = Vector3(1.4, 1.4, 1.4)
+placeholder_size = Vector3(1.4, 2, 1.4)
 animations = Array[ExtResource("2_clip")]([SubResource("idle")])
