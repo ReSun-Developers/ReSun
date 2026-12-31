@@ -91,7 +91,10 @@ func _fog_filter_target(target: Node3D, target_cell: Vector2i, modifiers: Dictio
         return {"target": null, "target_cell": target_cell, "modifiers": modifiers}
     var stats := target.get_node_or_null("StatsComponent") as StatsComponent
     var revealed: bool
-    if stats != null and stats.entity_type == EntityData.EntityType.BUILDING:
+    # Hover can still name a unit that has just dived, even inside sensor range.
+    if DigComponent.is_digging(target):
+        revealed = false
+    elif stats != null and stats.entity_type == EntityData.EntityType.BUILDING:
         revealed = ShroudSystem.is_entity_revealed_to_local(target)
     else:
         var cell := target_cell

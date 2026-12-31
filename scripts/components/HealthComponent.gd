@@ -42,7 +42,7 @@ static func is_alive(entity: Variant) -> bool:
 func take_damage(
     damage: int, damage_type: String = "", source: Node3D = null, impact_pos: Vector3 = Vector3.INF
 ) -> int:
-    if damage <= 0 or current_health <= 0:
+    if damage <= 0 or current_health <= 0 or DigComponent.is_digging(get_parent()):
         return 0
     last_attacker = source
     last_impact_pos = impact_pos

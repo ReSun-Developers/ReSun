@@ -294,7 +294,7 @@ func _is_transport_moving() -> bool:
     if not entity:
         return false
     var mc := entity.get_node_or_null("MovementController") as MovementController
-    return mc != null and mc.is_moving()
+    return mc != null and (mc.is_moving() or mc.is_underground())
 
 
 func _is_on_water() -> bool:
