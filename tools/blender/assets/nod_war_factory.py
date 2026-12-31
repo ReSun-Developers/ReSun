@@ -59,8 +59,6 @@ def quad(b, corners, part):
 def skin(b, damaged):
     b.bone = "hull"
     # Run the surface over the parapet and back down the inside in a single strip.
-    # The inspection slot is shallow and ends before the two sets of
-    # braces. Paint it on the wall instead of cutting through the jambs.
     levels = [(0, 0), (0.53, 0), (ROOF, 0), (ROOF, 0.135), (0.93, 0.235), (0.012, 0.34)]
     materials = ("skin", "skin", "eave", "hall", "hall")
     rings = [[b.bm.verts.new(v) for v in perimeter(z, inset)] for z, inset in levels]
@@ -530,8 +528,9 @@ def yard_paint(t, damaged):
     nod_slab(t, s, rim, toe, stains=0.57, warm=True)
     m.retint(t, s, strong=0.32)
     # Start on the inner edge of the pad underneath the bottom slat.
-    end = 1.84 + 0.28 * (across/1.26)**2
-    marking = step(0.78, 0.79, x) * step(end+0.01, end, x) * step(1.32, 1.31, across)
+    # The sprite covers 27 pixels across the mouth, inside both jambs.
+    end = 1.95 + 0.29 * (across/1.12)**2
+    marking = step(0.78, 0.79, x) * step(end+0.01, end, x) * step(1.125, 1.115, across)
     worn = step(0.17, 0.30, noise(p, 14, 4, 176))
     band = step(0.24, 0.26, np.abs(((x-y)/0.564) % 1-0.5))
     red = marking*worn*band
@@ -539,9 +538,14 @@ def yard_paint(t, damaged):
     t.team[s] = red
     t.rough[s] = blend(t.rough[s], np.float32(0.55), red)
     nod_black(t, s, marking*worn*(1-band))
-    # Worn cleats on the concrete, faint over the regularly repainted threshold.
-    strength = step(3.91, 2.85, x) * (0.25 + 0.75*step(1.76, 2.13, x))
-    m.tracks(t, s, x, across-0.64, strength, wide=0.38)
+    # Traffic leaves a broad faded path with the occasional clearer print.
+    # The nominal track centres are 12.5 sprite pixels apart at the door.
+    wear = step(3.96, 2.92, x) * (0.18 + 0.82*step(end-0.18, end+0.12, x))
+    offset = across - 0.52
+    drift = (x-1.95) * 0.066
+    m.tracks(t, s, x, offset, 0.43*wear, wide=0.36)
+    m.tracks(t, s, x+0.042, offset-drift, 0.17*wear, seed=3, wide=0.39)
+    m.tracks(t, s, x-0.02, offset+drift, 0.12*wear, seed=6, wide=0.36)
     if damaged:
         cracks = [[(0.57,-2.91), (0.71,-2.45), (1.36,-2.06), (1.78,-2.13), (2.24,-1.69)],
                   [(1.36,-2.06), (1.69,-2.53), (2.15,-3)], [(2.05,2.95), (2.3,2.44), (2.75,2.54), (3.15,2.02)]]
@@ -587,29 +591,64 @@ def side_glazing(t, sel, upper):
     t.rough[sel] = blend(t.rough[sel], 0.45, bank*pane)
 
 
+def side_details(t, sel):
+    """Follow the sprite on both sloping walls, including the rear turn."""
+    from materials_nod import nod_black
+    from paint_lib import mix as blend, rgb, step
+
+    x, _, z = t.p[sel].T
+    # Four separate black strokes. The last turns onto the front chamfer.
+    dashes = np.zeros_like(x)
+    for start, end in ((-3.10, -2.45), (-2.30, -1.75), (-1.30, -0.75), (-0.55, -0.115)):
+        dashes += step(0, 0.012, np.minimum(x-start, end-x))
+    # The front dash dips as it wraps onto the shallower facet.
+    line_z = 0.548 - 0.084*np.clip((x+0.55)/0.435, 0, 1)
+    nod_black(t, sel, dashes * step(0.041, 0.031, abs(z-line_z)))
+
+    def cable(path, radius, colour):
+        # Measure in wall metres, allowing for the slope in the vertical axis.
+        dist = np.full_like(x, 1.0)
+        for (u, v), (a, b) in zip(path, path[1:]):
+            dx, dz = a-u, (b-v)*1.30
+            px, pz = x-u, (z-v)*1.30
+            f = np.clip((px*dx + pz*dz)/(dx*dx + dz*dz), 0, 1)
+            dist = np.minimum(dist, np.hypot(px-dx*f, pz-dz*f))
+        core = step(radius+0.005, radius-0.005, dist)
+        contact = step(radius+0.018, radius, dist)
+        t.col[sel] = blend(t.col[sel], colour, core)
+        t.ao[sel] = blend(t.ao[sel], 0.19, contact)
+        t.ao[sel] = blend(t.ao[sel], 0.57, core)
+        t.rough[sel] = blend(t.rough[sel], 0.63, core)
+        t.metal[sel] = blend(t.metal[sel], 0.35, core)
+        t.h[sel] += 0.011 * np.sqrt(np.maximum(0, 1-(dist/radius)**2))
+
+    # Two conduits from the foot of the wall, just ahead of the lower glass.
+    cable([(-0.88, 0), (-0.94, 0.54), (-0.96, 0.82)], 0.029, rgb(32, 33, 36))
+    cable([(-0.58, 0), (-0.64, 0.53), (-0.68, 0.74)], 0.029, rgb(32, 33, 36))
+    # The lighter roof lead turns under the clipped corner and back up.
+    elbow = step(0.095, 0.025, np.hypot(x+1.60, z-0.67))
+    lead = rgb(83, 84, 87) + elbow[:, None]*rgb(22, 22, 22)
+    cable([(-1.48, ROOF), (-1.48, 0.85), (-1.60, 0.67), (-1.54, 0.625),
+           (-1.12, 0.625), (-1.09, 0.67), (-1.17, 0.77)], 0.031, lead)
+
+
 def wall_paint(t):
     import materials as m
-    from materials_nod import nod_black
-    from paint_lib import step
 
     x, y, z = t.p.T
     s = t["skin"]
-    # Measured around the slope. The courses meet the shadow slot at mid-height.
+    # Measure the courses around the slope.
     u = np.arctan2(x[s]+1.55, np.abs(y[s])) * 2.65
     v = z[s]
     course = (u+0.52)/1.07
     m.coat(t, s, "nod_main", -13)
     m.darken(t, s, 5*(np.floor(course) % 2) - 4*(v > 0.54))
-    # Leave the window bank uninterrupted by vertical joints.
-    joint = s & ((z < 0.55) | (x < -2.43) | (x > -0.73))
+    # Keep the area behind the cables and glass free of vertical seams.
+    joint = s & ((x < -2.43) | (x > -0.42))
     m.seam(t, joint, (1.07*(course-np.round(course)))[joint[s]], "wall")
     rear = s & (x < -3.09) & (z > 0.54)
     for sign in (-1, 1):
         m.vent(t, rear, sign*y[rear], z[rear], (0.12, 0.80, 0.676, 0.956), 0.046, 0.031)
-    slot = step(0.051, 0.031, abs(v-0.526)) * step(1.17, 1.12, abs(x[s]+1.62))
-    slot *= step(1.94, 2.10, abs(y[s]))
-    t.h[s] -= 0.014*slot
-    nod_black(t, s, slot)
     m.foot(t, s, high=0.24, k=0.5)
     m.coat(t, t["gallery"], "nod_main", -12)
 
@@ -676,8 +715,7 @@ def paint(t, variant):
     s = t["skin gallery"] & (t.rough < 0.85)
     t.metal[s], t.rough[s] = 0.64, 0.48
     t.ao[s] *= 0.60
-    # Keep the sloping lower shell matte against the sky. The gallery
-    # is steeper and should retain its lighter window frames.
+    # Keep the sloping lower shell matte against the sky.
     s = t["skin"] & (z < 0.54)
     t.metal[s] = 0.76
     t.rough[s] = 0.63
@@ -691,6 +729,7 @@ def paint(t, variant):
     side = t["skin"] & (abs(y) > 1.80) & (x > -2.52) & (x < -1.30) & (z > 0.55)
     side_glazing(t, side, upper=False)
     side_glazing(t, t["gallery"], upper=True)
+    side_details(t, t["skin"] & (abs(y) > 1.78) & (x > -3.2) & (x < 0))
     yard_paint(t, damaged)
     if damaged:
         from scipy.spatial import cKDTree
