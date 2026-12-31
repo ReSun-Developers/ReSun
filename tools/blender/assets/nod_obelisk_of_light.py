@@ -1,11 +1,13 @@
 """Obelisk of Light (NAOBEL), 2x2 cells: a leaning spire on a crouching, beetle-like base. It looks towards -Y.
 
-After the original sprite, there is no render of it by Westwood: a broad black front shell between two claws, two rounded wings that lie on
-the ground, the running light in the red half ring round the foot of the spire, and the crystal in its ring with the black thorn
+After the original sprite, there is no render of it by Westwood: a broad black front shell between two claws, two long wings that lie on the
+ground, the running light in the red half ring round the foot of the spire, and the crystal in its ring with the black thorn
 behind it. The spire is one smooth, straight shell; its open head of struts comes from the Rewire model by gangster (2014), kept low
 because the sprite has the crystal close to the shell. The player ruled: no boxes and no teeth along the neck, a straight tower,
 the red as a half ring, dark paint.
-The crystal is dark at rest and bright red while it is built: FLARE, a bright copy, sits inside it and grows out of it during the clip."""
+The wings are slim, pointed blades that sweep back (the player: the round ones of the sprite's last frame look like elephant ears); the
+sprite has them pointed during its buildup, the Rewire model always.
+The crystal is glossy with an ember inside, and bright red while it is built: FLARE, a bright copy, sits inside it and grows out of it during the clip."""
 import math
 
 from buildup_poses import Bone, late, mix, ramp
@@ -45,17 +47,18 @@ HOLES = [[(-118, 0.36, 0.36), (-108, 0.31, 0.42), (-98, 0.27, 0.40), (-90, 0.29,
 # Hull: y, half width, height of its arched sections. The shell in front sits a little deeper.
 HULL = [(-1.13, 0.84, 0.50), (-1.02, 0.93, 0.60), (-0.60, 0.94, 0.62), (-0.22, 0.88, 0.50), (0.35, 0.80, 0.34), (0.85, 0.58, 0.22), (1.12, 0.30, 0.10)]
 SHELL = [(-1.05, 0.82, 0.47, 0.0), (-1.30, 0.88, 0.46, -0.03), (-1.55, 0.90, 0.39, -0.08), (-1.74, 0.79, 0.28, -0.12), (-1.88, 0.56, 0.15, -0.15), (-1.96, 0.24, 0.03, -0.16)]  # and how far it bulges to the left
-# Wing towards +X: inner edge, ridge, outer edge. Broad and round, close to the hull.
-WING = [((0.66, -0.72, 0.42), (0.84, -0.76, 0.40), (0.95, -0.80, 0.07)), ((0.64, -0.32, 0.42), (0.90, -0.44, 0.44), (1.05, -0.54, 0.10)), ((0.60, 0.02, 0.34), (1.05, -0.10, 0.36), (1.32, -0.12, 0.07)),
-        ((0.52, 0.40, 0.28), (1.14, 0.30, 0.29), (1.50, 0.28, 0.05)), ((0.46, 0.80, 0.24), (1.21, 0.74, 0.24), (1.64, 0.70, 0.05)),
-        ((0.46, 1.18, 0.21), (1.20, 1.16, 0.20), (1.70, 1.12, 0.04)), ((0.62, 1.50, 0.18), (1.14, 1.50, 0.17), (1.56, 1.46, 0.04)),
-        ((0.84, 1.76, 0.15), (1.10, 1.76, 0.13), (1.34, 1.72, 0.03)), ((0.98, 1.88, 0.08), (1.07, 1.885, 0.07), (1.16, 1.87, 0.02))]
+# Wing towards +X: inner edge, ridge, outer edge. A blade: thick at the root, a sharp ridge along it, widest at a third of its length.
+WING = [((0.70, -0.72, 0.42), (0.88, -0.80, 0.42), (1.02, -0.86, 0.07)), ((0.66, -0.32, 0.42), (0.98, -0.56, 0.48), (1.25, -0.74, 0.10)), ((0.71, 0.02, 0.33), (1.15, -0.22, 0.42), (1.53, -0.38, 0.07)),
+        ((0.86, 0.36, 0.24), (1.33, 0.18, 0.34), (1.74, 0.06, 0.06)), ((1.01, 0.74, 0.17), (1.43, 0.60, 0.27), (1.82, 0.50, 0.05)),
+        ((1.13, 1.12, 0.12), (1.45, 1.02, 0.20), (1.77, 0.95, 0.04)), ((1.22, 1.46, 0.08), (1.42, 1.40, 0.14), (1.64, 1.36, 0.035)),
+        ((1.29, 1.74, 0.05), (1.37, 1.72, 0.08), (1.47, 1.70, 0.03)), ((1.325, 1.95, 0.02), (1.335, 1.955, 0.03), (1.345, 1.95, 0.02))]
 # Where the damaged wing has come apart: from, to across the blade, its end in y, the place of its point, how slanting it broke off.
 SHREDS = [(0.02, 0.24, 1.46, 0.10, 0.12), (0.28, 0.45, 0.98, 0.40, -0.10), (0.48, 0.72, 1.24, 0.66, -0.15), (0.78, 0.98, 0.80, 0.84, 0.10)]
 CLAW = {1: [((0.80, -0.68, 0.34), 0.18), ((0.98, -0.92, 0.40), 0.25), ((1.03, -1.20, 0.42), 0.27), ((0.98, -1.46, 0.39), 0.225), ((0.86, -1.70, 0.33), 0.14), ((0.68, -1.93, 0.27), 0.012)],
         -1: [((0.80, -0.68, 0.36), 0.18), ((1.03, -0.92, 0.44), 0.25), ((1.12, -1.20, 0.44), 0.28), ((1.15, -1.46, 0.36), 0.25), ((1.17, -1.72, 0.22), 0.17), ((1.20, -1.95, 0.05), 0.012)]}
 # Half ring round the foot of the spire: middle, half axes, height in front and at its ends, half width of the bar.
 HALF = dict(y=0.0, a=0.735, b=0.415, front=0.545, end=0.40, bar=0.108)
+EMBER = 0.8  # strength of the glow in the crystal at rest
 FLARE = 0.6  # size of the hidden bright crystal
 CRYSTAL = [(0.0, -0.10), (0.15, -0.06), (0.222, 0.05), (0.205, 0.17), (0.150, 0.40), (0.078, 0.67), (0.0, 0.92)]
 
@@ -260,7 +263,7 @@ def wing(b, side, broken):
 
     with b.at(mirror=side < 0):
         if not broken:
-            more = 0.0 if side > 0 else 0.08  # the sprite shows more of the left one
+            more = 0.0 if side > 0 else 0.05  # the sprite shows more of the left one
             skin(b, rows([(i, (r[0] + more / 2, *r[1:]), (o[0] + more, *o[1:])) for i, r, o in WING]), "wing")
             return
         # The blade has split along its length; every strip ends in a ragged point, and what fell off lies behind.
@@ -272,7 +275,7 @@ def wing(b, side, broken):
                 p, m, q = (across(at_y(y + slant * k * e), s) for e, s in ((1, s0), (-0.4, (s0 + s1) / 2), (-1, s1)))
                 sections.append([(p[0], p[1], 0.0), p, m, q, (q[0], q[1], 0.0)])
             skin(b, sections, "wing")
-        for x, y, size, turned in ((1.40, 1.10, 0.24, -50), (1.04, 1.32, 0.20, 20), (1.54, 0.84, 0.13, 80), (1.26, 1.36, 0.12, 5)):
+        for x, y, size, turned in ((1.52, 1.12, 0.22, -50), (1.28, 1.52, 0.18, 20), (1.68, 0.82, 0.12, 80), (1.46, 1.40, 0.11, 5)):
             shard(b, x, y, size, turned, "wing")
 
 
@@ -389,12 +392,13 @@ def buildup():
         s = max(0.05, ramp(f, 1, 4))
         return tuple(h + s * (p + d - h) - p for p, d, h in zip(pivot, moved, (0, -0.4, 0)))
 
-    def wing_pose(pivot):
-        """Folded and narrow; opens out at the end."""
+    def wing_pose(side):
+        """Swept back along the hull, then the blade swings out; the last bit together with the claws."""
+        pivot = (0.66 * side, -0.4, 0)
 
         def pose(f):
             s = max(0.05, ramp(f, 1, 5))
-            return follow(f, pivot), 0, (s * mix(0.42, 1, ramp(f, 15.5, 19, "smooth")), s, s)
+            return follow(f, pivot), side * math.radians(24 * (1 - ramp(f, 3, 9, "smooth")) + 10 * (1 - ramp(f, 15, 19, "smooth"))), (s, s, s)
 
         return pose
 
@@ -416,7 +420,7 @@ def buildup():
     zero = (0, 0, 0)
     return 19, {"hull": Bone((0, -0.4, 0), spread(1, 4)), "band": Bone((0, -0.4, 0), spread(1, 3.6)), "spire": Bone(zero, spire_pose), "emitter": Bone(RING, emitter_pose, axis="X"), "flare": Bone(RING, flare_pose, axis="X"),
                 "claw left": Bone((-0.90, -0.78, 0.3), claw_pose(-1), axis="Z"), "claw right": Bone((0.90, -0.78, 0.3), claw_pose(1), axis="Z"),
-                "wing left": Bone((-0.66, -0.4, 0), wing_pose((-0.66, -0.4, 0))), "wing right": Bone((0.66, -0.4, 0), wing_pose((0.66, -0.4, 0)))}
+                "wing left": Bone((-0.66, -0.4, 0), wing_pose(-1), axis="Z"), "wing right": Bone((0.66, -0.4, 0), wing_pose(1), axis="Z")}
 
 
 # Cracks run out of the wounds and taper off: on the spire (angle x 0.45, share of the height), on hull, shell and wing from above.
@@ -447,7 +451,7 @@ def paint(t, variant):
     import materials as m
     import numpy as np
     from materials_nod import nod_black, nod_grime, nod_plates, nod_steel, nod_team, unround
-    from paint_lib import mix as blend, noise, rgb, step
+    from paint_lib import mix as blend, noise, rgb, step, team_paint
     from scipy.spatial import cKDTree
 
     damaged = variant == "damaged"
@@ -490,13 +494,18 @@ def paint(t, variant):
         m.retint(t, s, to=(250, 1.0 if name == "wing" else 3.0), w=0.9)  # neutral grey in the sprite, and the lamps of the half ring shine on it
     # The left wing lies square to the sun.
     m.darken(t, t["wing"] & (x < 0), 8)
-    # Six faint ribs that run outwards from the root, and a clear edge.
+    # Two long joints that follow the sweep of the blade, its outer face a little lighter than the inner one, worn ridge and edge.
     s = t["wing"] & (n[:, 2] > 0.3)
-    way, turned = np.hypot(np.abs(x[s]) - 0.30, y[s] + 0.75), np.degrees(np.arctan2(y[s] + 0.75, np.abs(x[s]) - 0.30))
-    rib = np.abs(((turned - 26) / 9.0 + 0.5) % 1 - 0.5) * 9.0 * np.radians(1) * way * (turned > 21) * (turned < 76) + 9 * ((turned <= 21) | (turned >= 76))
-    m.darken(t, s, 7 * step(0.030, 0.010, rib) - 4 * step(0.030, 0.015, np.abs(rib - 0.045)))
-    t.h[s] -= 0.006 * step(0.035, 0.0, rib)
-    m.darken(t, s, -9 * step(0.075, 0.045, outer[s] + 0.08 * (x[s] < 0) - np.abs(x[s])) * step(0.30, 0.50, noise(p[s], 5, 3, 304)))
+    u = np.abs(x[s]) - 0.05 * (x[s] < 0)
+    over = np.where(u > ridge[s], 0.5 + 0.5 * (u - ridge[s]) / (outer[s] - ridge[s]), 0.5 * (u - inner[s]) / (ridge[s] - inner[s]))
+    broad = outer[s] - inner[s]
+    joint = np.zeros(len(u), np.float32)
+    for at, first, last in ((0.27, -0.10, 1.05), (0.76, -0.50, 1.30)):
+        joint = np.maximum(joint, step(0.019, 0.009, np.abs(over - at) * broad) * step(first, first + 0.05, y[s]) * step(last, last - 0.05, y[s]))
+    m.darken(t, s, 11 * joint - 4 * step(0.50, 0.53, over) + 3 * step(0.47, 0.30, over))
+    t.h[s] -= 0.007 * joint
+    worn = step(0.034, 0.012, np.abs(over - 0.5) * broad) + step(0.05, 0.02, (1 - over) * broad)
+    m.darken(t, s, -9 * np.minimum(worn, 1) * step(0.42, 0.58, noise(p[s], 5, 3, 304)))
     s = t["claw"]
     nod_steel(t, s, "nod_dark", -13, 0.9)
     # Both claws are worn pale along their back; the left one is cut by two furrows.
@@ -562,18 +571,15 @@ def paint(t, variant):
     t.h[band] -= 0.006 * bed
     t.glow[band] = rgb(80, 5, 3) * bed[:, None]
     m.darken(t, t["hull"] & (y < -0.94), 5)  # the lip
-    # Crystal in the owner's colour, dark at rest: a light side on the left, nearly black on the right. Nothing red lies under it, and
-    # it does not glow, else it turns purple with a blue owner.
+    # Crystal in the owner's colour: glossy, brighter towards the tip, with an ember inside. The ember is red for every owner, like the charge
+    # and the beam; most of the brightness comes from the paint, so that it stays the owner's colour.
     s = t["crystal"]
     way = np.array((0, -math.sin(math.radians(TILT)), math.cos(math.radians(TILT))), np.float32)
     along = (p[s] - np.array(RING, np.float32)) @ way
-    cloud = noise(p[s], 6, 3, 50)
-    lit = step(-0.45, 0.60, n[s] @ np.array((-0.75, -0.62, 0.22), np.float32))
-    m.coat(t, s, "team", 0)
-    m.retint(t, s, to=(0, 0.0))
-    m.darken(t, s, 19 - 55 * lit * step(-0.05, 0.25, along) - 8 * (cloud - 0.5))
-    t.rough[s], t.metal[s], t.h[s] = 0.80, 0, 0  # a shiny one mirrors the sky and turns grey
-    t.ao[s] = np.minimum(t.ao[s], 0.30 + 0.20 * lit)
+    team_paint(t, s, 0.98, 5.0)
+    t.col[s] *= (0.72 + 0.4 * step(0.2, 0.9, along))[:, None]
+    t.rough[s], t.h[s] = 0.16, 0
+    t.glow[s] = rgb(178, 12, 7) * (EMBER * (0.24 + 0.22 * step(0.05, 0.75, along)) * (0.75 + 0.5 * noise(p[s], 6, 3, 50)))[:, None]
     s = t["flare"]
     m.coat(t, s, "team", 12)
     m.retint(t, s, to=(0, 0.0))
