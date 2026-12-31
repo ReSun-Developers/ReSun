@@ -1,16 +1,18 @@
 """Harvester at the refinery, for both sides: the crane has taken the container off (original voxel model HORV).
 
 What is left is the cab, a bulkhead behind it and the bare bed with rails and locks. All other shapes, the paint and
-the wheels come from gdi_harvester.py, so that the two models can take each other's place."""
+the wheels come from gdi_harvester.py, so that the two models can take each other's place. The rails and locks stay where they are: the container of the
+refineries (grabber.py) comes down between them."""
 import math
 
 import gdi_harvester as harvester
 
 NAME = "gdi_harvester_docked"
 FOLDER = "vehicles/gdi"
-ART = ("vehicles/gdi_harvester_docked_art.tres", "vehicles/nod_harvester_docked_art.tres")
+ART = "vehicles/gdi_harvester_docked_art.tres"
 SIZE = 1024
-GRADE = (5, 0.85, 1.06, "tyre rust")  # see paint_lib.grade
+AO_IN_COLOUR = 0.0
+BEVEL, SHARP = harvester.BEVEL, harvester.SHARP
 PARTS = harvester.PARTS + ["deck", "hose"]
 
 
@@ -39,51 +41,65 @@ def bed(b):
                        "ochre", floor=False)
                 b.lathe((0.315, y, 0.538), [(0.020, 0, "dark"), (0.016, 0.040, "dark"), (0, 0.046, "dark")], 6)
             # Couplings on the bulkhead and their hoses.
-            b.tube([(0.265, -0.225, 0.720), (0.265, -0.262, 0.720)], 0.048, 8, "ochre", cap=True)
-            b.tube([(0.265, -0.255, 0.720), (0.268, -0.315, 0.690), (0.262, -0.315, 0.540), (0.262, -0.290, 0.480)], 0.020, 5, "hose")
-            b.tube([(0.385, -0.215, 0.60), (0.385, -0.255, 0.60), (0.385, -0.275, 0.49)], 0.013, 4, "hose")
+            b.tube([(0.265, -0.225, 0.720), (0.265, -0.265, 0.720)], 0.056, 8, "ochre", cap=True)
+            b.tube([(0.265, -0.255, 0.720), (0.268, -0.300, 0.690), (0.262, -0.300, 0.540), (0.262, -0.270, 0.470)], 0.030, 6, "hose")
             b.box((0.330, -1.512, 0.402), (0.11, 0.030, 0.040), "tail", floor=True)
     b.box((0, -1.40, 0.345), (0.66, 0.10, 0.07), "dark", floor=True)
 
 
 def shape(b, variant):
+    from kit import prune
+
     b.bone = "body"
     harvester.chassis(b)
     harvester.cab(b)
     bed(b)
     harvester.fork(b)
     harvester.wheels(b)
+    prune(b, keep=harvester.MOVING, turns=24, ups=(4, 14, 30, 60))
 
 
-JOINTS = harvester.JOINTS
+JOINTS = {name: joint for name, joint in harvester.JOINTS.items() if name != harvester.LOAD_BONE}  # that went with the container
 
 
 def idle(t):
-    """Engine running, fork resting."""
+    """Engine running, fork resting in the middle of the angles it has in the other model's clip."""
     a = math.tau * t
-    return {"body": ((0, 0, 0.003 * math.sin(8 * a)), (0, 0.25 * math.sin(6 * a), 0))}
+    return {"body": ((0, 0, 0.003 * math.sin(8 * a)), (0, 0.25 * math.sin(6 * a), 0)), "fork": ((0, 0, 0), (1.2, 0, 0))}
 
 
 CLIPS = {"idle": (4.0, idle)}
 
 
-def paint(t, variant):
-    from paint_lib import line, metal, mix, noise, rgb, step
-
+def paint_bed(t, tone=6.0):
+    """The bare bed: worn sheet, bright lanes where the container slides, a tread between the rails, hoses, locks."""
+    import materials as m
     import numpy as np
+    from paint_lib import noise, step
 
-    harvester.paint(t, variant)
-    x, y, z = t.p.T
-    metal(t, t["hose"], rgb(40, 40, 42), 0.4, 0.8, 0.1)
+    p, n = t.p, t.n
+    x, y, z = p.T
+    ax = np.abs(x)
     s = t["deck"]
-    metal(t, s, rgb(112, 113, 114), 0.9, 0.6, 0.45)
-    # Worn walkway between the rails: tread plate, paler where the container slides.
-    up = s & (t.n[:, 2] > 0.8)
-    q = t.p[up]
-    t.col[up] *= (0.86 + 0.34 * step(0.40, 0.70, noise(q, (12, 1.6, 12), 3, 81)))[:, None]
-    ribs = line(y[up], 0.040, 0.014) * step(0.160, 0.150, np.abs(x[up]))
-    t.col[up] *= 1 - 0.42 * ribs[:, None]
-    t.h[up] += 0.004 * ribs
-    # Spilled crystals.
-    spill = step(0.62, 0.80, noise(q, 24, 4, 82)) * step(0.48, 0.62, noise(q, 4, 3, 83))
-    t.col[up] = mix(t.col[up], rgb(84, 170, 62), 0.6 * spill)
+    m.coat(t, s, "steel_dark", tone)
+    f = s & (n[:, 2] > 0.8)
+    lane = step(0.075, 0.035, np.abs(ax[f] - 0.270)) * step(0.50, 0.62, noise(p[f], (14, 3.0, 14), 3, 81))
+    m.darken(t, f, -6 * lane)
+    ribs = step(0.14, 0.26, np.abs((y[f] / 0.045) % 1 - 0.5)) * step(0.158, 0.150, ax[f])
+    m.darken(t, f, 13 * ribs)
+    t.h[f] -= 0.004 * ribs
+    m.seam(t, f, np.abs(y[f] + 0.800) - 0.048, "flap")
+    m.coat(t, t["hose"], "rubber", 2)
+
+
+def spilt(t):
+    """What fell out of the container: a heap below the bulkhead, one at the lip, single crystals along the rails."""
+    s = t["deck"] & (t.n[:, 2] > 0.5)
+    harvester.film(t, s | t["steel"] & (t.p[:, 1] < -0.25) & (t.p[:, 2] > 0.45), 0.45, 750)
+    single = [(x, y, 0.47, 0.03, 1) for x, y in ((0.155, -0.62), (-0.26, -0.55), (0.262, -0.98), (-0.150, -0.93), (0.150, -1.16))]
+    harvester.splinters(t, s, [(0.05, -0.36, 0.47, 0.10, 14), (-0.10, -1.29, 0.47, 0.09, 12), *single], 750)
+
+
+def paint(t, variant):
+    harvester.paint(t, variant, paint_bed, "steel fork rim face")
+    spilt(t)

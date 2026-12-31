@@ -64,8 +64,6 @@ Order of work:
 
 | Asset | Verdict | Values outside | What is wrong |
 |---|---|---|---|
-| `gdi_harvester` | **New texture** | 6 | 73 % grey (19-48 wanted): white-grey body without wear beside a clean yellow cab |
-| `gdi_harvester_docked` | **New texture** | 5 | as harvester (78 % grey) |
 | `gdi_amphibious_apc` | Small fixes | 4 | speckles; dark round hatches look like stains |
 | `gdi_drop_pod` | Small fixes | 6 | dark (L 35) and 45 % grey; blue-green window is a one-off |
 | `gdi_hunter_seeker` | Small fixes | 6 | 370 texels/m; no medium-size shape (band 4-8 px 1.4), reads as noise |
