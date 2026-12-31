@@ -973,6 +973,14 @@ func _apply_clip_state(record: Dictionary, stops_offline: bool = false) -> void:
         _sync_damaged_clip(record)
         return
     var use_damaged := _show_variant(record, is_shown)
+    if (
+        entry.start_after_buildup
+        and not _cover.is_empty()
+        and _cover["entry"].role == AnimClipData.Role.BUILDUP
+    ):
+        _rest_at_first_frame(record.get("player"), record.get("anim_name", ""))
+        _rest_at_first_frame(record.get("damaged_player"), record.get("damaged_anim_name", ""))
+        return
     _set_player_running(
         record.get("player"), record.get("anim_name", ""), powered and not use_damaged
     )
@@ -996,7 +1004,7 @@ func _show_variant(record: Dictionary, is_shown: bool) -> bool:
     return use_damaged
 
 
-## Rests a door clip on its first frame while idle. A never-played player shows
+## Holds a clip at its first frame. A never-played player shows
 ## the bind pose, which is not necessarily keyframe 0.
 func _rest_at_first_frame(player: AnimationPlayer, anim_name: String) -> void:
     if player == null or anim_name.is_empty():

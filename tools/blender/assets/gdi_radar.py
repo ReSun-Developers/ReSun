@@ -77,9 +77,10 @@ def paint(variant, out):
     glow = picture(variant, "emission")[t.on][:, :3]
     c, ao = old[t.on][:, :3], orm[t.on][:, 0]
     lift = 1 / (0.30 + 0.70 * ao)[:, None] ** 0.45  # the present colour has the shade painted in, the game adds it again
-    if variant.startswith("dish"):
-        # The occluded feed and hub retain their dark finish under direct light.
-        lift = np.minimum(lift, 1.12)
+    # The buildup packs its dish into the body atlas. Use the same treatment
+    # for the feed and hub on both sides of the transition.
+    dish = t["Feed horn Feed strut Fork Hub Probe Reflector Trunnion Turntable"]
+    lift[dish] = np.minimum(lift[dish], 1.12)
     # What lies under the drawn joints.
     clean = np.dstack([ndimage.grey_closing(old[..., i], size=(13, 13)) for i in range(3)])[t.on]
     team = ndimage.grey_closing(2 - 2 * old[..., 3], size=(13, 13))[t.on] if old[..., 3].min() < 0.9 else np.zeros(len(ao), np.float32)
@@ -141,8 +142,7 @@ def paint(variant, out):
     t.rough[rest], t.metal[rest] = orm[t.on][rest, 1], orm[t.on][rest, 2]
     t.team[rest] = np.clip(2 - 2 * old[t.on][rest, 3], 0, 1)
     t.glow[:] = glow
-    if variant.startswith("dish"):
-        m.darken(t, rest & t["Hub"], 9)
+    m.darken(t, rest & t["Hub"], 9)
     reflector(t, rest & t["Reflector"])
     if variant == "damaged":
         rest = np.maximum(rest, burnt(t, paint_, high * lift[:, 0], c * lift, old[..., :3].max(-1)))

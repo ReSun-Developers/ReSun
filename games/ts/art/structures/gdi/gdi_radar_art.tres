@@ -7,6 +7,7 @@
 script = ExtResource("2_clip")
 model_path = "res://games/ts/assets/models/structures/gdi/gdi_radar_dish.glb"
 damaged_model_path = "res://games/ts/assets/models/structures/gdi/gdi_radar_dish_damaged.glb"
+start_after_buildup = true
 
 [sub_resource type="Resource" id="buildup"]
 script = ExtResource("2_clip")

@@ -611,6 +611,49 @@ func test_production_clip_starts_and_stops():
     ctx[0].free()
 
 
+func test_active_clip_can_wait_for_buildup_to_reveal_its_first_pose() -> void:
+    var base: String = "res://__art_wait_base__.tscn"
+    var cover: String = "res://__art_wait_cover__.tscn"
+    var spin: String = "res://__art_wait_spin__.tscn"
+    BatchLoader._cache[base] = _make_scene()
+    BatchLoader._cache[cover] = _make_animated_scene("build", 2.0)
+    BatchLoader._cache[spin] = _make_animated_scene("spin", 8.0)
+    var dish: AnimClipData = _make_clip(AnimClipData.Role.ACTIVE, spin)
+    dish.start_after_buildup = true
+    dish.damaged_model_path = spin
+    var lamps: AnimClipData = _make_clip(AnimClipData.Role.ACTIVE, spin)
+    var build: AnimClipData = _make_clip(AnimClipData.Role.BUILDUP, cover)
+    var ctx: Array = _configured_art(base, [dish, lamps, build], true, true)
+    var power: PowerComponent = ctx[2]
+    var health: HealthComponent = ctx[3]
+    var art: ArtComponent = ctx[1]
+    var active: AnimationPlayer = art._clips[0]["player"]
+    var other: AnimationPlayer = art._clips[1]["player"]
+    var assembly: AnimationPlayer = art._clips[2]["player"]
+    TestHelper.assert_true(active.is_playing(), "a preplaced dish spins immediately")
+    active.advance(0.25)
+    art.play_buildup()
+    TestHelper.assert_true(assembly.is_playing(), "the buildup started")
+    TestHelper.assert_true(not active.is_playing(), "the hidden dish waits at its first pose")
+    TestHelper.assert_true(other.is_playing(), "ordinary loops still run under the buildup")
+    health.current_health = 40
+    var broken: AnimationPlayer = art._clips[0]["damaged_player"]
+    TestHelper.assert_true(not broken.is_playing(), "the damaged dish also waits")
+    power.set_online(false)
+    health.current_health = 80
+    power.set_online(true)
+    TestHelper.assert_true(not active.is_playing(), "power returning cannot start a hidden dish")
+    assembly.advance(2.1)
+    TestHelper.assert_true(not art.is_building_up(), "the buildup finished")
+    TestHelper.assert_true(active.is_playing(), "revealing the dish starts the loop")
+    TestHelper.assert_eq(active.current_animation_position, 0.0, "starts at the authored angle")
+    active.advance(0.25)
+    TestHelper.assert_true(active.current_animation_position > 0.0, "the dish turns after reveal")
+    ctx[0].free()
+    for path: String in [base, cover, spin]:
+        BatchLoader._cache.erase(path)
+
+
 func test_buildup_hides_and_reveals():
     var base := "res://__art_base_buildup__.tscn"
     var buildup_path := "res://__art_clip_buildup__.tscn"

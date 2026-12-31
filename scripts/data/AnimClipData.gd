@@ -111,6 +111,8 @@ const SHADED_ROLES: Array[Role] = [Role.BUILDUP, Role.SELL]
 @export var hidden_offline: bool = false
 
 @export_group("Buildup")
+## Hold an ACTIVE clip at its first pose while BUILDUP shows the same moving part.
+@export var start_after_buildup: bool = false
 ## Assign a resource to fade from grainy grey to full colour. Only used for BUILDUP and,
 ## in reverse, for SELL.
 @export var buildup_shading: BuildupShading = null
