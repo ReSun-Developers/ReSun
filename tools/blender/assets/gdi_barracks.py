@@ -1,4 +1,4 @@
-"""GDI Barracks (GAPILE), 2x2 cells: two rows of low bunkers with sloping walls, joined by two corrugated tubes.
+"""GDI Barracks (GAPILE), 2x2 cells: two rows of low bunkers with sloping walls, joined by two round, ribbed bridges.
 
 Built anew in December 2026 from a wireframe drawn over the original sprite: px = 48 + 12 (x + y), py = 72 - 6 (y - x) - 14.7 z.
 Every row is a short and a long hall with a dark red gap between them; the long one ends in a point of three framed panels in the
@@ -19,7 +19,7 @@ SIZE = {"": 1536, "damaged": 1536, "flag": 256, "flag_damaged": 256}
 VARIANTS = ("", "damaged", "flag", "flag_damaged")
 AO_IN_COLOUR, DOUBLE = 0.0, True  # shadow only in the occlusion map; painted at double size
 PARTS = ["roof", "block", "eave", "wall", "bay", "red", "plinth", "frame", "canvas", "slot", "cheek", "stairs", "door", "ramp", "rail", "tube", "pad",
-         "steel", "pole", "lamp", "torn", "inner", "beam", "fallen", "cloth", "collar", "backing", "debris"]
+         "steel", "pole", "lamp", "torn", "inner", "beam", "fallen", "cloth", "hoop", "cradle", "backing", "debris"]
 BEVEL = 0.010
 SHARP = 28.0
 # The two lamps of the portal take turns, the one on the mast flashes with the right one (06_working.gif).
@@ -36,6 +36,8 @@ HALLS = {"front short": (FRONT, (-1.52, -0.58), (-1.66, -0.50), None), "front lo
 PORTAL, CHEEK, RAMP = (0.13, 0.73), 0.13, (0.85, 1.13)
 DOOR_Y, LANDING = -1.17, 0.21
 TUBES = (-1.00, 0.78)
+# The bridges: middle of the arch, its half width and height; ends (inside the walls), middles of the hoops, half their width, how far they stand out.
+ARCH, REACH, HOOPS, HOOP, PROUD = (0.300, 0.262, 0.285), (-0.500, 0.535), (-0.350, -0.165, 0.020, 0.205, 0.390), 0.040, 0.075
 # Sunken fields of the south walls: (from, to along the wall, from, to up it, in the owner's colour or not). The low ones lie.
 FIELDS = {"front short": ((0.055, 0.270, 0.10, 0.52, False), (0.055, 0.270, 0.60, 0.88, True), (0.315, 0.830, 0.09, 0.47, True), (0.315, 0.575, 0.55, 0.88, False),
                           (0.625, 0.945, 0.55, 0.88, False)),
@@ -209,25 +211,44 @@ def portal(b):
     b.face(verts[::-1], "rail")
 
 
-def tube(b, x, bone):
-    """Bellows between the rows: thin ribs, hanging clear of the pad between two tan collars; a dark block carries it."""
+def tube(b, x, bone, open_=False):
+    """Bridge between the rows: a straight half round shell with broad hoops that runs into both walls, in a cradle of beams that spans the
+    gap as well. open_: with a dark lining, because the shell has a hole."""
+    import numpy as np
+
     b.bone = bone
-    ya, yb, count = FRONT[2] - 0.02, BACK[1] + 0.02, 9
-    outline = [(-0.16, 0.14), (0.16, 0.14), (0.24, 0.23), (0.25, 0.36), (0.185, 0.49), (0.07, 0.56), (-0.07, 0.56), (-0.185, 0.49), (-0.25, 0.36), (-0.24, 0.23)]
-    rings = []
-    for i in range(count):
-        for f, k in ((0.0, 0.84), (0.26, 1.0), (0.74, 1.0)):
-            t = (i + f) / count
-            rings.append([(x + u * k, mix(ya, yb, t), 0.33 + (v - 0.33) * k + 0.030 * math.sin(math.pi * t)) for u, v in outline])
+    z0, wide, high = ARCH
+
+    def shell(rows, parts, inwards=False):
+        count = 10
+        grid = [[b.bm.verts.new((x + wide * k * math.cos(a), y, z0 + high * k * math.sin(a))) for a in (math.radians(-12 + 204 * i / count) for i in range(count + 1))] for y, k in rows]
+        for lo, hi, part in zip(grid, grid[1:], parts):
+            for i in range(count):
+                face = (lo[i], hi[i], hi[i + 1], lo[i + 1])
+                b.face(face[::-1] if inwards else face, part)
+
+    low = 1 - PROUD
+    rows, parts = [(REACH[0], low)], []
+    for y in HOOPS:
+        rows += [(y - HOOP, low), (y - HOOP + 0.010, 1.0), (y + HOOP - 0.010, 1.0), (y + HOOP, low)]
+        parts += ["tube", "hoop", "hoop", "hoop"]
+    shell(rows + [(REACH[1], low)], [*parts, "tube"])
+    if open_:
+        shell([(-0.24, low - 0.09), (0.27, low - 0.09)], ["inner"], True)
+        for y, toward in ((-0.24, 1), (0.27, -1)):  # and ends, or the walls of the halls would show in there
+            k = low - 0.09
+            quad(b, [(x + wide * k * math.cos(a), y, z0 + high * k * math.sin(a)) for a in (math.radians(-12 + 204 * i / 10) for i in range(11))], "inner", (0, toward, 0))
+        for turns in ((8, 26, 46), (128, 104, 84)):  # what is left of the hoop in the hole: two bent stubs
+            stub = [np.array((x + wide * 0.85 * math.cos(math.radians(a)), HOOPS[2] + 0.01 * k, z0 + high * (0.85 - 0.06 * (k == 2)) * math.sin(math.radians(a)))) for k, a in enumerate(turns)]
+            for p, q in zip(stub, stub[1:]):
+                b.beam(p, q, 0.055, 0.030, "beam")
+    # The cradle ends inside the sloping walls; under it a dark block instead of a view of the bare slab.
+    wall = lambda foot, eaves, z: mix(foot, eaves, (z - LIP) / (EAVE + 0.01 - LIP))  # noqa: E731
+    outline = [(-0.335, 0.175), (0.335, 0.175), (0.335, 0.320), (0.285, 0.320), (0.262, 0.262), (-0.262, 0.262), (-0.285, 0.320), (-0.335, 0.320)]
     with solid(b):
-        b.loft(rings, "tube", floor=False, cap=False)
-    # The collars lie on the sloping walls.
-    slope = lambda v: (v - LIP) / (EAVE + 0.01 - LIP)  # noqa: E731
-    for foot, eaves, out in ((FRONT[3] - 0.015, FRONT[2] - OVER, 1), (BACK[0] + 0.015, BACK[1] + OVER, -1)):
-        ring = lambda k, off: [(x + u * k, mix(foot, eaves, slope(0.33 + (v - 0.33) * k)) + off * out, 0.33 + (v - 0.33) * k) for u, v in outline]  # noqa: E731
-        with solid(b):
-            b.loft([ring(1.13, -0.03), ring(1.13, 0.035), ring(0.86, 0.035)], "collar", floor=False, cap=False)
-    b.box((x, 0.085, 0.09), (0.24, 0.24, 0.18), "plinth")
+        b.loft([[(x + u, y, z) for (u, z), y in zip(outline, ends)] for ends in
+                ([wall(FRONT[3] - 0.015, FRONT[2] - OVER, z) - 0.03 for _, z in outline], [wall(BACK[0] + 0.015, BACK[1] + OVER, z) + 0.03 for _, z in outline])], "cradle")
+    b.box((x, 0.085, 0.10), (0.54, 0.34, 0.16), "inner")
 
 
 def snapped(b, foot, long, radius, top):
@@ -302,6 +323,7 @@ BITES = [
     ("back long", ("canvas",), 0.05, 0.30, [(1.16, 0.62), (1.25, 0.52), (1.27, 0.66), (1.36, 0.60), (1.37, 0.72), (1.47, 0.72), (1.44, 0.84), (1.56, 0.86), (1.52, 1.00), (1.62, 1.06), (1.50, 1.14), (1.52, 1.30),
                                                 (1.36, 1.24), (1.30, 1.40), (1.12, 1.36), (1.17, 1.16), (1.10, 1.02), (1.21, 0.94), (1.14, 0.80)]),
     ("back long", ("canvas",), 0.05, 0.30, [(1.24, 0.24), (1.31, 0.33), (1.36, 0.31), (1.38, 0.42), (1.32, 0.46), (1.26, 0.40), (1.19, 0.42), (1.20, 0.30)]),
+    ("tube 2", ("tube", "hoop"), 0.36, 0.55, [(0.74, -0.13), (0.83, -0.10), (0.93, -0.15), (0.99, -0.08), (0.965, 0.00), (1.03, 0.05), (1.01, 0.13), (0.93, 0.11), (0.90, 0.19), (0.82, 0.16), (0.79, 0.07), (0.70, 0.05), (0.76, -0.03)]),
     ("pad", None, -1.0, 0.0, [(1.66, -1.10), (1.58, -0.72), (1.70, -0.62), (1.62, -0.44), (1.74, -0.34), (1.66, -0.10), (1.80, -0.02), (1.76, 0.18), (1.90, 0.26), (2.20, 0.30), (2.20, -1.10)]),
 ]
 
@@ -342,7 +364,7 @@ def bite(b, bone, parts, low, level, outline, thick=0.055):
             return q + way * (np.dot(o - q, n) / np.dot(way, n))
 
         gone = {frozenset((i, j)) for face, w in zip(faces, owner) if 0 in w and 1 in w for i, j in zip(face, face[1:] + face[:1])}
-        deep = {"canvas": 0.012, "pad": 0.036}.get(names[f[b.part]], thick)
+        deep = {"canvas": 0.012, "pad": 0.036, "tube": 0.030, "hoop": 0.030}.get(names[f[b.part]], thick)
         part, b.bone = names[f[b.part]], b.bones[f[b._bone]]
         smooth = {i: b.bm.verts.new(back(verts[i])) for face in kept for i in face}
         for face in kept:
@@ -356,7 +378,7 @@ def bite(b, bone, parts, low, level, outline, thick=0.055):
             i, j = users[0]
             if len(users) == 1:
                 b._seam(smooth[i], smooth[j])
-                if key in gone and part in ("roof", "wall", "frame", "block", "bay", "canvas", "pad"):
+                if key in gone and part in ("roof", "wall", "frame", "block", "bay", "canvas", "pad", "tube", "hoop"):
                     p, q = back(verts[i]), back(verts[j])
                     if np.linalg.norm(p - q) > 0.004:
                         inside = np.cross(q - p, n) * (1 if area > 0 else -1)
@@ -483,7 +505,7 @@ def body(b, damaged):
         hall(b, name)
     portal(b)
     for i, x in enumerate(TUBES):
-        tube(b, x, f"tube {i + 1}")
+        tube(b, x, f"tube {i + 1}", damaged and i == 1)
     masts(b, damaged)
     if damaged:
         wreck(b)
@@ -927,26 +949,47 @@ def paint_door(t):
     t.rough[s], t.metal[s] = 0.5, 0
 
 
-def paint_steel(t):
-    """The tubes: grey ribs with light tops, black folds and undersides. Masts and poles are dark, their heads neutral grey."""
+def paint_bridges(t):
+    """Dark grey sheets between pale blue-grey hoops, each hoop with a broken black slot round its middle; the cradle in worn mustard."""
     import materials as m
     import numpy as np
     from paint_lib import noise, step
 
-    y = t.p[:, 1]
-    s = t["tube"]
-    m.coat(t, s, "steel", -36)
-    m.retint(t, s, strong=0.3)
-    t.metal[s], t.rough[s] = 0, 0.6
-    ya, yb = FRONT[2] - 0.02, BACK[1] + 0.02
-    f = ((y[s] - ya) / (yb - ya) * 9) % 1
+    s = t["tube hoop"]
     p = t.p[s]
-    m.smudge(t, s, "soot", 0.30 * step(0.52, 0.70, noise(p, (10, 10, 1.4), 4, 32)))
-    m.darken(t, s, 40 * step(0.16, 0.05, np.minimum(f, 1 - f)))
-    m.darken(t, s, 60 * step(0.48, 0.30, p[:, 2] + 0.05 * (noise(p, 8, 2, 33) - 0.5)))
-    m.coat(t, t["collar"], "gdi_main", -6)
-    s = t["collar"]
-    m.darken(t, s, 60 * step(0.44, 0.26, t.p[s, 2]))
+    hoop = t["hoop"][s]
+    m.coat(t, t["tube"], "steel_dark", -20)
+    m.coat(t, t["hoop"], "steel", -10)
+    m.retint(t, t["tube"], to=(268, 3))
+    m.retint(t, t["hoop"], to=(262, 6))
+    t.metal[s], t.rough[s] = 0, 0.62
+    x0 = np.where(p[:, 0] < 0, *TUBES)
+    a = np.degrees(np.arctan2((p[:, 2] - ARCH[0]) / ARCH[2], (p[:, 0] - x0) / ARCH[1]))
+    off = np.min([np.abs(p[:, 1] - c) for c in HOOPS], axis=0)
+    # Slots: 27 of every 36 degrees.
+    slot = hoop * step(0.0105, 0.0075, off) * step(0.39, 0.36, np.abs((a / 36) % 1 - 0.5))
+    m.darken(t, s, 46 * slot)
+    t.h[s] -= 0.008 * slot
+    # Sheets: a dark line where a hoop sits on them, one lap joint at every eighth of the round, dents and rain from the crown down.
+    m.darken(t, s, ~hoop * 16 * step(HOOP + 0.018, HOOP + 0.002, off) + 5 * hoop * step(HOOP - 0.013, HOOP - 0.009, off))
+    joint = ~hoop * step(1.6, 0.8, np.abs((a / 45 + 0.5) % 1 - 0.5) * 45)
+    m.darken(t, s, 8 * joint)
+    t.h[s] -= 0.003 * joint
+    lane = noise(np.stack([p[:, 1] * 26, a / 60, 0 * a], 1).astype(np.float32), 1.0, 3, 32)
+    m.darken(t, s, 9 * step(0.50, 0.68, lane) - 7 * step(0.60, 0.72, noise(p, 13, 3, 34)))
+    m.smudge(t, s, "rust", 0.30 * step(0.60, 0.70, noise(p, (7, 16, 7), 4, 35)))
+    # Dark where the arch dives into its cradle and under the eaves.
+    m.darken(t, s, 26 * step(0.42, 0.27, p[:, 2] + 0.05 * (noise(p, 8, 2, 33) - 0.5)))
+    s = t["cradle"]
+    m.coat(t, s, "gdi_main", -6)
+    m.darken(t, s, 12 * step(0.55, 0.70, noise(t.p[s], (6, 6, 3), 3, 36)) - 6 * step(0.300, 0.315, t.p[s, 2]))
+
+
+def paint_steel(t):
+    """Masts and poles are dark, their heads neutral grey."""
+    import materials as m
+
+    paint_bridges(t)
     m.coat(t, t["steel"], "steel_dark", 14)
     m.coat(t, t["pole"], "machinery", 0)
 
@@ -1061,19 +1104,24 @@ def paint_damage(t):
     m.darken(t, s, 16 * step(0.45, 0.62, noise(t.p[s], 7, 3, 16)))
     t.ao[s] = np.maximum(t.ao[s], 0.8)
     dry = t["roof block eave wall bay plinth"]
+    x, y, z = t.p.T
+    bridge = t["torn"] & (np.abs(x - TUBES[1]) < 0.34) & (np.abs(y - 0.05) < 0.36) & (z < 0.60)
     for name in HALLS:
         # Soot, hall by hall: a gap stops the fire.
         s = t["roof block eave wall bay red frame canvas"] & of_hall(t, name)
-        holes = t["torn"] & of_hall(t, name) & (t.p[:, 2] > 0.2)
+        holes = t["torn"] & ~bridge & of_hall(t, name) & (z > 0.2)
         d = np.minimum(cKDTree(t.p[holes][::5]).query(t.p[s], distance_upper_bound=0.5, workers=8)[0], 9)
         flat_ = t["roof block"][s]
         d = d * np.where(t["canvas frame red"][s], 4.0, np.where(flat_, 1.0, 1.7)) + 0.16 * (noise(t.p[s], 6, 4, 13) - 0.5)
         m.smudge(t, s, "soot", 0.85 * step(0.20, 0.02, d) * np.where(t.team[s] > 0.5, 0.6, 1))
+    s = t["tube hoop"] & (x > 0)  # round the hole in the right bridge
+    d = np.minimum(cKDTree(t.p[bridge]).query(t.p[s], distance_upper_bound=0.4, workers=8)[0], 9)
+    m.smudge(t, s, "soot", 0.85 * step(0.16, 0.02, d + 0.12 * (noise(t.p[s], 9, 4, 17) - 0.5)))
     s = t["fallen"]
     m.smudge(t, s, "soot", 0.75 * step(0.30, 0.50, noise(t.p[s], 4, 4, 14)))
     way = np.array(DOWN)
     for i, (bone, parts, _, level, outline) in enumerate(BITES):
-        if parts:
+        if parts:  # cloth and bridge tear
             continue
         s = t["pad"] if bone == "pad" else dry & of_hall(t, bone) & (t.team < 0.5) & (np.abs(t.n[:, 0]) < 0.8)
         p = t.p[s]
@@ -1108,7 +1156,7 @@ def paint(t, variant):
     s = t["wall plinth"] & (y < -1.0) & (x > PORTAL[0] - 0.12) & (x < RAMP[1] + 0.12)  # stairs and ramp come later too
     t.ao[s] = np.maximum(t.ao[s], 0.9)
     # Nor their ink in the corners (finish() draws it round every crease).
-    t.bend[t["tube collar"]] = 0
+    t.bend[t["tube hoop cradle"]] = 0
     t.bend[t["steel roof"] & (z < ROOF + 0.05) & (np.min([np.hypot(x - a, y - b) for a, b in (MAST, MAST2)], axis=0) < 0.25)] = 0
     t.bend[t["cheek rail stairs ramp wall plinth"] & (np.abs(y - mix(FRONT[0] + 0.015, FRONT[1] + OVER, (z - LIP) / (EAVE + 0.01 - LIP))) < 0.05)] = 0
     t.bend[t["frame plinth"] & (z < LIP + 0.05)] = 0  # the ink would come and go there: a row of teeth
@@ -1135,10 +1183,10 @@ def paint(t, variant):
     m.grime(t, paint_, 0.55)
     m.contact(t, ~t["lamp pad"], 0.35)
     m.coat(t, t["inner"], "gap", -4)
-    m.finish(t, ~t["pad lamp torn inner beam tube collar debris"], 0.6)  # small halls: the ink of a big building would fill their walls
-    m.retint(t, t["steel pole tube"], to=(100, 2))
+    m.finish(t, ~t["pad lamp torn inner beam tube hoop debris"], 0.6)  # small halls: the ink of a big building would fill their walls
+    m.retint(t, t["steel pole"], to=(100, 2))
     m.retint(t, t["steel"], to=(280, 4))  # neutral grey
-    s = t["wall bay plinth collar frame"]
+    s = t["wall bay plinth cradle frame"]
     t.rough[s] = np.clip(t.rough[s] + 0.22, 0.60, 0.9)  # sloping towards the sun: glossy walls turn white and grey
     paint_door(t)
     paint_colours(t, damaged)

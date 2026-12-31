@@ -1,7 +1,8 @@
 """Nod Tick Tank, 2.0 m long. Front is +Y.
 
 Shapes after Westwood's render: two pairs of tracks behind thick leaning skirts, dark sponsons above them with a red scoop cut into each
-rear half, a ribbed drum between two guards, red fenders with lamps, and a hump that climbs to the back. The turret sits on a wide cone
+rear half, a ribbed drum between two guards, red fenders with lamps. The black middle piece is one long arched spine over the whole hull: high
+at the back, falling under the turret and on to a lip over the drum, its two edges raised and pale (SPINE). The turret sits on a wide cone
 between two red bells, a long gun with a slotted muzzle in front and a small rotary gun beside it. Size, height of the hump and team areas
 after the original voxel model (TTNK, 0.059 m per voxel). The disc at the back of the hump is where the turret ends up when the tank has dug
 itself in, the rail on the hump is its way there: nod_deployed_tick_tank.py uses hull(), turret() and the paint of this file."""
@@ -16,17 +17,23 @@ AO_IN_COLOUR = 0.0
 BEVEL = 0.007
 SHARP = 31
 VARIANTS = ("", "turret")
-PARTS = ["hump", "belly", "deck", "guard", "sponson", "skirt", "band", "fender", "scoop", "rail", "seat", "disc", "ring", "track", "drum", "cap", "can", "lamp",
+PARTS = ["hump", "belly", "guard", "sponson", "skirt", "band", "fender", "scoop", "rail", "seat", "disc", "ring", "track", "drum", "cap", "can", "lamp",
          "tail", "pipe", "cone", "body", "louvre", "plate", "strut", "bell", "tube", "bustle", "hatch", "eye", "mantlet", "barrel", "muzzle", "rod", "rotary", "rotor"]
 
-RING = (0, 0.40, 0.575)
+RING = (0, 0.40, 0.615)
 ROTOR_Z = 0.232
 PITCH, BORE = 6.5, 0.316  # the gun rises towards its muzzle, so that it clears the hump when it looks back
 SOCKETS = [("main", "turret", RING, 0.94, True, (0, 0, 0.393))]
 DRUM_Y, DRUM_Z, DRUM_R = 0.872, 0.362, 0.138
 SEAT = (-0.975, 0.660)
-LAMPS, LAMP_Z = (0.395, 0.520), 0.602
-SIGN = (0.285, -0.775, 0.763)  # lower end of the slope that carries the sign, at its middle
+LAMPS, LAMP_Z = (0.395, 0.520), 0.552
+SIGN = (0.316, -0.775, 0.763)  # lower end of the slope that carries the sign, at its middle
+# The spine from the back to the lip over the drum: y, foot (x, z), shoulder (x, z), outer end of the raised edge (x, z).
+SPINE = [(-0.975, (0.235, 0.480), (0.225, 0.730), (0.145, 0.845)), (-0.905, (0.322, 0.480), (0.308, 0.765), (0.176, 0.912)), (-0.700, (0.332, 0.480), (0.318, 0.762), (0.184, 0.916)),
+         (-0.400, (0.332, 0.480), (0.318, 0.722), (0.192, 0.872)), (-0.150, (0.332, 0.480), (0.319, 0.675), (0.207, 0.790)), (-0.050, (0.332, 0.480), (0.321, 0.632), (0.230, 0.705)),
+         (0.025, (0.332, 0.480), (0.324, 0.592), (0.262, 0.628)), (0.090, (0.332, 0.480), (0.325, 0.578), (0.276, 0.602)), (0.600, (0.332, 0.480), (0.325, 0.578), (0.276, 0.602)),
+         (0.710, (0.328, 0.480), (0.320, 0.560), (0.272, 0.586)), (0.790, (0.322, 0.492), (0.314, 0.540), (0.268, 0.570)), (0.838, (0.314, 0.506), (0.308, 0.530), (0.264, 0.553))]
+EDGE, SUNK = 0.072, 0.030  # how broad the raised edges are, how deep the bed between them lies
 RUN = [(-0.690, 0.0), (0.560, 0.0), (0.700, 0.070), (0.900, 0.285), (0.930, 0.370), (0.880, 0.425), (-0.860, 0.425), (-0.950, 0.360), (-0.955, 0.240),
        (-0.900, 0.110), (-0.800, 0.022)]
 
@@ -48,13 +55,13 @@ def half(points):
 
 def sponson(b):
     """Dark box over the tracks. Behind its middle the outer wall is cut down and a red scoop lies in it, open to the side and up."""
-    side = [(-0.385, 0.400), (0.900, 0.400), (0.900, 0.528), (0.600, 0.565), (-0.385, 0.575)]
+    side = [(-0.385, 0.400), (0.900, 0.400), (0.900, 0.500), (0.600, 0.522), (-0.385, 0.530)]
     across(b, "sponson", [(0.250, side), (0.594, side)])
     x0, x1, y0, y1 = 0.250, 0.612, -0.975, -0.375
     v = {k: b.bm.verts.new(p) for k, p in dict(
-        b1=(x0, y1, 0.40), b2=(x1, y1, 0.40), b3=(x1, y0 + 0.02, 0.40), b4=(x0, y0 + 0.02, 0.40), t1=(x0, y1, 0.575), t2=(0.594, y1, 0.575),
+        b1=(x0, y1, 0.40), b2=(x1, y1, 0.40), b3=(x1, y0 + 0.02, 0.40), b4=(x0, y0 + 0.02, 0.40), t1=(x0, y1, 0.530), t2=(0.594, y1, 0.530),
         d=(0.607, -0.500, 0.486), e=(0.607, -0.790, 0.486), f=(0.594, -0.905, 0.655), h=(0.594, y0, 0.655), i=(x0, y0, 0.672),
-        a=(0.345, -0.430, 0.600), c=(0.345, -0.885, 0.672)).items()}
+        a=(0.345, -0.430, 0.580), c=(0.345, -0.885, 0.672)).items()}
     for part, *names in (("sponson", "b2", "b3", "h", "f", "e", "d", "t2"), ("sponson", "b3", "b4", "i", "h"), ("sponson", "b4", "b1", "t1", "i"),
                          ("sponson", "b1", "b2", "t2", "t1"), ("sponson", "b4", "b3", "b2", "b1"), ("scoop", "t1", "a", "c", "i"), ("scoop", "i", "c", "f", "h"),
                          ("scoop", "t1", "t2", "a"), ("scoop", "t2", "d", "a"), ("scoop", "a", "d", "e", "c"), ("scoop", "c", "e", "f")):
@@ -68,18 +75,12 @@ def hull(b, drum=None):
     with solid(b):
         along(b, "belly", [(-0.930, half([(0.250, 0.230), (0.270, 0.500)])), (-0.860, half([(0.270, 0.165), (0.270, 0.540)])),
                            (0.480, half([(0.270, 0.165), (0.270, 0.540)])), (0.735, half([(0.262, 0.250), (0.270, 0.470)]))])
-        # Bow plate in front of the turret, falling to the drum.
-        across(b, "deck", [(-0.285, [(0.05, 0.480), (0.740, 0.440), (0.790, 0.480), (0.660, 0.556), (0.05, 0.556)]),
-                           (0.285, [(0.05, 0.480), (0.740, 0.440), (0.790, 0.480), (0.660, 0.556), (0.05, 0.556)])])
-        # Hump: climbs from the turret to the back.
-        along(b, "hump", [(-0.975, half([(0.215, 0.480), (0.205, 0.730), (0.135, 0.845)])), (-0.905, half([(0.292, 0.480), (0.280, 0.765), (0.165, 0.912)])),
-                          (-0.700, half([(0.302, 0.480), (0.290, 0.760), (0.170, 0.905)])), (-0.110, half([(0.296, 0.480), (0.280, 0.665), (0.165, 0.790)])),
-                          (0.005, half([(0.270, 0.480), (0.250, 0.545), (0.150, 0.590)]))])
-        along(b, "rail", [(-0.860, half([(0.066, 0.890), (0.052, 0.930)])), (-0.700, half([(0.066, 0.880), (0.052, 0.924)])),
-                          (-0.120, half([(0.066, 0.770), (0.052, 0.814)])), (-0.030, half([(0.066, 0.640), (0.052, 0.692)]))])
+        # Spine: its raised edges belong to the same body as the bed between them.
+        along(b, "hump", [(y, half([foot, shoulder, (x, z), (x - EDGE, z), (x - EDGE - 0.012, z - SUNK)])) for y, foot, shoulder, (x, z) in SPINE])
+        along(b, "rail", [(y, half([(0.048, z - SUNK - 0.02), (0.038, z + 0.004)])) for y, _, _, (_, z) in SPINE[1:5]] + [(0.000, half([(0.048, 0.590), (0.038, 0.650)]))])
         with b.at(loc=(0, *SEAT), rot=(90, 0, 0)):
             b.lathe((0, 0, 0), [(0, -0.02, "seat"), (0.132, -0.02, "seat"), (0.132, 0.022, "seat"), (0.108, 0.040, "disc"), (0.0, 0.040, "disc")], 16)
-        b.lathe((0, RING[1], 0), [(0, 0.52, "ring"), (0.318, 0.52, "ring"), (0.318, 0.558, "ring"), (0.296, 0.574, "ring"), (0, 0.574, "ring")], 20)
+        b.lathe((0, RING[1], 0), [(0, 0.56, "ring"), (0.284, 0.56, "ring"), (0.284, 0.606, "ring"), (0.276, 0.614, "ring"), (0, 0.614, "ring")], 20)
     if drum:
         b.bone = drum
     with b.at(loc=(0, DRUM_Y, DRUM_Z), rot=(0, 90, 0)):
@@ -104,11 +105,11 @@ def hull(b, drum=None):
                        ["skirt", "band"], top="band")
                 sponson(b)
                 # Fender: a long thin plate that tapers inwards and ends beside the red bell of the turret; two lamps on it.
-                plan = [(0.368, 0.220), (0.405, 0.220), (0.636, 0.580), (0.636, 0.940), (0.606, 0.985), (0.410, 0.985), (0.285, 0.850), (0.300, 0.740), (0.368, 0.580)]
-                top = {0.220: 0.594, 0.580: 0.592, 0.740: 0.584, 0.850: 0.576, 0.940: 0.562, 0.985: 0.550}
+                plan = [(0.372, 0.220), (0.408, 0.220), (0.636, 0.580), (0.636, 0.940), (0.606, 0.985), (0.420, 0.985), (0.336, 0.870), (0.346, 0.740), (0.372, 0.580)]
+                top = {0.220: 0.546, 0.580: 0.544, 0.740: 0.538, 0.870: 0.528, 0.940: 0.522, 0.985: 0.514}
                 b.loft([[(x, y, top[y] - 0.038) for x, y in plan], [(x, y, top[y]) for x, y in plan]], "fender")
             for x in LAMPS:
-                b.tube([(x, 0.560, 0.590), (x, 0.770, LAMP_Z - 0.002), (x, 0.866, LAMP_Z)], [0.008, 0.028, 0.033], 10, "can", cap=False)
+                b.tube([(x, 0.560, 0.541), (x, 0.770, LAMP_Z - 0.002), (x, 0.866, LAMP_Z)], [0.008, 0.028, 0.033], 10, "can", cap=False)
                 b.tube([(x, 0.866, LAMP_Z), (x, 0.870, LAMP_Z)], [0.033, 0.028], 10, "lamp", cap=True)
             b.box((0.455, -0.978, 0.530), (0.150, 0.024, 0.044), "tail", floor=True)
             b.tube([(0.150, -0.880, 0.310), (0.150, -1.000, 0.322)], 0.054, 10, "pipe", cap=True)
@@ -393,20 +394,21 @@ def paint_hull(t, on, upright=None):
     top = s & (n[:, 2] > 0.7)
     m.seam(t, top, np.where(ax[top] > 0.300, np.abs(y[top] - 0.120), 9), "vehicle")
     m.hatch(t, top, ax[top], y[top], (0.400, 0.555, -0.230, 0.020), 2, 0.02, seams="flap")
-    # Hump: one near black; a joint across it, the edge of its lid along both flanks.
+    # Spine: one near black, a joint across it here and there; its raised edges are pale and rubbed.
     s = on & t["hump"]
     skin(t, s, "machinery", -10, 3, wear=0.8, black=True)
-    m.seam(t, s, np.where(z[s] > 0.50, np.abs(y[s] + 0.520), 9), "vehicle")
-    roof = s & (n[:, 2] > 0.85)
-    m.seam(t, roof, np.where((y[roof] < -0.14) & (y[roof] > -0.90), ax[roof] - 0.118, 9), "flap")
+    m.seam(t, s, np.where(z[s] > 0.50, np.min([np.abs(y[s] - c) for c in (-0.520, 0.030)], axis=0), 9), "vehicle")
+    at = [row[0] for row in SPINE]
+    x1, top = (np.interp(y, at, [row[3][i] for row in SPINE]) for i in (0, 1))
+    s = s & (z > top - 0.006) & (ax > x1 - EDGE - 0.004) & (n[:, 2] > 0.35)
+    skin(t, s, "nod_panel", -13, 21, wear=1.2, rain=0.0, rust=0.45)
     skin(t, on & t["belly guard"], "machinery", -10, 4, wear=0.6, black=True)
-    skin(t, on & t["deck"], "machinery", -8, 5, wear=0.8)
     skin(t, on & t["ring seat pipe can cap"], "machinery", -6, 6)
     # Ring of the turret: a groove and bolts.
     s = on & t["ring"] & (n[:, 2] > 0.6)
     r = np.hypot(x[s], y[s] - RING[1])
-    m.darken(t, s, 10 * step(0.010, 0.005, np.abs(r - 0.235)) + 5 * (r < 0.235))
-    bolts(t, s, x[s], y[s] - RING[1], [(k * math.cos(math.radians(a)), k * math.sin(math.radians(a))) for k in (0.270, 0.185) for a in range(0, 360, 30)])
+    m.darken(t, s, 10 * step(0.010, 0.005, np.abs(r - 0.220)) + 5 * (r < 0.220))
+    bolts(t, s, x[s], y[s] - RING[1], [(k * math.cos(math.radians(a)), k * math.sin(math.radians(a))) for k in (0.250, 0.185) for a in range(0, 360, 30)])
     # Drum: dark steel, fine ribs, rust at its left end.
     s = on & t["drum"]
     skin(t, s, "nod_main", -2, 7, wear=0.0, rain=0.0)
@@ -422,7 +424,7 @@ def paint_hull(t, on, upright=None):
     s = on & t["track"]
     belt(t, s, round_the(RUN, y[s], z[s]), ax[s] - np.where(ax[s] < 0.44, 0.360, 0.521), mud=0.30, bars=0.28, tone=-10)
 
-    dark = on & t["skirt sponson hump belly guard deck ring seat pipe can cap"]
+    dark = on & t["skirt sponson hump belly guard ring seat pipe can cap"]
     m.finish(t, dark, 0.4)
     # Dust from below.
     s = on & t["skirt track guard belly"]
@@ -457,15 +459,15 @@ def paint_hull(t, on, upright=None):
     t.team[s] *= 1 - step(0.2, 0.7, lip)
     t.rough[s] = mix(t.rough[s], np.float32(0.5), lip)
 
-    # Black: slots of the bow plate, bores of the exhausts, the channel beside the drum.
-    s = on & t["deck"] & (n[:, 1] > 0.3) & (y > 0.655)
+    # Black: slots in the front of the spine, bores of the exhausts, the channel beside the drum.
+    s = on & t["hump"] & (n[:, 1] > 0.12) & (n[:, 2] > 0.5) & (y > 0.66) & (ax < 0.186)
     off = ((x[s] / 0.058 + 0.5) % 1 - 0.5) * 0.058
-    nod.nod_slot(t, s, off, np.minimum(y[s] - 0.680, 0.775 - y[s]) * step(0.205, 0.200, ax[s]) - 0.05 * (ax[s] > 0.205), 0.016, 0.008)
+    nod.nod_slot(t, s, off, np.minimum(y[s] - 0.722, 0.782 - y[s]) * step(0.176, 0.172, ax[s]) - 0.05 * (ax[s] > 0.176), 0.016, 0.008)
     s = on & t["pipe"] & (y < -0.996)
     nod.nod_black(t, s, step(0.040, 0.034, np.hypot(ax[s] - 0.150, z[s] - 0.322)))
     # Louvres in the flank of the hump, beside the turret.
     s = on & t["hump"] & flank & (z > 0.56)
-    nod.nod_slot(t, s, ((y[s] / 0.040 + 0.5) % 1 - 0.5) * 0.040, np.minimum(np.minimum(0.055 - np.abs(z[s] - 0.635), 0.100 - np.abs(y[s] + 0.260)), 1), 0.012, 0.006)
+    nod.nod_slot(t, s, ((y[s] / 0.040 + 0.5) % 1 - 0.5) * 0.040, np.minimum(np.minimum(0.050 - np.abs(z[s] - 0.605), 0.100 - np.abs(y[s] + 0.260)), 1), 0.012, 0.006)
 
     s = on & t["lamp"]
     near = np.where(ax[s] < sum(LAMPS) / 2, *LAMPS)

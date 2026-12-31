@@ -19,7 +19,7 @@ role = 13
 [sub_resource type="Resource" id="socket_main"]
 script = ExtResource("3_socket")
 id = "main"
-pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.575, -0.4)
+pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.615, -0.4)
 barrel_length = 0.94
 muzzle_offset = Vector3(0, 0.393, 0)
 model_path = "res://games/ts/assets/models/vehicles/nod/nod_tick_tank_turret.glb"

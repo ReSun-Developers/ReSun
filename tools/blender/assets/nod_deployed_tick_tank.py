@@ -178,7 +178,7 @@ def covers(b, start):
                 b.face([b.bm.verts.new(v.co - down) for v in f.verts], "old_" + part)
         if side > 0:
             # Around the sign on the slope of the hump: from (lower x, z, upper x, z) at both ends.
-            ends = {-0.865: (0.282, 0.764, 0.166, 0.9106), -0.700: (0.290, 0.760, 0.170, 0.905)}
+            ends = {-0.865: (0.310, 0.7644, 0.1776, 0.9128), -0.700: (0.318, 0.762, 0.184, 0.916)}
             low, high = ([Vector((x0 + (x1 - x0) * k, y, z0 + (z1 - z0) * k)) - down for y, (x0, z0, x1, z1) in ends.items()] for k in (0.06, 0.95))
             b.face([b.bm.verts.new(p) for p in (low[0], low[1], high[1], high[0])], "old_hump")
 
@@ -206,7 +206,7 @@ def tipped(b, damaged):
         rows = []
         for i, z in enumerate((-0.05, 0.16, 0.36, 0.52, 0.80)):
             rows.append([(x + 0.016 * math.sin(2.3 * i + 1.7 * k), y + 0.022 * math.sin(3.1 * i + 2.9 * k), z) for k, (x, y) in enumerate(jag)] + [(0.90, -0.56, z), (0.90, -1.12, z), (0.415, -1.12, z)])
-        cutters = [rows, burst((0.648, -0.500, 0.235), (0.99, 0, -0.14), (0, 1, 0), (0.115, 0.090), 0.10, 8), burst((0.225, -0.545, 0.825), (0.77, 0, 0.64), (0, 1, 0), (0.150, 0.082), 0.16, 5)]
+        cutters = [rows, burst((0.648, -0.500, 0.235), (0.99, 0, -0.14), (0, 1, 0), (0.115, 0.090), 0.10, 8), burst((0.252, -0.545, 0.818), (0.76, 0, 0.65), (0, 1, 0), (0.150, 0.082), 0.16, 5)]
         broken(b, "skirt band sponson scoop track hump", [[[place(p) for p in ring] for ring in knife] for knife in cutters], lambda c: c.y < 0.001 and c.z > -20)
     tank.thin(b, keep=("collar", "rim", "rim_front", "rim_hump", "turret", *COVERS), spare=lambda bone, part, n: n.z < -0.5)
     b.bm.verts.ensure_lookup_table()
