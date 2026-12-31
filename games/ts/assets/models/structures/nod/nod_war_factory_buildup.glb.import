@@ -43,6 +43,11 @@ _subresources={
 "use_external/enabled": true,
 "use_external/fallback_path": "res://games/ts/assets/models/structures/nod/nod_war_factory_material.tres",
 "use_external/path": "res://games/ts/assets/models/structures/nod/nod_war_factory_material.tres"
+},
+"nod_war_factory_door": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://games/ts/assets/models/structures/nod/nod_war_factory_door_material.tres",
+"use_external/path": "res://games/ts/assets/models/structures/nod/nod_war_factory_door_material.tres"
 }
 }
 }

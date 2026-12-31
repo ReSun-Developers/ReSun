@@ -10,7 +10,7 @@ import math
 
 import numpy as np
 
-from buildup_poses import Bone, late, mix, ramp, rise
+from buildup_poses import GONE, Bone, late, mix, move, ramp, rise, turn
 from nod_hand_of_nod import rubble, soot, torn, unit, wound
 
 NAME = "nod_war_factory"
@@ -515,8 +515,8 @@ LOOPS = {"door": (*LIFT, "DOOR", False), "door_damaged": LIFT,
          "vents": ({f"v{i}": (None, (*VENTS[i], RIDGE)) for i in range(3)}, {"flash": (4.16, flashing)}, "PRODUCTION")}
 
 
-def buildup():
-    """The roof lifts the walls out of the ground, the props fold out, vents and machines come up, then the yard."""
+def risen():
+    """The parts of the building: the roof lifts the walls out of the ground, the props fold out, vents and machines come up, then the yard."""
     table = {"hull": Bone((-1.4, 0, 0), rise(1.45, 1, 12, 0.92, ease="smooth"))}
     for name, (x, y) in (("legs0a", (0, 1.5)), ("legs0b", (0, -1.5)), ("legs1a", (-3.0, 1.6)), ("legs1b", (-3.0, -1.6))):
         # They come up at their final place, at the outer corners, together with the head they lean on.
@@ -532,7 +532,58 @@ def buildup():
         return (0, 0, -30.0 if f < 14.5 else -0.09 * (1 - ramp(f, 14.5, 15.5))), 0, (s, mix(0.8, 1, ramp(f, 15, 18)), 1)
 
     table["pad"] = Bone((0.3, 0, 0), pave)
-    return 22, table
+    return table
+
+
+def matrix(bone, f):
+    at, _, scale = bone.pose(f)  # none of the parts turns
+    return move(*np.add(bone.pivot, at)) @ np.diag([*scale, 1.0]) @ move(*np.negative(bone.pivot))
+
+
+def inside(z):
+    """Where the ground cuts the inside of the hull, z above its foot: back and half width of the pit, front and half width of the lane."""
+    ring = np.array(round_wall(z, float(np.interp(z, (0.012, 0.6, 1.0), (-0.27, -0.24, -0.08)))))
+    return ring[:, 0].min(), np.abs(ring[:, 1]).max(), front(z), mix(*DOOR, min(1.0, z / HEAD)) + 0.03
+
+
+SHUT = (15.6, 21.8)  # the door comes down last, as in the sprite's buildup
+FLOORS, SPLIT = ("lane", "bed"), -0.74  # where the lane under the head ends and the bed of the pit begins
+
+
+def in_clip(bone, part, c):
+    """Bone of a face of the building in the buildup. The clamp and the post right behind the door stay away: the slats pass through them, and the
+    shut door hides them when the real building takes over."""
+    if part == "floor":
+        return FLOORS[c.x < SPLIT]
+    return None if part in ("rust", "beam") and c.x > -0.10 and 1.1 < abs(c.y) < 1.42 and c.z < HEAD + 0.02 else bone
+
+
+# The game hides the door, a model of its own, until the building stands. So the clip is made of both models and ends with the closed door in the
+# very place where the real one takes over. The floor under the lane and the bed of the pit lie apart from the hull: they are there from the start.
+SOURCES = [(NAME, "", np.eye(4), [(lambda bone, part, c: part == "floor", (SPLIT, 0, 0), (1, 0, 0))], in_clip),
+           (NAME, "door", np.eye(4), [], lambda bone, part, c: bone)]
+
+
+def unfold(f, table=risen()):
+    out = {name: matrix(bone, f) for name, bone in table.items()}
+    hull = out["hull"]
+    # The door stands open while the hull comes up, then its own clip runs backwards.
+    for name, (at, (_, angle, _)) in opening(1 - ramp(f, *SHUT, "smooth")).items():
+        pivot = HINGE_AT if name == "visor" else (0, 0, 0)
+        out[name] = hull @ move(*np.add(pivot, at)) @ turn("Y", angle) @ move(*np.negative(pivot))
+    # The floor stays level with the ground and is as large as the inside of the hull at that height.
+    deep = -hull[2, 3]
+    if deep > ROOF:
+        out["lane"] = out["bed"] = GONE
+    else:
+        (x0, y0, f0, w0), (x1, y1, f1, w1) = inside(0.012), inside(0.012 + deep)
+        for name, end0, end1, wide in (("bed", x0, x1, y1 / y0), ("lane", f0, f1, w1 / w0)):
+            out[name] = move(0, 0, deep) @ hull @ move(SPLIT, 0, 0) @ np.diag([(end1 - SPLIT) / (end0 - SPLIT), wide, 1, 1]) @ move(-SPLIT, 0, 0)
+    return out
+
+
+def buildup():
+    return {"buildup": (2.0, 22, 4, unfold)}
 
 
 WALL, BEAM, DOOR_TONE = -8.0, 24, 7  # L up: skin of the long wall, girders, slats
@@ -730,10 +781,13 @@ def paint(t, variant):
     s = t["floor"]
     if s.any():
         nod_steel(t, s, "machinery", -4)
-        warm = np.exp(-((y[s] / 0.75) ** 2) - ((x[s] + 2.85) / 0.45) ** 2) + 0.7 * np.exp(-((x[s] + 1.55) / 0.4) ** 2 - ((np.abs(y[s]) - 1.38) / 0.35) ** 2)
+        # Not in front of the rear furnace: that is seen only through the roof, as a red scrap in the corner of the lattice.
+        warm = 0.7 * np.exp(-((x[s] + 1.55) / 0.4) ** 2 - ((np.abs(y[s]) - 1.38) / 0.35) ** 2)
         t.glow[s] = rgb(90, 15, 6) * np.clip(warm, 0, 1)[:, None]
     s = t["light"]
     t.col[s], t.glow[s], t.rough[s] = rgb(210, 60, 36), rgb(255, 60, 28), 0.3
+    s = t["light"] & (x < -2.5)  # its lamps neither
+    t.col[s], t.glow[s] = rgb(20, 16, 15), 0
     if door_:
         s = t["door"]
         length = HEAD / SLATS
