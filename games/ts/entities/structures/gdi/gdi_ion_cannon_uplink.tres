@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="EntityData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/EntityData.gd" id="1_script"]
+[ext_resource type="Resource" path="res://games/ts/art/structures/gdi/gdi_ion_cannon_uplink_art.tres" id="2_art"]
+
+[resource]
+script = ExtResource("1_script")
+art_data = ExtResource("2_art")
+id = "GDI_ION_CANNON_UPLINK"
+display_name = "Ion Cannon Uplink"
+legacy_id = "GAPLUG3"
+sound_die = "EXPNEW09,EXPNEW11,EXPNEW12,EXPNEW14,EXPNEW15"
+entity_type = 2
+armor = "wood"
+cost = 1500
+tech_level = 10
+sight = 1
+foundation = Vector2i(1, 1)
+height = 1.0
+powers_up_building = "GDI_UPGRADE_CENTER"
+owner = PackedStringArray("GDI")
+; Enable once the superweapon is available.
+buildable = false
+buildable_queue = "BuildingType"
+prerequisite_necessary = PackedStringArray("GDI_UPGRADE_CENTER", "GDI_TECH_CENTER")
+power = -100
+capturable = false
+crewed = false
+explodes = false

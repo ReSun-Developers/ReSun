@@ -195,6 +195,9 @@ func _teardown() -> void:
         _bm.unregister_building_entity(entity as Node3D)
     _root.free()
     _root = null
+    if _saved.has("layers"):
+        _ef.set_game_entities(_saved["entities"])
+        _ef._data_sets = _saved["layers"]
     for id: String in [PLANT, TOWER, TURBINE, GUN, TARGET]:
         _ef._entity_cache.erase(id)
     for path: String in [BODY, DAMAGED, ROTOR, BARREL]:
@@ -929,4 +932,140 @@ func test_shipped_tower_with_a_vulcan_shoots_at_an_enemy() -> void:
             _tick(tower)
         ShroudSystem.unregister_revealer(0, key)
         TestHelper.assert_true(shots.has(enemy), "it fires at the enemy")
+    _teardown()
+
+
+func test_upgrade_damage_depends_on_health_even_without_a_damaged_host_model() -> void:
+    _setup()
+    _data(PLANT).art_data.damaged_model_path = ""
+    var turbine := _data(TURBINE)
+    turbine.art_data.damaged_model_path = DAMAGED
+    var plant := _spawn(PLANT, PLANT_CELL)
+    TestHelper.assert_true(_place(TURBINE, PLANT_CELL), "installed")
+    for hp: int in [100, 50, 51]:
+        _set_health(plant, hp)
+        var visible: Array[String] = []
+        for mesh: MeshInstance3D in _meshes(plant, "*"):
+            if mesh.is_visible_in_tree() and mesh.name != "Body":
+                visible.append(mesh.name)
+                TestHelper.assert_eq(_color(mesh), "c81e0a", "still in the owner's colour")
+        var expected := "Damaged" if hp == 50 else "Rotor"
+        TestHelper.assert_eq(visible, [expected], "health %d: one visible upgrade" % hp)
+    _teardown()
+
+
+func test_upgrade_idle_pauses_with_the_host_and_resumes_after_repair() -> void:
+    _setup()
+    var clip := AnimClipData.new()
+    clip.role = AnimClipData.Role.IDLE
+    clip.clip_name = "spin"
+    var turbine := _data(TURBINE)
+    turbine.art_data.animations = [clip]
+    turbine.art_data.damaged_model_path = BARREL
+    BatchLoader._cache[BARREL] = _scene("BrokenRotor", Vector3.ZERO, "spin")
+    var plant := _spawn(PLANT, PLANT_CELL)
+    var power := plant.get_node("PowerComponent") as PowerComponent
+    power.set_switched_off(true)
+    TestHelper.assert_true(_place(TURBINE, PLANT_CELL), "installed while off")
+    for hp: int in [100, 50, 51]:
+        _set_health(plant, hp)
+        var name := "BrokenRotor" if hp == 50 else "Rotor"
+        var meshes := _meshes(plant, name)
+        TestHelper.assert_eq(meshes.size(), 1, "health %d: %s present" % [hp, name])
+        if meshes.is_empty():
+            continue
+        var mesh := meshes[0] as Node3D
+        TestHelper.assert_true(mesh.is_visible_in_tree(), "current model is visible")
+        var players := mesh.get_parent().find_children("*", "AnimationPlayer", true, false)
+        var idle := players[0] as AnimationPlayer
+        TestHelper.assert_true(not idle.is_playing(), "offline upgrade is paused")
+        power.set_switched_off(false)
+        TestHelper.assert_true(idle.is_playing(), "its animation starts with the power")
+        idle.advance(0.25)
+        var frame := idle.current_animation_position
+        TestHelper.assert_true(frame > 0.0, "the animation moved")
+        power.set_switched_off(true)
+        TestHelper.assert_true(not idle.is_playing(), "a power cut pauses the animation")
+        power.set_switched_off(false)
+        TestHelper.assert_true(is_equal_approx(idle.current_animation_position, frame), "resumes")
+        power.set_switched_off(true)
+    _teardown()
+
+
+func _load_firestorm_upgrades() -> void:
+    _saved["layers"] = _ef._data_sets.duplicate()
+    _saved["entities"] = _ef.get_entities()
+    _ef.set_game_entities(_ef.get_entities().duplicate())
+    _ef.register_data_set("res://games/fs/entities/")
+
+
+func test_upgrade_center_accepts_any_pair_in_order_and_refuses_a_third() -> void:
+    _setup()
+    var ids := ["GDI_SEEKER_CONTROL", "GDI_ION_CANNON_UPLINK", "GDI_DROP_POD_NODE"]
+    TestHelper.assert_true(_data(ids[0]) != null and _data(ids[1]) != null, "TS has two upgrades")
+    TestHelper.assert_true(_data(ids[2]) == null, "Drop Pod Node is absent in base TS")
+    _load_firestorm_upgrades()
+    var center := _spawn("GDI_UPGRADE_CENTER", PLANT_CELL)
+    var host := UpgradeHostComponent.of(center)
+    TestHelper.assert_true(host != null, "the shipped Upgrade Center takes upgrades")
+    TestHelper.assert_true(_data(ids[2]) != null, "Firestorm adds Drop Pod Node")
+    if host and ids.all(func(id: String) -> bool: return _data(id) != null):
+        var power := center.get_node("PowerComponent") as PowerComponent
+        var base := power.power
+        for first: String in ids:
+            for second: String in ids:
+                TestHelper.assert_true(host.install(_data(first)), "slot one: %s" % first)
+                TestHelper.assert_true(host.install(_data(second)), "slot two: %s" % second)
+                TestHelper.assert_true(not host.install(_data(first)), "full")
+                TestHelper.assert_eq(_installed(center), [first, second], "both in order")
+                TestHelper.assert_eq(
+                    power.power, base + _data(first).power + _data(second).power, "combined drain"
+                )
+                host.remove_last()
+                host.remove_last()
+        TestHelper.assert_eq(power.power, base, "empty again")
+    _teardown()
+
+
+func test_upgrade_center_data_and_sidebar() -> void:
+    _setup()
+    var center := _data("GDI_UPGRADE_CENTER")
+    # The two lids on the PoC mesh are 14 cm left of the placeholder positions.
+    TestHelper.assert_eq(center.art_data.upgrade_position(0), Vector3(0.86, 0.62, 1.62), "right")
+    TestHelper.assert_eq(center.art_data.upgrade_position(1), Vector3(-1.14, 0.62, 1.62), "left")
+    var tech := "GDI_TECH_CENTER"
+    var war := "GDI_WAR_FACTORY"
+    var expected := {
+        "GDI_SEEKER_CONTROL": ["GAPLUG2", 1000, -50, [center.id, tech, war]],
+        "GDI_ION_CANNON_UPLINK": ["GAPLUG3", 1500, -100, [center.id, tech]],
+        "GDI_DROP_POD_NODE": ["GAPLUG4", 1000, -20, [center.id]],
+    }
+    _load_firestorm_upgrades()
+    PlayerManager.get_player_data(0).tech_level = 10
+    for id: String in ["GDI_CONSTRUCTION_YARD", "GDI_POWER_PLANT", center.id, tech, war]:
+        PrerequisiteSystem.register_building(0, _data(id))
+    var sidebar := SIDEBAR_SCENE.instantiate() as Control
+    var menu: Array[EntityData] = sidebar._get_buildable([EntityData.EntityType.BUILDING])
+    sidebar.free()
+    TestHelper.assert_true(menu.has(_data("GDI_POWER_TURBINE")), "upgrade menu active")
+    for id: String in expected:
+        var data := _data(id)
+        TestHelper.assert_true(data != null, "%s is registered" % id)
+        if data == null:
+            continue
+        TestHelper.assert_eq(data.legacy_id, expected[id][0], id)
+        TestHelper.assert_eq(data.cost, expected[id][1], id)
+        TestHelper.assert_eq(data.power, expected[id][2], id)
+        TestHelper.assert_eq(data.tech_level, 10, id)
+        TestHelper.assert_eq(Array(data.prerequisite_necessary), expected[id][3], id)
+        TestHelper.assert_true(data.validate().is_empty(), "%s valid" % id)
+        TestHelper.assert_eq(data.art_data.animations.size(), 1, "idle only")
+        var idle := data.art_data.animations[0]
+        TestHelper.assert_eq(idle.role, AnimClipData.Role.IDLE, "idle role")
+        TestHelper.assert_eq(idle.body_animation_name(), &"idle", "idle name")
+        TestHelper.assert_true(not menu.has(data), "hidden until functional")
+        var enabled := data.duplicate() as EntityData
+        enabled.buildable = true
+        TestHelper.assert_true(PrerequisiteSystem.can_build(0, enabled), "all prerequisites met")
+        TestHelper.assert_true(not PrerequisiteSystem.can_build(0, data), "production disabled")
     _teardown()

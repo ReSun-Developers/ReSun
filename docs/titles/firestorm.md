@@ -14,6 +14,8 @@ from early notes was a misattribution (it is the Tiberium Floater lifeform, `JFI
 
 ## New GDI
 
+- **Drop Pod Node** (`GAPLUG4`) — Upgrade Center add-on. Its entity lives in the Firestorm layer.
+  Production stays disabled until the Drop Pod superweapon is available.
 - **Juggernaut** (`JUGG` → deploy `DJUGG`) — triple 90 mm, deploy-to-fire, radar prereq.
 - **Mobile EMP** (`MOBILEMP`) — charge meter, area EMP pulse.
 - **Mobile War Factory** (`MOBWARG` → `DGWEAP`) — `BuildLimit=1`.

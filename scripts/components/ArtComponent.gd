@@ -419,6 +419,7 @@ func _mount_turrets() -> void:
     for slot in _upgrade_nodes.size():
         if _upgrade_nodes[slot].get_parent() != body:
             _upgrade_nodes[slot].reparent(body, false)
+        _upgrade_nodes[slot].set_host_state(_is_damaged, _power_online)
         _upgrade_nodes[slot].transform = (
             _entity_to_body() * Transform3D(Basis(), art_data.upgrade_position(slot))
         )

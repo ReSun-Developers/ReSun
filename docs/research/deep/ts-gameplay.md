@@ -385,12 +385,12 @@ GDI Power Turbine, GDI Upgrade Center modules, and Nod laser fence posts.
 `GAROCK` RPG Upgrade → `gactwr` (600, `Power=-20`, `TechLevel=9`);
 `GACSAM` SAM Upgrade → `gactwr` (300, `Power=-30`, `TechLevel=5`);
 `GAPOWRUP` Power Turbine → `gapowr` (100, `Power=+50`, `TechLevel=7`);
-`GAPLUG1` Ion Cannon Power Boost → `gaplug` (2500, `Power=-60`);
+`GAPLUG1` Threat Rating Node → `gaplug` (500, `Power=-20`, disabled by `TechLevel=-1`);
 `GAPLUG2` Seeker Control → `gaplug` (1000, `Power=-50`, `SuperWeapon=HuntSeekSpecial`);
 `GAPLUG3` Ion Cannon Uplink → `gaplug` (1500, `Power=-100`, `SuperWeapon=IonCannonSpecial`);
-`GAPLUG4` Drop Pod Node → `gaplug` (1000, `Power=-20`, `SuperWeapon=DropPodSpecial`).
+`GAPLUG4` Drop Pod Node (Firestorm) → `gaplug` (1000, `Power=-20`, `SuperWeapon=DropPodSpecial`).
 **Edge cases.** Component Tower starts empty and must receive a weapon before it can shoot. Upgrade
-Center must be built before its four modules. `ThreatPosed` must be 0 for add-ons.
+Center has two slots (`Upgrades=2`). `ThreatPosed` must be 0 for add-ons.
 **Kind.** building upgrade.
 **Sources.** S1, S3.
 **Confidence.** high.
@@ -554,11 +554,11 @@ Weapon damage/ROF/range are in §4.7.
 | Vulcan Cannon | GAVULC | 150 | — | wood | −20 | GACTWR,GAPILE | `PowersUpBuilding=gactwr`, Primary+Secondary VulcanTower |
 | RPG Upgrade | GAROCK | 600 | — | wood | −20 | GACTWR,GAPILE | `PowersUpBuilding=gactwr`, TechLevel 9 |
 | SAM Upgrade | GACSAM | 300 | — | wood | −30 | GACTWR,GARADR | `PowersUpBuilding=gactwr`, RedEye2 |
-| Upgrade Center | GAPLUG | 1000 | 1000 | wood | −150 | PROC,GATECH | `Sensors=yes`, hosts 4 modules |
-| Ion Cannon Power Boost | GAPLUG1 | 2500 | — | wood | −60 | GAPLUG | `PowersUpBuilding=gaplug` |
+| Upgrade Center | GAPLUG | 1000 | 1000 | wood | −150 | PROC,GATECH | `Sensors=yes`, two slots |
+| Threat Rating Node | GAPLUG1 | 500 | — | wood | −20 | GAPLUG | Unbuildable (`TechLevel=-1`) |
 | Seeker Control | GAPLUG2 | 1000 | — | wood | −50 | GAPLUG,GATECH,GAWEAP | `SuperWeapon=HuntSeekSpecial` |
 | Ion Cannon Uplink | GAPLUG3 | 1500 | — | wood | −100 | GAPLUG,GATECH | `SuperWeapon=IonCannonSpecial` |
-| Drop Pod Node | GAPLUG4 | 1000 | — | wood | −20 | GAPLUG | `SuperWeapon=DropPodSpecial` |
+| Drop Pod Node (FS) | GAPLUG4 | 1000 | — | wood | −20 | GAPLUG | `SuperWeapon=DropPodSpecial` |
 | Firestorm Generator | GAFIRE | 2000 | 800 | heavy | −200 | GATECH | `SuperWeapon=FirestormSpecial`, TechLevel 9 |
 | Firestorm Wall Section | GAFSDF | 50 | 200 | concrete | −2 | GAFIRE | blocks projectiles, `Selectable=no` |
 | Sandbags | GASAND | 25 | 250 | light | 0 | BARRACKS | `Owner=GDI,NOD`, `TechLevel=-1`, `Crushable=yes`, `Selectable=no` |

@@ -31,3 +31,5 @@ is_remappable = true
 placeholder_size = Vector3(4.0, 2.0, 6.0)
 cameo_path = "res://games/ts/assets/cameos/gdi_upgrade_center_cameo.webp"
 animations = Array[ExtResource("2_clip")]([SubResource("dish"), SubResource("tube"), SubResource("lights"), SubResource("buildup")])
+power_up1_loc = Vector3(0.86, 0.62, 1.62)
+power_up2_loc = Vector3(-1.14, 0.62, 1.62)
