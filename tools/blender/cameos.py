@@ -42,11 +42,11 @@ def center_addon(name, *, scale=1.31, lift=1.0):
     }
 
 
-def mobile(name, *, sky=False):
+def mobile(name, *, backdrop="ground"):
     # The fronts of the vehicles and aircraft point along +Y in Blender.
     return {
         "parts": [[f"{name}/body", (0, 0, 0), 180]],
-        "backdrop": "clouds" if sky else "ground",
+        "backdrop": backdrop,
         "box": (0.03, 0.97, 0.015, 0.985),
     }
 
@@ -83,17 +83,25 @@ CAMEOS = {
     "gdi_power_turbine": {"parts": [["gdi_power_plant/body"], [TURBINE, (1.06, 0.92, 0.4)], [TURBINE, (1.05, -1.05, 0.4)]], "addon": [[TURBINE, (-1.05, -1.05, 0.4), 0]], "slot": (-1.05, -1.05, 0.4),
                           "lift": 0.95, "scale": 1.75, "at": (0.27, 0.44), "arrow": (0, 0, 0.16), "dim": 0.6},
     "gdi_vulcan_cannon": tower_addon("gdi_vulcan_cannon", 180),
-    "gdi_rpg_upgrade": tower_addon("gdi_rpg_upgrade", -90),
+    "gdi_rpg_upgrade": tower_addon("gdi_rpg_upgrade", 180),
     "gdi_sam_upgrade": tower_addon("gdi_sam_upgrade", 180),
     "gdi_drop_pod_node": center_addon("gdi_drop_pod_node"),
     "gdi_seeker_control": center_addon("gdi_seeker_control"),
     "gdi_ion_cannon_uplink": center_addon("gdi_ion_cannon_uplink", scale=0.92, lift=1.23),
 
+    "gdi_orca_fighter": mobile("gdi_orca_fighter", backdrop="clouds"),
+    "gdi_orca_bomber": mobile("gdi_orca_bomber", backdrop="clouds"),
+    "gdi_orca_transport": mobile("gdi_orca_transport", backdrop="clouds"),
+    "gdi_carryall": mobile("gdi_carryall", backdrop="clouds"),
+    "gdi_dropship": mobile("gdi_dropship", backdrop="clouds"),
+    "gdi_drop_pod": mobile("gdi_drop_pod", backdrop="clouds"),
+    "gdi_hunter_seeker": mobile("gdi_hunter_seeker", backdrop="grid"),
+
     "nod_construction_yard": building("nod_construction_yard", "crane", "fans") | CLEAR_TOP,
     "nod_power_plant": building("nod_power_plant") | CLEAR_TOP,
     "nod_advanced_power_plant": building("nod_advanced_power_plant"),
     "nod_hand_of_nod": building("nod_hand_of_nod"),
-    "nod_refinery": building("nod_refinery", "flame", "container") | CLEAR_TOP,
+    "nod_refinery": building("nod_refinery", "flame") | CLEAR_TOP,
     "nod_war_factory": building("nod_war_factory", "door", "vents") | CLEAR_TOP,
     "nod_radar": building("nod_radar", "dish") | CLEAR_TOP,
     "nod_helipad": building("nod_helipad") | CLEAR_TOP,
@@ -130,9 +138,9 @@ CAMEOS = {
     "nod_weed_eater": mobile("nod_weed_eater"),
     "nod_subterranean_apc": mobile("nod_subterranean_apc"),
     "nod_icbm": mobile("nod_icbm"),
-    "nod_hunter_seeker": mobile("nod_hunter_seeker"),
+    "nod_hunter_seeker": mobile("nod_hunter_seeker", backdrop="grid"),
     "nod_mobile_repair_vehicle": mobile("nod_mobile_repair_vehicle"),
     "nod_mobile_sensor_array": mobile("nod_mobile_sensor_array"),
-    "nod_harpy": mobile("nod_harpy", sky=True),
-    "nod_banshee": mobile("nod_banshee", sky=True),
+    "nod_harpy": mobile("nod_harpy", backdrop="clouds"),
+    "nod_banshee": mobile("nod_banshee", backdrop="clouds"),
 }

@@ -256,9 +256,8 @@ if backdrop == "clouds":
         body = ramp(nt, calc("ADD", here, calc("SUBTRACT", ramp(nt, sep.outputs["Y"], cover), 0.5)), [(0.36, 0.0), (0.56, 0.45), (0.85, 1.0)])
         lit = ramp(nt, calc("ADD", 0.5, calc("MULTIPLY", calc("SUBTRACT", here, toward), 3.2)), [(0.25, (0.030, 0.032, 0.035)), (0.5, (0.075, 0.079, 0.083)), (0.85, (0.27, 0.277, 0.28))])
         also(times(nt, body, lit), bright)
-    nt.links.new(em.outputs[0], nt.nodes["Material Output"].inputs["Surface"]); em.inputs["Strength"].default_value = 0.0
+    # Keep the shared fog at the top. Aircraft fly above a lower cloud bank.
     bank(3.0, 1.9, [(0.0, 0.78), (0.20, 0.62), (0.40, 0.36), (0.52, 0.12)], 1.0)
-    bank(11.0, 1.7, [(0.62, 0.10), (0.80, 0.42), (1.0, 0.74)], 0.9)
 if backdrop == "grid":
     step = 1 / 7
     def line(coord, start, width):

@@ -127,6 +127,7 @@ end as it starts, and a stride or wheel turn must fit the unit's speed (`speed *
 A turret that turns separately is a variant with its origin on the turning ring and the barrel along +Y, and
 `SOCKETS = [("main", "turret", (x, y, z of the ring), barrel length)]`. With exactly one socket every weapon follows it.
 If the barrel does not start at the pivot, `True, (x, y, z)` follow: how far from it. Of a pair, give the left one.
+Use `REST_YAW = {"main": 180}` to turn a mounted turret around at rest while keeping the local barrel along +Y.
 Sockets do not play clips. If the unit has no separate turret in the original, use no socket.
 
 **Aircraft with tilting engines.** Add a non-looping `taking_off` clip to `CLIPS` and assign
@@ -211,6 +212,7 @@ your asset file and mention it in your report. Stop only programs that you start
 
 `cameos.py` lists what stands in which icon, `cameo.py` renders one (1000 x 720), `cameo_finish.py` draws the arrow and writes the 250 x 180 WebP.
 Then set `cameo_path` in the art data. The camera is orthographic at the angle of the game; camera, light and background never change, only the
-model is scaled and moved. Four backgrounds, as in the original: ground for buildings and vehicles, clouds for aircraft, concrete for infantry,
-a green grid for superweapons. Addons float above their slot with an arrow, the building behind them is darker. No text in the picture: the
+model is scaled and moved. Four backgrounds, as in the original: ground for buildings and vehicles, low clouds for aircraft, concrete for infantry,
+a green grid for superweapons including both Hunter-Seekers. Keep the same fog at the top of each.
+Addons float above their slot with an arrow, the building behind them is darker. No text in the picture: the
 sidebar writes name and cost. A tall building loses 2 of the 90 pixels at the top and the bottom. Render the icon again when its model changes.

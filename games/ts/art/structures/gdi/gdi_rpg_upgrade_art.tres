@@ -6,7 +6,7 @@
 [sub_resource type="Resource" id="socket_main"]
 script = ExtResource("3_socket")
 id = "main"
-pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.28, 0)
+pivot = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 1.28, 0)
 barrel_length = 1.16
 muzzle_offset = Vector3(-0.23, 0.28, 0)
 model_path = "res://games/ts/assets/models/structures/gdi/gdi_rpg_upgrade_turret.glb"

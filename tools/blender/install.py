@@ -26,6 +26,7 @@ import settings (normal map, compression) are ours. A glow texture that is black
 CONNECTS = (entity ids) -> the neighbours a wall joins. Team areas in a texture (alpha below 1) switch the owner's colour on."""
 import importlib
 import json
+import math
 import os
 import re
 import shutil
@@ -342,10 +343,12 @@ class Art:
         self.subs.append("\n".join(head + [f"role = {number}"] * bool(number) + list(lines)))
         self.clips.append(name)
 
-    def socket(self, name, model, at, barrel, yaw_free=True, muzzle=None, *, pitch=None):
+    def socket(self, name, model, at, barrel, yaw_free=True, muzzle=None, *, pitch=None, rest_yaw=0):
         x, y, z = at
+        angle = math.radians(rest_yaw)
+        c, s = round(math.cos(angle), 10), round(math.sin(angle), 10)
         lines = [f'[sub_resource type="Resource" id="socket_{name}"]', 'script = ExtResource("3_socket")', f'id = "{name}"',
-                 f"pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, {x:g}, {z:g}, {0.0 - y:g})"]
+                 f"pivot = Transform3D({c:g}, 0, {s:g}, 0, 1, 0, {0.0 - s:g}, 0, {c:g}, {x:g}, {z:g}, {0.0 - y:g})"]
         lines += ["yaw_free = false"] * (not yaw_free) + [f"barrel_length = {barrel:g}"]
         if muzzle:
             lines.append(f"muzzle_offset = Vector3({muzzle[0]:g}, {muzzle[2]:g}, {0.0 - muzzle[1]:g})")
@@ -505,7 +508,8 @@ def main():
     limits = getattr(asset, "PITCH_LIMITS", {})
     for name_, variant, at, barrel, *free in getattr(asset, "SOCKETS", ()):
         pitch = (asset.TILTS[variant][0], *limits[variant]) if variant in limits else None
-        art.socket(name_, where.get(variant), at, barrel, *free, pitch=pitch)
+        rest_yaw = getattr(asset, "REST_YAW", {}).get(name_, 0)
+        art.socket(name_, where.get(variant), at, barrel, *free, pitch=pitch, rest_yaw=rest_yaw)
     team = any(has_team_area(os.path.join(work, name, v or "body", "base.png")) for v in where)
     for path in (asset.ART,) if isinstance(asset.ART, str) else asset.ART:
         art.save(os.path.join(GAME, "art", path), where[""], where.get("damaged"), team)

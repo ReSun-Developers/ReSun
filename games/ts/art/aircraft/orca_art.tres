@@ -19,6 +19,7 @@ role = 13
 script = ExtResource("1_script")
 id = "GDI_ORCA_FIGHTER"
 model_path = "res://games/ts/assets/models/aircraft/gdi/gdi_orca_fighter.glb"
+cameo_path = "res://games/ts/assets/cameos/gdi_orca_fighter_cameo.webp"
 is_remappable = true
 placeholder_size = Vector3(1.5, 0.5, 2.0)
 primary_fire_offset = Vector3(-0.245, 0.358, -0.6092)
