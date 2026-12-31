@@ -10,6 +10,19 @@ Read first, in this order:
    `assets/nod_laser_turret.py` (structure with damage, turret and buildup);
 3. `asset_lib.py` (class `Builder`), `paint_lib.py`, and `rig_lib.py` or `buildup_poses.py`.
 
+## Repainting the accepted GDI Radar
+
+Keep the hand-authored meshes, UVs and animations. Use the two commands in
+[`assets/gdi_radar.py`](assets/gdi_radar.py) in a separate work folder. The script reads
+`gdi_radar_game_clay.blend`, `gdi_radar_textured.blend` and the original `textures_2k/`
+under `RADAR_MODEL`. Keep those inputs intact for later repaints. Skip `make.py` and `install.py`.
+
+The body and damaged body use 2048 px maps. The two dishes keep 2048 px originals
+in `masters/` and use 1024 px maps in the game. Convert only `base`, `orm` and `normal`
+in the four runtime folders with `glb_webp.py --image` at quality 92. Leave the existing
+emission map, five GLBs and art resource untouched. Check the bare platform during
+buildup, the active dish and the two damaged parts in Redot.
+
 ## What the models must look like
 
 - **Follow Westwood's own renders closely**, then the original sprite or voxel model for size, proportions and team
@@ -76,9 +89,9 @@ hard on yourself: would somebody who knows the original recognise it at once and
 ## The asset file
 
 ```python
-NAME = "gdi_radar"                       # same as the file
+NAME = "gdi_kodiak"                       # same as the file
 FOLDER = "structures/gdi"                # under games/ts/assets/models
-ART = "structures/gdi/gdi_radar_art.tres"  # under games/ts/art; a tuple if several art files share the model
+ART = "structures/gdi/gdi_kodiak_art.tres"  # under games/ts/art; a tuple if several art files share the model
 SIZE = {"": 1024, "damaged": 1024, "dish": 512}   # or one number
 VARIANTS = ("", "damaged", "dish")       # "" is the body
 PARTS = ["wall", "team", ...]            # names of surfaces, for the painter
