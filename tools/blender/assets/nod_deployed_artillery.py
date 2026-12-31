@@ -216,5 +216,3 @@ def paint(t, variant):
         t.glow[dead] = 0
         t.col[dead] *= 0.35
     t.p[:, 1] -= BACK
-
-

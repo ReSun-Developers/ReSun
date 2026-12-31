@@ -10,6 +10,13 @@ Read first, in this order:
    `assets/nod_laser_turret.py` (structure with damage, turret and buildup);
 3. `asset_lib.py` (class `Builder`), `paint_lib.py`, and `rig_lib.py` or `buildup_poses.py`.
 
+## Local Blender sources
+
+The game uses the committed GLBs and WebP files. For authoring on another machine,
+set `RESUN_MODELS` to the external Blender directory containing `GDI/` and `Nod/`
+before rendering cameos. Set `RADAR_MODEL` to the radar source directory for repaints,
+for example `export RADAR_MODEL="$RESUN_MODELS/GDI/gdi_radar"`.
+
 ## Repainting the accepted GDI Radar
 
 Keep the hand-authored meshes, UVs and animations. Use the two commands in
