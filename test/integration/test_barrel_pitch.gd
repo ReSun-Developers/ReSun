@@ -8,6 +8,7 @@ extends Node
 const DIR := "user://test_barrel_pitch"
 const HITBOX_SCENE: PackedScene = preload("res://scenes/components/HitboxComponent.tscn")
 const GUN := "TEST_PITCH_GUN"
+const TOWER := "TEST_PITCH_TOWER"
 const SHELL := "TEST_PITCH_SHELL"
 const CELL := Vector2i(40, 40)
 const STEP: float = 1.0 / 60.0
@@ -663,6 +664,130 @@ func test_both_parts_are_baked_ahead_of_time() -> void:
     TestHelper.assert_true(
         not ModelBaker.is_baked(ModelBaker.bake_key(path)), "and not the turret in one piece"
     )
+    _teardown()
+
+
+# --- Fog and upgrades --------------------------------------------------------
+
+
+func _look() -> int:
+    var key: int = ShroudSystem.register_revealer(0, CELL, 5, 0.0, true)
+    ShroudSystem.resolve_dirty()
+    return key
+
+
+func _look_away(key: int) -> void:
+    ShroudSystem.unregister_revealer(0, key)
+    ShroudSystem.resolve_dirty()
+
+
+## An empty body, so that only the turret of a structure can be seen.
+func _save_body(file: String) -> String:
+    var root := Node3D.new()
+    var scene := PackedScene.new()
+    scene.pack(root)
+    root.free()
+    var path := DIR.path_join(file)
+    TestHelper.assert_eq(ResourceSaver.save(scene, path), OK, "%s is saved" % file)
+    return path
+
+
+func test_fog_ghost_keeps_the_tilt_as_last_seen() -> void:
+    _setup()
+    var rules := GlobalRules.get_current()
+    rules.fog_of_war = true
+    rules.shroud_enabled = true
+    var insets := [
+        BoundsSystem.left_inset,
+        BoundsSystem.right_inset,
+        BoundsSystem.top_inset,
+        BoundsSystem.bottom_inset,
+    ]
+    BoundsSystem.apply_saved_bounds({})
+    TerrainSystem.init_grid(50, 50)
+    _save_turret()
+    _data.art_data.model_path = _save_body("body.tscn")
+    _data.art_data.damaged_model_path = _save_body("damaged.tscn")
+    var depot := GhostDepot.get_instance()
+    var entity := _spawn()
+    var place := entity.global_position
+    var key := _look()
+    _aim(entity, Vector3(0, 100, -10))
+    _look_away(key)
+    TestHelper.assert_true(depot.has_ghost(entity), "the enemy structure is a ghost")
+    TestHelper.assert_true(_find(depot, "Pipe") != null, "that has the barrel")
+    if _find(depot, "Pipe"):
+        # What happens unseen: the barrel goes down to its lower limit, and the body breaks.
+        _aim(entity, Vector3(0, -100, -10))
+        (entity.get_node("HealthComponent") as HealthComponent).current_health = 20
+        _assert_at(
+            _find(depot, "Pipe").global_transform * Vector3(0, 0, -0.71) - place,
+            Vector3(0, 2.2170, -0.6753),
+            "the ghost keeps its barrel up"
+        )
+        key = _look()
+        TestHelper.assert_true(not depot.has_ghost(entity), "released by a look")
+        # 0.93 + 0.31 cos 15 - 1.42 sin 15 = 0.8619 and 1.42 cos 15 + 0.31 sin 15 = 1.4518.
+        _assert_at(
+            _find(entity, "Pipe").global_transform * Vector3(0, 0, -0.71) - place,
+            Vector3(0, 0.8619, -1.4518),
+            "which shows where the barrel is now"
+        )
+        TestHelper.assert_true(_find(entity, "Pipe").is_visible_in_tree(), "on the damaged body")
+        _look_away(key)
+    depot.release_all()
+    BoundsSystem.left_inset = insets[0]
+    BoundsSystem.right_inset = insets[1]
+    BoundsSystem.top_inset = insets[2]
+    BoundsSystem.bottom_inset = insets[3]
+    _teardown()
+
+
+## The gun as an upgrade of a tower, like the SAM of the component tower.
+func test_gun_on_an_upgraded_tower_tilts() -> void:
+    _setup()
+    _save_turret()
+    _data.powers_up_building = TOWER
+    var tower_data := EntityData.new()
+    tower_data.id = TOWER
+    tower_data.entity_type = EntityData.EntityType.BUILDING
+    tower_data.strength = 100
+    tower_data.rotation_speed = 45.0
+    tower_data.upgrade_slots = 1
+    tower_data.art_data = ArtData.new()
+    tower_data.art_data.id = TOWER
+    tower_data.art_data.model_path = _save_body("body.tscn")
+    tower_data.art_data.damaged_model_path = _save_body("damaged.tscn")
+    tower_data.art_data.power_up1_loc = Vector3(0.5, 2.0, 0)
+    _ef._entity_cache[TOWER] = tower_data
+    var placement := {"world_pos": CellUtil.cell_to_world(CELL), "player_id": 1, "parent": _root}
+    var tower := _ef.spawn(TOWER, placement) as Node3D
+    tower.set_meta("gun", true)
+    TestHelper.finish_model_loads()
+    var host := UpgradeHostComponent.of(tower)
+    TestHelper.assert_true(host.install(_data), "the gun is plugged in")
+    var target := tower.global_position + Vector3(0.5, 100, -10)
+    _turret(tower).elevate("main", target, 0.1)
+    _assert_pitch(tower, 4.5, "at the speed of the tower, not at the 90 of the gun")
+    _aim(tower, Vector3(0.5, 100, -10))
+    # The tip of the laser turret at 50 degrees, moved by the place of the upgrade.
+    var tip := tower.global_position + Vector3(0.5, 4.2170, -0.6753)
+    _assert_at(_muzzle(tower).origin, tip, "muzzle")
+    var health := tower.get_node("HealthComponent") as HealthComponent
+    for hits: int in [100, 20]:
+        health.current_health = hits
+        var pipe := _find(tower, "Pipe")
+        TestHelper.assert_true(pipe.is_visible_in_tree(), "drawn at health %d" % hits)
+        _assert_at(pipe.global_transform * Vector3(0, 0, -0.71), tip, "barrel at %d" % hits)
+    host.remove_last()
+    TestHelper.assert_true(_find(tower, "Pipe") == null, "gone with the upgrade")
+    host.install(_data)
+    _assert_at(
+        _find(tower, "Pipe").global_transform * Vector3(0, 0, -0.71),
+        tower.global_position + Vector3(0.5, 3.24, -1.42),
+        "a new one starts at rest"
+    )
+    _ef._entity_cache.erase(TOWER)
     _teardown()
 
 

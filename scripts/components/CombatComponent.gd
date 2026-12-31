@@ -514,8 +514,10 @@ func _aim_turrets(delta: float) -> void:
         return
     for socket in _turret.get_sockets():
         if socket and (socket.yaw_free or socket.pitch_free):
-            var faces := _turret.slew(socket.id, _effective_target_pos(), delta)
-            _aimed_sockets[socket.id] = _turret.elevate(socket.id, _shot_end(), delta) and faces
+            var aimed := _turret.slew(socket.id, _effective_target_pos(), delta)
+            if socket.pitch_free:
+                aimed = _turret.elevate(socket.id, _shot_end(), delta) and aimed
+            _aimed_sockets[socket.id] = aimed
 
 
 ## Where a shot at the target ends: the middle of its body, as for beams.
