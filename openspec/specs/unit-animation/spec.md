@@ -21,7 +21,7 @@ An instanced unit whose `ArtData` lists body clips SHALL play them on its MultiM
 - **THEN** it uses the same mesh, material and custom data as before
 
 ### Requirement: Gameplay state selects the clip
-A unit SHALL play `IDLE` while it stands and `MOVE` while it drives, walks or turns, both looping. `FIRE` SHALL play once per shot and then return to the looping clip. A unit in motion SHALL ignore `FIRE`. `DIE` SHALL play once and be final. Without a move clip the unit SHALL keep idling, and without an idle clip it SHALL show its rest pose. Animation SHALL NOT influence the simulation, and SHALL pause with it.
+A unit SHALL play `IDLE` while it stands and `MOVE` while it is in motion, both looping: it drives or walks, turns before or during a move, or, with a locomotor that `steps_to_turn`, turns to aim. `FIRE` SHALL play once per shot and then return to the looping clip. A unit in motion SHALL ignore `FIRE`. `DIE` SHALL play once and be final. Without a move clip the unit SHALL keep idling, and without an idle clip it SHALL show its rest pose. Animation SHALL NOT influence the simulation, and SHALL pause with it.
 
 #### Scenario: Walk and stop
 - **WHEN** a unit starts moving and later stops, for any reason
@@ -42,6 +42,10 @@ A unit SHALL play `IDLE` while it stands and `MOVE` while it drives, walks or tu
 #### Scenario: Match clock restarts
 - **WHEN** the match clock is reset while units exist
 - **THEN** their clips continue
+
+#### Scenario: Walker turns to aim
+- **WHEN** a standing walker turns its body to a target
+- **THEN** its `MOVE` clip plays during the turn, goes on from the step where it last stopped, and `FIRE` plays with the first shot after it
 
 ### Requirement: Fog ghosts hold their pose
 A unit frozen as a fog ghost SHALL keep the pose it had when it entered fog, also after it is destroyed there. When it is seen again it SHALL show its current clip.

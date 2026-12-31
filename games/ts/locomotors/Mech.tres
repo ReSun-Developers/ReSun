@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="Locomotor" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/Locomotor.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = "Mech"
+zones = PackedStringArray("Normal", "Crusher", "Destroyer", "AmphibiousCrusher", "AmphibiousDestroyer", "InfantryDestroyer")
+; In the original, land types only decide where a mech can go, not how fast.
+terrain_speeds = {
+"clear": 1.0,
+"crystal": 1.0,
+"green": 1.0,
+"mold": 1.0,
+"pavement": 1.0,
+"railroad": 1.0,
+"resource": 1.0,
+"road": 1.0,
+"rough": 1.0,
+"sand": 1.0
+}
+climb_tolerance = 1
+crushes = PackedStringArray("infantry")
+stand_upright = true
+steps_to_turn = true

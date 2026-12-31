@@ -589,6 +589,37 @@ func test_carried_vehicle_is_out_of_play() -> void:
     _teardown()
 
 
+## A walker that turns to a target steps on the spot. The lift switches it off in the middle of
+## the turn, and it must not go on walking in the air.
+func test_walker_lifted_while_it_turns_stops_walking() -> void:
+    _setup()
+    var carryall := _spawn(CARRYALL, HERE)
+    var walker := _spawn("GDI_WOLVERINE", PICK_UP)
+    var mover := walker.get_node("MovementController") as MovementController
+    var combat := walker.get_node("CombatComponent") as CombatComponent
+    var enemies: Array[Node3D] = [
+        _spawn(TITAN, PICK_UP + Vector2i(3, 0), 1), _spawn(TITAN, PICK_UP + Vector2i(-3, 0), 1)
+    ]
+    for enemy in enemies:
+        _health(enemy).max_health = 60000
+        _health(enemy).current_health = 60000
+    _click([carryall], HERE, walker)
+    var was_stepping := false
+    var ticks := 0
+    while _hook(carryall)._state != CarryallComponent.State.LOADED and ticks < 2400:
+        # Always the enemy behind it, so that it never gets to the end of a turn.
+        if _hook(carryall)._state == CarryallComponent.State.LOWER:
+            var ahead := -walker.global_basis.z
+            combat.set_target(enemies[1] if ahead.x > 0.0 else enemies[0])
+        was_stepping = mover.is_in_motion()
+        _tick(1)
+        ticks += 1
+    TestHelper.assert_eq(_hook(carryall)._state, CarryallComponent.State.LOADED, "setup: lifted")
+    TestHelper.assert_true(was_stepping, "setup: in the middle of a turn")
+    TestHelper.assert_true(not mover.is_in_motion(), "its legs hang still")
+    _teardown()
+
+
 func test_carried_vehicle_ignores_selection_and_group_orders() -> void:
     _setup()
     var carryall := _spawn(CARRYALL, HERE)

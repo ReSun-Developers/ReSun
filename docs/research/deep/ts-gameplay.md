@@ -669,6 +669,13 @@ engine (tracked, wheeled, walker, hover, subterranean, infantry, jumpjet, aircra
 | `{3DC0B295-6546-11D3-80B0-00902792494C}` | JFISH | floater |
 | `{4A582740-...}` (implied statue) | buildings | static |
 
+**Mech.** MMCH, HMEC and SMECH set `Accelerates=false` in `RULES.INI`. The Mech locomotor always runs at
+full speed: terrain and slopes do not change it, only passability counts. It walks in straight legs, stops
+at every change of direction, turns on the spot at `ROT`, and walks on. The walk animation runs whenever the
+unit walks or turns, also when it only turns to aim, and stands while it is blocked. The body stays upright
+on slopes (`IsTilter=no` for MMCH and SMECH). MMCH and HMEC are `Crusher=yes`, SMECH is not. With the same
+`Speed`, vehicles with the Drive locomotor are about 1.5 times as fast (OpenTS manual,
+`systems/movement-and-terrain`).
 **Edge cases.** Giving a jumpjet locomotor to a mech/ground unit crashes the game (S3).
 `SpeedType` is what actually gates terrain passability (`LandTypes`).
 **Kind.** data / movement.

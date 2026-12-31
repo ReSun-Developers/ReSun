@@ -16,7 +16,8 @@ const HOVER: String = "GDI_HOVER_MLRS"
 const AMPHIBIAN: String = "GDI_AMPHIBIOUS_APC"
 const SOLDIER: String = "GDI_LIGHT_INFANTRY"
 const CRUSHER: String = "GDI_TITAN"
-const UNITS: Array[String] = [TANK, HOVER, AMPHIBIAN, SOLDIER]
+const TRACKED: String = "NOD_TICK_TANK"
+const UNITS: Array[String] = [TANK, TRACKED, HOVER, AMPHIBIAN, SOLDIER]
 
 var _nodes: Array[Node3D] = []
 var _solid: Array[Vector2i] = []

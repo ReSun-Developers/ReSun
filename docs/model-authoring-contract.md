@@ -84,7 +84,7 @@ section is for units only; structure clips are separate GLBs.
 | Clip | Plays | Notes |
 |---|---|---|
 | `idle` | looping, while the unit stands | |
-| `move` | looping, while it moves or turns | |
+| `move` | looping, while it moves or turns | Units with the `Mech` locomotor also play it when only the body turns to aim. For all others that is `idle`. |
 | `fire` | once per shot | Only while standing. Keep it shorter than the weapon's reload time. |
 | `die` | once | Must end on the ground. The body then lies there for 3 seconds. Aircraft that die in the air do not play it. |
 

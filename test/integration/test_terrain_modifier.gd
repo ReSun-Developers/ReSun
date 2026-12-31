@@ -500,7 +500,9 @@ func test_ground_units_drive_on_pavement_like_on_a_road() -> void:
     mover._frame_cells.clear()
     TestHelper.assert_eq(mover._terrain_speed_factor(), 1.25, "tracked on pavement")
     var rules := GlobalRules.get_current()
-    for id: String in ["Foot", "Track", "Wheel", "Hover", "Amphibious", "Jumpjet", "Subterranean"]:
+    for id: String in [
+        "Foot", "Track", "Wheel", "Mech", "Hover", "Amphibious", "Jumpjet", "Subterranean"
+    ]:
         var speeds: Dictionary = rules.get_locomotor(id).terrain_speeds
         TestHelper.assert_eq(speeds["pavement"], speeds["road"], "%s: same as a road" % id)
     _teardown()

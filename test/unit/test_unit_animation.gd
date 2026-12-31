@@ -1286,8 +1286,8 @@ func test_clear_all_removes_corpses():
 # --- Gameplay wiring ---------------------------------------------------------
 
 
-## A real rifleman from the game data, wearing the fixture model.
-func _spawn_soldier(cell: Vector2i) -> Node3D:
+## A real unit from the game data, a rifleman by default, wearing the fixture model.
+func _spawn_soldier(cell: Vector2i, id: String = "GDI_LIGHT_INFANTRY") -> Node3D:
     var art := ArtData.new()
     art.id = "test_soldier"
     art.model_path = SCENE_PATH
@@ -1296,7 +1296,7 @@ func _spawn_soldier(cell: Vector2i) -> Node3D:
     var soldier := (
         EntityFactory
         . spawn(
-            "GDI_LIGHT_INFANTRY",
+            id,
             {
                 "world_pos": CellUtil.cell_to_world(cell),
                 "player_id": 0,
@@ -1348,6 +1348,94 @@ func test_soldier_walks_shoots_and_dies():
     soldier.free()
     TestHelper.assert_eq(_corpse_count(), 1, "and leaves a corpse")
     TestHelper.assert_true(_renderer._registry.is_empty(), "but no unit")
+    _teardown()
+    _finish()
+
+
+## Turning on the spot to aim is no move. A walker has to step for it, tracks stand still.
+func test_only_a_walker_plays_its_move_clip_while_it_turns_to_aim():
+    for id: String in ["GDI_WOLVERINE", "NOD_TICK_TANK"]:
+        _setup()
+        var unit := _spawn_soldier(Vector2i(20, 20), id)
+        var movement := unit.get_node("MovementController") as MovementController
+        var behind := unit.global_position + unit.global_basis.z * 8.0
+        var turning := MOVE if id == "GDI_WOLVERINE" else IDLE
+        var ticks := 0
+        while not movement.face_toward(behind, 1.0 / 60.0) and ticks < 600:
+            TestHelper.assert_eq(_shown_clip(unit), turning, "%s turns" % id)
+            movement.tick(1.0 / 60.0)
+            ticks += 1
+        TestHelper.assert_true(ticks > 10, "%s: fixture, a long turn" % id)
+        TestHelper.assert_eq(_shown_clip(unit), IDLE, "%s aims" % id)
+        var combat := unit.get_node("CombatComponent") as CombatComponent
+        combat.weapon_fired.emit(combat.get_current_weapon(), null)
+        TestHelper.assert_eq(_shown_clip(unit), FIRE, "%s: the first shot shows" % id)
+        _teardown()
+    _finish()
+
+
+## The legs as drawn at `now`, without the rotor on the mast.
+func _legs(unit: Node3D, now: float) -> PackedVector3Array:
+    var entry: Dictionary = _renderer._registry[unit]
+    return _posed(entry["mesh"], _slot(unit), now).slice(0, -24)
+
+
+## Turns a walker towards `yaw` for at most `ticks` logic ticks, or lets it stand when `yaw`
+## is NAN, and returns the largest way of a point of its legs in a quarter of a tick.
+func _turn_and_watch(unit: Node3D, yaw: float, ticks: int) -> float:
+    var movement := unit.get_node("MovementController") as MovementController
+    var jump := 0.0
+    var before := _legs(unit, _renderer._ticks)
+    for i in ticks:
+        for k in 2:
+            if not is_nan(yaw):
+                movement.face_toward(
+                    unit.global_position + Vector3(-sin(yaw), 0.0, -cos(yaw)) * 8.0, 1.0 / 60.0
+                )
+            movement.tick(1.0 / 60.0)
+        for quarter in 4:
+            var legs := _legs(unit, _renderer._ticks + (quarter + 1) / 4.0)
+            jump = maxf(jump, _max_distance(before, legs))
+            before = legs
+        _advance(1)
+    return jump
+
+
+func test_walker_that_turns_again_goes_on_with_its_step():
+    _setup()
+    var unit := _spawn_soldier(Vector2i(20, 20), "GDI_WOLVERINE")
+    (unit.get_node("MovementController") as MovementController).tick(1.0 / 60.0)
+    var clip_set: UnitClipSet = _renderer._registry[unit]["clips"]
+    var yaw := unit.global_rotation.y
+    # In the middle of a long turn, past the blend.
+    _turn_and_watch(unit, yaw + PI * 0.99, 6)
+    var walking := _turn_and_watch(unit, yaw + PI * 0.99, TICKS["move"] / 2)
+    TestHelper.assert_true(walking > 0.01, "fixture: the legs move")
+    _turn_and_watch(unit, yaw + PI * 0.99, 30)
+    yaw = unit.global_rotation.y
+    # Turns of different lengths, so that the walk stops at different points of the step.
+    for rest: int in [4, 5, 20]:
+        for angle: float in [90.0, 60.0, 120.0, 45.0, 75.0]:
+            var stopped_at := clip_set._phase_at(_slot(unit), _renderer._ticks)
+            yaw = wrapf(yaw + deg_to_rad(angle), -PI, PI)
+            var jump := 0.0
+            var ticks := 0
+            while ticks == 0 or _shown_clip(unit) == MOVE:
+                jump = maxf(jump, _turn_and_watch(unit, yaw, 1))
+                ticks += 1
+                if _shown_clip(unit) == MOVE:
+                    var phase := clip_set._phase_at(_slot(unit), _renderer._ticks)
+                    var expected := fposmod(stopped_at + float(ticks) / TICKS["move"], 1.0)
+                    TestHelper.assert_true(
+                        absf(phase - expected) < 0.001,
+                        "tick %d: %.3f of a step, not %.3f" % [ticks, phase, expected]
+                    )
+            TestHelper.assert_true(ticks > 5, "fixture: a turn of %d ticks" % ticks)
+            jump = maxf(jump, _turn_and_watch(unit, yaw, rest))
+            TestHelper.assert_true(
+                jump < walking * 2.0,
+                "%.0f degrees: the legs jump by %.3f, they walk by %.3f" % [angle, jump, walking]
+            )
     _teardown()
     _finish()
 
