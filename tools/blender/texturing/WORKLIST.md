@@ -51,11 +51,6 @@ Order of work:
 |---|---|---|---|
 | `nod_deployed_icbm` | **New texture** | 6 | as icbm |
 | `nod_emp_cannon` | Small fixes | 1 | olive-green skirt (h 97), hardly any red (C95 15) |
-| `nod_gate_a` | Small fixes | 2 | pale grey wings L 47 and khaki stripes: a different material from nod_wall |
-| `nod_gate_b` | Small fixes | 1 | as gate_a |
-| `nod_laser_fence_post` | Small fixes | 2 | light glossy steel (roughness 0.48) and lilac spring |
-| `nod_wall` | Small fixes | 2 | black (L 24, no red); must share one concrete with nod_gate |
-| `nod_laser_fence` | Fits | 4 | mostly glow, own rules |
 
 ## GDI vehicles
 

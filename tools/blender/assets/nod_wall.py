@@ -1,14 +1,17 @@
 """Nod wall, one cell, one mesh for every shape (walls.SHAPES). After the original (NAWALL), Rewire and the press pictures:
-dark, uneven concrete blocks that rise from the middle to the edges of the cell, pale teeth hanging down and standing up on
-their sides (painted, see saw()), and an A-shaped buttress across the run. Corners have the buttress on the diagonal, open ends taper to a blade.
-Three stages: whole, damaged (cracked and bitten) and ruined (stumps at the edges of the cell)."""
+dark cast concrete that rises from the middle to the edges of the cell, a pale worn rim under its top and a bold saw of pale blades, a "W"
+from buttress to buttress (painted, see fangs()), and an A-shaped buttress across the run. Corners have the buttress on the diagonal, open ends taper to a blade.
+Three stages: whole, damaged (a ragged heap on a foot in one piece, a leg of the buttress gone) and ruined (stumps at the edges of the cell).
+
+The gates of Nod stand in the same row and use cast(), rim() and broken() of this file, so that the row has one concrete."""
 import walls
+from kit import prune
 
 NAME = "nod_wall"
 FOLDER, ART = "structures/nod", "structures/nod/nod_wall_art.tres"
-SIZE = {"": 1024, "damaged": 1024, "ruined": 512}
+SIZE = {"": 2048, "damaged": 2048, "ruined": 512}
+AO_IN_COLOUR = 0.0
 VARIANTS = ("", "damaged", "ruined")
-# nod_gate_a and nod_gate_b build on this list and call paint(): keep it, and gate_base() below.
 PARTS = ["wall", "brace", "rubble"]
 CONNECTS = ("NOD_WALL", "NOD_GATE_A", "NOD_GATE_B", "GDI_COMPONENT_TOWER")
 PIECES = walls.shape_pieces()
@@ -23,34 +26,100 @@ def section(y, top, half=HALF):
     return [(half, y, 0), (-half, y, 0), (-half, y, top - cut), (cut - half, y, top), (half - cut, y, top), (half, y, top - cut)]
 
 
-def saw(run, z):
-    """Distance in metres into the teeth on a flank, below 0 outside them. run: distance from the middle of the cell, so that the
-    pattern meets itself at every edge between cells and is the same in all shapes."""
-    import numpy as np
-
-    top = np.interp(run, (0.19, 0.76), (DIP, TOP)) - 0.05
-    down = top - z
-    out = 0.05 - down  # rim under the top edge, that the teeth hang from
-    for at, wide, low in ((1.0, 0.135, 0.12), (0.70, 0.125, 0.34), (0.43, 0.10, 0.22)):
-        long = np.interp(at, (0.19, 0.76), (DIP, TOP)) - 0.05 - low
-        out = np.maximum(out, wide * (1 - down / long) - np.abs(run - at))
-    for at, wide, high in ((0.855, 0.075, 0.62), (0.565, 0.085, 0.50)):
-        out = np.maximum(out, wide * (1 - z / high) - np.abs(run - at))
-    return out
+def crest(y):
+    """Height of the wall, y metres from the middle of the cell."""
+    return DIP + (TOP - DIP) * min(1.0, max(0.0, (y - 0.19) / 0.57))
 
 
 def block(b, state, seed, blade=False):
     """Half a run towards +Y; blade: the open end."""
     if state:
-        points = [p for y, top in ((0.02, DIP), (0.72, TOP), (0.80 if blade else 1.0, TOP)) for p in section(y, top)]
-        if blade:
-            points += section(1.0, TOP - 0.03, 0.05)
-        walls.shards(b, points, "wall", "rubble", seed, "y", 5, (0.68, 0.92), 0.05, 5, 0.04)
-        return
+        return broken_block(b, seed, blade)
     rings = [section(0.0, DIP), section(0.19, DIP), section(0.76, TOP), section(1.0, TOP)]
     if blade:
         rings[3] = section(1.0, TOP - 0.02, 0.035)
     b.loft(rings, "wall", floor=False)
+
+
+def broken_block(b, seed, blade):
+    """The same half run, shot to a ragged heap: one body, whole at the foot, above it lumps of unequal height whose skin has come off in
+    places. At the edge of the cell it has the whole outline, where the neighbour goes on; an open end is broken off at a slant."""
+    import random
+
+    rng = random.Random(seed)
+    s = rng.choice((-1, 1))
+    lumps = [(0.62, 0.0), (rng.uniform(0.42, 0.50), 0.09)]
+    rng.shuffle(lumps)
+    lumps.append((rng.uniform(0.70, 0.84), 0.03))  # a shoulder before the high end
+    ends = [0.02, rng.uniform(0.30, 0.38), rng.uniform(0.52, 0.60), rng.uniform(0.72, 0.78)]
+    # Along the run: (y, height, how much of the skin is off on the side s, on the other one).
+    rows = []
+    for (high, off), y0, y1 in zip(lumps, ends, ends[1:]):
+        tilt = rng.uniform(-0.09, 0.09)
+        for y, k in ((y0 + 0.025 * bool(rows), -0.5), (y1 - 0.01, 0.5)):
+            rows.append((y, min(high + tilt * k, crest(y) - 0.02), off + rng.uniform(0.0, 0.05), rng.uniform(0.0, 0.05) + 0.4 * off))
+    if blade:
+        rows += [(0.80, rng.uniform(0.84, 0.92), 0.02, 0.0), (0.91, 0.80, 0.0, 0.03), (1.0, rng.uniform(0.66, 0.74), 0.0, 0.0)]
+    else:
+        rows += [(ends[-1] + 0.03, rng.uniform(0.84, 0.94), 0.03, 0.0), (rng.uniform(0.86, 0.90), TOP, 0.0, 0.0), (1.0, TOP, 0.0, 0.0)]
+    rings, kinds = [], []
+    for i, (y, high, *off) in enumerate(rows):
+        full = not blade and i >= len(rows) - 2
+        half = 0.045 if blade and i == len(rows) - 1 else HALF - 0.10 * (blade and i == len(rows) - 2)
+        side = []
+        for k, e in ((1, off[s < 0]), (-1, off[s > 0])):
+            foot = min(rng.uniform(0.33, 0.45), high - 0.10)
+            j = 0 if full or i == 0 else rng.uniform(-0.028, 0.028)
+            edge = high - 0.05 if full else high - rng.uniform(0.03, 0.09)
+            at = max(half - e, 0.03)
+            side.append([(k * half, y, 0), (k * half, y, foot), (k * at, y + j * 0.4, foot + 0.02), (k * at, y + j, edge), (k * max(at - 0.05 - (0 if full else rng.uniform(0, 0.05)), 0.012), y - j, high if full else high + rng.uniform(-0.035, 0.03))])
+        # Counter-clockwise, seen from the end the run grows to.
+        rings.append([b.bm.verts.new(p) for p in side[0][:1] + side[1] + side[0][:0:-1]])
+        kinds.append((full, off[s < 0] > 0.035, off[s > 0] > 0.035))
+    parts = []
+    for i in range(len(rings) - 1):
+        lo, hi = rings[i], rings[i + 1]
+        full = kinds[i][0] and kinds[i + 1][0]
+        bare = [kinds[i][k] or kinds[i + 1][k] for k in (1, 2)]
+        # Points of a ring: 0 right foot; 1 to 5 left, going up; 6 to 9 right, coming down.
+        skin = {1: "wall", 2: "rubble" if bare[1] else "wall", 3: "rubble" if bare[1] else "wall", 4: "wall" if full else "rubble", 5: "wall" if full else "rubble",
+                6: "wall" if full else "rubble", 7: "rubble" if bare[0] else "wall", 8: "rubble" if bare[0] else "wall", 9: "wall"}
+        parts.append(skin)
+        for k, part in skin.items():
+            m = (k + 1) % 10
+            b.face((lo[k], lo[m], hi[m], hi[k]), part)
+    for i, skin in enumerate(parts):
+        for k in skin:
+            if k > 1 and skin[k] != skin[k - 1] or k in (1, 4, 7):
+                b._seam(rings[i][k], rings[i + 1][k])
+            if i and parts[i - 1][k] != skin[k]:
+                b._seam(rings[i][k], rings[i][(k + 1) % 10])
+    b.face(rings[-1], "rubble" if blade else "wall")
+    for k in range(10):
+        b._seam(rings[-1][k], rings[-1][(k + 1) % 10])
+
+
+def heap(b, seed, sides):
+    """What has come down: unequal pieces beside the runs, some leaning on the wall, small ones between them. sides: 0 to 3, the runs, from +Y
+    clockwise."""
+    import math
+    import random
+
+    from mathutils import Matrix, Vector
+
+    rng = random.Random(seed)
+    for n, side in enumerate(sides):
+        for k in ((1, -1) if len(sides) < 3 else (rng.choice((1, -1)),)):
+            big = (n == 0) == (k > 0)
+            y = rng.uniform(0.42, 0.70)
+            spots = [(k * (HALF + 0.05), y, rng.uniform(0.21, 0.27) if big else rng.uniform(0.12, 0.16), True), (k * rng.uniform(0.33, 0.42), y + rng.choice((-0.2, 0.19)), rng.uniform(0.06, 0.10), False),
+                     (k * rng.uniform(0.40, 0.56), y + rng.uniform(-0.12, 0.12), rng.uniform(0.045, 0.065), False)]
+            for x, y, size, leans in spots if big else spots[:2]:
+                points = [Vector((i * size * rng.uniform(0.30, 0.62), j * size * rng.uniform(0.34, 0.75), h * size * rng.uniform(0.16, 0.36))) for i in (-1, 1) for j in (-1, 1) for h in (-1, 1)]
+                pose = Matrix.Rotation(rng.uniform(-0.6, 0.6), 4, "Z") @ Matrix.Rotation(k * rng.uniform(0.7, 1.0) if leans else rng.uniform(-0.3, 0.3), 4, "Y")
+                low = min((pose @ p).z for p in points)
+                turn = Matrix.Rotation(math.radians(-90 * side), 4, "Z")
+                walls.solid(b, points, rng.choice(("wall", "rubble")), pose=turn @ Matrix.Translation((x, y, -low - 0.012)) @ pose)
 
 
 def brace_points(toe, half, top, sides=(-1, 1), thick=0.17):
@@ -66,20 +135,31 @@ def brace_points(toe, half, top, sides=(-1, 1), thick=0.17):
 
 
 def brace(b, state, seed, toe=TOE, half=0.34, top=1.07, sides=(-1, 1)):
+    """Damaged: each leg is broken through; the upper part has slipped, and of one leg only the foot is left below a bite."""
     points = brace_points(toe, half, top, sides)
-    if state:
-        walls.shards(b, points, "brace", "rubble", seed, "x", 5, (0.68, 0.92), 0.04, 5, 0.03)
-    else:
-        walls.solid(b, points, "brace")
+    if not state:
+        return walls.solid(b, points, "brace")
+    import random
+
+    rng = random.Random(seed)
+    for s in sides:
+        hard = s == (1 if seed % 2 else -1) or len(sides) == 1
+        u = half + (0.42 if hard else 0.58) * (toe - half)  # where the leg is broken, from the middle of the wall
+        z = top * (toe - u) / (toe - half)
+        gap = 0.13 if hard else 0.035
+        a, c = rng.uniform(0.35, 0.7), rng.uniform(-0.35, 0.35)
+        walls.solid(b, points, "brace", "rubble", [((s * u, 0, z), (-s, c, a)), ((s * toe, 0.13, 0.05), (0.5 * s, 0.9, 0.5))] + [((s * (u + 0.1), -0.1, z - 0.03), (-0.3 * s, -0.9, 0.7))] * hard)
+        walls.solid(b, [p for p in points if p[0] * s > 0] + [(0, y, h) for y in (-0.17, 0.17) for h in (0, top)], "brace", "rubble",
+                    [((s * (u - gap), 0, z), (s, -c, -a)), ((s * half, 0.12 * c, top - 0.05), (0.6 * s, 0.5, 1.0)), ((s * (u - gap), 0.10, z * 0.7), (0.8 * s, 0.9, -0.2))]
+                    + [((0, 0, top - 0.13), (0.45 * s, -0.4, 1))] * hard
+                    + [((s * (half + 0.10), -0.17, top - 0.32), (0.5 * s, -1, 0.35 + 0.3 * a)), ((s * half * 0.4, 0.17, top - 0.10), (0.1, 0.8, 0.9))])
 
 
 def boss(b, state, seed):
-    """Flat block over a crossing."""
-    points = [(x * k, y * k, z) for z, k in ((0.46, 1.0), (1.01, 1.0), (1.07, 0.85)) for x, y in ((0.33, 0.20), (0.20, 0.33), (-0.20, 0.33), (-0.33, 0.20), (-0.33, -0.20), (-0.20, -0.33), (0.20, -0.33), (0.33, -0.20))]
-    if state:
-        walls.shards(b, points, "brace", "rubble", seed, None, 5, (0.72, 0.90), 0.0, 4)
-    else:
-        walls.solid(b, points, "brace")
+    """Flat block over a crossing, down to the ground in the corners between the runs."""
+    points = [(x * k, y * k, z) for z, k in ((0.0, 1.0), (1.01, 1.0), (1.07, 0.85)) for x, y in ((0.33, 0.20), (0.20, 0.33), (-0.20, 0.33), (-0.33, 0.20), (-0.33, -0.20), (-0.20, -0.33), (0.20, -0.33), (0.33, -0.20))]
+    cuts = [((0.16, -0.16, 0.98), (0.8, -0.5, 0.9)), ((-0.05, 0.22, 0.95), (-0.5, 0.9, 0.8)), ((0.24, 0.02, 0.62), (1, 0.3, -0.2))] if state else ()
+    walls.solid(b, points, "brace", "rubble", cuts)
 
 
 def whole(b, name, m, state):
@@ -99,7 +179,7 @@ def whole(b, name, m, state):
     else:
         brace(b, state, 7 + k)
     if state:
-        walls.crumbs(b, [(0.62, 0.42, 0.17, "wall"), (0.86, -0.36, 0.12, "rubble"), (-0.66, 0.40, 0.15, "wall"), (-0.48, -0.62, 0.11, "rubble"), (0.45, -0.70, 0.09, "wall")], 3)
+        heap(b, 3 + k, [i for i, side in enumerate((walls.N, walls.E, walls.S, walls.W)) if m & side or (side in (walls.N, walls.S) and name in ("single", "end"))])
 
 
 def stump(b, seed):
@@ -112,8 +192,6 @@ def stump(b, seed):
 
 
 def shape(b, variant):
-    from gdi_component_tower import prune
-
     if variant == "ruined":
         for name in walls.STUMPS:
             b.bone = name
@@ -130,78 +208,156 @@ def shape(b, variant):
     prune(b)
 
 
-def gate_base(t):
-    """The concrete that the gates start from, as it was when they were made."""
-    from paint_lib import mix, noise, rgb, step
+# --- Paint. ---
 
+
+def cast(t, sel, q, tone, calm=1.0, seed=0):
+    """Nod's dark cast concrete, for walls and gates: near black and neutral, with soft clouds, damp runs, pores and fine grit. Nothing in it is
+    large or strong enough to be found again in the next cell of a row. q: places in metres that the noise is read at; tone: lightness (L)
+    per texel; calm: 0 where the part goes on in a neighbour, so that both have the same tone there. Without finish()."""
+    import materials as m
+    import numpy as np
+    from paint_lib import noise, step
+
+    up = np.abs(t.n[sel, 2])
+    side = step(0.8, 0.5, up)
+    by = 9 * (noise(q, 2.3, 4, 401 + seed) - 0.5) * calm + 9 * (noise(q, 6.5, 4, 402 + seed) - 0.5) * (0.4 + 0.6 * calm)
+    by -= 6 * side * step(0.50, 0.68, noise(q * np.array((9, 9, 0.9), np.float32), 1.0, 4, 403 + seed)) * (0.3 + 0.7 * calm)
+    by += 4 * side * step(0.56, 0.70, noise(q * np.array((17, 17, 1.6), np.float32), 1.0, 3, 404 + seed))
+    grit = noise(q, 34, 3, 405) - 0.5
+    pore = step(0.70, 0.76, noise(q, 26, 2, 406)) * step(0.40, 0.60, noise(q, 3.1, 2, 407 + seed))
+    by += 16 * grit - 9 * pore
+    main = m.P["nod_main"]
+    t.col[sel] = m.shade(np.broadcast_to(main, (int(sel.sum()), 3)), np.asarray(tone) - 33 + by)
+    m.retint(t, sel, to=(275, 1.3))  # the sun of the game adds the yellow
+    t.metal[sel], t.team[sel] = 0, 0
+    t.rough[sel] = np.clip(0.86 + 0.25 * grit, 0.6, 1)
+    t.h[sel] += 0.004 * noise(q, 13, 4, 408) + 0.0015 * grit - 0.003 * pore
+
+
+def weather(t, sel, q, calm=1.0, high=0.20, k=0.62, worn=11.0):
+    """What stands on the ground: dark damp in the creases, ragged dirt at the foot, edges worn pale in places."""
+    import materials as m
+    import numpy as np
+    from paint_lib import noise, step
+
+    z, ao = t.p[sel, 2], t.ao[sel]
+    rag = noise(q, 6.5, 4, 411) - 0.5
+    m.darken(t, sel, 9 * step(0.62, 0.22, ao) + 6 * step(0.55, 0.0, z) * step(0.8, 0.4, np.abs(t.n[sel, 2])))
+    m.smudge(t, sel, "mud", k * step(1.0, 0.1, (z + 0.24 * rag) / high) * (0.45 + 0.55 * step(0.36, 0.58, noise(q, 2.1, 2, 412)) * calm))
+    m.smudge(t, sel, "stain", 0.16 * step(0.52, 0.66, noise(q, 4.4, 4, 413)) * step(0.75, 0.1, z) * calm)
+    edge = t.edge[sel] * step(0.42, 0.58, noise(q, 7.5, 3, 414)) * step(0.10, 0.25, z)
+    m.darken(t, sel, -worn * edge)
+
+
+def fangs(run, way, z, top):
+    """Metres into the pale paint of the flanks, negative outside: a broad rim under the top edge and the saw, after the original. From buttress to
+    buttress three blades hang from the rim and two stand on the ground between them, so that the dark between them is a bold zigzag. run:
+    metres from the middle of the cell; way: 0 or 1, for the two sides of a cell, whose blades differ a little. The blade in the middle of
+    the "W" is on the edge of the cell and the same for both."""
     import numpy as np
 
-    p, z = t.p, t.p[:, 2]
-    big = noise(p, 2.6, 5, 5)
-    c = mix(rgb(50, 50, 51), rgb(82, 81, 80), big)
-    c = np.where(t["brace"][:, None], c * 1.25, c)
-    run = step(0.46, 0.60, noise(p, (13, 13, 0.9), 3, 24)) * step(0.40, 1.0, z + 0.25 * (noise(p, (9, 9, 1), 3, 25) - 0.5)) * (np.abs(t.n[:, 2]) < 0.7) * t["wall"]
-    c = mix(c, rgb(150, 148, 144), 0.62 * run)
-    c = mix(c, rgb(140, 139, 136), 0.45 * (t.n[:, 2] > 0.7))
-    c = mix(c, rgb(150, 148, 144), 0.45 * t.edge)
-    c = mix(c, rgb(96, 82, 62), 0.45 * step(0.30, 0.03, z + 0.22 * (noise(p, 7, 4, 8) - 0.5)))
-    t.col[:] = c * (0.84 + 0.30 * noise(p, 34, 3, 6))[:, None]
-    t.rough[:], t.metal[:] = 0.8, 0.1
-    t.h += 0.004 * noise(p, 26, 3, 9)
+    rim = 0.175
+    out = rim - (top - z)
+    for k, blades in enumerate((((1.0, 0.225, 0.24), (0.420, 0.205, 0.26), (0.705, 0.215, -0.52)), ((1.0, 0.225, 0.24), (0.395, 0.215, 0.22), (0.715, 0.195, -0.57)))):
+        for at, wide, tip in blades:
+            if tip > 0:  # hangs: from the rim down to the tip
+                share = (z - tip) / np.maximum(np.interp(at, (0.19, 0.76), (DIP, TOP)) - rim - tip, 0.1)
+                end = z - tip
+            else:  # stands on the ground
+                share, end = 1 - z / -tip, -tip - z
+            half = 0.5 * (0.060 + (wide - 0.060) * np.clip(share, 0, 1.25))
+            out = np.where(way == k, np.maximum(out, np.minimum(half - np.abs(run - at), end)), out)
+    return out
+
+
+def rim(t, sel, q, into, pale, k=1.0):
+    """The pale rim: worn and washed out concrete in low relief with a ragged border. into: metres into it, negative outside."""
+    import materials as m
+    import numpy as np
+    from paint_lib import mix, noise, step
+
+    into = into + 0.012 * (noise(q, 13, 4, 421) - 0.5) + 0.010 * (noise(q, 38, 2, 422) - 0.5)
+    w = k * step(-0.006, 0.010, into)
+    kept = w * (0.62 + 0.38 * step(0.36, 0.56, noise(q, 8, 4, 423)))
+    m.darken(t, sel, 4.5 * step(-0.035, -0.006, into) * (1 - w) * k)
+    c = m.shade(np.broadcast_to(m.P["nod_panel"], (int(sel.sum()), 3)), np.asarray(pale) - 46 + 13 * (noise(q, 30, 3, 424) - 0.5) + 7 * (noise(q, 6, 3, 425) - 0.5))
+    t.col[sel] = mix(t.col[sel], c, 0.92 * kept)
+    t.h[sel] += 0.010 * w
+
+
+def broken(t, sel, q, tone=29.0, seed=0, coarse=False):
+    """Fresh breaks in this concrete: rough, with pale grit and dark holes; darker towards what lies deep. coarse: lumps, pits and stones of 2 to
+    6 cm, that tell a break from an old face at the normal zoom."""
+    import materials as m
+    import numpy as np
+    from paint_lib import noise, step
+
+    lump, grit = noise(q, 8, 4, 431 + seed) - 0.5, noise(q, 27, 3, 432) - 0.5
+    by = 22 * lump + 34 * grit + 8 * step(0.62, 0.72, noise(q, 19, 2, 433)) - 12 * step(0.55, 0.25, t.ao[sel])
+    t.col[sel] = m.shade(np.broadcast_to(m.P["nod_main"], (int(sel.sum()), 3)), tone - 33 + by)
+    if coarse:
+        stones, pits = step(0.565, 0.625, noise(q, 15, 3, 434)), step(0.555, 0.63, noise(q, 12, 3, 435))
+        m.darken(t, sel, 17 * pits - 15 * stones * (1 - pits))
+        t.h[sel] += 0.012 * stones - 0.018 * pits
+    m.retint(t, sel, to=(85, 1.0))
+    t.metal[sel], t.team[sel], t.rough[sel] = 0, 0, 0.95
+    t.h[sel] += 0.012 * lump + 0.012 * grit
 
 
 def paint(t, variant):
-    from paint_lib import fractures, line, mix, noise, rgb, step
+    from paint_lib import fractures, noise, step
 
+    import materials as m
     import numpy as np
 
-    if "pad" in t.ids:
-        return gate_base(t)
     p, at = walls.local(t.p, 3 if variant == "ruined" else 6)
     q = (p + np.stack([at * 2.7, at * 1.3, 0 * at], 1)).astype(np.float32)
     x, y, z = p.T
+    n = np.abs(t.n)
     up = t.n[:, 2]
-    # Cast in uneven lifts: broad patches, darker runs, pores.
-    c = mix(rgb(29, 29, 31), rgb(64, 63, 62), step(0.22, 0.78, noise(q, (2.6, 2.6, 3.4), 5, 5)))
-    c = mix(c, rgb(20, 20, 22), 0.55 * step(0.52, 0.74, noise(q, (9, 9, 1.4), 4, 24)) * (np.abs(up) < 0.7))
-    c = np.where(t["brace"][:, None], c * 1.22, c)
-    # Top faces are worn pale; the teeth are painted below.
-    c = mix(c, rgb(112, 111, 108), 0.55 * step(0.55, 0.85, up) * t["wall brace"])
-    # Teeth on the flanks of the runs: pale, in low relief, with a dark edge.
-    n = np.abs(t.n[:, :2])
-    along_y = (np.abs(np.abs(x) - HALF) < 0.09) & (n[:, 0] > n[:, 1]) & (np.abs(y) > np.abs(x) - 0.02)
-    along_x = (np.abs(np.abs(y) - HALF) < 0.09) & (n[:, 1] > n[:, 0]) & (np.abs(x) > np.abs(y) - 0.02)
-    flank = t["wall"] & (np.abs(up) < 0.6) & (along_y | along_x)
-    into = saw(np.where(along_y, np.abs(y), np.abs(x)), z) + 0.012 * (noise(q, 11, 3, 28) - 0.5)
-    tooth = step(-0.003, 0.004, into) * flank
-    c = mix(c, rgb(146, 145, 140), tooth * (0.55 + 0.35 * noise(q, 7, 3, 25)))
-    c = c * (1 - 0.60 * step(-0.045, -0.004, into) * (1 - tooth) * flank)[:, None]
-    t.h += 0.030 * step(-0.012, 0.022, into) * flank
+    reach = np.maximum(np.abs(x), np.abs(y))
+    calm = step(0.985, 0.80, reach)
+    wall, brace = t["wall"], t["brace"]
+    # The run goes on in the next cell: no rounding and no worn edge there, which draw a pale line down the wall.
+    on = wall & (reach > 0.965) & (np.where(np.abs(x) > np.abs(y), n[:, 0], n[:, 1]) < 0.7)
+    t.edge[on] = t.bend[on] = 0
+    tan = t.tan[t.on]
+    tan[on] = 0, 0, 1
+    t.tan[t.on] = tan
+    tone = np.full(len(p), 15.0, np.float32)
+    tone[wall] = np.where(up[wall] > 0.6, 34, 14)
+    # The outer slopes of the buttresses are pale, their sides dark, with a shallow field along the middle of the slope.
+    slope = step(0.24, 0.34, up) * brace
+    tone = tone + 20 * slope
+    s = wall | brace
+    cast(t, s, q[s], tone[s], calm[s])
     if not variant:
-        # Along the slanted back of the buttresses runs a groove.
-        across = np.where(at == 3, np.abs(x - y) / np.sqrt(2), np.abs(y))
-        groove = line(across, 9, 0.030) * step(0.30, 0.40, up) * step(0.92, 0.85, up) * t["brace"]
-        c = mix(c, rgb(118, 117, 113), 0.42 * step(0.30, 0.40, up) * step(0.92, 0.85, up) * t["brace"])
-        c *= 1 - 0.62 * groove[:, None]
-        t.h -= 0.012 * groove
-    c = mix(c, rgb(158, 156, 151), 0.55 * t.edge * step(0.30, 0.55, noise(q, 9, 3, 26)))
-    c = mix(c, rgb(88, 76, 58), 0.42 * step(0.22, 0.02, z + 0.16 * (noise(q, 7, 4, 8) - 0.5)))
-    c = c * (0.82 + 0.34 * noise(q, 34, 3, 6))[:, None]
-    pore = step(0.74, 0.80, noise(q, 30, 2, 27)) * (np.abs(up) < 0.9)
-    t.col[:] = c * (1 - 0.35 * pore[:, None])
-    t.rough[:], t.metal[:] = 0.86, 0.0
-    t.h += 0.006 * noise(q, 14, 4, 9) - 0.004 * pore
-    if variant:
-        lump = noise(q, 6.0, 4, 37)
-        t.h += 0.055 * lump
-        t.col *= (0.55 + 0.75 * step(0.32, 0.68, lump))[:, None]
+        across = np.where(at == 3, np.abs(x - y) / np.sqrt(2), np.where(np.abs(x) > 0.30, np.abs(y), 9))
+        off = across + 0.020 * (noise(q, 12, 3, 441) - 0.5)
+        field = step(0.062, 0.046, off) * slope * step(0.92, 0.86, up) * step(0.09, 0.16, z)
+        m.darken(t, s, (6.5 * field - 7 * step(0.060, 0.085, off) * step(0.35, 0.55, noise(q, 7, 3, 442)) * slope)[s])
+        t.h -= 0.006 * field
+    # Rim and fangs on the flanks of the runs.
+    along_y = ((np.abs(np.abs(x) - HALF) < 0.09) | ((np.abs(x) < HALF) & (np.abs(y) > 0.75))) & (n[:, 0] > n[:, 1]) & (np.abs(y) > np.abs(x) - 0.02)
+    along_x = (np.abs(np.abs(y) - HALF) < 0.09) & (n[:, 1] > n[:, 0]) & (np.abs(x) > np.abs(y) - 0.02)
+    flank = wall & (np.abs(up) < 0.8) & (along_y | along_x)
+    run = np.where(along_y, y, x)
+    way = ((run > 0) ^ (np.where(along_y, x, y) > 0)).astype(int)
+    f = flank
+    top = np.interp(np.abs(run), (0.19, 0.76), (DIP, TOP))
+    worn = 0.014 * (noise(q, 3.0, 2, 443) - 0.5) * calm
+    saw = fangs(np.abs(run) + worn, way, z, top)
+    rim(t, f, q[f], saw[f], 49.0, step(0.95, 0.8, np.abs(up))[f])
+    pale = f & (saw > 0)
+    weather(t, s, q[s], calm[s], 0.20, np.where(pale[s], 0.24, 0.62), np.where(wall[s], 5.0, 11.0))
     s = t["rubble"]
-    d = mix(rgb(34, 34, 36), rgb(98, 96, 93), noise(q[s], (8, 8, 8), 4, 34))
-    t.col[s], t.rough[s] = d * (0.72 + 0.5 * noise(q[s], 40, 3, 35))[:, None], 0.95
-    t.h[s] += 0.022 * noise(q[s], 11, 4, 36)
+    broken(t, s, q[s], 29.0, 0, True)
+    weather(t, s, q[s], 1.0, 0.12, 0.45)
     if variant:
-        crack = fractures(p) * step(0.42, 0.54, noise(q, 1.9, 2, 32)) * t["wall brace"]
-        t.col *= 1 - 0.75 * crack[:, None]
-        t.h -= 0.006 * crack
-        soot = step(0.54, 0.74, noise(q, 2.4, 4, 33)) * step(0.10, 0.6, z)
-        t.col[:] = mix(t.col, rgb(22, 21, 21) * (0.6 + 0.8 * noise(q, 14, 3, 34))[:, None], 0.60 * soot)
+        s = wall | brace
+        crack = (fractures(p) * step(0.46, 0.58, noise(q, 1.9, 2, 444)) * calm)[s]
+        m.darken(t, s, 15 * crack)
+        t.h[s] -= 0.006 * crack
+        soot = step(0.56, 0.74, noise(q, 2.4, 4, 445)) * step(0.10, 0.6, z) * calm
+        m.smudge(t, np.ones(len(p), bool), "gap", 0.55 * soot)

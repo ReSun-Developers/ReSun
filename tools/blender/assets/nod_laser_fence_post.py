@@ -3,6 +3,7 @@ a ribbed neck carries two horns, and a slim mast stands on each side. A mast wit
 they and the neck glow only while the post has power."""
 import math
 
+import kit
 import walls
 from buildup_poses import Bone, late, rise
 
@@ -10,9 +11,10 @@ import nod_laser_fence as fence
 
 NAME = "nod_laser_fence_post"
 FOLDER, ART = "structures/nod", "structures/nod/nod_laser_fence_post_art.tres"
+AO_IN_COLOUR = 0.0
 SIZE = {"": 1024, "damaged": 1024, "energy": 256, "energy_damaged": 256}
 VARIANTS = ("", "damaged", "energy", "energy_damaged")
-PARTS = ["rail", "bed", "bar", "beam", "debris", "dome", "neck", "head", "rim", "horn", "mast", "node", "hot", "torn", "blue", "coil"]
+PARTS = ["rail", "bed", "bar", "beam", "debris", "dome", "neck", "head", "rim", "horn", "mast", "node", "hot", "torn", "hole", "blue", "coil"]
 CONNECTS = fence.CONNECTS
 ALWAYS = [(0, 0xFFFF)]
 PIECES = {"base": (0, ALWAYS), "dome": (0, ALWAYS), "masts": (0, ALWAYS), "head": (0, ALWAYS), "arm": (6, walls.ARM)}
@@ -37,7 +39,7 @@ def base(b, damaged):
     for k in range(4):
         with b.at(rot=(0, 0, 90 * k)):
             for s in (-1, 1):
-                fence.rail(b, s, 0.60, 1.0)
+                fence.rail(b, s, 0.56, 1.0)  # begins under the slab
             # Two bars of the bed, as the fence goes on with them.
             b.face([b.bm.verts.new(p) for p in ((-0.36, 0.58, 0.012), (0.36, 0.58, 0.012), (0.36, 1.0, 0.012), (-0.36, 1.0, 0.012))], "bed")
             for y in (0.68, 0.875):
@@ -49,43 +51,54 @@ def base(b, damaged):
     b.prism([(-c, -c, 0), (c, -c, 0), (c, c, 0), (-c, c, 0)], [(0.02 - c, 0.02 - c, 0.075), (c - 0.02, 0.02 - c, 0.075), (c - 0.02, c - 0.02, 0.075), (0.02 - c, c - 0.02, 0.075)], "rail")
 
 
+def drop_scraps(b, first):
+    """After kit.burst(): takes away what hangs on the shell by one corner only."""
+    import bmesh
+
+    b.bm.faces.ensure_lookup_table()
+    left, groups = set(b.bm.faces[first:]), []
+    while left:
+        group, todo = set(), [left.pop()]
+        while todo:
+            f = todo.pop()
+            group.add(f)
+            near = {g for e in f.edges for g in e.link_faces if g in left}
+            left -= near
+            todo += near
+        groups.append(group)
+    groups.sort(key=len)
+    bmesh.ops.delete(b.bm, geom=[f for g in groups[:-1] for f in g], context="FACES")
+    b.bm.verts.ensure_lookup_table()
+    b.bm.faces.ensure_lookup_table()
+
+
 def dome(b, damaged):
-    profile = [(0.67, 0.02), (0.665, 0.12), (0.60, 0.29), (0.48, 0.42), (0.34, 0.505), (0.24, 0.53)]
+    profile = [(0.67, 0.02), (0.668, 0.11), (0.635, 0.215), (0.575, 0.32), (0.49, 0.41), (0.385, 0.48), (0.24, 0.53)]
+    collar = [(0.24, 0.53, "neck"), (0.235, 0.56, "neck"), (0.19, 0.56, "neck")]
     if not damaged:
-        b.lathe((0, 0, 0), [(r, z, "dome") for r, z in profile] + [(0.235, 0.56, "neck"), (0.19, 0.56, "neck")], 20)
+        b.lathe((0, 0, 0), [(r, z, "dome") for r, z in profile] + collar[1:], 28)
+        b.lathe((0, 0, 0), [(0.225, 0.50, "node"), (0.0, 0.50, "node")], 14)  # a dark lid in the collar, until the neck stands there
         return
-    # The same shell with a hole towards the camera, and the dark inside behind it.
-    n = 20
-    rows = []
-    for k, (r, z) in enumerate(profile):
-        ragged = [(0.28 * math.sin(4.1 * k + 2.7 * i), 0.035 * math.sin(2.3 * k + 5.3 * i)) if 0 < k < 5 and 15 < i < 20 else (0, 0) for i in range(n)]
-        rows.append([b.bm.verts.new((r * math.cos(math.tau * (i + da) / n), r * math.sin(math.tau * (i + da) / n), z + dz)) for i, (da, dz) in enumerate(ragged)])
-    gone = {(1, 17), (2, 17), (2, 18), (1, 18), (3, 18), (2, 16), (1, 16)}
-    for k in range(len(rows) - 1):
-        for i in range(n):
-            if (k, i) not in gone:
-                j = (i + 1) % n
-                b.face((rows[k][i], rows[k][j], rows[k + 1][j], rows[k + 1][i]), "dome")
-    for k in range(len(rows) - 1):
-        b._seam(rows[k][7], rows[k + 1][7])
-    # The inside of the shell, as far as it can be seen through the hole.
-    inner = [[b.bm.verts.new((v.co.x * 0.985, v.co.y * 0.985, v.co.z - 0.004)) for v in row] for row in rows]
-    for k in range(len(rows) - 1):
-        for i in [i % n for i in range(10, 27)]:
-            if (k, i) not in gone:
-                j = (i + 1) % n
-                b.face((inner[k][j], inner[k][i], inner[k + 1][i], inner[k + 1][j]), "torn")
-    for row in inner:
-        for v in row:
-            if not v.link_faces:
-                b.bm.verts.remove(v)
-    b.lathe((0, 0, 0), [(0.50, 0.02, "torn"), (0.46, 0.24, "torn"), (0.32, 0.42, "torn"), (0.18, 0.46, "torn")], 14)
-    # Bent ribs and a pipe inside.
-    for a in (-66, -47, -30):
-        c, d = math.cos(math.radians(a)), math.sin(math.radians(a))
-        b.tube([(0.58 * c, 0.58 * d, 0.08), (0.54 * c, 0.54 * d, 0.24), (0.38 * c, 0.38 * d, 0.40)], 0.018, 5, "neck")
-    b.tube([(0.10, -0.54, 0.16), (0.30, -0.38, 0.20), (0.44, -0.30, 0.17), (0.54, -0.12, 0.20)], 0.032, 6, "node")
-    b.lathe((0, 0, 0), [(0.24, 0.53, "neck"), (0.235, 0.56, "neck"), (0.19, 0.56, "neck")], 20)
+    # The same shell, blown open towards the camera; dark works behind it.
+    b.bm.faces.ensure_lookup_table()
+    first = len(b.bm.faces)
+    b.lathe((0, 0, 0), [(r, z, "dome") for r, z in profile], 28)
+
+    def inside(p):
+        a = math.degrees(math.atan2(p.y, p.x))
+        u, v = (a + 48 + 4 * math.sin(p.z * 23)) / 25, (p.z - 0.25) / 0.15
+        turn = math.atan2(v, u)
+        return math.hypot(u, v) < 1 + 0.13 * math.sin(5 * turn + 0.8) + 0.10 * math.sin(9 * turn + 2.0)
+
+    kit.burst(b, first, inside, (0, 0, 0.05), 0.05, 0.06, 4)
+    drop_scraps(b, first)
+    b.lathe((0, 0, 0), collar, 28)
+    b.lathe((0, 0, 0), [(0.52, 0.02, "hole"), (0.49, 0.20, "hole"), (0.36, 0.38, "hole"), (0.18, 0.46, "hole")], 14)
+    # A bent rib and pipes inside.
+    for a, lean in ((-62, 7), (-35, -9)):
+        c, d, e, g = math.cos(math.radians(a)), math.sin(math.radians(a)), math.cos(math.radians(a + lean)), math.sin(math.radians(a + lean))
+        b.tube([(0.57 * c, 0.57 * d, 0.06), (0.55 * e, 0.55 * g, 0.22), (0.43 * c, 0.43 * d, 0.37)], 0.020, 5, "node")
+    b.tube([(0.10, -0.54, 0.15), (0.30, -0.42, 0.20), (0.46, -0.30, 0.15), (0.54, -0.12, 0.20)], 0.034, 6, "node")
 
 
 def head(b, damaged):
@@ -134,9 +147,10 @@ def arm(b):
     """Emitters of the mast towards +Y. Their nozzles reach the border of the cell, where the beams of the section start."""
     y = MAST + 0.075
     b.box((0, y - 0.02, 0.72), (0.05, 0.05, 0.84), "node")
-    b.beam((0, y + 0.012, 0.30), (0.0001, y + 0.012, 1.14), 0.026, 0.026, "hot")
+    b.beam((0, y + 0.012, 0.32), (0.0001, y + 0.012, 1.12), 0.016, 0.016, "hot")
     for z in fence.BEAMS:
-        star(b, (0, y + 0.03, z), 0.10, "hot")
+        b.box((0, y - 0.02, z), (0.085, 0.07, 0.07), "node")
+        star(b, (0, y + 0.03, z), 0.085, "hot", 1.25)
         b.tube([(0, y, z), (0, 1.0, z)], 0.028, 6, "beam", cap=True)
 
 
@@ -286,7 +300,7 @@ def buildup():
 
 
 def paint(t, variant):
-    from paint_lib import armour, fractures, line, metal, mix, noise, rgb, step
+    from paint_lib import fractures, line, mix, noise, rgb, step
 
     import numpy as np
 
@@ -302,47 +316,75 @@ def paint(t, variant):
         t.glow[s] = mix(mix(rgb(22, 30, 240), rgb(66, 86, 250), step(0.0, 0.5, up)), rgb(84, 104, 250) if variant.endswith("damaged") else rgb(135, 152, 250), step(0.5, 1.0, up))
         t.ao[:] = 1.0
         return
+    from materials_nod import nod_black, nod_grime, nod_steel
+
+    import materials as m
+
     damaged = variant == "damaged"
-    fence.paint_bed(t, damaged)
+    fence.paint_bed(t, damaged, True)
     angle, r = np.degrees(np.arctan2(y, x)), np.hypot(x, y)
-    armour(t, t["dome"], rgb(88, 88, 92), 0.8, 0.6)
+    # The dome: a smooth cap of dark steel on a skirt of eight plates; streaks run down it, dust lies where it flattens out.
     s = t["dome"]
-    # Eight plates.
-    seam = line(angle[s] + 22.5, 45, 0.9 / np.maximum(r[s], 0.2)) * (z[s] < 0.50 * DOME[2])
-    t.col[s] *= 1 - 0.55 * seam[:, None]
-    t.h[s] -= 0.004 * seam
-    metal(t, t["neck"], rgb(166, 167, 176), 0.9, 0.35, 0.7)
+    brow = 0.26
+    for k in range(9):
+        one = s & (z > brow if k == 8 else (z <= brow) & (np.floor((angle + 180) / 45) % 8 == k))
+        m.coat(t, one, "nod_main", -12 + 3 * ((k * 0.618) % 1), 20 + k)
+    seam = np.radians(np.minimum((angle[s] + 180) % 45, 45 - (angle[s] + 180) % 45)) * r[s]
+    m.seam(t, s, np.where(z[s] < brow, np.minimum(seam, brow - z[s]), z[s] - brow), "flap")
+    t.h[s] *= 0.5
+    nod_grime(t, s, np.radians(angle[s]) * 0.6, z[s] - 0.6 * r[s], 0.7, 9)
+    m.darken(t, s, 6 * step(0.30, 0.02, z[s]) + 6 * (noise(p[s], 2.2, 3, 90) - 0.5))
+    m.smudge(t, s, "mud", 0.45 * step(0.16, 0.0, z[s] + 0.10 * (noise(p[s], 6, 4, 91) - 0.5)))
+    t.rough[s] = np.clip(t.rough[s] + 0.12, 0, 0.9)
+    # Ribs and masts as paint, not as bare metal, which mirrors the ground and looks like wood.
+    nod_steel(t, t["neck"], "nod_panel", 8.0, 0.8, 0.34)
     # The neck has no light of its own: between two pulses of the energy model it is dark.
-    metal(t, t["coil"], rgb(70, 74, 110), 0.4, 0.4, 0.4)
-    metal(t, t["head"], rgb(104, 104, 109), 1.0, 0.45, 0.5)
-    s = t["head"] & (z > 1.10) & (z < 1.52)
-    slot = step(13, 10, np.abs((angle[s] + 45) % 90 - 45)) * step(1.15, 1.17, z[s]) * step(1.37, 1.35, z[s])
-    t.col[s] *= 1 - 0.85 * slot[:, None]
-    t.h[s] -= 0.006 * slot
-    metal(t, t["horn"], rgb(132, 132, 142), 1.0, 0.4, 0.7)
-    metal(t, t["mast"], rgb(196, 196, 206), 1.0, 0.45, 0.35)
+    nod_steel(t, t["coil"], "machinery", -8.0)
+    s = t["head"]
+    nod_steel(t, s, "nod_light", -2.0)
+    nod_grime(t, s, np.radians(angle[s]) * 0.28, z[s], 0.9, 11)
+    slot = s & (z > 1.10) & (z < 1.52)
+    nod_black(t, slot, step(13, 11.5, np.abs((angle[slot] + 45) % 90 - 45)) * step(1.15, 1.16, z[slot]) * step(1.37, 1.36, z[slot]))
+    nod_steel(t, t["horn"], "nod_panel", 2.0)
     s = t["mast"]
-    ring = line(z[s], 0.13, 0.026)
-    t.col[s] *= 1 - 0.45 * ring[:, None]
-    metal(t, t["node"], rgb(40, 40, 46), 1.0, 0.45, 0.6)
+    nod_steel(t, s, "nod_panel", 9.0, 1.0)
+    around = np.stack([x[s] * 9, y[s] * 9, z[s] * 2.2], 1).astype(np.float32)
+    m.darken(t, s, 9 * line(z[s], 0.13, 0.016) + 9 * step(0.50, 0.68, noise(around, 1.0, 3, 92)) + 8 * step(0.25, 0.05, z[s]))
+    t.h[s] -= 0.003 * line(z[s], 0.13, 0.016)
+    nod_steel(t, t["node"], "machinery", -16.0, 0.6, 0.6)
     s = t["rim"]
-    metal(t, s, rgb(228, 230, 236), 0.4, 0.3, 0.1)
-    t.glow[s] = rgb(205, 212, 240) * (0.10 if damaged else 0.36)
+    nod_steel(t, s, "nod_panel", 36.0, 0.6, 0.36)
+    m.darken(t, s, 9 * step(0.55, 0.70, noise(p[s], 13, 4, 93)))
+    t.glow[s] = rgb(205, 212, 240) * (0.05 if damaged else 0.15)
     s = t["beam"]
     # Dark glass without power.
-    t.glow[s], t.col[s], t.rough[s], t.ao[s] = rgb(255, 150, 24), rgb(50, 32, 32), 0.25, 1.0
+    t.glow[s], t.col[s], t.rough[s], t.ao[s] = rgb(255, 84, 14), rgb(50, 32, 32), 0.25, 1.0
     s = t["hot"]
-    t.glow[s], t.col[s], t.rough[s], t.ao[s] = rgb(255, 222, 96), rgb(58, 46, 42), 0.25, 1.0
-    metal(t, t["debris"], rgb(96, 94, 100), 1.0, 0.6, 0.4)
+    # Emitters: white in the middle, then yellow, orange towards the points; the rod between them is red.
+    far = np.min([np.sqrt((x[s] - 6) ** 2 + (y[s] - MAST - 0.105) ** 2 + (z[s] - h) ** 2) for h in fence.BEAMS], 0)
+    c = mix(rgb(255, 250, 220), rgb(255, 196, 60), step(0.018, 0.048, far))
+    t.glow[s] = mix(c, rgb(255, 74, 14), step(0.050, 0.100, far))
+    t.col[s], t.rough[s], t.ao[s] = rgb(58, 46, 42), 0.25, 1.0
+    s = t["debris"]
+    if s.any():
+        fence.rubble(t, s)
     s = t["torn"]
-    t.col[s] = rgb(78, 66, 60) * (0.4 + noise(p[s], 14, 4, 9))[:, None]
-    t.rough[s] = 0.95
+    if s.any():
+        m.coat(t, s, "nod_light", -5)
+        m.darken(t, s, 26 * (noise(p[s], 22, 4, 94) - 0.5) + 12 * step(0.42, 0.58, noise(p[s], 6, 3, 97)))
+        t.rough[s], t.metal[s] = 0.85, 0.1
     if damaged:
-        s = t["dome head neck coil"]
-        crack = fractures(p * 1.3) * s * step(0.42, 0.52, noise(p, 1.9, 2, 32))
-        t.col *= 1 - 0.85 * crack[:, None]
-        t.h -= 0.005 * crack
-        d = np.sqrt((x - 0.42) ** 2 + (y + 0.42) ** 2 + (z - 0.17) ** 2) + 0.3 * (noise(p, 7, 4, 33) - 0.5)
-        soot = np.maximum(~t["torn neck coil node"] * step(0.48, 0.15, d), 0.8 * step(0.35, 0.10, np.hypot(r, z - 1.0) + 0.2 * (noise(p, 9, 3, 35) - 0.5))) * (x < 3)
-        t.col[:] = mix(t.col, rgb(18, 17, 19), 0.85 * soot)
-        t.rough[:] = np.maximum(t.rough, 0.9 * soot)
+        s = t["dome head"]
+        crack = (fractures(p * 1.1) * step(0.50, 0.62, noise(p, 1.9, 2, 32)))[s]
+        m.darken(t, s, 13 * crack)
+        t.h[s] -= 0.004 * crack
+        d = np.sqrt((x - 0.36) ** 2 + (y + 0.40) ** 2 + (z - 0.17) ** 2) + 0.45 * (noise(p, 6, 4, 33) - 0.5)
+        soot = np.maximum(~t["torn neck coil"] * step(0.52, 0.12, d), 0.8 * step(0.35, 0.08, np.hypot(r, z - 1.0) + 0.3 * (noise(p, 7, 4, 35) - 0.5))) * (x < 3)
+        m.smudge(t, np.ones(len(p), bool), "gap", 0.72 * soot)
+    s = t["hole"]
+    if s.any():
+        # After the soot, which is lighter than this black. What lies in the dome is black with soot, the slab as well; only the bent ribs come out of it.
+        s = s | (t["rail"] & (r < 0.60)) | (t["node"] & (r < 0.60) & (z < 0.42))
+        rib = t["node"][s]
+        m.coat(t, s, "machinery", -12)
+        nod_black(t, s, np.where(rib, 0.10 + 0.25 * step(0.4, 0.6, noise(p[s], 7, 3, 96)), 0.86 + 0.14 * step(0.35, 0.6, noise(p[s], 5, 4, 95))))
