@@ -175,9 +175,10 @@ def hall(b, damaged):
     b.face([b.bm.verts.new(q) for q in [(front(0), -w, 0.012), (front(0), w, 0.012), (BACK, w, 0.012)] + ring[::-1] + [(BACK, -w, 0.012)]], "floor")
     shell(b, [round_wall(z, g) for z, g in ((ROOF - 0.12, -0.14), (0.95, -0.17), (0.90, -0.30), (0.012, -0.30))], ["pit", "beam", "pit"])
     for s in (-1, 1):
-        b.box((0.0, s * (w - 0.05), HEAD / 2), (0.12, 0.12, HEAD), "beam")
-        b.box((-0.42, s * 1.29, 0.95), (0.70, 0.05, 0.05), "light", floor=True)
-        for x in (-0.86, -0.02):
+        # Post, lamp and clamps stand behind the way of the slats, which draw back by up to 0.45 while they go up.
+        b.box((-0.69, s * (w - 0.05), HEAD / 2), (0.12, 0.12, HEAD), "beam")
+        b.box((-0.58, s * 1.29, 0.95), (0.38, 0.05, 0.05), "light", floor=True)
+        for x in (-0.86, -0.51):
             bar(b, (x, s * 1.25, 0.24), (x + 0.32, s * 1.24, 0.62), 0.11, 0.10, "rust")
             bar(b, (x + 0.32, s * 1.24, 0.62), (x + 0.02, s * 1.23, 0.88), 0.08, 0.08, "beam")
         # Machines along the walls of the pit; the lane in the middle stays free.
@@ -550,17 +551,9 @@ SHUT = (15.6, 21.8)  # the door comes down last, as in the sprite's buildup
 FLOORS, SPLIT = ("lane", "bed"), -0.74  # where the lane under the head ends and the bed of the pit begins
 
 
-def in_clip(bone, part, c):
-    """Bone of a face of the building in the buildup. The clamp and the post right behind the door stay away: the slats pass through them, and the
-    shut door hides them when the real building takes over."""
-    if part == "floor":
-        return FLOORS[c.x < SPLIT]
-    return None if part in ("rust", "beam") and c.x > -0.10 and 1.1 < abs(c.y) < 1.42 and c.z < HEAD + 0.02 else bone
-
-
 # The game hides the door, a model of its own, until the building stands. So the clip is made of both models and ends with the closed door in the
 # very place where the real one takes over. The floor under the lane and the bed of the pit lie apart from the hull: they are there from the start.
-SOURCES = [(NAME, "", np.eye(4), [(lambda bone, part, c: part == "floor", (SPLIT, 0, 0), (1, 0, 0))], in_clip),
+SOURCES = [(NAME, "", np.eye(4), [(lambda bone, part, c: part == "floor", (SPLIT, 0, 0), (1, 0, 0))], lambda bone, part, c: FLOORS[c.x < SPLIT] if part == "floor" else bone),
            (NAME, "door", np.eye(4), [], lambda bone, part, c: bone)]
 
 
