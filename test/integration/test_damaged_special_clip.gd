@@ -492,6 +492,32 @@ func test_damaged_arm_without_one_of_the_animations() -> void:
     _teardown()
 
 
+## The same for the animation of the rest pose. The first one that the damaged model has
+## instead is "retract", which would fold the arm in while the depot extends it.
+func test_damaged_arm_without_the_animation_of_the_rest_pose() -> void:
+    _setup(
+        ARM_DAMAGED,
+        [],
+        func() -> void:
+            var clips := ARM_CLIPS.duplicate()
+            clips.erase("extend")
+            BatchLoader._cache[ARM_DAMAGED] = _model("ArmDamaged", clips, 2.5)
+    )
+    _set_damaged(true)
+    TestHelper.assert_eq(_seen(_depot, "Arm").position.x, BIND_X, "at rest as it is modelled")
+    _set_working(true)
+    for step in 3:
+        _run(0.25)
+        TestHelper.assert_eq(_seen(_depot, "Arm").position.x, BIND_X, "it holds, step %d" % step)
+    _run(0.25)
+    _run(0.25)
+    _assert_at("Arm", true, 2.25, "it works")
+    _set_working(false)
+    _run(0.25)
+    _assert_at("Arm", true, 1.75, "it folds in")
+    _teardown()
+
+
 ## The models can arrive when the depot has stood and been shot at for a while.
 func test_arm_that_loads_after_the_damage() -> void:
     _setup(

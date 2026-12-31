@@ -1083,7 +1083,8 @@ func _sync_damaged_clip(record: Dictionary) -> void:
         return
     var animation := player.get_animation(player.assigned_animation)
     var damaged_name := String(player.assigned_animation)
-    if damaged_name == record["anim_name"]:
+    # A SPECIAL clip has several animations, so another name is another movement.
+    if role != AnimClipData.Role.SPECIAL and damaged_name == record["anim_name"]:
         damaged_name = record["damaged_anim_name"]
     if not damaged.has_animation(damaged_name) or animation.length <= 0.0:
         damaged.pause()
