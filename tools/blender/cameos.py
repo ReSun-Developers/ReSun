@@ -27,9 +27,13 @@ def tower_addon(name, turn):
             "arrow": (0, 0, 0.26), "dim": 0.7}
 
 
-def center_addon(name, turn=0):
-    return {"parts": [[f"gdi_upgrade_center/{p}"] for p in ("body", "dish", "tube")], "addon": [[f"{name}/body", (0.86, -1.62, 0.62), turn]], "slot": (0.86, -1.62, 0.62), "lift": 1.0, "scale": 1.12,
-            "at": (0.42, 0.27), "arrow": (0, 0, 0.12), "dim": 0.28}
+def center_addon(name, *, scale=1.31, lift=1.0):
+    # Keep the front socket and arrow aligned across all three icons.
+    slot = (0.86, -1.62, 0.62)
+    return building("gdi_upgrade_center", "dish", "tube") | {
+        "addon": [[f"{name}/body", slot, 0]], "slot": slot, "lift": lift, "scale": scale,
+        "at": (0.50, 0.23), "arrow": (0, 0, 0.12), "dim": 0.22,
+    }
 
 
 CAMEOS = {
@@ -44,7 +48,7 @@ CAMEOS = {
     "gdi_service_depot": building("gdi_service_depot", "arm") | {"frame": 48},  # end of "extend": hood open, arm out
     "gdi_helipad": building("gdi_helipad"),
     "gdi_tech_center": building("gdi_tech_center", "arc"),
-    "gdi_upgrade_center": building("gdi_upgrade_center", "dish", "tube") | {"box": (0.02, 0.98, -0.03, 1.36)},
+    "gdi_upgrade_center": building("gdi_upgrade_center", "dish", "tube") | {"box": (0.03, 0.97, -0.02, 0.99)},
     "gdi_firestorm_generator": building("gdi_firestorm_generator", "plasma"),
     "gdi_component_tower": building("gdi_component_tower") | {"box": (0.2, 0.8, 0.08, 0.92)},
     "gdi_gate_a": building("gdi_gate_a", "barrier"),
@@ -61,5 +65,5 @@ CAMEOS = {
     "gdi_sam_upgrade": tower_addon("gdi_sam_upgrade", 180),
     "gdi_drop_pod_node": center_addon("gdi_drop_pod_node"),
     "gdi_seeker_control": center_addon("gdi_seeker_control"),
-    "gdi_ion_cannon_uplink": center_addon("gdi_ion_cannon_uplink"),
+    "gdi_ion_cannon_uplink": center_addon("gdi_ion_cannon_uplink", scale=0.92, lift=1.23),
 }
