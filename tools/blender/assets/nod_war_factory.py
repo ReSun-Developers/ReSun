@@ -193,29 +193,49 @@ def machinery(b, damaged):
 
 
 def outriggers(b, damaged):
-    # A thin pair splays out from one socket. Only the raised outer face is remapped.
-    pairs = [((-0.15, 1.515, 1.50), ((0.864, 1.96), (0.46, 2.46))),
-             ((-2.89, 1.535, 1.14), ((-3.85, 2.026), (-3.54, 2.465)))]
+    # Each pair shares one folded red crown. The two shafts splay out
+    # below the bend, leaving the space between them open.
+    pairs = [((-0.204, 1.360, RIDGE), ((0.864, 1.96), (0.46, 2.46))),
+             ((-2.834, 1.491, ROOF), ((-3.85, 2.026), (-3.54, 2.465)))]
     for i, (root, tips) in enumerate(pairs):
         for s in (-1, 1):
             b.bone = f"legs{i}" + ("b" if s < 0 else "a")
             a = np.array(root) * (1, s, 1)
-            b.box(a, (0.19, 0.188, 0.106), "collar", floor=True, taper=0.024)
+            outward = unit((1-2*i, s, 0))
+            across = np.cross((0, 0, 1), outward)
+
+            def point(r, z, w):
+                return a + outward*r + (0, 0, z) + across*w
+
+            # Short return onto the rim, as in the side elevation of CONCEPTB.
+            # Loft across the pair. The toe of the bend meets both rails.
+            profile = [(0.000, -0.024), (0.030, 0.045), (0.087, 0.068),
+                       (0.147, 0.041), (0.225, -0.067), (0.183, -0.095),
+                       (0.112, 0.003), (0.065, 0.010), (0.049, -0.028)]
+            width = 0.122
+            b.loft([[point(r, z, w) for r, z in profile] for w in (-width, width)], "stripe")
             for j, (x, y) in enumerate(tips):
-                p = a + np.array((0.031*(1-2*i), 0.042*s*(2*j-1), -0.016))
+                mid = (j-0.5)*width*s*(1-2*i)
+                p = point(0.183, -0.095, mid)
                 q = np.array((x, s*y, 0.062))
                 axis = unit(q - p)
                 side = unit(np.cross((0, 0, 1), axis))
                 up = np.cross(axis, side)
                 stop = 0.49 if damaged and s < 0 and not i and j else 1.0
 
-                def rails(d, width, lo, hi):
-                    return [tuple(p + d*(q-p) + side*u + up*v) for u, v in
-                            ((-width,lo), (width,lo), (width,hi), (-width,hi))]
-                b.loft([rails(0, 0.067, -0.11, 0.012), rails(stop, 0.086, -0.14, 0.012)], "shoe")
-                b.loft([rails(0, 0.061, 0.007, 0.051), rails(stop, 0.067, 0.007, 0.051)], "stripe")
+                def shoulder(inner, outer):
+                    return [point(*rz, mid + w) for rz, w in
+                            ((inner, -width/2), (inner, width/2), (outer, width/2), (outer, -width/2))]
+
+                def foot(w, lo, hi):
+                    return [tuple(p + stop*(q-p) + side*u + up*v) for u, v in
+                            ((-w, lo), (w, lo), (w, hi), (-w, hi))]
+
+                b.loft([shoulder((0.083, -0.165), profile[5]), foot(0.086, -0.14, 0.012)], "shoe")
+                b.loft([shoulder(profile[5], profile[4]), foot(0.067, 0.007, 0.051)], "stripe", floor=False)
                 if stop == 1:
-                    b.box((x, s*y, 0.054), (0.188, 0.177, 0.107), "collar", yaw=math.degrees(math.atan2(s*y-a[1],x-a[0])), taper=0.016)
+                    b.box((x, s*y, 0.054), (0.188, 0.177, 0.107), "collar",
+                          yaw=math.degrees(math.atan2(s*y-a[1], x-a[0])), taper=0.016)
 
 
 APRON_R = 2.88
@@ -440,24 +460,17 @@ def buildup():
     return {"buildup": (2.0, 22, 4, unfold)}
 
 
-def windows(t, sel, u, v, centres, half, base, top, front=False):
+def front_windows(t, sel, u, v, centres, half, base, top):
     import materials as m
-    from materials_nod import nod_black
     from paint_lib import mix as blend, step
 
-    frame = 0.026 if front else 0.014
     for c in centres:
-        glass = m.hole(t, sel, u, v, (c-half, c+half, base, top), "glass", 0.02, frame, 9.0, 0.026)
-        # A cool narrow reflection just below the top of each window.
+        glass = m.hole(t, sel, u, v, (c-half, c+half, base, top), "glass", 0.02, 0.026, 9.0, 0.026)
         glint = glass * step(top-0.085, top-0.020, v)
-        if front:
-            # Dark glazing under the visor, with a narrow sky reflection.
-            t.col[sel] = blend(t.col[sel], m.P["steel_dark"], 0.10*glass + 0.18*glint)
-            t.metal[sel] = blend(t.metal[sel], np.float32(0.64), glass)
-            t.rough[sel] = blend(t.rough[sel], np.float32(0.48), glass)
-            t.ao[sel] *= 1 - 0.35*glass
-        else:
-            nod_black(t, sel, 0.94*glass - 0.35*glint)
+        t.col[sel] = blend(t.col[sel], m.P["steel_dark"], 0.10*glass + 0.18*glint)
+        t.metal[sel] = blend(t.metal[sel], np.float32(0.64), glass)
+        t.rough[sel] = blend(t.rough[sel], np.float32(0.48), glass)
+        t.ao[sel] *= 1 - 0.35*glass
 
 
 def door_paint(t, damaged):
@@ -471,8 +484,8 @@ def door_paint(t, damaged):
     m.coat(t, t["visor"], "nod_panel", 9)
     s = t["glass"]
     m.coat(t, s, "nod_panel", 10)
-    windows(t, s, y[s], z[s], (-0.60, -0.2, 0.2, 0.60), 0.175, 1.18, 1.457, front=True)
-    windows(t, s, y[s], z[s], (-1.133, 1.133), 0.184, 1.316, 1.457, front=True)
+    front_windows(t, s, y[s], z[s], (-0.60, -0.2, 0.2, 0.60), 0.175, 1.18, 1.457)
+    front_windows(t, s, y[s], z[s], (-1.133, 1.133), 0.184, 1.316, 1.457)
     s = t["slat"]
     m.coat(t, s, "nod_panel", -5)
     u, v = y[s], z[s]
@@ -535,32 +548,59 @@ def yard_paint(t, damaged):
         m.cracks(t, s, crack_lines(p[:, :2], cracks, 0.033))
 
 
-def side_glazing(t):
-    """The sprite has a short dark band under the drum with a raked rear edge."""
+def side_glazing(t, sel, upper):
+    """Paint the two banks on the armour, using the slopes of their own jambs."""
     import materials as m
-    from materials_nod import nod_black
-    from paint_lib import step
+    from paint_lib import mix as blend, rgb, step
 
-    x, y, z = t.p.T
-    sel = t["skin"] & (abs(y) > 1.80) & (x > -2.52) & (x < -1.30) & (z > 0.55)
-    u, v = x[sel], z[sel]
-    # The rear jamb leans back. The forward jamb meets a clipped lower corner.
-    h = (v-0.64) / 0.39
-    rear = u + 2.19 + 0.17*h
-    front = -1.59 - u
-    sill = (v-0.64)*1.30
-    head = (1.03-v)*1.30
-    edge = np.minimum.reduce((rear, front, sill, head, (front+sill-0.085)*0.707))
-    # A single weathered surround. Pick out the sill and the forward return.
-    rim = step(-0.078, -0.061, edge)
-    light = step(0.095, 0.01, np.minimum(sill, front))
-    m.darken(t, sel, rim*(7 - 20*light))
-    t.h[sel] += 0.012*rim
-    glass = step(-0.006, 0.006, edge)
-    # Keep the narrow uprights in shadow so the panes read as one at game scale.
-    bar = step(0.026, 0.014, abs(abs(u + 1.954 + 0.035*h) - 0.167))
-    nod_black(t, sel, glass*(0.99 - 0.26*bar - 0.11*step(0.30, 0.0, sill)))
-    t.h[sel] -= glass*(0.026 - 0.009*bar)
+    u, _, z = t.p[sel].T
+    if upper:
+        # The gallery narrows towards the vent deck. Its three lights fan
+        # out from one header towards a shared sill.
+        h = (z - 1.231) / 0.308
+        left, right = -1.119 + 0.253*h, -0.371 + 0.022*h
+        height, frame, post = 0.402, 0.043, 0.046
+    else:
+        # Shorter band under the drum, with the rear jamb leaning back.
+        h = (z - 0.658) / 0.367
+        left, right = -2.175 - 0.170*h, -1.560 + 0.018*h
+        height, frame, post = 0.478, 0.061, 0.048
+    rear, front = u-left, right-u
+    sill, lintel = height*h, height*(1-h)
+    corner = (front+sill-(0.025 if upper else 0.082))*0.707
+    edge = np.minimum.reduce((rear, front, sill, lintel, corner))
+    # A continuous steel frame. Shade the underside of the head and catch
+    # the light on the forward bevel and sill, including the mitred corner.
+    border = step(-frame-0.007, -frame+0.006, edge)
+    inset = step(-0.005, 0.005, edge)
+    lit = step(0.0, 0.026, np.minimum(rear, lintel)-np.minimum.reduce((front, sill, corner)))
+    bevel = step(-frame, -frame+0.018, edge)*step(0.0, -0.018, edge)
+    m.darken(t, sel, border*(10 - bevel*(8 + 18*lit)))
+    t.h[sel] += 0.008*border - 0.026*inset
+
+    # Shared mullions taper with the opening. Use painted edges for the
+    # lit face and its shadow so they remain visible in the smaller mips.
+    span = right-left
+    along = rear / np.maximum(span, 0.1)
+    offset = rear - np.where(along < 0.5, 0.305, 0.685)*span
+    bar = step(post/2+0.005, post/2-0.005, abs(offset))
+    bevel = step(-post/2, -0.005, offset)*step(post/2, post/2-0.009, offset)
+    # The lower dividers stay in the shadow of the roof drum.
+    reflect = 0.82 if upper else 0.55
+    dark = np.broadcast_to(m.P["gap"], (len(u), 3))
+    steel = blend(dark, m.P["nod_panel"], reflect*bevel)
+    # Dark smoked glass with a reflected strip of sky fading under the
+    # header. The centre light faces away from the sky.
+    shade = step(0.0, 0.056, np.minimum(lintel, rear))*step(post/2, post/2+0.035, abs(offset))
+    sky = step(0.34, 0.91, h + 0.12*along)
+    centre = (along > 0.305) & (along < 0.685)
+    glass = blend(dark, rgb(55, 66, 75), sky)
+    glass *= (shade*(0.78 - 0.20*centre))[:, None]
+    t.col[sel] = blend(t.col[sel], blend(glass, steel, bar), inset)
+    t.ao[sel] = blend(t.ao[sel], 0.135 + 0.14*shade + 0.40*bar, inset)
+    t.metal[sel] = blend(t.metal[sel], 0.69 - 0.23*bar, inset)
+    t.rough[sel] = blend(t.rough[sel], 0.45 + 0.18*bar, inset)
+    t.h[sel] += 0.018*inset*bar
 
 
 def wall_paint(t):
@@ -588,9 +628,6 @@ def wall_paint(t):
     nod_black(t, s, slot)
     m.foot(t, s, high=0.24, k=0.5)
     m.coat(t, t["gallery"], "nod_main", -12)
-    g = t["gallery"]
-    # Follow the forward lean of the gallery back. Terminate before the brace foot.
-    windows(t, g, x[g]-0.47*(z[g]-ROOF), z[g], (-1.029, -0.813, -0.597), 0.086, 1.235, 1.496)
 
 
 def paint(t, variant):
@@ -667,7 +704,9 @@ def paint(t, variant):
     weather = noise(t.p[s], (3.4, 4.7, 2.0), 3, 269) - 0.5
     m.darken(t, s, 38*weather - 9*step(0.06, 0.62, t.n[s, 2]))
     m.retint(t, t["truss brace grille lip flue collar vessel"], to=(266, 5.2))
-    side_glazing(t)
+    side = t["skin"] & (abs(y) > 1.80) & (x > -2.52) & (x < -1.30) & (z > 0.55)
+    side_glazing(t, side, upper=False)
+    side_glazing(t, t["gallery"], upper=True)
     yard_paint(t, damaged)
     if damaged:
         from scipy.spatial import cKDTree
