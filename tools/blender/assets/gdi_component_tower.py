@@ -1,7 +1,7 @@
 """GDI Component Tower (GACTWR), 1x1 cell: four stout legs around a dark core, and the ring that carries a weapon.
 
 After the original sprite: grey blocks on the ends of the legs, curved ribs along the recess with its blinking lamp, the
-owner's colour on the rim. The weapon modules import RING, module() and the paints from here."""
+owner's colour on the rim. The weapon modules import RING, bearing() and the paints from here."""
 import contextlib
 import math
 
@@ -371,21 +371,17 @@ def buildup():
     return 11, table, 2.0, insides()
 
 
-# --- The collar every weapon module puts around the ring, and paints for the whole family.
+# --- The fixed bottom of each turntable sits on the lid, inside the team-colour rim.
 
 
-def module(b, part="collar", clamp="steel"):
-    """Body of a weapon module: a slim band around the rim. The weapon itself is the variant "turret"."""
-    arc(b, [(RIM + 0.005, 1.17), (RIM + 0.030, 1.17), (RIM + 0.038, 1.18), (RIM + 0.038, 1.235), (RIM + 0.030, 1.245), (RIM + 0.005, 1.245)],
-        -135, 225, 32, part, caps=False)
-    for a in (-135, -45, 45, 135):
-        with b.at(rot=(0, 0, a)):
-            b.prism([(RIM + 0.012, -0.055, 1.15), (RIM + 0.062, -0.045, 1.15), (RIM + 0.062, 0.045, 1.15), (RIM + 0.012, 0.055, 1.15)],
-                    [(RIM + 0.012, -0.055, 1.265), (RIM + 0.052, -0.045, 1.265), (RIM + 0.052, 0.045, 1.265), (RIM + 0.012, 0.055, 1.265)], clamp, floor=True)
+def bearing(b, radius, height, segments):
+    """The rotating neck starts just inside this bevel, so turning it cannot open a gap."""
+    b.lathe((0, 0, RING), [(radius + 0.01, 0, "dark"), (radius + 0.01, height, "dark"),
+                            (radius - 0.02, height + 0.004, "dark")], segments)
 
 
 # Every weapon module uses these parts and weapon_paint(), then adds its own marks and calls weapon_seal().
-WEAPON_PARTS = ["gold", "sand", "team", "steel", "dark", "gun", "collar", "hole", "red", "torn"]
+WEAPON_PARTS = ["gold", "sand", "team", "steel", "dark", "gun", "hole", "red", "torn"]
 
 
 def weapon_paint(t):
@@ -406,11 +402,11 @@ def weapon_paint(t):
         m.retint(t, t["sand"], 3, strong=0.92)
     m.coat(t, t["team"], "team", 4)
     m.coat(t, t["steel"], "steel", -12)
-    g.bare_steel(t, t["steel"], 18, streak=0.3, dark=0.5)
+    if t["steel"].any():
+        g.bare_steel(t, t["steel"], 18, streak=0.3, dark=0.5)
     m.coat(t, t["dark"], "machinery", 4)
     m.coat(t, t["gun"], "machinery", 0)
-    m.coat(t, t["collar"], "steel_dark", -14)
-    s = t["gun dark collar"]
+    s = t["gun dark"]
     m.smudge(t, s, "gdi_brown", 0.30 * step(0.46, 0.66, noise(t.p[s], 9, 4, 19)))
     s = t["hole torn"]
     t.col[s], t.rough[s] = 0.45 * m.P["gap"], 0.95
@@ -425,7 +421,7 @@ def weapon_seal(t):
 
     paint_, bright = t["gold sand"], t["hole red torn"]
     s = t["gold sand team"]
-    if s.any():  # the collar has none of them
+    if s.any():  # the bearing has none of them
         from gdi_wall import gather
 
         g.hull_light(t, s, 0.7, 20)
@@ -441,7 +437,7 @@ def weapon_seal(t):
     m.contact(t, ~bright, 0.4)
     m.finish(t, ~bright, 0.4)
     m.darken(t, ~bright, -4)
-    m.retint(t, t["steel dark gun collar"], strong=0.7)
+    m.retint(t, t["steel dark gun"], strong=0.7)
     t.metal[~bright] = np.minimum(t.metal[~bright], 0.3)
     s = t["red"]
     t.col[s], t.glow[s], t.rough[s] = rgb(176, 34, 24), rgb(150, 22, 12), 0.35

@@ -19,6 +19,7 @@ loop = false
 script = ExtResource("1_script")
 id = "NOD_RADAR"
 model_path = "res://games/ts/assets/models/structures/nod/nod_radar.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_radar_cameo.webp"
 damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_radar_damaged.glb"
 is_remappable = true
 placeholder_size = Vector3(4.0, 2.0, 4.0)

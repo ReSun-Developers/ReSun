@@ -21,6 +21,7 @@ model_path = "res://games/ts/assets/models/structures/nod/nod_deployed_artillery
 script = ExtResource("1_script")
 id = "NOD_DEPLOYED_ARTILLERY"
 model_path = "res://games/ts/assets/models/structures/nod/nod_deployed_artillery.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_deployed_artillery_cameo.webp"
 damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_deployed_artillery_damaged.glb"
 is_remappable = true
 primary_fire_offset = Vector3(0, 0.5, 0)

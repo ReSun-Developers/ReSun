@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cunaafgilpl32"
-path="res://.godot/imported/nod_power_plant_icon01.png-fa1471bd5a2f10e544c675094d1a56a0.ctex"
+uid="uid://37m1vlou5ecg"
+path="res://.godot/imported/nod_attack_cycle_cameo.webp-ba33b6efffa18574986604034eba1029.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://games/ts/assets/cameos/nod_power_plant_icon01.png"
-dest_files=["res://.godot/imported/nod_power_plant_icon01.png-fa1471bd5a2f10e544c675094d1a56a0.ctex"]
+source_file="res://games/ts/assets/cameos/nod_attack_cycle_cameo.webp"
+dest_files=["res://.godot/imported/nod_attack_cycle_cameo.webp-ba33b6efffa18574986604034eba1029.ctex"]
 
 [params]
 

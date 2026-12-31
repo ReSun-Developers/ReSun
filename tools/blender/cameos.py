@@ -23,8 +23,14 @@ PLANT = [["gdi_power_plant/body"], [TURBINE, (1.06, 0.92, 0.4)]]
 
 
 def tower_addon(name, turn):
-    return {"parts": [["gdi_component_tower/body"]], "addon": [[f"{name}/turret", (0, 0, 1.28), turn]], "slot": (0, 0, 1.28), "lift": 0.95, "scale": 1.85, "at": (0.5, 0.27),
-            "arrow": (0, 0, 0.26), "dim": 0.7}
+    # The bearing and the gun lift together. Only the gun uses the socket origin.
+    slot = (0, 0, 1.28)
+    return {
+        "parts": [["gdi_component_tower/body"]],
+        "addon": [[f"{name}/body", (0, 0, 0), turn], [f"{name}/turret", slot, turn]],
+        "slot": slot, "lift": 0.95, "scale": 1.62, "at": (0.5, 0.26),
+        "arrow": (0, 0, 0.20), "dim": 0.55,
+    }
 
 
 def center_addon(name, *, scale=1.31, lift=1.0):
@@ -36,14 +42,30 @@ def center_addon(name, *, scale=1.31, lift=1.0):
     }
 
 
+def mobile(name, *, sky=False):
+    # The fronts of the vehicles and aircraft point along +Y in Blender.
+    return {
+        "parts": [[f"{name}/body", (0, 0, 0), 180]],
+        "backdrop": "clouds" if sky else "ground",
+        "box": (0.03, 0.97, 0.015, 0.985),
+    }
+
+
+def armed(name, pivot, turn=180):
+    # Pivots from the art sockets, converted to Blender axes.
+    return {"parts": [[f"{name}/body"], [f"{name}/turret", pivot, turn]]}
+
+
+# Preserve tips of masts, dishes and chimneys in the sidebar.
+CLEAR_TOP = {"box": (0.03, 0.97, -0.02, 0.985)}
+
 CAMEOS = {
     "gdi_construction_yard": building("gdi_construction_yard", "crane", "fans") | {"box": (0.01, 1.12, -0.06, 1.10)},
-    "nod_construction_yard": building("nod_construction_yard", "crane", "fans") | {"box": (0.01, 1.12, -0.06, 1.10)},
     "gdi_power_plant": {"parts": PLANT},
     "gdi_refinery": building("gdi_refinery", "flame"),
     "gdi_barracks": building("gdi_barracks", "flag"),
     "gdi_war_factory": building("gdi_war_factory", "door") | {"box": (0.02, 1.24, -0.04, 0.95)},
-    "gdi_radar": {"parts": [["gdi_radar/gdi_radar_textured.blend#gdi_radar"], ["gdi_radar/gdi_radar_textured.blend#gdi_radar_dish"]], "box": (0.03, 0.97, -0.04, 1.22)},
+    "gdi_radar": {"parts": [["gdi_radar/gdi_radar_repaint.blend#gdi_radar"], ["gdi_radar/gdi_radar_repaint.blend#gdi_radar_dish"]], "box": (0.03, 0.97, -0.02, 1.01)},
     "gdi_silo": building("gdi_silo", "fill", "glass"),
     "gdi_service_depot": building("gdi_service_depot", "arm") | {"frame": 48},  # end of "extend": hood open, arm out
     "gdi_helipad": building("gdi_helipad"),
@@ -66,4 +88,51 @@ CAMEOS = {
     "gdi_drop_pod_node": center_addon("gdi_drop_pod_node"),
     "gdi_seeker_control": center_addon("gdi_seeker_control"),
     "gdi_ion_cannon_uplink": center_addon("gdi_ion_cannon_uplink", scale=0.92, lift=1.23),
+
+    "nod_construction_yard": building("nod_construction_yard", "crane", "fans") | CLEAR_TOP,
+    "nod_power_plant": building("nod_power_plant") | CLEAR_TOP,
+    "nod_advanced_power_plant": building("nod_advanced_power_plant"),
+    "nod_hand_of_nod": building("nod_hand_of_nod"),
+    "nod_refinery": building("nod_refinery", "flame", "container") | CLEAR_TOP,
+    "nod_war_factory": building("nod_war_factory", "door", "vents") | CLEAR_TOP,
+    "nod_radar": building("nod_radar", "dish") | CLEAR_TOP,
+    "nod_helipad": building("nod_helipad") | CLEAR_TOP,
+    "nod_silo": building("nod_silo", "fill", "glass"),
+    "nod_gate_a": building("nod_gate_a", "barrier"),
+    "nod_gate_b": building("nod_gate_b", "barrier"),
+    "nod_laser_turret": armed("nod_laser_turret", (0, 0, 1.24)) | CLEAR_TOP,
+    "nod_sam": armed("nod_sam", (-0.14, 0.03, 0.36)),
+    "nod_emp_cannon": armed("nod_emp_cannon", (0, 0, 1.56)) | CLEAR_TOP,
+    "nod_obelisk_of_light": building("nod_obelisk_of_light") | CLEAR_TOP,
+    "nod_tech_center": building("nod_tech_center", "wing_lamp"),
+    "nod_missile_silo": building("nod_missile_silo", "doors"),
+    "nod_tiberium_waste_facility": building("nod_tiberium_waste_facility", "waste"),
+    "nod_temple_of_nod": building("nod_temple_of_nod", "beacon") | CLEAR_TOP,
+    "nod_stealth_generator": building("nod_stealth_generator"),
+    "nod_wall": {"wall": ["nod_wall/body"], "cells": run((0, 0), (1, 0), (2, 0), (3, 0)), "box": (0.05, 1.52, -0.42, 0.90)},
+    "nod_laser_fence": {"wall": ["nod_laser_fence/body", "nod_laser_fence/beams"], "cells": run((0, 0), (1, 0), (2, 0), (3, 0)), "box": (-0.13, 1.13, -0.07, 1.07)},
+    "nod_laser_fence_post": {"wall": ["nod_laser_fence_post/body"], "cells": run((0, 0)), "parts": [["nod_laser_fence_post/energy"]], "frame": 4} | CLEAR_TOP,
+    "nod_pyramid": building("nod_pyramid"),
+    "nod_montauk": building("nod_montauk"),
+    "nod_deployed_artillery": armed("nod_deployed_artillery", (0, -0.57, 1.834)) | CLEAR_TOP | {"above_ground": True},
+    "nod_deployed_icbm": building("nod_deployed_icbm") | CLEAR_TOP,
+    "nod_deployed_sensor_array": building("nod_deployed_sensor_array") | CLEAR_TOP,
+    "nod_deployed_tick_tank": armed("nod_deployed_tick_tank", (0.39, 0, 0.745)) | CLEAR_TOP | {"above_ground": True},
+    "nod_attack_buggy": mobile("nod_attack_buggy"),
+    "nod_attack_cycle": mobile("nod_attack_cycle"),
+    "nod_harvester": mobile("nod_harvester"),
+    "nod_harvester_docked": mobile("nod_harvester_docked"),
+    "nod_mcv": mobile("nod_mcv"),
+    "nod_tick_tank": {"parts": [["nod_tick_tank/body", (0, 0, 0), 180], ["nod_tick_tank/turret", (0, -0.40, 0.615), 180]]},
+    "nod_artillery": mobile("nod_artillery"),
+    "nod_devils_tongue": mobile("nod_devils_tongue"),
+    "nod_stealth_tank": mobile("nod_stealth_tank"),
+    "nod_weed_eater": mobile("nod_weed_eater"),
+    "nod_subterranean_apc": mobile("nod_subterranean_apc"),
+    "nod_icbm": mobile("nod_icbm"),
+    "nod_hunter_seeker": mobile("nod_hunter_seeker"),
+    "nod_mobile_repair_vehicle": mobile("nod_mobile_repair_vehicle"),
+    "nod_mobile_sensor_array": mobile("nod_mobile_sensor_array"),
+    "nod_harpy": mobile("nod_harpy", sky=True),
+    "nod_banshee": mobile("nod_banshee", sky=True),
 }

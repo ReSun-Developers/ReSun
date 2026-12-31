@@ -1,17 +1,17 @@
 """Vulcan Cannon (GAVULC): two long rotary guns between round-backed yellow housings, on the ring of the GDI Component Tower.
 
 After the Reborn tower that the owner put into the reference folder (long six-barrel guns with one thick ring near the
-muzzle, round yellow housings, flat grey bows as handles, a lamp beside each gun, hazard ring below), after Westwood's
+muzzle, round yellow housings, a lamp beside each gun, hazard ring below), after Westwood's
 trailer (three humps, a gun between each two) and the turning sprite (steel breeches with a round dark port, bright pods at
-the sides, measures). The body is only the collar around the tower's rim. Guns along +Y."""
+the sides, measures). Guns along +Y."""
 import math
 
-from gdi_component_tower import RING, WEAPON_PARTS, module, weapon_paint, weapon_seal
+from gdi_component_tower import RING, WEAPON_PARTS, bearing, weapon_paint, weapon_seal
 from kit import bevelled, prune
 
 NAME = "gdi_vulcan_cannon"
 FOLDER, ART = "structures/gdi", "structures/gdi/gdi_vulcan_cannon_art.tres"
-SIZE = {"": 512, "turret": 1024}
+SIZE = {"": 256, "turret": 1024}
 AO_IN_COLOUR = 0.0
 VARIANTS = ("", "turret")
 PARTS = [*WEAPON_PARTS, "lamp", "hazard"]
@@ -46,23 +46,11 @@ def gun(b, x):
             b.lathe((0, 0, 0), [(0.036, 0.47, "gun"), (0.036, 1.12, "gun"), (0.022, 1.12, "hole"), (0.0, 1.10, "hole")], 7)
 
 
-def bow(b, path, wide, thick):
-    """A flat strap bent over the housing: path of (x, z) at the middle of the strap, wide along y."""
-    rings = []
-    for i, (x, z) in enumerate(path):
-        (x0, z0), (x1, z1) = path[max(i - 1, 0)], path[min(i + 1, len(path) - 1)]
-        d = math.hypot(x1 - x0, z1 - z0)
-        nx, nz = -(z1 - z0) / d * thick / 2, (x1 - x0) / d * thick / 2
-        ring = [(x + nx, -0.215 - wide / 2, z + nz), (x - nx, -0.215 - wide / 2, z - nz), (x - nx, -0.215 + wide / 2, z - nz), (x + nx, -0.215 + wide / 2, z + nz)]
-        rings.append(ring)
-    b.loft(rings, "steel")
-
-
 def turret(b):
     from asset_lib import rect
 
     # Turntable with the hazard ring, and the stepped base plate on it.
-    b.lathe((0, 0, 0), [(0.555, 0.0, "dark"), (0.555, 0.022, "hazard"), (0.545, 0.085, "hazard"), (0.525, 0.095, "dark"), (0, 0.095, "dark")], 32)
+    b.lathe((0, 0, 0), [(0.51, 0.022, "hazard"), (0.545, 0.085, "hazard"), (0.525, 0.095, "dark"), (0, 0.095, "dark")], 32)
     b.loft([rect(0, -0.02, 0.090, 0.46, 0.45, 0.17), rect(0, -0.02, 0.150, 0.46, 0.45, 0.17)], "dark")
     # Housings: a broad round-backed one outside each gun, a lower spine between them.
     bevelled(b, SPINE, "x", -0.052, 0.052, "gold", 0.020, 0.020)
@@ -73,8 +61,6 @@ def turret(b):
         # Pod with the ammunition low on the side, wider at the foot, in the owner's colour.
         ring = lambda z, out, y0, y1, c: [(0.48 * s, y0, z), (out * s, y0 + c, z), (out * s, y1 - c, z), (0.48 * s, y1, z)][::s]
         b.loft([ring(0.085, 0.625, -0.395, 0.195, 0.05), ring(0.115, 0.645, -0.405, 0.205, 0.05), ring(0.330, 0.600, -0.345, 0.095, 0.05), ring(0.365, 0.565, -0.320, 0.060, 0.04)], "team")
-        # Handle: a flat grey bow from the pod over the housing to the breech.
-        bow(b, [(0.560 * s, 0.33), (0.572 * s, 0.50), (0.560 * s, 0.62), (0.505 * s, 0.705), (0.420 * s, 0.735), (0.335 * s, 0.705), (0.290 * s, 0.62), (0.275 * s, 0.48)][::s], 0.085, 0.030)
         # Lamp beside the gun, on the front slope of the housing.
         with b.at(loc=(0.435 * s, 0.20, 0.548), rot=(-90, 0, 0)):
             b.lathe((0, 0, 0), [(0.0, -0.045, "dark"), (0.040, -0.045, "dark"), (0.070, 0.010, "dark"), (0.070, 0.060, "dark"), (0.056, 0.060, "dark"), (0.052, 0.042, "lamp"), (0.0, 0.054, "lamp")], 14)
@@ -92,8 +78,7 @@ def shape(b, variant):
     if variant == "turret":
         turret(b)
     else:
-        module(b)
-        prune(b)
+        bearing(b, 0.51, 0.022, 32)
 
 
 def paint(t, variant):

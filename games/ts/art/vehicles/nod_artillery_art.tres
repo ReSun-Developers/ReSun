@@ -19,6 +19,7 @@ role = 13
 script = ExtResource("1_script")
 id = "NOD_ARTILLERY"
 model_path = "res://games/ts/assets/models/vehicles/nod/nod_artillery.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_artillery_cameo.webp"
 is_remappable = true
 primary_fire_offset = Vector3(0, 0.765, 0.42)
 primary_barrel_length = 1.9

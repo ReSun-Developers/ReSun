@@ -19,6 +19,7 @@ role = 13
 script = ExtResource("1_script")
 id = "NOD_ATTACK_CYCLE"
 model_path = "res://games/ts/assets/models/vehicles/nod/nod_attack_cycle.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_attack_cycle_cameo.webp"
 is_remappable = true
 primary_fire_offset = Vector3(-0.335, 0.7, 0.36)
 placeholder_size = Vector3(0.8, 0.6, 1.5)

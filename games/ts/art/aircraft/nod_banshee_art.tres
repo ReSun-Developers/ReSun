@@ -19,6 +19,7 @@ role = 13
 script = ExtResource("1_script")
 id = "NOD_BANSHEE"
 model_path = "res://games/ts/assets/models/aircraft/nod/nod_banshee.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_banshee_cameo.webp"
 is_remappable = true
 placeholder_size = Vector3(2.0, 0.5, 2.0)
 primary_fire_offset = Vector3(-0.362, 0.130, -0.79)

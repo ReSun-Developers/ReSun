@@ -11,6 +11,7 @@ role = 11
 script = ExtResource("1_script")
 id = "NOD_HARVESTER_DOCKED"
 model_path = "res://games/ts/assets/models/vehicles/nod/nod_harvester_docked.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_harvester_docked_cameo.webp"
 is_remappable = true
 placeholder_size = Vector3(1.5, 1.0, 2.0)
 animations = Array[ExtResource("2_clip")]([SubResource("idle")])

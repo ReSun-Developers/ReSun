@@ -20,6 +20,6 @@ id = "NOD_POWER_PLANT"
 model_path = "res://games/ts/assets/models/structures/nod/nod_power_plant.glb"
 damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_power_plant_damaged.glb"
 is_remappable = true
-cameo_path = "res://games/ts/assets/cameos/nod_power_plant_icon01.png"
+cameo_path = "res://games/ts/assets/cameos/nod_power_plant_cameo.webp"
 placeholder_size = Vector3(4.0, 2.0, 4.0)
 animations = Array[ExtResource("2_clip")]([SubResource("lights"), SubResource("buildup")])

@@ -14,6 +14,7 @@ requires_power = false
 script = ExtResource("1_script")
 id = "NOD_GATE_B"
 model_path = "res://games/ts/assets/models/structures/nod/nod_gate_b.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_gate_b_cameo.webp"
 damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_gate_b_damaged.glb"
 is_remappable = true
 placeholder_size = Vector3(2.0, 2.0, 6.0)

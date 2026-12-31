@@ -17,6 +17,7 @@ loop = false
 script = ExtResource("1_script")
 id = "NOD_DEPLOYED_SENSOR_ARRAY"
 model_path = "res://games/ts/assets/models/structures/nod/nod_deployed_sensor_array.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_deployed_sensor_array_cameo.webp"
 damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_deployed_sensor_array_damaged.glb"
 is_remappable = true
 placeholder_size = Vector3(2.0, 1.0, 2.0)

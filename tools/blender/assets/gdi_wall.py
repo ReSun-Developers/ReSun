@@ -188,7 +188,7 @@ def shape(b, variant):
 # --- Paint. gdi_gate_a and gdi_component_tower stand in the same row and use the same three materials. ---
 
 
-def stone(t, s, seed=0, tone=0.0, high=0.42):
+def stone(t, s, seed=0, tone=0.0, high=0.42, weather=1.0):
     """Cast concrete of a wall that stands in the field: medium grey, open pores, washed fields, water marks from the top, earth that
     has splashed up the foot to the height `high` (0: none). Nothing in it is large or single: the same picture stands in every cell of a run."""
     import materials as m
@@ -203,19 +203,19 @@ def stone(t, s, seed=0, tone=0.0, high=0.42):
     m.darken(t, s, 3.5 - tone)
     m.retint(t, s, strong=0.42)
     # Broad soft clouds, then the marks of water: narrow lanes, drawn out along the slope.
-    m.darken(t, s, 6 * (noise(p, 2.3, 4, 401 + seed) - 0.5))
+    m.darken(t, s, 6 * weather * (noise(p, 2.3, 4, 401 + seed) - 0.5))
     lane = noise(p * np.array((1, 1, 0.16), np.float32), 13, 4, 402 + seed)
-    m.darken(t, s, (6.5 * step(0.54, 0.70, lane) - 4.0 * step(0.44, 0.32, lane)) * step(0.02, 0.25, np.abs(t.n[s, 2]) < 0.99))
-    m.smudge(t, s, "stain", 0.16 * step(0.52, 0.72, noise(p, (7, 7, 1.2), 4, 403 + seed)))
+    m.darken(t, s, weather * (6.5 * step(0.54, 0.70, lane) - 4.0 * step(0.44, 0.32, lane)) * step(0.02, 0.25, np.abs(t.n[s, 2]) < 0.99))
+    m.smudge(t, s, "stain", 0.16 * weather * step(0.52, 0.72, noise(p, (7, 7, 1.2), 4, 403 + seed)))
     # Pores of the casting, single and in groups.
     w, much = g.spots(t, s, 620, (0.004, 0.013), 404 + seed, 0.55)
-    t.col[s] = mix(t.col[s], m.shade(t.col[s], -17.0), 0.85 * w * (0.4 + 0.6 * much))
-    t.h[s] -= 0.003 * w
+    t.col[s] = mix(t.col[s], m.shade(t.col[s], -17.0), 0.85 * weather * w * (0.4 + 0.6 * much))
+    t.h[s] -= 0.003 * weather * w
     if high:
         climb = p[:, 2] + 0.26 * (noise(p, 5.5, 4, 405 + seed) - 0.5)
-        m.smudge(t, s, "mud", 0.66 * step(high, 0.02, climb) * step(0.30, 0.62, noise(p, 11, 4, 406 + seed) + 0.25 * step(0.16, 0.0, climb)))
+        m.smudge(t, s, "mud", 0.66 * weather * step(high, 0.02, climb) * step(0.30, 0.62, noise(p, 11, 4, 406 + seed) + 0.25 * step(0.16, 0.0, climb)))
     t.rough[s] = 0.92
-    t.h[s] += 0.0035 * noise(p, 26, 3, 9)
+    t.h[s] += 0.0035 * weather * noise(p, 26, 3, 9)
 
 
 def broken_edges(t, s, seed=0, k=1.0):
@@ -265,14 +265,14 @@ def ochre(t, s, seed=0, tone=0.0, wear=1.0):
     m.smudge(t, s, "mud", 0.36 * step(0.26, 0.02, climb))
 
 
-def trim(t, s, seed=0, tone=0.0):
+def trim(t, s, seed=0, tone=0.0, weather=1.0):
     """The grey coping: cast like the slabs, darker, smoother, washed clean on top and with ochre dust in the corners."""
     import materials as m
     from paint_lib import noise, step
 
     if not s.any():
         return
-    stone(t, s, 50 + seed, -9 + tone, 0)
+    stone(t, s, 50 + seed, -9 + tone, 0, weather)
     p, up = t.p[s], t.n[s, 2]
     m.darken(t, s, -4 * step(0.6, 0.95, up) * step(0.40, 0.62, noise(p, 7, 4, 431 + seed)) + 4 * step(0.5, 0.0, up))
 
@@ -396,15 +396,16 @@ def paint(t, variant):
 
     p, at = walls.local(t.p, 3 if variant == "ruined" else 6)
     z = p[:, 2]
-    stone(t, t["slab"])
-    broken_edges(t, t["slab"])
+    # Runs of repeating slabs read as pale concrete. Keep the splash band close to the foot.
+    stone(t, t["slab"], tone=4, high=0.17, weather=0.25)
+    broken_edges(t, t["slab"], k=0.65)
     ochre(t, t["core"])
-    trim(t, t["coping"])
+    trim(t, t["coping"], tone=2, weather=0.35)
     broken_edges(t, t["coping"], 5, 0.6)
     if variant != "ruined":
         # The top of the corner's box is bare concrete, as in the sprite; its sides are one with the pillar.
         s = t["core"] & (at == 3) & (z > LEDGE - 0.035) & (z < LEDGE + 0.02) & (t.n[:, 2] > 0.5) & (p[:, :2].min(1) < PILLAR[0])
-        trim(t, s)
+        trim(t, s, tone=2, weather=0.35)
         t.team[s] = 0
     s = t["slab core coping"]
     calm(t, s)

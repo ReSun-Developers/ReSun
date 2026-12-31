@@ -3,14 +3,13 @@
 Built anew after Westwood's trailer (a long flat box that swells to a wedge with a round hub, a slanting split, an upright rear
 block with two ports one above the other, all on a dark round neck), the sidebar picture (thin red line, red lamp at the
 back) and the turning sprite (measures). Seen from the front it is thick on the right-hand side, where the ports are, and
-thin on the left: the roof stands three pixels of the sprite higher there. The body is only the collar around the tower's
-rim. Muzzles along +Y."""
-from gdi_component_tower import RING, WEAPON_PARTS, module, weapon_paint, weapon_seal
+thin on the left: the roof stands three pixels of the sprite higher there. Muzzles along +Y."""
+from gdi_component_tower import RING, WEAPON_PARTS, bearing, weapon_paint, weapon_seal
 from kit import bevelled, prune
 
 NAME = "gdi_rpg_upgrade"
 FOLDER, ART = "structures/gdi", "structures/gdi/gdi_rpg_upgrade_art.tres"
-SIZE = {"": 512, "turret": 512}
+SIZE = {"": 256, "turret": 512}
 AO_IN_COLOUR = 0.0
 VARIANTS = ("", "turret")
 PARTS = WEAPON_PARTS
@@ -30,7 +29,7 @@ def section(y, thin, thick, low=0.150, inset=0.0, lift=0.0, lean=0.0):
 
 def turret(b):
     # Round neck in two steps and the yoke on it.
-    b.lathe((0, 0, 0), [(0.50, 0.0, "dark"), (0.50, 0.060, "dark"), (0.485, 0.075, "dark"), (0.43, 0.075, "dark"), (0.43, 0.135, "steel"), (0.415, 0.150, "steel"), (0, 0.150, "dark")], 28)
+    b.lathe((0, 0, 0), [(0.50, 0.060, "dark"), (0.485, 0.075, "dark"), (0.43, 0.075, "dark"), (0.43, 0.135, "steel"), (0.415, 0.150, "steel"), (0, 0.150, "dark")], 28)
     b.box((0, -0.02, 0.29), (0.80, 0.30, 0.32), "dark", floor=True)
     # Rear block, then the wedge that falls towards the barrels; the split between them leans.
     k = {"lift": 0.055, "lean": 0.09}
@@ -70,8 +69,7 @@ def shape(b, variant):
     if variant == "turret":
         turret(b)
     else:
-        module(b)
-        prune(b)
+        bearing(b, 0.50, 0.060, 28)
 
 
 def paint(t, variant):

@@ -19,6 +19,7 @@ role = 13
 script = ExtResource("1_script")
 id = "NOD_ATTACK_BUGGY"
 model_path = "res://games/ts/assets/models/vehicles/nod/nod_attack_buggy.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_attack_buggy_cameo.webp"
 is_voxel = false
 is_remappable = true
 primary_fire_offset = Vector3(0, 0.84, 0.245)

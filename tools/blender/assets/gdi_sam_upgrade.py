@@ -1,15 +1,15 @@
 """SAM Upgrade (GACSAM): a tilted pod with two rows of four missiles in a fork, on the ring of the GDI Component Tower.
 
-After the turning sprite and the cameo, with its small tracking dish. The body is only the collar around the tower's rim.
+After the turning sprite and the cameo, with its small tracking dish.
 Missiles along +Y and upwards."""
 import math
 
-from gdi_component_tower import RING, WEAPON_PARTS, module, weapon_paint, weapon_seal
+from gdi_component_tower import RING, WEAPON_PARTS, bearing, weapon_paint, weapon_seal
 from kit import prune
 
 NAME = "gdi_sam_upgrade"
 FOLDER, ART = "structures/gdi", "structures/gdi/gdi_sam_upgrade_art.tres"
-SIZE = {"": 512, "turret": 512}
+SIZE = {"": 256, "turret": 512}
 AO_IN_COLOUR = 0.0
 VARIANTS = ("", "turret")
 PARTS = WEAPON_PARTS
@@ -22,7 +22,7 @@ def turret(b):
     from asset_lib import rect, rect_y
     from mathutils import Vector
 
-    b.lathe((0, 0, 0), [(0.46, 0.0, "dark"), (0.46, 0.05, "dark"), (0.41, 0.07, "gold"), (0.38, 0.12, "gold"), (0, 0.12, "dark")], 24)
+    b.lathe((0, 0, 0), [(0.46, 0.05, "dark"), (0.41, 0.07, "gold"), (0.38, 0.12, "gold"), (0, 0.12, "dark")], 24)
     for s in (-1, 1):
         # Fork with its round bearings.
         with b.at(mirror=s < 0):
@@ -73,8 +73,7 @@ def shape(b, variant):
     if variant == "turret":
         turret(b)
     else:
-        module(b)
-        prune(b)
+        bearing(b, 0.46, 0.050, 24)
 
 
 def paint(t, variant):

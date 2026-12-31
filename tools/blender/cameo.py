@@ -94,7 +94,11 @@ def bounds():
     bpy.context.view_layer.update()
     graph = bpy.context.evaluated_depsgraph_get()
     shown = [o.evaluated_get(graph) for o in model] if "frame" in spec else model  # as posed
-    pts = [world_to_camera_view(scene, cam, o.matrix_world @ v.co) for o in shown for v in o.data.vertices]
+    points = (o.matrix_world @ v.co for o in shown for v in o.data.vertices)
+    # The deployed vehicles store a spare turret under the floor for the buildup.
+    if spec.get("above_ground"):
+        points = (p for p in points if p.z >= -0.001)
+    pts = [world_to_camera_view(scene, cam, p) for p in points]
     return min(p.x for p in pts), max(p.x for p in pts), min(p.y for p in pts), max(p.y for p in pts)
 
 def onscreen(p):

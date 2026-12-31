@@ -25,6 +25,7 @@ loop = false
 script = ExtResource("1_script")
 id = "NOD_MISSILE_SILO"
 model_path = "res://games/ts/assets/models/structures/nod/nod_missile_silo.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_missile_silo_cameo.webp"
 damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_missile_silo_damaged.glb"
 is_remappable = true
 placeholder_size = Vector3(4.0, 2.0, 4.0)

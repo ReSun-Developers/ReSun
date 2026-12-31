@@ -28,6 +28,7 @@ model_path = "res://games/ts/assets/models/vehicles/nod/nod_tick_tank_turret.glb
 script = ExtResource("1_script")
 id = "NOD_TICK_TANK"
 model_path = "res://games/ts/assets/models/vehicles/nod/nod_tick_tank.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_tick_tank_cameo.webp"
 is_remappable = true
 primary_fire_offset = Vector3(0, 0.7812, -0.5)
 primary_barrel_length = 1.0625

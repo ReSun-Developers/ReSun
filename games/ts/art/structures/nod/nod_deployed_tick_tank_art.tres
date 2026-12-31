@@ -22,6 +22,7 @@ model_path = "res://games/ts/assets/models/structures/nod/nod_deployed_tick_tank
 script = ExtResource("1_script")
 id = "NOD_DEPLOYED_TICK_TANK"
 model_path = "res://games/ts/assets/models/structures/nod/nod_deployed_tick_tank.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_deployed_tick_tank_cameo.webp"
 damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_deployed_tick_tank_damaged.glb"
 is_remappable = true
 placeholder_size = Vector3(2.0, 0.5, 2.0)

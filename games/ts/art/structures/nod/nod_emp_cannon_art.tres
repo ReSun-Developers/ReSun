@@ -22,6 +22,7 @@ model_path = "res://games/ts/assets/models/structures/nod/nod_emp_cannon_turret.
 script = ExtResource("1_script")
 id = "NOD_EMP_CANNON"
 model_path = "res://games/ts/assets/models/structures/nod/nod_emp_cannon.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_emp_cannon_cameo.webp"
 damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_emp_cannon_damaged.glb"
 is_remappable = true
 primary_fire_offset = Vector3(0, 0.625, 0)

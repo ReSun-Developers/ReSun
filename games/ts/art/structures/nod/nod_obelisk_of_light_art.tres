@@ -34,6 +34,7 @@ barrel_length = 0
 script = ExtResource("1_script")
 id = "NOD_OBELISK_OF_LIGHT"
 model_path = "res://games/ts/assets/models/structures/nod/nod_obelisk_of_light.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_obelisk_of_light_cameo.webp"
 damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_obelisk_of_light_damaged.glb"
 is_remappable = true
 primary_fire_offset = Vector3(0, 3.03, -0.92)

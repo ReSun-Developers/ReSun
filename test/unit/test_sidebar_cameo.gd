@@ -82,7 +82,7 @@ func test_cameo_texture_added_when_art_has_cameo_path():
     var sidebar := _sidebar()
     var btn := Button.new()
     var art := ArtData.new()
-    art.cameo_path = "res://games/ts/assets/cameos/nod_power_plant_icon01.png"
+    art.cameo_path = "res://games/ts/assets/cameos/nod_power_plant_cameo.webp"
 
     sidebar._add_cameo_texture(btn, art)
 
@@ -124,8 +124,33 @@ func test_nod_power_plant_art_wires_model_and_cameo_paths():
     )
     TestHelper.assert_eq(
         art.cameo_path,
-        "res://games/ts/assets/cameos/nod_power_plant_icon01.png",
+        "res://games/ts/assets/cameos/nod_power_plant_cameo.webp",
         "cameo path wired"
     )
     TestHelper.assert_true(ResourceLoader.exists(art.model_path), "model file exists")
     TestHelper.assert_true(ResourceLoader.exists(art.cameo_path), "cameo file exists")
+
+
+func test_nod_models_have_sidebar_cameos() -> void:
+    for folder: String in ["structures/nod", "vehicles", "aircraft"]:
+        var path: String = "res://games/ts/art/" + folder
+        var count: int = 0
+        for filename: String in DirAccess.get_files_at(path):
+            if not filename.ends_with("_art.tres"):
+                continue
+            var art: ArtData = load(path.path_join(filename))
+            if not art.model_path.contains("/nod/"):
+                continue
+            count += 1
+            # Art file names include old aliases such as bike and harpy.
+            var expected: String = (
+                "res://games/ts/assets/cameos/%s_cameo.webp" % str(art.id).to_lower()
+            )
+            TestHelper.assert_eq(art.cameo_path, expected, "%s has its own cameo" % art.id)
+            if art.cameo_path != expected:
+                continue
+            var icon: Texture2D = load(art.cameo_path)
+            TestHelper.assert_true(icon != null, "%s loads its sidebar texture" % art.id)
+            if icon != null:
+                TestHelper.assert_eq(icon.get_size(), Vector2(250, 180), "%s sidebar size" % art.id)
+        TestHelper.assert_true(count > 0, "found Nod models in " + folder)

@@ -12,6 +12,7 @@ damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_pyramid_li
 script = ExtResource("1_script")
 id = "NOD_PYRAMID"
 model_path = "res://games/ts/assets/models/structures/nod/nod_pyramid.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_pyramid_cameo.webp"
 damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_pyramid_damaged.glb"
 is_remappable = true
 placeholder_size = Vector3(8.0, 4.0, 8.0)

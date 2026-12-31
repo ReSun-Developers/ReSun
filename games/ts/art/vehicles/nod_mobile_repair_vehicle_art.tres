@@ -19,6 +19,7 @@ role = 13
 script = ExtResource("1_script")
 id = "NOD_MOBILE_REPAIR_VEHICLE"
 model_path = "res://games/ts/assets/models/vehicles/nod/nod_mobile_repair_vehicle.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_mobile_repair_vehicle_cameo.webp"
 is_remappable = true
 primary_fire_offset = Vector3(0, 0.76, -0.96)
 placeholder_size = Vector3(1.5, 1.0, 2.0)

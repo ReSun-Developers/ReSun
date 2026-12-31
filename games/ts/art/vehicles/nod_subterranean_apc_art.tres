@@ -15,6 +15,7 @@ role = 12
 script = ExtResource("1_script")
 id = "NOD_SUBTERRANEAN_APC"
 model_path = "res://games/ts/assets/models/vehicles/nod/nod_subterranean_apc.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_subterranean_apc_cameo.webp"
 is_remappable = true
 placeholder_size = Vector3(1.5, 1.0, 2.0)
 animations = Array[ExtResource("2_clip")]([SubResource("idle"), SubResource("move")])

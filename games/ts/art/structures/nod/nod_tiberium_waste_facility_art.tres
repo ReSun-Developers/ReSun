@@ -22,6 +22,7 @@ loop = false
 script = ExtResource("1_script")
 id = "NOD_TIBERIUM_WASTE_FACILITY"
 model_path = "res://games/ts/assets/models/structures/nod/nod_tiberium_waste_facility.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_tiberium_waste_facility_cameo.webp"
 damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_tiberium_waste_facility_damaged.glb"
 is_remappable = true
 placeholder_size = Vector3(6.0, 2.0, 6.0)

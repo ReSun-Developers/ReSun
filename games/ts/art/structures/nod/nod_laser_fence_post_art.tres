@@ -19,6 +19,7 @@ loop = false
 script = ExtResource("1_script")
 id = "NOD_LASER_FENCE_POST"
 model_path = "res://games/ts/assets/models/structures/nod/nod_laser_fence_post.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_laser_fence_post_cameo.webp"
 damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_laser_fence_post_damaged.glb"
 connects_to = PackedStringArray("NOD_LASER_FENCE", "NOD_LASER_FENCE_POST")
 is_remappable = true

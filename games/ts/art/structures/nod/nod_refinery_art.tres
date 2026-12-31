@@ -31,6 +31,7 @@ loop = false
 script = ExtResource("1_script")
 id = "NOD_REFINERY"
 model_path = "res://games/ts/assets/models/structures/nod/nod_refinery.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_refinery_cameo.webp"
 damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_refinery_damaged.glb"
 is_remappable = true
 placeholder_size = Vector3(8.0, 2.0, 6.0)

@@ -12,6 +12,7 @@ damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_montauk_li
 script = ExtResource("1_script")
 id = "NOD_MONTAUK"
 model_path = "res://games/ts/assets/models/structures/nod/nod_montauk.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_montauk_cameo.webp"
 damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_montauk_damaged.glb"
 is_remappable = true
 placeholder_size = Vector3(2.0, 3.0, 6.0)
