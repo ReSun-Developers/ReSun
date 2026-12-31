@@ -25,7 +25,6 @@ Order of work:
 
 | Asset | Verdict | Values outside | What is wrong |
 |---|---|---|---|
-| `gdi_pavement` | **New texture** | 7 | blank: contrast 0.2-0.3 L in every band; lightest object of the map (L 59) |
 | `gdi_wall` | **New texture** | 5 | 82 % grey (15-66 wanted); mustard inset looks like wooden boards; 77 texels/m although it is the most repeated object |
 | `gdi_component_tower` | Small fixes | 2 | too dark for the wall set (L 37, 44-57 wanted); lilac lid |
 | `gdi_deployed_sensor_array` | Small fixes | 6 | as mobile_sensor_array |
