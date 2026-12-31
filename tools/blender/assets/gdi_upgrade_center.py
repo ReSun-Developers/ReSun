@@ -25,7 +25,7 @@ CHASE = {"seconds": 2.67, "steps": 10, "row_delay": 0, "energy": 2.6, "warm": (0
 DECK = 0.44
 EDGE = (-1.97, 1.70, -2.59, -0.40)  # the deck: x and y
 MOUNTS = [(0.86, -1.62, 0.62), (-1.14, -1.62, 0.62)]
-LID_R, RIM_R = 0.555, 0.735
+LID_R, RIM_R, FOOT_R = 0.555, 0.648, 0.728  # lid, upper edge and foot of the rings
 SIDES = (-1.70, 1.51)  # the hall along X
 # Side view of the hall as (y, z).
 HALL = [(-0.55, 0.0), (2.49, 0.0), (2.47, 0.10), (1.28, 1.44), (1.20, 1.48), (0.78, 1.45), (0.78, 1.02), (0.42, 0.96), (-0.55, 0.40)]
@@ -98,8 +98,8 @@ def deck(b):
 
 def mounts(b, damaged):
     for i, (x, y, z) in enumerate(MOUNTS):
-        # A low cone: wide at its foot, one straight flank, a narrow flat rim round the lid.
-        line = [(LID_R, z - 0.12), (RIM_R + 0.050, DECK - 0.01), (RIM_R + 0.055, DECK + 0.030), (RIM_R - 0.070, z + 0.028), (RIM_R - 0.095, z + 0.040), (LID_R + 0.03, z + 0.036), (LID_R, z + 0.005)]
+        # A low, slim cone: a little wider at its foot, one straight flank, a narrow flat rim round the lid.
+        line = [(LID_R, z - 0.12), (FOOT_R - 0.004, DECK - 0.01), (FOOT_R, DECK + 0.028), (RIM_R, z + 0.028), (RIM_R - 0.022, z + 0.040), (LID_R + 0.026, z + 0.036), (LID_R, z + 0.005)]
         for k in range(4):
             b.bone = f"rim {i}{k}"
             a = -90 + 90 * k
@@ -107,7 +107,7 @@ def mounts(b, damaged):
                 if damaged and i == 1 and k == 0:
                     arc(b, line, a, a + 24, 2, "ring")
                     arc(b, line, a + 46, a + 90, 4, "ring")
-                    b.lathe((0, 0, 0), [(RIM_R - 0.10, DECK, "torn"), (LID_R, z - 0.03, "torn"), (LID_R - 0.03, z - 0.01, "torn")], 20)
+                    b.lathe((0, 0, 0), [(FOOT_R - 0.09, DECK, "torn"), (LID_R, z - 0.03, "torn"), (LID_R - 0.03, z - 0.01, "torn")], 20)
                 else:
                     arc(b, line, a, a + 90, 8, "ring", caps=False)
         b.bone = f"lid {i}"
@@ -461,8 +461,7 @@ def roof_edge(t):
 
 
 def paint_deck(t):
-    """Grey steel deck, mottled without any direction, with nested grooves round a small grating between the mounts and a warning stripe
-    along the front edge; dull lids with four bolt holes."""
+    """Grey steel deck, mottled without any direction, with nested grooves round a small grating between the mounts; dull lids with four bolt holes."""
     import materials as m
     import materials_gdi as g
     import numpy as np
@@ -508,17 +507,39 @@ def paint_deck(t):
     m.retint(t, s, strong=0.35)
 
 
+STRIPE = (-1.81, 1.59, -2.530, -2.374)  # x and y: the free border of the deck between its slanting edge and the rings
+STRIPE_PAIR, STRIPE_LEAN = 0.31, 0.6  # length of one black and one yellow; how far a stripe runs along X per metre across
+
+
 def warning_stripe(t):
-    """After all dirt: black and yellow along the whole front of the deck, over its slanting edge and a hand wide on top, worn but whole."""
+    """After all dirt: slanted black and yellow, equally wide, along the front of the deck. It lies on the flat top only: over the slanting
+    edge every stripe would get a kink. Both ends are cut along a stripe, so there is no part of one. Worn at the front border and in a few
+    clusters of scratches."""
     import materials as m
+    import materials_gdi as g
+    import numpy as np
     from paint_lib import noise, step
 
     x, y, z = t.p.T
-    s = t["deck"] & (y < EDGE[2] + 0.20) & (z > DECK - 0.075)
-    inside = m.box(x[s], y[s], -1.66, 1.46, EDGE[2] - 0.1, EDGE[2] + 0.165)
-    w = step(0.0, 0.008, inside)
-    m.stripes(t, s, x[s] + y[s] - z[s], w, 0.30, 0.22)
-    m.smudge(t, s, "soot", 0.30 * w * step(0.52, 0.70, noise(t.p[s], 6, 4, 481)))
+    s = t["deck"] & (y < EDGE[2] + 0.24) & (z > DECK - 0.01)
+    p, v = t.p[s], y[s]
+    x0, x1, v0, v1 = STRIPE
+    along = x[s] - STRIPE_LEAN * (v - v0) - x0
+    count = math.floor((x1 - x0 - STRIPE_LEAN * (v1 - v0)) / STRIPE_PAIR * 2) / 2  # starts and ends with a whole stripe
+    slim = 1 / math.hypot(1, STRIPE_LEAN)
+    inside = np.minimum(np.minimum(along, count * STRIPE_PAIR - along) * slim, np.minimum(v - v0, v1 - v))
+    w = step(-0.002, 0.003, inside)
+    yellow = step(-0.0025, 0.0025, (STRIPE_PAIR / 4 - np.abs((along / STRIPE_PAIR) % 1 - 0.25) * STRIPE_PAIR) * slim)
+    c = m.mix(m.shade(np.broadcast_to(m.P["gap"], (len(p), 3)), 5), m.shade(np.broadcast_to(m.P["warning"], (len(p), 3)), 3), yellow)
+    c = m.shade(c, 7 * (noise(p, 2.1, 3, 482) - 0.5) + 6 * (noise(p, 30, 3, 483) - 0.5))
+    # Paint is gone in small bites: along the front, at the borders, and thinly where boots and hoses scrape.
+    bites, where = noise(p, 26, 4, 484), step(0.50, 0.64, noise(p, 2.4, 3, 485))
+    near = np.maximum(step(0.030, 0.0, v - v0), 0.8 * step(0.014, 0.0, inside))
+    gone = np.maximum(step(0.55, 0.59, bites) * near * where, 0.75 * step(0.66, 0.70, bites) * step(0.56, 0.66, noise(p, 3.1, 3, 486)))
+    t.col[s] = m.mix(t.col[s], c, w * (1 - gone))
+    t.metal[s], t.rough[s] = m.mix(t.metal[s], np.float32(0.1), w * (1 - gone)), m.mix(t.rough[s], np.float32(0.62), w * (1 - gone))
+    m.darken(t, s, -14 * g.scratches(t, s, 26, 487) * w * yellow)
+    m.smudge(t, s, "mud", 0.32 * w * step(0.50, 0.68, noise(p, 4.6, 4, 488)))
 
 
 def contrast(t, powers):

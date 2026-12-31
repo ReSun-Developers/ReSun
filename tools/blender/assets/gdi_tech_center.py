@@ -27,6 +27,7 @@ CHASE = {"seconds": CYCLE, "steps": 8, "row_delay": 0, "energy": 0.55, "dim": 0.
 FOOT = [(2.50, -1.62), (2.50, 1.90), (2.22, 1.80), (1.10, 1.05), (0.0, 0.26), (-1.10, -0.55), (-2.29, -1.45), (-2.32, -1.62)]
 TOP = [(2.44, -1.56), (2.44, 1.08), (2.20, 0.95), (1.10, 0.28), (0.0, -0.42), (-1.10, -1.13), (-1.64, -1.48), (-1.66, -1.56)]
 MID, EAVE, ROOF = 0.46, 1.03, 1.06
+SLOPED = (6, 7)  # the corners at the left end: one straight slope from the ground to the roof, as in the original; the others stand upright up to MID
 BAY = -0.02  # y where the windows end and the grey plate begins
 DOME, R = (0.82, 0.29, ROOF + 0.13), 1.06
 FINS = (0.49, -0.26)  # the first one is nearer to the corner
@@ -218,12 +219,21 @@ def face_x(y, z):
     return mix(FOOT[0][0], TOP[0][0], max(0.0, z - MID) / (EAVE - MID))
 
 
+def corner(i, z):
+    """Place of a corner of the hall at a height."""
+    i %= len(FOOT)
+    low = 0.0 if i in SLOPED else MID
+    k = min(1.0, max(0.0, z - low) / (EAVE - low))
+    return tuple(mix(FOOT[i][n], TOP[i][n], k) for n in (0, 1))
+
+
 def hall(b, damaged):
     b.bone = "walls"
     # Plain sides at the back; the two sides the player sees are built up below.
     for i in range(1, 7):
         (ax, ay), (cx, cy), (dx, dy), (ex, ey) = FOOT[i], FOOT[i + 1], TOP[i], TOP[i + 1]
-        quads = [[(ax, ay, 0.02), (cx, cy, 0.02), (cx, cy, MID), (ax, ay, MID)], [(ax, ay, MID), (cx, cy, MID), (ex, ey, EAVE), (dx, dy, EAVE)]]
+        (gx, gy), (hx, hy) = corner(i, MID), corner(i + 1, MID)
+        quads = [[(ax, ay, 0.02), (cx, cy, 0.02), (hx, hy, MID), (gx, gy, MID)], [(gx, gy, MID), (hx, hy, MID), (ex, ey, EAVE), (dx, dy, EAVE)]]
         if i == 1:  # the long slope of the grey plate starts at the ground
             quads = [[(ax, ay, 0.02), (cx, cy, 0.02), (cx, cy, 0.10), (ax, ay, 0.10)], [(ax, ay, 0.10), (cx, cy, 0.10), (ex, ey, EAVE), (dx, dy, EAVE)]]
         elif i == 2:
@@ -237,8 +247,9 @@ def hall(b, damaged):
     (lx, ly), (fx, fy) = FOOT[7], FOOT[0]
     (tx, ty), (ux, uy) = TOP[7], TOP[0]
     n = (0, -1, 0)
-    ribbed(b, (lx, ly + 0.03, 0.12), (fx, fy + 0.03, 0.12), (lx, ly + 0.03, MID - 0.03), (fx, fy + 0.03, MID - 0.03), 0, n, "wall")
-    ribbed(b, (lx + 0.03, ly + 0.045, MID + 0.04), (fx, fy + 0.045, MID + 0.04), (tx, ty + 0.035, EAVE), (ux, uy + 0.035, EAVE), 3, n, "wall")
+    left = lambda z: corner(7, z)[0]  # noqa: E731
+    ribbed(b, (left(0.12), ly + 0.03, 0.12), (fx, fy + 0.03, 0.12), (left(MID - 0.03), ly + 0.03, MID - 0.03), (fx, fy + 0.03, MID - 0.03), 0, n, "wall")
+    ribbed(b, (left(MID + 0.04) + 0.02, ly + 0.045, MID + 0.04), (fx, fy + 0.045, MID + 0.04), (tx, ty + 0.035, EAVE), (ux, uy + 0.035, EAVE), 3, n, "wall")
     # Windows towards +X: two dark openings, thin slats in the upper one.
     y0, y1 = FOOT[0][1] + 0.03, WOUND[0] if damaged else BAY
     b.box((2.36, (y0 + y1) / 2, 0.55), (0.04, y1 - y0, 1.0), "window")
@@ -302,6 +313,7 @@ def frame(b, damaged):
     b.bone = "ledge"
     low = [(x, y) for x, y in FOOT]
     low[1], low[2] = (2.48, 1.66), (2.20, 1.56)  # the grey plate slopes there already
+    low[6], low[7] = corner(6, MID), corner(7, MID)
     sweep(b, low, [(-0.10, MID - 0.045), (0.045, MID - 0.045), (0.045, MID + 0.02), (0.015, MID + 0.045), (-0.10, MID + 0.045)], "frame", (0, 0.99), (0, 0.01))
     with solid(b):  # its piece below the windows
         end = WOUND[0] - 0.06 if damaged else BAY
@@ -320,10 +332,9 @@ def frame(b, damaged):
     sweep(b, TOP, [(-0.10, EAVE - 0.02), (0.035, EAVE - 0.02), (0.035, EAVE + 0.025), (0.010, EAVE + 0.047), (-0.10, EAVE + 0.047)], "back", (2, 0.0), (5, 1.0))
     b.bone = "posts"
     for i, w in ((0, 0.13), (7, 0.11)):
-        (ax, ay), (cx, cy) = FOOT[i], TOP[i]
         with solid(b):
-            b.loft([[(x + sx * w * 0.6, y + sy * w * 0.6, z) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for x, y, z in
-                    ((ax - 0.02, ay + 0.02, 0.10), (ax - 0.02, ay + 0.02, MID), (cx - 0.02, cy + 0.02, EAVE))], "frame")
+            b.loft([[(x - 0.02 + sx * w * 0.6, y + 0.02 + sy * w * 0.6, z) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for x, y, z in
+                    ((*corner(i, z), z) for z in (0.10, MID, EAVE))], "frame")
     rod(b, (2.545, 1.90, 0.10), (2.475, 1.15, EAVE), 0.09, "frame")
 
 

@@ -592,10 +592,9 @@ def paint_round(t, ang, rad, near):
     m.seam(t, s, np.min([np.abs(angle(ang[s], a)) for a in joint], axis=0) * math.radians(1) * rad[s], "slab")
 
     s = t["rim"]
-    m.coat(t, s, "team", -3)
+    m.coat(t, s, "team", 10)  # bright and clean, as in the original: the owner's colour has to show round every slot
     m.seam(t, s, np.min([np.abs(angle(ang[s], a)) for a in (-150, -20, 95)], axis=0) * math.radians(1) * 0.6, "flap")
-    m.smudge(t, s, "mud", 0.45 * np.maximum(step(0.365, 0.335, z[s]), step(0.560, 0.545, rad[s])) * step(0.38, 0.60, noise(t.p[s], 6, 4, 215)))
-    m.smudge(t, s, "stain", 0.30 * step(0.54, 0.68, noise(t.p[s], 4.5, 4, 216)))
+    m.smudge(t, s, "mud", 0.30 * step(0.350, 0.325, z[s]) * step(0.42, 0.62, noise(t.p[s], 6, 4, 215)))  # only below its edge
 
     # Clean where the turbine will stand is only its foot; dust has gathered along the rim and round the four bolt holes.
     s = t["lid"]
@@ -827,15 +826,15 @@ def paint(t, variant):
     paint_low(t)
     paint_cone(t, ang, rad)
     team, gdi = t["collar door bracket rim dome"], t["cone hub pipe feed"]
-    m.flakes(t, team & clean & ~t["door bracket"], k=0.55)
+    m.flakes(t, team & clean & ~t["door bracket rim"], k=0.55)
     m.flakes(t, gdi & ~t["hub pipe"])
-    m.weathered(t, team)
+    m.weathered(t, team & ~t["rim"])
     m.rubbed(t, t["roof cabinet"])
-    m.chips(t, (team | gdi) & clean & ~t["bracket hub pipe"], size=0.7)
-    m.chips(t, t["bracket hub pipe"], size=0.35)
+    m.chips(t, (team | gdi) & clean & ~t["bracket hub pipe rim"], size=0.7)
+    m.chips(t, t["bracket hub pipe rim"], size=0.35)
     m.foot(t, t["passage feed"], 0.0, 0.30)
     m.foot(t, t["cabinet"], 0.0, 0.12)
-    m.grime(t, t["cone rim plaza"])
+    m.grime(t, t["cone plaza"])
     m.grime(t, t["collar door bracket main feed hub pipe passage"], 0.34)
     m.contact(t, ~t["collar door bracket rod main feed hub pipe passage roof cabinet"])
     m.contact(t, t["collar door bracket main feed hub pipe passage roof cabinet"], 0.2)
