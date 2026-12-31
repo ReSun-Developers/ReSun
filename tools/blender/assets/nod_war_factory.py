@@ -16,7 +16,7 @@ DOUBLE = True
 SIZE = {"": 2048, "damaged": 2048, "door": 1024, "door_damaged": 1024, "vents": 256}
 VARIANTS = ("", "damaged", "door", "door_damaged", "vents")
 PARTS = ["skin", "return", "track", "eave", "gallery", "cap", "lip", "glass", "grille", "fan",
-         "truss", "brace", "stripe", "shoe", "collar", "flue", "copper", "vessel", "hall", "floor", "lamp",
+         "truss", "brace", "stripe", "shoe", "collar", "flue", "clamp", "vessel", "hall", "floor", "lamp",
          "pad", "slat", "joint", "visor", "glow", "torn"]
 BEVEL = 0.009
 ROOF, HEAD, RIDGE = 1.17, 1.40, 1.63
@@ -59,21 +59,22 @@ def quad(b, corners, part):
 def skin(b, damaged):
     b.bone = "hull"
     # Run the surface over the parapet and back down the inside in a single strip.
-    levels = [(0, 0), (0.481, 0), (0.501, 0.036), (0.546, 0.036), (0.563, 0),
-              (ROOF, 0), (ROOF, 0.135), (0.93, 0.235), (0.012, 0.34)]
-    materials = ("skin", "return", "return", "return", "skin", "eave", "hall", "hall")
+    # The inspection slot is shallow and ends before the two sets of
+    # braces. Paint it on the wall instead of cutting through the jambs.
+    levels = [(0, 0), (0.53, 0), (ROOF, 0), (ROOF, 0.135), (0.93, 0.235), (0.012, 0.34)]
+    materials = ("skin", "skin", "eave", "hall", "hall")
     rings = [[b.bm.verts.new(v) for v in perimeter(z, inset)] for z, inset in levels]
     for k, (lo, hi) in enumerate(zip(rings, rings[1:])):
         for j in range(len(lo) - 1):
             front_pier = j in (0, len(lo) - 2)
-            if k >= 5 and (j < 4 or j >= len(lo) - 5):
+            if k >= 2 and (j < 4 or j >= len(lo) - 5):
                 continue
             b.face((lo[j], lo[j + 1], hi[j + 1], hi[j]), "track" if front_pier else materials[k])
-            if k in (1, 3, 5, 6):
+            if k in (2, 3):
                 b._seam(lo[j], lo[j + 1])
             if j in (1, 3, 8, 16, 21, 23):
                 b._seam(lo[j], hi[j])
-    crown(b, rings[5])
+    crown(b, rings[2])
     if damaged:
         wound(b, HOLE, 0.435, 0.18, ("skin", "return", "lip"), seed=37,
               away=(0, 0.90, -0.40), squash=(1.34, 0.86, 0.9), cuts=3)
@@ -174,17 +175,20 @@ def machinery(b, damaged):
                          (0.075, top, "return"), (0.072, top-0.22, "return"), (0, top-0.22, "return")], 12)
     b.bone = "drum"
     x, y = DRUM
-    # A shallow barrel with a flat lid, rolled rim and four hold-downs.
-    b.lathe((x, y, 0), [(0.361, 1.01, "collar"), (0.361, 1.305, "vessel"),
-                         (0.39, 1.325, "vessel"), (0.39, 1.397, "lip"),
-                         (0.341, 1.408, "collar"), (0.335, 1.383, "vessel"),
-                         (0, 1.383, "vessel")], 18)
+    # ReWire's small chamfered drum sits between four taller tapered
+    # shoes. Their diagonal arrangement leaves the lid exposed.
+    b.lathe((x, y, 0), [(0.235, 1.01, "vessel"), (0.235, 1.38, "vessel"),
+                         (0.179, 1.455, "vessel"), (0, 1.455, "vessel")], 16)
     for i in range(4):
-        with b.at(loc=(x, y, 0), rot=(0, 0, 12 + i*90)):
-            b.loft([[(u, v, z) for u, v in ((r-0.045,-0.05), (r,-0.05), (r,0.05), (r-0.045,0.05))]
-                    for z, r in ((1.15, 0.438), (1.38, 0.419), (1.407, 0.381))], "copper", floor=False)
+        with b.at(loc=(x, y, 0), rot=(0, 0, 45 + 90*i)):
+            b.box((0.291, 0, 1.225), (0.167, 0.171, 0.181), "clamp", taper=0.024)
+            # The outside of each shoe leans in towards its flat top.
+            b.loft([[(u, v, z) for u, v in ((lo, -w), (hi, -w), (hi, w), (lo, w))]
+                    for z, lo, hi, w in ((1.108, 0.339, 0.455, 0.123),
+                                         (1.354, 0.339, 0.455, 0.122),
+                                         (1.542, 0.308, 0.386, 0.068))], "collar", floor=False)
     if damaged:
-        wound(b, (x + 0.16, y - 0.14, 1.38), 0.225, 0.139, ("vessel", "lip", "collar", "copper"),
+        wound(b, (x + 0.108, y - 0.123, 1.452), 0.214, 0.124, ("vessel", "clamp", "collar"),
               seed=17, away=(0, 0, -1), cuts=2)
         b.tube([(-2.01, -0.02, 1.32), (-1.55, 0.58, 1.27)], 0.098, 10, "flue", cap=True)
 
@@ -210,7 +214,7 @@ def outriggers(b, damaged):
                     return [tuple(p + d*(q-p) + side*u + up*v) for u, v in
                             ((-width,lo), (width,lo), (width,hi), (-width,hi))]
                 b.loft([rails(0, 0.067, -0.11, 0.012), rails(stop, 0.086, -0.14, 0.012)], "shoe")
-                b.loft([rails(0, 0.050, 0.007, 0.051), rails(stop, 0.053, 0.007, 0.051)], "stripe")
+                b.loft([rails(0, 0.061, 0.007, 0.051), rails(stop, 0.067, 0.007, 0.051)], "stripe")
                 if stop == 1:
                     b.box((x, s*y, 0.054), (0.188, 0.177, 0.107), "collar", yaw=math.degrees(math.atan2(s*y-a[1],x-a[0])), taper=0.016)
 
@@ -440,44 +444,53 @@ def buildup():
     return {"buildup": (2.0, 22, 4, unfold)}
 
 
-def windows(t, sel, u, v, centres, half, base, top):
+def windows(t, sel, u, v, centres, half, base, top, front=False):
     import materials as m
     from paint_lib import mix as blend, step
 
+    from materials_nod import nod_black
+
+    frame = 0.017 if half < 0.1 else 0.026
     for c in centres:
-        glass = m.hole(t, sel, u, v, (c-half, c+half, base, top), "glass", 0.02, 0.031, 9.0, 0.026)
+        glass = m.hole(t, sel, u, v, (c-half, c+half, base, top), "glass", 0.02, frame, 9.0, 0.026)
         # A cool narrow reflection just below the top of each window.
         glint = glass * step(top-0.085, top-0.020, v)
-        t.col[sel] = blend(t.col[sel], m.P["steel_dark"], glint * 0.21)
-        t.metal[sel] = blend(t.metal[sel], np.float32(0.79), glass)
-        t.rough[sel] = blend(t.rough[sel], np.float32(0.39), glass)
+        if front:
+            # The shallow glazing above the shutter reflects the sky.
+            t.col[sel] = blend(t.col[sel], m.P["steel"], 0.65*glass + 0.21*glint)
+            t.metal[sel] = blend(t.metal[sel], np.float32(0.52), glass)
+            t.rough[sel] = blend(t.rough[sel], np.float32(0.43), glass)
+        else:
+            nod_black(t, sel, 0.94*glass - 0.35*glint)
 
 
 def door_paint(t, damaged):
     import materials as m
     from materials_nod import nod_black
-    from paint_lib import step
+    from paint_lib import noise, step
 
     x, y, z = t.p.T
     m.coat(t, t["joint"], "gap")
     m.coat(t, t["lip collar"], "steel_dark", 2)
-    m.coat(t, t["visor"], "nod_panel", -4)
+    m.coat(t, t["visor"], "nod_panel", 9)
     s = t["glass"]
-    m.coat(t, s, "nod_light", 1)
-    windows(t, s, y[s], z[s], (-0.60, -0.2, 0.2, 0.60), 0.175, 1.18, 1.457)
-    windows(t, s, y[s], z[s], (-1.133, 1.133), 0.184, 1.316, 1.457)
+    m.coat(t, s, "nod_panel", 10)
+    windows(t, s, y[s], z[s], (-0.60, -0.2, 0.2, 0.60), 0.175, 1.18, 1.457, front=True)
+    windows(t, s, y[s], z[s], (-1.133, 1.133), 0.184, 1.316, 1.457, front=True)
     s = t["slat"]
-    m.coat(t, s, "nod_panel", -9)
+    m.coat(t, s, "nod_panel", -5)
     u, v = y[s], z[s]
     row = v * SLATS / HEAD
     edge = np.abs((row+0.5) % 1 - 0.5) * HEAD / SLATS
-    m.darken(t, s, 8 * (np.floor(row) % 2) + 10 * step(0.06, 0.09, abs(u)-1.12))
+    m.darken(t, s, 6 * (np.floor(row) % 2) + 10 * step(0.06, 0.09, abs(u)-1.12))
     m.seam(t, s, edge, "vehicle")
     # Stiffening straps run across all seven moving slats.
-    dist = np.abs(np.abs(u) - 0.79)
-    m.darken(t, s, -13 * step(0.043, 0.032, dist))
-    m.seam(t, s, dist - 0.047, "flap")
-    t.h[s] += 0.01 * step(0.043, 0.031, dist)
+    dist = np.minimum(abs(abs(u)-0.79), abs(abs(u)-1.148))
+    strap = step(0.062, 0.047, dist)
+    runoff = noise(t.p[s], (2, 7, 1.7), 3, 425) - 0.5
+    m.darken(t, s, 46*runoff - 26*strap)
+    m.seam(t, s, dist - 0.062, "flap")
+    t.h[s] += 0.01*strap
     m.seam(t, s, u, "vehicle")
     for centre in (-1.148, -0.79, 0.79, 1.148):
         catch = step(0.021, 0.012, np.hypot(u-centre, edge-0.094))
@@ -487,6 +500,7 @@ def door_paint(t, damaged):
     m.foot(t, s, high=0.28, k=0.4)
     m.contact(t, s, 0.18)
     t.rough[s], t.metal[s] = np.clip(t.rough[s], 0.54, 0.75), 0.39
+    m.retint(t, t["visor glass slat"], to=(266, 3.8))
     if damaged:
         soot(t, (0.32, 0.69, 0.97), 0.79)
         soot(t, (0.64, -1.02, 0.45), 0.48)
@@ -495,8 +509,8 @@ def door_paint(t, damaged):
 
 def yard_paint(t, damaged):
     import materials as m
-    from materials_nod import crack_lines, nod_slab
-    from paint_lib import mix as blend, noise, step
+    from materials_nod import crack_lines, nod_black, nod_slab
+    from paint_lib import mix as blend, noise, rgb, step
 
     s = t["pad"]
     p = t.p[s]
@@ -505,17 +519,20 @@ def yard_paint(t, damaged):
     rim = APRON_R - np.hypot(np.maximum(x-APRON_X, 0), y)
     toe = np.hypot(np.maximum(x-0.85, 0), np.maximum(across-1.61, 0))
     nod_slab(t, s, rim, toe, stains=0.57, warm=True)
-    m.darken(t, s, 9)
-    m.retint(t, s, strong=0.70)
-    m.tracks(t, s, x, across-0.64, 0.22 * step(3.6, 2.35, x), wide=0.32)
-    # A shallow V keeps the alternating oxide and charcoal bands clear of the turning apron.
+    m.retint(t, s, strong=0.32)
+    # Start on the inner edge of the pad underneath the bottom slat.
     end = 1.84 + 0.28 * (across/1.26)**2
-    marking = step(0.935, 0.945, x) * step(end+0.01, end, x) * step(1.235, 1.225, across)
-    worn = step(0.25, 0.37, noise(p, 14, 4, 176))
+    marking = step(0.78, 0.79, x) * step(end+0.01, end, x) * step(1.32, 1.31, across)
+    worn = step(0.17, 0.30, noise(p, 14, 4, 176))
     band = step(0.24, 0.26, np.abs(((x-y)/0.564) % 1-0.5))
-    t.col[s] = blend(t.col[s], m.P["gap"], 0.90*marking*worn)
-    t.col[s] = blend(t.col[s], m.P["team"], marking*worn*band)
-    t.team[s] = marking*worn*band
+    red = marking*worn*band
+    t.col[s] = blend(t.col[s], rgb(219, 219, 219), red)
+    t.team[s] = red
+    t.rough[s] = blend(t.rough[s], np.float32(0.55), red)
+    nod_black(t, s, marking*worn*(1-band))
+    # Worn cleats on the concrete, faint over the regularly repainted threshold.
+    strength = step(3.91, 2.85, x) * (0.25 + 0.75*step(1.76, 2.13, x))
+    m.tracks(t, s, x, across-0.64, strength, wide=0.38)
     if damaged:
         cracks = [[(0.57,-2.91), (0.71,-2.45), (1.36,-2.06), (1.78,-2.13), (2.24,-1.69)],
                   [(1.36,-2.06), (1.69,-2.53), (2.15,-3)], [(2.05,2.95), (2.3,2.44), (2.75,2.54), (3.15,2.02)]]
@@ -524,6 +541,7 @@ def yard_paint(t, damaged):
 
 def wall_paint(t):
     import materials as m
+    from materials_nod import nod_black
     from paint_lib import step
 
     x, y, z = t.p.T
@@ -532,8 +550,8 @@ def wall_paint(t):
     u = np.arctan2(x[s]+1.55, np.abs(y[s])) * 2.65
     v = z[s]
     course = (u+0.52)/1.07
-    m.coat(t, s, "nod_main", -9)
-    m.darken(t, s, 7*(np.floor(course) % 2) - 8*(v > 0.54))
+    m.coat(t, s, "nod_main", -13)
+    m.darken(t, s, 5*(np.floor(course) % 2) - 4*(v > 0.54))
     # Leave the window bank uninterrupted by vertical joints.
     joint = s & ((z < 0.55) | (x < -2.43) | (x > -0.73))
     m.seam(t, joint, (1.07*(course-np.round(course)))[joint[s]], "wall")
@@ -542,20 +560,21 @@ def wall_paint(t):
     rear = s & (x < -3.09) & (z > 0.54)
     for sign in (-1, 1):
         m.vent(t, rear, sign*y[rear], z[rear], (0.12, 0.80, 0.676, 0.956), 0.046, 0.031)
-    side = s & (np.abs(y) > 2.1) & (z < 0.475)
-    for centre in (-2.58, -0.616):
-        m.hatch(t, side, x[side], z[side], (centre-0.19, centre+0.19, 0.166, 0.390), 4, 0.03, "vehicle")
+    slot = step(0.051, 0.031, abs(v-0.526)) * step(1.17, 1.12, abs(x[s]+1.62))
+    slot *= step(1.94, 2.10, abs(y[s]))
+    t.h[s] -= 0.014*slot
+    nod_black(t, s, slot)
     m.foot(t, s, high=0.24, k=0.5)
-    m.coat(t, t["gallery"], "nod_main", -1)
+    m.coat(t, t["gallery"], "nod_main", -12)
     g = t["gallery"]
     # Follow the forward lean of the gallery back. Terminate before the brace foot.
-    windows(t, g, x[g]-0.47*(z[g]-ROOF), z[g], (-0.993, -0.712), 0.118, 1.218, 1.471)
+    windows(t, g, x[g]-0.47*(z[g]-ROOF), z[g], (-1.029, -0.813, -0.597), 0.086, 1.218, 1.499)
 
 
 def paint(t, variant):
     import materials as m
     from materials_nod import calm_red, unround
-    from paint_lib import mix as blend, rgb, step
+    from paint_lib import mix as blend, noise, rgb, step
 
     x, y, z = t.p.T
     if variant == "vents":
@@ -571,16 +590,18 @@ def paint(t, variant):
     damaged = variant == "damaged"
     for parts, material, tone in [
         ("shoe", "nod_dark", 2), ("track", "nod_light", 4), ("eave", "nod_light", -3),
-        ("truss", "steel", -7), ("brace", "nod_panel", -2), ("cap", "nod_light", -7),
-        ("lip", "steel", 2), ("collar", "steel_dark", -1), ("return", "gap", 0),
-        ("hall", "machinery", 0), ("floor", "machinery", -3), ("vessel", "steel_light", 3),
-        ("copper", "rust", 11), ("flue", "steel_light", 5), ("lamp", "steel_light", 5),
+        ("truss", "steel", 6), ("brace", "nod_panel", 8), ("cap", "nod_light", -7),
+        ("lip", "steel_light", 6), ("collar", "steel_dark", 5), ("return", "gap", 0),
+        ("hall", "machinery", 0), ("floor", "machinery", -3), ("vessel", "steel_dark", -13),
+        ("flue", "steel_light", 5), ("lamp", "steel_light", 5),
         ("grille", "nod_main", 2),
     ]:
         m.coat(t, t[parts], material, tone)
     wall_paint(t)
-    calm_red(t, t["stripe"], 5, seed=3, low=z[t["stripe"]])
-    calm_red(t, t["fan"], 2, seed=7)
+    calm_red(t, t["stripe"], 23, seed=3, low=z[t["stripe"]])
+    t.ao[t["stripe"]] = np.maximum(t.ao[t["stripe"]], 0.94)
+    calm_red(t, t["clamp"], 4, seed=6)
+    calm_red(t, t["fan"], 6, seed=7)
     s = t["fan"]
     fins = np.abs((x[s]+0.43+0.045) % 0.09-0.045)
     m.darken(t, s, 22*step(0.029, 0.041, fins))
@@ -593,7 +614,7 @@ def paint(t, variant):
     m.seam(t, s, z[s]-top+0.16, "vehicle")
     m.darken(t, s, 21*step(0.19, 0.015, top-z[s]))
     s = t["vessel"]
-    m.seam(t, s, np.hypot(x[s]-DRUM[0], y[s]-DRUM[1])-0.305, "vehicle")
+    m.seam(t, s, np.hypot(x[s]-DRUM[0], y[s]-DRUM[1])-0.151, "vehicle")
     m.contact(t, t["skin cap track eave collar gallery"], 0.39)
     s = t["skin track shoe cap truss"]
     m.chips(t, s, "used", 0.72)
@@ -606,13 +627,28 @@ def paint(t, variant):
     s = t["flue lip vessel"]
     t.metal[s] = 0.47
     t.rough[s] = np.clip(t.rough[s], 0.39, 0.6)
-    m.darken(t, t["flue vessel"], -5)
+    m.darken(t, t["flue"], -5)
+    s = t["skin gallery"] & (t.rough < 0.85)
+    t.metal[s], t.rough[s] = 0.64, 0.48
+    t.ao[s] *= 0.60
+    # Keep the sloping lower shell matte against the sky. The gallery
+    # is steeper and should retain its lighter window frames.
+    s = t["skin"] & (z < 0.54)
+    t.metal[s] = 0.76
+    t.rough[s] = 0.63
+    m.retint(t, t["skin gallery"], to=(265, 2.4))
+    # Cold galvanised steel under the warm game sky. Broad oxidation
+    # follows the exposed faces of the trusses, above the service deck.
+    s = t["truss brace grille"]
+    weather = noise(t.p[s], (3.4, 4.7, 2.0), 3, 269) - 0.5
+    m.darken(t, s, 38*weather - 9*step(0.06, 0.62, t.n[s, 2]))
+    m.retint(t, t["truss brace grille lip flue collar"], to=(266, 5.2))
     yard_paint(t, damaged)
     if damaged:
         from scipy.spatial import cKDTree
 
         torn(t, t["torn"])
-        surrounding = t["skin eave return vessel copper collar truss"]
+        surrounding = t["skin eave return vessel clamp collar truss"]
         d, _ = cKDTree(t.p[t["torn"]][::3]).query(t.p[surrounding], distance_upper_bound=0.6, workers=4)
         m.wounds(t, surrounding, np.minimum(d, 1.0))
         for point, radius in ((HOLE, 0.93), ((*DRUM, 1.42), 0.57), ((*STACK, 2.58), 0.33),
