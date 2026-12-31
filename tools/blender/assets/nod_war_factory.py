@@ -17,7 +17,7 @@ SIZE = {"": 2048, "damaged": 2048, "door": 1024, "door_damaged": 1024, "vents": 
 VARIANTS = ("", "damaged", "door", "door_damaged", "vents")
 PARTS = ["skin", "return", "track", "eave", "gallery", "cap", "lip", "glass", "grille", "fan",
          "truss", "brace", "stripe", "shoe", "collar", "flue", "plug", "vessel", "hall", "floor", "lamp",
-         "pad", "slat", "joint", "visor", "glow", "torn"]
+         "pad", "slat", "joint", "visor", "glow", "torn", "conduit", "lead"]
 BEVEL = 0.009
 ROOF, HEAD, RIDGE = 1.17, 1.40, 1.63
 DOOR = (1.36, 1.25)
@@ -300,6 +300,34 @@ def shutter(b, damaged):
         b.tube([at(s*1.04, HINGE+0.02, 0.07), at(s*1.298, HINGE+0.02, 0.07)], 0.046, 8, "collar", cap=True)
 
 
+def wall_cables(b, damaged):
+    """Two dark risers and one lighter roof lead on each side of the hull."""
+    b.bone = "hull"
+    foot, rim = PROFILE[4][0][1], PROFILE[4][1][1]
+    for sign in (-1, 1):
+        # The wall slopes inwards. Leave room for the tube between the
+        # two embedded ends, then turn the upper end into the wall.
+        def at(x, z, offset=0.052):
+            return (x, sign*(mix(foot, rim, z/ROOF) + offset), z)
+
+        for base, top, height in ((-0.88, -0.96, 0.82), (-0.58, -0.71, 0.74)):
+            b.tube([at(base, 0.009, 0.021), at(top, height-0.045),
+                    at(top, height, -0.055)], 0.031, 5, "conduit")
+
+        # Return over the parapet and into the roof. On the torn side the
+        # broken lead hangs from the rim instead of crossing the opening.
+        broken = damaged and sign < 0
+        lead = [at(-1.46, ROOF-0.055, -0.125), at(-1.46, ROOF+0.042, -0.038),
+                at(-1.46, ROOF+0.042, 0.058), at(-1.46, ROOF-0.04)]
+        if broken:
+            lead.extend([(-1.32, -2.19, 0.86), (-1.18, -2.41, 0.53)])
+        else:
+            lead.extend([at(-1.46, 0.86), at(-1.56, 0.69), at(-1.51, 0.635),
+                         at(-1.12, 0.635), at(-1.08, 0.68), at(-1.14, 0.765),
+                         at(-1.16, 0.785, -0.055)])
+        b.tube(lead, 0.033, 5, "lead", cap=broken)
+
+
 def shape(b, variant):
     damaged = variant.endswith("damaged")
     if variant.startswith("door"):
@@ -314,6 +342,7 @@ def shape(b, variant):
 
         asset_lib.unwrap = roomy
         skin(b, damaged)
+        wall_cables(b, damaged)
         trusses(b, damaged)
         machinery(b, damaged)
         outriggers(b, damaged)
@@ -591,10 +620,10 @@ def side_glazing(t, sel, upper):
     t.rough[sel] = blend(t.rough[sel], 0.45, bank*pane)
 
 
-def side_details(t, sel):
+def wall_dashes(t, sel):
     """Follow the sprite on both sloping walls, including the rear turn."""
     from materials_nod import nod_black
-    from paint_lib import mix as blend, rgb, step
+    from paint_lib import step
 
     x, _, z = t.p[sel].T
     # Four separate black strokes. The last turns onto the front chamfer.
@@ -604,33 +633,6 @@ def side_details(t, sel):
     # The front dash dips as it wraps onto the shallower facet.
     line_z = 0.548 - 0.084*np.clip((x+0.55)/0.435, 0, 1)
     nod_black(t, sel, dashes * step(0.041, 0.031, abs(z-line_z)))
-
-    def cable(path, radius, colour):
-        # Measure in wall metres, allowing for the slope in the vertical axis.
-        dist = np.full_like(x, 1.0)
-        for (u, v), (a, b) in zip(path, path[1:]):
-            dx, dz = a-u, (b-v)*1.30
-            px, pz = x-u, (z-v)*1.30
-            f = np.clip((px*dx + pz*dz)/(dx*dx + dz*dz), 0, 1)
-            dist = np.minimum(dist, np.hypot(px-dx*f, pz-dz*f))
-        core = step(radius+0.005, radius-0.005, dist)
-        contact = step(radius+0.018, radius, dist)
-        t.col[sel] = blend(t.col[sel], colour, core)
-        t.ao[sel] = blend(t.ao[sel], 0.19, contact)
-        t.ao[sel] = blend(t.ao[sel], 0.57, core)
-        t.rough[sel] = blend(t.rough[sel], 0.63, core)
-        t.metal[sel] = blend(t.metal[sel], 0.35, core)
-        t.h[sel] += 0.011 * np.sqrt(np.maximum(0, 1-(dist/radius)**2))
-
-    # Two conduits from the foot of the wall, just ahead of the lower glass.
-    cable([(-0.88, 0), (-0.94, 0.54), (-0.96, 0.82)], 0.029, rgb(32, 33, 36))
-    cable([(-0.58, 0), (-0.64, 0.53), (-0.68, 0.74)], 0.029, rgb(32, 33, 36))
-    # The lighter roof lead turns under the clipped corner and back up.
-    elbow = step(0.095, 0.025, np.hypot(x+1.60, z-0.67))
-    lead = rgb(83, 84, 87) + elbow[:, None]*rgb(22, 22, 22)
-    cable([(-1.48, ROOF), (-1.48, 0.85), (-1.60, 0.67), (-1.54, 0.625),
-           (-1.12, 0.625), (-1.09, 0.67), (-1.17, 0.77)], 0.031, lead)
-
 
 def wall_paint(t):
     import materials as m
@@ -680,6 +682,10 @@ def paint(t, variant):
     ]:
         m.coat(t, t[parts], material, tone)
     wall_paint(t)
+    m.coat(t, t["conduit"], "machinery", -7)
+    m.coat(t, t["lead"], "nod_light", -1)
+    t.rough[t["conduit lead"]] = 0.63
+    t.metal[t["conduit lead"]] = 0.35
     calm_red(t, t["stripe"], 23, seed=3, low=z[t["stripe"]])
     t.ao[t["stripe"]] = np.maximum(t.ao[t["stripe"]], 0.94)
     m.coat(t, t["plug"], "steel", 2)
@@ -729,7 +735,7 @@ def paint(t, variant):
     side = t["skin"] & (abs(y) > 1.80) & (x > -2.52) & (x < -1.30) & (z > 0.55)
     side_glazing(t, side, upper=False)
     side_glazing(t, t["gallery"], upper=True)
-    side_details(t, t["skin"] & (abs(y) > 1.78) & (x > -3.2) & (x < 0))
+    wall_dashes(t, t["skin"] & (abs(y) > 1.78) & (x > -3.2) & (x < 0))
     yard_paint(t, damaged)
     if damaged:
         from scipy.spatial import cKDTree
