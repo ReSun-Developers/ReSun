@@ -43,6 +43,11 @@ _subresources={
 "use_external/enabled": true,
 "use_external/fallback_path": "res://games/ts/assets/models/structures/nod/nod_sam_material.tres",
 "use_external/path": "res://games/ts/assets/models/structures/nod/nod_sam_material.tres"
+},
+"nod_sam_turret": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://games/ts/assets/models/structures/nod/nod_sam_turret_material.tres",
+"use_external/path": "res://games/ts/assets/models/structures/nod/nod_sam_turret_material.tres"
 }
 }
 }

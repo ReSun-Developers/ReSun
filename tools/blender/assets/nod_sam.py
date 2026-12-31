@@ -3,10 +3,15 @@
 Plate, stripes, apron and the dark mound of the turntable follow the original sprite, which has no picture of a raised launcher. The launcher
 follows Westwood's render: a long, dark six-sided pod, raised, on two rows of stout rams that stand on a cone; beside it a crate of shells and two
 drums. Five missiles sit behind three-cornered mouths; they fly along +Y and upwards. Each mouth has one lid of its own shape, hinged on its
-broad side: three hang below, two stand above. LIDS = 0 shuts them."""
+broad side: three hang below, two stand above. LIDS = 0 shuts them.
+
+The launcher is a model of its own on a socket, which the game hides during the buildup. So the clip is made of both models (SOURCES): a shaft
+opens in the plate, the turntable lifts the launcher out of it, nose up and shut, turns it round and lays it on its rams; the lids open last.
+The clip ends in the pose of the socket at rest."""
 import math
 
-from buildup_poses import Bone, late, ramp, rise
+import numpy as np
+from buildup_poses import GONE, grow, mix, move, ramp, turn
 from kit import prune, solid
 
 NAME = "nod_sam"
@@ -32,6 +37,9 @@ BITE = [(0.350, 0.0), (0.372, 0.105), (0.408, 0.070), (0.436, 0.150), (0.478, 0.
 NICK = [(0.755, 0.0), (0.772, 0.090), (0.806, 0.120), (0.822, 0.030), (0.830, 0.0)]
 # Bars that stick out of the breaks: share of the edge, height, how far, bent downwards or not.
 BARS = [(0.392, 0.105, 0.075, 0), (0.428, 0.060, 0.120, 1), (0.474, 0.110, 0.045, 0), (0.786, 0.090, 0.070, 1), (0.808, 0.050, 0.040, 0)]
+RAMS = {"ram front": ((0.100, 0.050), (0.215, 0.340)), "ram back": ((-0.120, 0.050), (-0.165, 0.180))}  # (y, z) of foot and head
+SHAFT = 0.468  # as wide as the foot of the turntable
+SOURCES = [(NAME, "", np.eye(4), [], lambda bone, part, c: bone), (NAME, "turret", move(*AT, RING), [], lambda bone, part, c: bone)]
 BOW = 0.030  # the front edge bulges a little, as in the sprite
 
 
@@ -100,6 +108,9 @@ def table(b, damaged):
     b.lathe((x, y, 0), [(0.475, THICK - 0.02, "dark"), (0.470, THICK + 0.030, "table"), (0.415, THICK + 0.105, "table"), (0.300, RING, "steel"), (0.0, RING, "steel")], 24)
     b.bone = "stores"
     stores(b, damaged)
+    if not damaged:  # floor of the shaft: only the buildup shows it, later the turntable covers it
+        b.bone = "shaft"
+        b.lathe((x, y, 0), [(SHAFT, THICK + 0.004, "hole"), (0, THICK + 0.004, "hole")], 24)
 
 
 def stores(b, damaged):
@@ -147,8 +158,6 @@ def mouth(i, inset=0.0):
 
 def front(b):
     """Front plate with its five mouths, a missile in each, and the lids."""
-    import numpy as np
-
     rim = [b.bm.verts.new(q) for q in hexa(FACE, 1.0, 0, 0.004)]
     right, low_right, low_left, left, top_left, top_right = rim
     holes = [[b.bm.verts.new((x, FACE, z)) for x, z in mouth(i)] for i in range(5)]
@@ -174,23 +183,27 @@ def front(b):
         with b.at(loc=(x, 0.41, -0.043 * down), rot=(-90, 0, 0)):
             b.lathe((0, 0, 0), [(0.060, 0.0, "steel"), (0.060, 0.050, "steel"), (0.055, 0.050, "red"), (0.040, 0.095, "red"), (0.0, 0.140, "red")], 12)
         # The lid is the mouth itself, a little smaller, turned out round its hinge.
+        b.bone = "lids low" if down > 0 else "lids top"
         line = np.array(mouth(i, 0.004))
         hinge = line[0, 1]
         with b.at(loc=(0, FACE + 0.004, hinge), rot=(-LIDS * down, 0, 0)):
             b.prism([(u, 0.0, v - hinge) for u, v in line], [(u + (x - u) * 0.10, 0.022, (v - hinge) * 0.92 + 0.008 * down) for u, v in line], "team", floor=True)
+        b.bone = "pod"
         for u in (-0.065, 0.065):
             b.box((x + u, FACE + 0.010, hinge - 0.006 * down), (0.026, 0.030, 0.030), "steel", floor=True, taper=0.005)
 
 
 def turret(b):
+    b.bone = "seat"
     b.lathe((0, 0, 0), [(0.255, 0.0, "dark"), (0.255, 0.045, "dark"), (0.215, 0.070, "table"), (0.0, 0.070, "table")], 24)
     for x in (-0.150, 0.150):
         # Rams: angular shoes at foot and head, a bright rod between them; tall in front, short behind.
-        for (y0, z0), (y1, z1) in (((0.100, 0.050), (0.215, 0.340)), ((-0.120, 0.050), (-0.165, 0.180))):
+        for b.bone, ((y0, z0), (y1, z1)) in RAMS.items():
             dy, dz = y1 - y0, z1 - z0
             b.beam((x, y0, z0), (x, y0 + 0.36 * dy, z0 + 0.36 * dz), 0.115, 0.095, "dark")
             b.beam((x, y0 + 0.30 * dy, z0 + 0.30 * dz), (x, y0 + 0.72 * dy, z0 + 0.72 * dz), 0.052, 0.052, "shell")
             b.beam((x, y0 + 0.66 * dy, z0 + 0.66 * dz), (x, y1, z1), 0.100, 0.085, "steel")
+    b.bone = "pod"
     with b.at(loc=AXLE, rot=(TILT, 0, 0)):
         # Long six-sided body with hard edges and a slanting tail, and the frame around the mouths.
         b.loft([hexa(-0.660, 0.62), hexa(-0.535, 1.0), hexa(0.34, 1.0)], "pod")
@@ -219,19 +232,43 @@ def shape(b, variant):
     if damaged:
         b.bone = "plate"
         debris(b)
-    prune(b)
+    prune(b, keep=("shaft",))
+
+
+def unfold(f):
+    """Plate, shaft, then the turntable with the launcher on it. Matrices from the finished building."""
+    s = lambda a, c: ramp(f, a, c, "smooth")  # noqa: E731
+    out = {"plate": move(0, 0, -0.13 * (1 - s(1, 3.2)))}
+    k = ramp(f, 3.1, 3.7)
+    out["shaft"] = grow(k, k, 1, (*AT, 0)) if k > 0 else GONE
+    k = ramp(f, 6.0, 7.2)
+    out["stores"] = grow(k, k, k, (*STORES, THICK)) if k > 0 else GONE
+    seat = GONE if f < 3.5 else move(0, 0, -1.72 * (1 - s(3.5, 5.9))) @ turn("Z", -170 * (1 - s(4.3, 7.0)), (*AT, 0))
+    out["table"] = out["seat"] = seat
+    # The launcher stands on its tail, a little smaller so that it clears the shaft, and leans over onto the rams.
+    lay = s(5.7, 7.6)
+    size = mix(0.80, 1, lay)
+
+    def stand(angle, y, z, size):
+        return move(0, y, z) @ turn("X", angle) @ grow(size, size, size)
+
+    onto = move(*AT, RING)
+    back = np.linalg.inv(onto)
+    now = stand(mix(90, TILT, lay), mix(0.0, AXLE[1], lay), mix(0.68, AXLE[2], lay) + 0.10 * math.sin(math.pi * lay), size)
+    then = stand(TILT, *AXLE[1:], 1)
+    out["pod"] = seat @ onto @ now @ np.linalg.inv(then) @ back
+    shut = LIDS * (1 - s(7.0, 8.0))
+    for name, down in (("lids low", 1), ("lids top", -1)):
+        out[name] = seat @ onto @ now @ turn("X", shut * down, (0, FACE + 0.004, down * (0.004 - HALF))) @ np.linalg.inv(then) @ back
+    # The rams lie flat below the tail until it leaves them.
+    for name, ((y0, z0), (y1, z1)) in RAMS.items():
+        flat = math.degrees(math.atan2(z1 - z0, abs(y1 - y0))) * (1 - s(6.1, 7.6))
+        out[name] = seat @ onto @ turn("X", -flat if y1 > y0 else flat, (0, y0, z0)) @ back
+    return out
 
 
 def buildup():
-    def turn(f):
-        return (0, 0, -0.42 * (1 - ramp(f, 3.5, 8, "smooth"))), math.radians(-150) * (1 - ramp(f, 3.5, 8, "smooth")), (1, 1, 1)
-
-    def grow(f):
-        """The crate and its shells come up together, once the plate lies."""
-        k = max(0.05, ramp(f, 4.5, 7))
-        return (0, 0, -30.0 * (f < 4.5)), 0, (k, k, k)
-
-    return 8, {"plate": Bone((0, 0, 0), rise(0.13, 0, 4)), "table": Bone((*AT, 0), turn, axis="Z"), "stores": Bone((*STORES, THICK), grow)}
+    return {"buildup": (2.0, 8, 4, unfold)}
 
 
 CRACKS = [[(0.14, -0.36), (0.20, -0.20), (0.33, -0.22), (0.40, -0.10)], [(0.20, -0.20), (0.30, -0.34), (0.42, -0.30)], [(-0.02, -0.58), (-0.16, -0.50), (-0.30, -0.56), (-0.42, -0.50), (-0.58, -0.58)], [(-0.30, -0.56), (-0.36, -0.68), (-0.33, -0.86)],
@@ -241,7 +278,6 @@ CRACKS = [[(0.14, -0.36), (0.20, -0.20), (0.33, -0.22), (0.40, -0.10)], [(0.20, 
 def sign(t, s, right, up, width):
     """The Brotherhood's sign on a dark plate: frame and tail in the owner's colour, worn like the paint around it.
     right, up: metres from its middle; width: metres across the frame."""
-    import numpy as np
     from paint_lib import mix, nod_emblem, noise, rgb, stamp, step
 
     n = int(np.clip(width * t.density, 48, 512))  # as fine as the texture, so that the thin parts stay smooth
@@ -257,7 +293,6 @@ def sign(t, s, right, up, width):
 def worn_team(t, sel, tone, seed=0):
     """The owner's colour without scratches: faded fields, rain on the sides, short ragged chips at the edges."""
     import materials as m
-    import numpy as np
     from paint_lib import mix, noise, step
 
     m.coat(t, sel, "team", tone, seed)
@@ -277,7 +312,6 @@ def worn_team(t, sel, tone, seed=0):
 
 def paint(t, variant):
     import materials as m
-    import numpy as np
     from materials_nod import crack_lines, nod_black, nod_grime, nod_plates, nod_steel, unround
     from paint_lib import mix, noise, rgb, step
     from scipy.spatial import cKDTree
@@ -290,6 +324,9 @@ def paint(t, variant):
         a = math.radians(-TILT)
         dy, dz = y - AXLE[1], z - AXLE[2]
         v, w = dy * math.cos(a) - dz * math.sin(a), dy * math.sin(a) + dz * math.cos(a)
+        # The player sees the pod's underside while it comes up: no shade there from the rams and the turntable, they aren't at their places yet.
+        belly = t["pod frame"] & (w < -0.19)
+        t.ao[belly] = 1
         # Pod: dark, clean faces with broad streaks along it; two long tones as on the render.
         s = t["pod"]
         across = np.where(np.abs(n[s, 0]) > 0.8, w[s], x[s])
@@ -308,6 +345,11 @@ def paint(t, variant):
             groove = part * step(0.022, 0.010, near)
             m.darken(t, s, 13 * groove)
             t.h[s] -= 0.014 * groove
+        # Underside: a long joint out of the middle and a short one beside it.
+        near = np.minimum(np.abs(x[s] - 0.13), np.abs(x[s] + 0.21) + 9 * (v[s] > -0.12))
+        groove = (w[s] < -0.19) * step(0.016, 0.007, near)
+        m.darken(t, s, 13 * groove - 4 * (w[s] < -0.19) * (x[s] > 0.13))
+        t.h[s] -= 0.014 * groove
         worn = step(0.016, 0.004, m.edge_distance(t)[s] + 0.012 * (noise(p[s], 20, 3, 71) - 0.5)) * step(0.42, 0.58, noise(p[s], 3.0, 3, 72))
         m.darken(t, s, -25 * worn)
         lid = t["pod"] & (w > 0.225) & (np.abs(x) < 0.36)
