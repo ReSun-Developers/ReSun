@@ -307,6 +307,8 @@ func _resolve_data(entity_id: String, overrides: Dictionary) -> EntityData:
 
 func _add_components(entity: Node3D, data: EntityData) -> void:
     _add_stats_component(entity, data)
+    if data.sensors:
+        entity.add_to_group(DigComponent.SENSORS)
     _add_health_component(entity, data)
     if data.resource_category == "" and data.targetable:
         _add_hitbox_component(entity, data)
@@ -475,6 +477,13 @@ func _add_movement_controller(entity: Node3D, data: EntityData) -> void:
         component.name = "MovementController"
         entity.add_child(component)
         component.owner = entity
+        var rules: GlobalRules = GlobalRules.get_current()
+        var mover: Locomotor = rules.get_locomotor(data.locomotor) if rules else null
+        if mover and mover.is_subterranean:
+            var dig: DigComponent = DigComponent.new()
+            dig.name = "DigComponent"
+            entity.add_child(dig)
+            dig.owner = entity
 
 
 func _add_foundation_component(entity: Node3D, data: EntityData) -> void:

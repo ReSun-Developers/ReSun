@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="Locomotor" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="Locomotor" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/Locomotor.gd" id="1_script"]
+[ext_resource type="Resource" path="res://games/ts/fx/dig_dirt.tres" id="2_dirt"]
 
 [resource]
 script = ExtResource("1_script")
@@ -20,3 +21,9 @@ terrain_speeds = {
 climb_tolerance = 1
 is_subterranean = true
 subterranean_dig_distance = 40.0
+subterranean_dive_seconds = 0.8
+subterranean_climb_seconds = 0.8
+subterranean_pitch_degrees = 35.0
+subterranean_depth = 2.5
+dig_fx = ExtResource("2_dirt")
+dig_sound = "DigDirt"

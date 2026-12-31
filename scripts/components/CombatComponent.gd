@@ -249,10 +249,13 @@ func is_attacking(target: Node3D, ground_pos: Vector3, reach: float) -> bool:
     return _target == target if target else _target_pos == ground_pos
 
 
-## Aboard a transport, where it is not in the tree and has no place of its own, or below a
-## carryall. Such an entity neither fires nor is fired at.
+## Passengers, vehicles under a carryall and digging units are out of reach of weapons.
 static func is_out_of_play(entity: Node3D) -> bool:
-    return not entity.is_inside_tree() or CarryallComponent.is_carried(entity)
+    return (
+        not entity.is_inside_tree()
+        or CarryallComponent.is_carried(entity)
+        or DigComponent.is_digging(entity)
+    )
 
 
 ## True for a stand-and-shoot engagement (guard acquisition), false for one the
@@ -276,6 +279,8 @@ func set_target(entity: Node3D, hold_ground: bool = false) -> void:
         push_error("CombatComponent: set_target(null) — use set_ground_target() or clear_target()")
         return
     if DeployComponent.is_unit_deploying(get_parent()):
+        return
+    if DigComponent.is_digging(entity):
         return
     _target = entity
     _target_is_entity = true
@@ -318,6 +323,11 @@ func _begin_engagement(hold_ground: bool) -> void:
     _connect_mc_signal()
     _connect_health_signal()
     var mc := get_parent().get_node_or_null("MovementController") as MovementController
+    if mc and mc.is_underground():
+        # A stop begins a visible climb. Redirect first so an approach can stay below.
+        if hold_ground or not _move_toward_target(true):
+            mc.stop()
+        return
     if mc:
         if mc.is_airborne_jumpjet():
             mc.cancel_move_retain_vertical()
@@ -433,7 +443,7 @@ func _physics_process(delta: float) -> void:
     # Only a shooter in the world can miss a target there.
     if is_inside_tree() and is_instance_valid(_target) and is_out_of_play(_target):
         clear_target()
-    if _is_on_hold():
+    if _is_on_hold() or DigComponent.is_digging(get_parent()):
         # Hold fire and freeze the engagement — no acquisition, no shots, no
         # chase moves. The target is kept, so fire resumes afterwards.
         _end_charges()
@@ -842,22 +852,21 @@ func _play_muzzle_fx(weapon: WeaponData, muzzle: Transform3D) -> void:
     FxSystem.play(weapon.muzzle_fx, muzzle)
 
 
-func _move_toward_target(force: bool = false) -> void:
-    var entity := get_parent() as Node3D
-    if not entity:
-        return
-    var mc := entity.get_node_or_null("MovementController") as MovementController
+## Whether an approach was issued successfully. Being in range needs no approach.
+func _move_toward_target(force: bool = false) -> bool:
+    var entity: Node3D = get_parent() as Node3D
+    var mc: MovementController = entity.get_node_or_null("MovementController") if entity else null
     if not mc or (not force and not _should_replan(mc)):
-        return
+        return false
     var weapon := _longest_range_weapon()
     if not weapon:
-        return
+        return false
     var range_world := weapon.attack_range * CellUtil.CELL_SIZE
     var target_pos := _effective_target_pos()
     var to_target := target_pos - global_position
     var horizontal_distance := Vector3(to_target.x, 0.0, to_target.z).length()
     if _reaches(weapon, horizontal_distance):
-        return
+        return false
     var stop_pos: Vector3
     if mc.is_airborne_jumpjet():
         # Shortest air path: approach the target head-on to weapon range,
@@ -882,7 +891,7 @@ func _move_toward_target(force: bool = false) -> void:
         var firing_cell := mc.find_firing_cell(direct, target_pos, range_world)
         if firing_cell == CellUtil.world_to_cell(entity.global_position):
             _chase_retry_after = _now() + CHASE_RETRY_BACKOFF
-            return
+            return false
         stop_pos = CellUtil.cell_to_world(firing_cell)
     else:
         var angle := atan2(to_target.x, to_target.z)
@@ -916,11 +925,13 @@ func _move_toward_target(force: bool = false) -> void:
             var re2 := Vector3(target_pos.x - stop_pos.x, 0.0, target_pos.z - stop_pos.z).length()
             if re2 > stop_reach or stop_cell == own_cell:
                 _chase_retry_after = _now() + CHASE_RETRY_BACKOFF
-                return
+                return false
     _combat_move = true
     _chase_leg_enemy_cell = CellUtil.world_to_cell(_engagement_pos())
     _last_chase_replan_time = _now()
     mc.approach(stop_pos)
+    # A failed approach sets a new retry deadline synchronously via pathfinding_failed.
+    return _chase_retry_after <= _last_chase_replan_time
 
 
 ## World-space positions of airborne jumpjets within the 3x3 cells around the

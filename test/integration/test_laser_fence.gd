@@ -692,6 +692,9 @@ func test_digger_that_comes_up_in_the_fence_dies() -> void:
                 mover.stop()
             "gets a near order":
                 _order(digger, CENTRE + Vector2i(1, -4))
+        if way != "passes":
+            TestHelper.assert_true(mover.is_underground(), "the climb takes time")
+            _step_until(func() -> bool: return not mover.is_underground())
         TestHelper.assert_eq(mover.is_underground(), way == "passes", "%s: is it below" % way)
         TestHelper.assert_eq(_is_dead(digger), way != "passes", "%s: is it dead" % way)
         _teardown()

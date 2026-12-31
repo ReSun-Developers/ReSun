@@ -12,9 +12,12 @@ signal order_blocked_inside(target: Vector3)
 ## controller issues itself, and every way of stopping. Listeners must not start a
 ## move: when one ends, the cell claims are released only after this.
 signal motion_changed(in_motion: bool)
+signal dig_phase_changed(phase: DigPhase)
+signal digging_started(climbing: bool)
 
 enum State { IDLE, ROTATING, MOVING, WAIT, AT_GATE }
 enum VerticalState { GROUND, ASCENDING, AIR, DESCENDING }
+enum DigPhase { SURFACE, DIVING, UNDERGROUND, CLIMBING }
 
 @export_group("Movement")
 @export var move_speed: float = 8.0
@@ -183,6 +186,11 @@ var _jumpjet_air_height: float = 0.0
 var _is_hover: bool = false
 var _is_jumpjet: bool = false
 var _is_subterranean: bool = false
+var _dig_phase: DigPhase = DigPhase.SURFACE
+var _dig_progress: float = 0.0
+var _dig_origin: Transform3D = Transform3D.IDENTITY
+var _resume_surface: bool = false
+var _stopping_below: bool = false
 var _is_fly: bool = false
 var _flight_height: float = 0.0
 var _moves_to_shroud: bool = true
@@ -580,6 +588,33 @@ func is_underground() -> bool:
     return _is_subterranean and _hybrid_active and _state != State.IDLE
 
 
+func get_dig_phase() -> DigPhase:
+    return _dig_phase
+
+
+## Only the fully submerged part of a journey hides the model.
+func is_submerged() -> bool:
+    return _dig_phase == DigPhase.UNDERGROUND
+
+
+## Local offset of the model. Selection and orders keep the unit's ground position.
+func dig_transform() -> Transform3D:
+    if _dig_phase == DigPhase.SURFACE:
+        return Transform3D.IDENTITY
+    var depth: float = _locomotor_data.subterranean_depth
+    if is_submerged():
+        return Transform3D(Basis.IDENTITY, Vector3.DOWN * depth)
+    var climbs: bool = _dig_phase == DigPhase.CLIMBING
+    var end: Vector3 = Vector3.ZERO if climbs else Vector3.DOWN * depth
+    var progress: float = smoothstep(0.0, 1.0, _dig_progress)
+    var pitch: float = deg_to_rad(_locomotor_data.subterranean_pitch_degrees)
+    # Reverse an interrupted transition from its current pose, with a shallower arc.
+    var travel: float = (end.y - _dig_origin.origin.y) / maxf(depth, 0.001)
+    var angle: float = pitch * sin(PI * _dig_progress) * travel
+    var base: Basis = _dig_origin.basis.slerp(Basis.IDENTITY, progress)
+    return Transform3D(base.rotated(Vector3.RIGHT, angle), _dig_origin.origin.lerp(end, progress))
+
+
 ## Whether the ground lets the unit come up on `cell` and dig in where it is now.
 func _can_burrow_to(cell: Vector2i) -> bool:
     if not TerrainSystem.allows_burrowing(cell):
@@ -588,36 +623,119 @@ func _can_burrow_to(cell: Vector2i) -> bool:
     return is_underground() or TerrainSystem.allows_burrowing(from)
 
 
-## Nearest free cell on which the ground lets the unit come up; `cell` when there is none.
-func _find_burrow_exit(cell: Vector2i) -> Vector2i:
-    return CellUtil.spiral_first_free(
-        cell,
-        BURROW_EXIT_RADIUS,
-        func(c: Vector2i) -> bool:
-            return (
-                not BoundsSystem.is_in_order_area(c)
-                or not TerrainSystem.allows_burrowing(c)
-                or _is_no_place_to_stay(c)
-                or not Pathfinder._is_terrain_passable(
-                    _locomotor_data, TerrainSystem.get_land_type(c), c
-                )
-            )
+func _burrow_exit_blocked(cell: Vector2i) -> bool:
+    return (
+        not BoundsSystem.is_in_order_area(cell)
+        or not TerrainSystem.allows_burrowing(cell)
+        or _is_no_place_to_stay(cell, 0)
+        or not Pathfinder._is_terrain_passable(
+            _locomotor_data, TerrainSystem.get_land_type(cell), cell
+        )
     )
 
 
-## Digs on to the nearest place to come up when the ground above `cell` does not allow it.
-func _dig_past_closed_ground(cell: Vector2i) -> bool:
-    if not is_underground() or TerrainSystem.allows_burrowing(cell):
-        return false
-    var exit := _find_burrow_exit(cell)
-    if exit == cell:
-        return false
-    # The last order is over: a unit that finds the exit taken looks for a cell around it.
+## Nearest free cell on which the ground lets the unit come up; `cell` when there is none.
+func _find_burrow_exit(cell: Vector2i) -> Vector2i:
+    return CellUtil.spiral_first_free(cell, BURROW_EXIT_RADIUS, _burrow_exit_blocked)
+
+
+func _set_dig_phase(phase: DigPhase) -> void:
+    if _dig_phase == phase:
+        return
+    _dig_origin = dig_transform()
+    _dig_phase = phase
+    _dig_progress = 0.0
+    dig_phase_changed.emit(phase)
+    if phase == DigPhase.DIVING or phase == DigPhase.CLIMBING:
+        digging_started.emit(phase == DigPhase.CLIMBING)
+
+
+func _start_dig() -> void:
+    _resume_surface = false
+    _state = State.MOVING
+    if _dig_phase == DigPhase.SURFACE:
+        release_sub_slot()
+    if not is_submerged():
+        _set_dig_phase(DigPhase.DIVING)
+
+
+## A unit ordered up into a live fence must touch it. Never choose that fence as a
+## substitute exit when looking for open ground.
+func _can_climb(cell: Vector2i) -> bool:
+    var barrier: EnergyBarrierComponent = SpatialHash.instance.get_energy_barrier(cell)
+    if barrier and barrier.is_on and TerrainSystem.allows_burrowing(cell):
+        return true
+    return not _burrow_exit_blocked(cell)
+
+
+## Ground can become paved or occupied at any time, even while the nose is coming up.
+## Stay below and retry if the entire search area is closed.
+func _try_climb() -> void:
+    var cell: Vector2i = CellUtil.world_to_cell(_parent.global_position)
+    if _can_climb(cell):
+        _set_dig_phase(DigPhase.CLIMBING)
+        return
+    var exit: Vector2i = _find_burrow_exit(cell)
     _exact_target = false
     _ordered_cell = exit
-    move_to_point(CellUtil.cell_to_world(exit), true)
-    _hybrid_active = true
-    return true
+    _set_straight_path(CellUtil.cell_to_world(exit))
+    _start_dig()
+    _wait_time = PATH_RETRY_SECONDS if exit == cell else 0.0
+
+
+func _tick_dig(delta: float) -> void:
+    if is_submerged():
+        _travel_below(delta)
+        return
+    var climbs: bool = _dig_phase == DigPhase.CLIMBING
+    var cell: Vector2i = CellUtil.world_to_cell(_parent.global_position)
+    if climbs and not _can_climb(cell):
+        _try_climb()
+        return
+    if not climbs:
+        face_toward(_waypoints[-1], delta)
+    var duration: float = (
+        _locomotor_data.subterranean_climb_seconds
+        if climbs
+        else _locomotor_data.subterranean_dive_seconds
+    )
+    _dig_progress = minf(1.0, _dig_progress + delta / maxf(duration, 0.001))
+    if not is_equal_approx(_dig_progress, 1.0):
+        return
+    if not climbs:
+        _set_dig_phase(DigPhase.UNDERGROUND)
+        return
+    _hybrid_active = false
+    _set_dig_phase(DigPhase.SURFACE)
+    _touch_energy_barrier()
+    if _resume_surface:
+        _resume_surface = false
+    elif _stopping_below:
+        _finish_stop()
+    else:
+        _end_move(cell, true)
+
+
+## Travel directly below obstacles. No terrain speed, steering, ice or crushing effects.
+func _travel_below(delta: float) -> void:
+    if _wait_time > 0.0:
+        _wait_time -= delta
+        if _wait_time <= 0.0:
+            _try_climb()
+        return
+    var direction: Vector3 = _waypoints[-1] - _parent.global_position
+    direction.y = 0.0
+    var distance: float = direction.length()
+    var step: float = move_speed * _speed_jitter * _veteran_speed_mult * delta
+    if distance > 0.001:
+        _rotation_yaw = atan2(-direction.x, -direction.z)
+        _apply_facing(direction)
+    _parent.global_position += direction.limit_length(step)
+    _parent.global_position.y = TerrainSystem.get_height_at_world_smooth(_parent.global_position)
+    _last_position = _parent.global_position
+    if distance <= step:
+        _spline_t = 1.0
+        _try_climb()
 
 
 func is_airborne_jumpjet() -> bool:
@@ -699,10 +817,14 @@ func stop() -> void:
     if _is_fly and _state != State.IDLE:
         _stop_flight()
         return
-    if (
-        _state == State.IDLE
-        or _dig_past_closed_ground(CellUtil.world_to_cell(_parent.global_position))
-    ):
+    if _state == State.IDLE:
+        return
+    if is_underground():
+        if not _stopping_below:
+            _stopping_below = true
+            _resume_surface = false
+            _set_straight_path(_parent.global_position)
+            _try_climb()
         return
     # A stopped unit no longer boards, so it cannot stay in a taken cell.
     _exact_target = false
@@ -777,7 +899,6 @@ func _finish_stop() -> void:
 ## Shared arrival tail for stop, moving arrival, and wait arrival. `announce`
 ## distinguishes a completed move (trigger offer + arrived signal) from a stop.
 func _end_move(release_cell: Vector2i, announce: bool) -> void:
-    var was_underground := is_underground()
     _has_sub_slot = false
     _hybrid_active = false
     _landing_retries = 0
@@ -788,8 +909,6 @@ func _end_move(release_cell: Vector2i, announce: bool) -> void:
     # An aircraft keeps its landing place until its next flight.
     if not _is_fly:
         CellReservation.instance.release_all(_parent)
-    if was_underground:
-        _touch_energy_barrier()
     if debug_show_path:
         DebugVisualizer.clear_path(get_path())
     if not announce:
@@ -1057,8 +1176,11 @@ func _set_target_position(
             var dig_threshold: float = _locomotor_data.subterranean_dig_distance
             var wants_to_dig := dig_threshold > 0.0 and dig_dist > dig_threshold
             var own_cell := CellUtil.world_to_cell(_parent.global_position)
-            var has_to_dig := path.is_empty()
-            if is_underground() and not TerrainSystem.allows_burrowing(own_cell):
+            # A failed search can return a partial path, e.g. to the shore of an island.
+            var has_to_dig: bool = (
+                path.is_empty() or CellUtil.world_to_cell(path[-1]) != target_cell
+            )
+            if is_underground() and not _can_climb(own_cell):
                 has_to_dig = true
             if has_to_dig and not TerrainSystem.allows_burrowing(target_cell):
                 # No way on the surface, from under water for example: come up beside it.
@@ -1079,9 +1201,7 @@ func _set_target_position(
 
     _land_on_arrival = _is_jumpjet and hybrid_fallback and not keep_zone
     var was_underground := is_underground()
-    _hybrid_active = hybrid_fallback
-    if was_underground and not is_underground():
-        _touch_energy_barrier()
+    _hybrid_active = hybrid_fallback or was_underground
 
     var end_cell := target_cell if path.is_empty() else CellUtil.world_to_cell(path[-1])
     if path.is_empty() or end_cell != target_cell:
@@ -1205,6 +1325,14 @@ func _set_target_position(
     else:
         _state = State.ROTATING
 
+    if _is_subterranean:
+        _stopping_below = false
+        if hybrid_fallback:
+            _start_dig()
+        elif was_underground:
+            _resume_surface = true
+            _try_climb()
+
     # Decel-only locomotors start at full speed (TS semantics: no Accelerate = immediate cruise)
     if _locomotor_data and _locomotor_data.decelerate and not _locomotor_data.accelerate:
         _ramp_speed = move_speed
@@ -1288,6 +1416,9 @@ func has_terrain_path_to(target: Vector3) -> bool:
 ## a pathfinder query from and to the same cell yields no path. Emits
 ## `movement_started` / `arrived` like a normal move.
 func move_to_point(target: Vector3, internal: bool = false) -> void:
+    if is_underground():
+        _set_target_position(target, false, false, internal)
+        return
     var full_path := PackedVector3Array([_parent.global_position, target])
     var full_levels := PackedInt32Array([_surface_level, _surface_level])
     full_path[1].y = TerrainSystem.get_height_at_world_smooth(target)
@@ -1478,6 +1609,9 @@ func _physics_process(delta: float) -> void:
     if _is_fly:
         _tick_flight(delta)
         return
+    if _dig_phase != DigPhase.SURFACE:
+        _tick_dig(delta)
+        return
 
     if _is_aiming:
         _is_aiming = false
@@ -1650,7 +1784,7 @@ func _handle_moving_movement(delta: float) -> void:
                 var entity_parent := node_ref as Node3D
 
                 var mc := entry.mc as MovementController
-                if not mc or mc.is_idle():
+                if not mc or mc.is_idle() or mc.is_underground():
                     continue
 
                 if _shares_cell and mc.shares_cell():
@@ -1730,8 +1864,7 @@ func _handle_moving_movement(delta: float) -> void:
             if _land_on_arrival
             else _is_destination_taken(final_cell)
         )
-        var digs_on := _dig_past_closed_ground(final_cell)
-        if digs_on or (not airborne_hold and not _exact_target and cannot_stop):
+        if not airborne_hold and not _exact_target and cannot_stop:
             if _is_jumpjet:
                 # A jumpjet can fly: don't freeze waiting for the cell to clear,
                 # glide to the nearest free cell instead (keeping its zone intent).
@@ -1748,7 +1881,7 @@ func _handle_moving_movement(delta: float) -> void:
                     _end_move(final_cell, true)
                     return
                 _retarget(CellUtil.cell_to_world(free_cell), not _land_on_arrival, level)
-            elif not digs_on:
+            else:
                 _state = State.WAIT
             return
 
@@ -2475,7 +2608,7 @@ func _get_claimed_cells() -> Dictionary:
             and PlayerManager.is_enemy(_player_id, other_id)
         ):
             continue
-        if other.is_flying_mover():
+        if other.is_flying_mover() or other.is_underground():
             continue
         var cell := CellUtil.world_to_cell(other.get_target_position())
         claimed[CellUtil.cell_level_key(cell, other._destination_level())] = true
