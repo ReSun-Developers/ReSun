@@ -162,7 +162,8 @@ class Grabber:
     def loop(self):
         x, z = MIDDLE + LAY[0], HOOK[1] + LAY[1]
         joints = {"stage 1": (None, (0, 0, 0)), "stage 2": (None, (0, 0, 0)), "shoes": (None, (x, 0, self.rail)), "clamp": (None, (x, 0, z)),
-                  "hooks left": ("clamp", (x, HOOK[0], z)), "hooks right": ("clamp", (x, -HOOK[0], z)), "load": (None, (0, 0, 0.3))}
+                  "hooks left": ("clamp", (x, HOOK[0], z)), "hooks right": ("clamp", (x, -HOOK[0], z)), "load": (None, (0, 0, 0.3)),
+                  harvester.LOAD_BONE: ("load", (3.0 - AWAY - 0.715, 0, harvester.CARGO[0] - BED))}  # the tiberium in it, full; the engine lets it sink
         return joints, {"dock": (SECONDS, self.dock)}, "SPECIAL"
 
 
@@ -190,14 +191,19 @@ def paint(t, frame, hook, rail=(142, 143, 150), worn=False):
         t.rough[s] = mix(t.rough[s], 0.9, rust)
 
 
-def load_paint(t):
-    """The container, by the painter of the harvester, in whose frame it is put for that."""
+def load_paint(t, painter=None, ring=None):
+    """The container, in the frame of the harvester while its painter works. painter: function of t, GDI's harvester if left out; ring: colour
+    (0 to 255) of the two couplings on the front. A Nod refinery that names neither gets Nod's harvester and steel."""
     import numpy as np
 
+    nod = painter is None and "/nod_" in t.folder.replace("\\", "/")
+    if nod:
+        from nod_harvester import livery as painter
+    ring = ring or ((112, 112, 114) if nod else (206, 148, 52))
     p, n = t.p, t.n
     t.p = np.stack([-p[:, 1], p[:, 0] - 3.0 + AWAY, p[:, 2] + BED], 1).astype(np.float32)
     t.n = np.stack([-n[:, 1], n[:, 0], n[:, 2]], 1)
-    harvester.paint(t, "")
+    painter(t) if painter else harvester.paint(t, "")
     t.p, t.n = p, n
     # The front, bare when it hangs: a plate with an outline, and the two couplings that were on the bulkhead.
     from paint_lib import mix, rgb, step
@@ -208,6 +214,6 @@ def load_paint(t):
     edge = np.maximum(np.maximum(y - 0.355, abs(z - 0.42) - 0.155), (y + abs(z - 0.42) - 0.45) * 0.71)
     seam = step(0.011, 0.005, abs(edge))
     t.col[s] *= (1 - 0.6 * seam)[:, None]
-    t.col[s] = mix(t.col[s], rgb(206, 148, 52), step(0.066, 0.060, q))
+    t.col[s] = mix(t.col[s], rgb(*ring), step(0.066, 0.060, q))
     t.col[s] = mix(t.col[s], rgb(26, 26, 28), step(0.040, 0.034, q))
     t.h[s] += -0.004 * seam + 0.006 * step(0.066, 0.060, q) - 0.012 * step(0.040, 0.034, q)
