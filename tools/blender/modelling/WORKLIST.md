@@ -27,7 +27,6 @@ The War Factory is the measure for calm shapes. `gdi_radar`: the code builds an 
 | `nod_montauk` | 1.5 % | 5.3 cm | Head has no contact with the body (3 cm); 408 pieces, 284 of them fill less than 0.05 % of the picture each |
 | `nod_stealth_tank` | 23.0 % | 2.6 cm | 23 plates (23 %), lids on the four pods can be painted |
 | `nod_tech_center` | 2.6 % | 3.3 cm | Tower cap touches nothing (3.4 cm); 12 truss bars of 3.3 cm |
-| `nod_temple_of_nod` | 1.3 % | 8.0 cm | 1,452 solids, 251 needed for 80 % of the picture: roof ribs as bevelled bands of 10 cm or painted; silhouette and tail fit |
 | `nod_wall` | 0 % | - | Shape fits; 0.03 m2 coplanar at the block |
 | `nod_weed_eater` | 19.2 % | 4.0 cm | 29 plates (19 %): tank bands and side plates into paint |
 

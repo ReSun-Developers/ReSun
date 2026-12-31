@@ -40,8 +40,6 @@ Order of work:
 | Asset | Verdict | Values outside | What is wrong |
 |---|---|---|---|
 | `nod_montauk` | **New texture** | 7 | seven of eight values outside; rust blotches, roughness 0.45 (others 0.65) |
-| `nod_pyramid` | **New texture** | 8 | largest dark surface of the map without plates or seams: contrast half of the target in every band; blotches of 1 m and more |
-| `nod_temple_of_nod` | **New texture** | 7 | long brown fibres read as bark, not metal; seven of eight values outside |
 | `nod_helipad` | Small fixes | 2 | three greys without a system; concrete L 63 beside black deck |
 | `nod_radar` | Small fixes | 4 | mound too light (L 54), lilac-grey, no red accent (C95 22) |
 | `nod_stealth_generator` | Small fixes | 4 | glossy ball against camouflage-blotched skirt: two styles in one building; 256 texels/m |
