@@ -49,6 +49,9 @@ func _setup(has_damaged := true) -> void:
     var data: EntityData = _shipped.duplicate()
     data.art_data = data.art_data.duplicate()
     data.art_data.model_path = BODY
+    # Keep both fill clips on the cached test body. The shipped damaged body
+    # would defer clip creation until its GLB finishes loading.
+    data.art_data.damaged_model_path = ""
     data.art_data.animations = [clip] as Array[AnimClipData]
     _ef._entity_cache[SILO] = data
 
