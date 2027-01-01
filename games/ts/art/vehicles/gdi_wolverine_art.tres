@@ -1,10 +1,30 @@
-[gd_resource type="Resource" script_class="ArtData" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ArtData" load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/ArtData.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/data/AnimClipData.gd" id="2_clip"]
+
+[sub_resource type="Resource" id="idle"]
+script = ExtResource("2_clip")
+role = 11
+
+[sub_resource type="Resource" id="move"]
+script = ExtResource("2_clip")
+role = 12
+
+[sub_resource type="Resource" id="fire"]
+script = ExtResource("2_clip")
+role = 13
+
+[sub_resource type="Resource" id="die"]
+script = ExtResource("2_clip")
+role = 14
 
 [resource]
 script = ExtResource("1_script")
 id = "GDI_WOLVERINE"
+model_path = "res://games/ts/assets/models/vehicles/gdi/gdi_wolverine.glb"
+cameo_path = "res://games/ts/assets/cameos/gdi_wolverine_cameo.webp"
 is_remappable = true
-primary_fire_offset = Vector3(-0.375, 0.375, 0)
+primary_fire_offset = Vector3(-0.561, 0.851, -0.533)
 placeholder_size = Vector3(1.5, 1.0, 2.0)
+animations = Array[ExtResource("2_clip")]([SubResource("idle"), SubResource("move"), SubResource("fire"), SubResource("die")])

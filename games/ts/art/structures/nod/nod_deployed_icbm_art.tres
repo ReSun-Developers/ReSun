@@ -1,9 +1,20 @@
-[gd_resource type="Resource" script_class="ArtData" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ArtData" load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/ArtData.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/data/AnimClipData.gd" id="2_clip"]
+
+[sub_resource type="Resource" id="buildup"]
+script = ExtResource("2_clip")
+role = 5
+model_path = "res://games/ts/assets/models/structures/nod/nod_deployed_icbm_buildup.glb"
+loop = false
 
 [resource]
 script = ExtResource("1_script")
 id = "NOD_DEPLOYED_ICBM"
+model_path = "res://games/ts/assets/models/structures/nod/nod_deployed_icbm.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_deployed_icbm_cameo.webp"
+damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_deployed_icbm_damaged.glb"
 is_remappable = true
 placeholder_size = Vector3(2.0, 3.0, 2.0)
+animations = Array[ExtResource("2_clip")]([SubResource("buildup")])

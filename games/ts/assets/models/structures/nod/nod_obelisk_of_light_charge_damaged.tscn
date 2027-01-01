@@ -1,0 +1,47 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="PackedScene" path="res://games/ts/assets/models/structures/nod/nod_obelisk_of_light_charge_damaged.glb" id="1_glb"]
+[ext_resource type="Shader" path="res://shaders/entities/ChargeGlow.gdshader" id="2_shader"]
+
+[sub_resource type="ShaderMaterial" id="glow"]
+shader = ExtResource("2_shader")
+shader_parameter/energy = 1.8
+shader_parameter/dark = Color(0.3, 0.02, 0.02, 1)
+shader_parameter/warm = Color(1, 0.13, 0.09, 1)
+shader_parameter/hot = Color(1, 0.5, 0.49, 1)
+shader_parameter/peak = 0.8
+shader_parameter/flicker = 0.6
+
+[sub_resource type="Animation" id="charge"]
+resource_name = "charge"
+length = 1.2
+loop_mode = 0
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("charge:instance_shader_parameters/charge")
+tracks/0/interp = 1
+tracks/0/loop_wrap = false
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 1.2),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [0.0, 1.0]
+}
+
+[sub_resource type="AnimationLibrary" id="library"]
+_data = {
+&"charge": SubResource("charge")
+}
+
+[node name="nod_obelisk_of_light_charge_damaged" instance=ExtResource("1_glb")]
+
+[node name="charge" parent="." index="0"]
+material_override = SubResource("glow")
+cast_shadow = 0
+instance_shader_parameters/charge = 0.0
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="." index="1"]
+libraries = {
+&"": SubResource("library")
+}

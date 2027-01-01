@@ -291,6 +291,10 @@ Use `searxng_searxng_web_search` for general web searches, tutorials, third-part
 | 3D Systems | https://docs.redotengine.org/en/26.2/Tutorials/3d/index |
 | GDScript Basics | https://docs.redotengine.org/en/26.2/Tutorials/scripting/gdscript/gdscript_basics |
 
+## 3D Models
+
+Models are built and painted from code in `tools/blender/`. Read `GUIDE.md` (scripts, rigs, export), `MODELLING.md` (shapes, sizes, edges) and `TEXTURING.md` (palette, materials, wear) there before you make or change one.
+
 ## Full Skill Reference
 
 For complete GDScript best practices (state machines, object pooling, save/load patterns, export annotations), see `.agents/skills/redot-engine-best-practices/SKILL.md`.

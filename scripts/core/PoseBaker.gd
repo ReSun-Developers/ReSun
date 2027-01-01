@@ -36,6 +36,7 @@ const _TURNING_ROLES: Array[AnimClipData.Role] = [
 
 var _root: Node3D = null
 var _player: AnimationPlayer = null
+var _takeoff: Animation = null
 var _entries: Dictionary[AnimClipData.Role, AnimClipData] = {}
 ## One per palette bone: {node, inverse} plus {skeleton, bone, bind} when skinned.
 ## `inverse` undoes the transform ModelBaker applied to the vertices.
@@ -65,7 +66,10 @@ static func create(model_root: Node3D, clips: Array[AnimClipData]) -> PoseBaker:
     baker._player = players[0]
     for clip in clips:
         if baker._player.has_animation(clip.body_animation_name()):
-            baker._entries[clip.role] = clip
+            if clip.role == AnimClipData.Role.TAKING_OFF:
+                baker._takeoff = baker._player.get_animation(clip.body_animation_name())
+            else:
+                baker._entries[clip.role] = clip
         else:
             push_warning(
                 (
@@ -133,6 +137,14 @@ func bake() -> UnitClipSet:
         for row in rows:
             data.append_array(row)
         row_count += rows.size()
+    # Height selects a row directly, without another timed GPU clip slot.
+    var takeoff_rows: Vector2 = Vector2.ZERO
+    if _takeoff:
+        var poses: Array[PackedFloat32Array] = _sample_clip(_takeoff)
+        takeoff_rows = Vector2(row_count, row_count + poses.size() - 1)
+        for pose: PackedFloat32Array in poses:
+            data.append_array(pose)
+        row_count += poses.size()
     _poses = data.duplicate()
     _reset_pose()
     var turn_row: int = 0
@@ -150,7 +162,7 @@ func bake() -> UnitClipSet:
         _bones.size() * 3, row_count, false, Image.FORMAT_RGBAF, data.to_byte_array()
     )
     image.convert(Image.FORMAT_RGBAH)
-    return UnitClipSet.new(image, table, _entries.keys(), turn_row)
+    return UnitClipSet.new(image, table, _entries.keys(), turn_row, takeoff_rows)
 
 
 ## One transform per palette bone that bends every joint as far as the clips ever

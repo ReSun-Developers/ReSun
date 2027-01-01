@@ -1,5 +1,7 @@
 # Model authoring contract
 
+How the models are made is in `tools/blender/GUIDE.md`, how they are shaped in `tools/blender/MODELLING.md`, how they are painted in `tools/blender/TEXTURING.md`.
+
 What a unit or structure GLB must look like for the engine to render it, tint it with the owner's
 colour, and instance it. Checked with Blender 5.2.1 and Redot 26.2.
 

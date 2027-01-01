@@ -1,9 +1,21 @@
-[gd_resource type="Resource" script_class="ArtData" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ArtData" load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/ArtData.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/data/AnimClipData.gd" id="2_clip"]
+
+[sub_resource type="Resource" id="idle"]
+script = ExtResource("2_clip")
+role = 11
+
+[sub_resource type="Resource" id="move"]
+script = ExtResource("2_clip")
+role = 12
 
 [resource]
 script = ExtResource("1_script")
 id = "NOD_SUBTERRANEAN_APC"
+model_path = "res://games/ts/assets/models/vehicles/nod/nod_subterranean_apc.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_subterranean_apc_cameo.webp"
 is_remappable = true
 placeholder_size = Vector3(1.5, 1.0, 2.0)
+animations = Array[ExtResource("2_clip")]([SubResource("idle"), SubResource("move")])

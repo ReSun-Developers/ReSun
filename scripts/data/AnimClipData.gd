@@ -53,6 +53,11 @@ class_name AnimClipData extends Resource
 ## played on the GPU by UnitMeshRenderer. They use only `role`, `clip_name` and
 ## `speed_scale`; IDLE and MOVE loop, FIRE and DIE play once.
 
+## TAKING_OFF is an optional body clip posed by height above the surface. Its
+## first frame matches IDLE at rest and its last matches MOVE at cruise. It runs
+## backwards during descent, including when a short flight turns around. Timing
+## comes from the aircraft, so speed_scale has no effect.
+
 ## The .tres files store the numbers: append new roles at the end.
 enum Role {
     ACTIVE,
@@ -72,8 +77,10 @@ enum Role {
     DIE,
     FILL,
     SELL,
+    TAKING_OFF,
 }
 
+## Time-driven slots of the four-entry pose_clips shader uniform.
 const BODY_ROLES: Array[Role] = [Role.IDLE, Role.MOVE, Role.FIRE, Role.DIE]
 ## Roles that gameplay state alone sets: neither played by name nor stopped by a blackout.
 const STATE_ROLES: Array[Role] = [Role.GATE, Role.PRE_PRODUCTION, Role.CHARGE, Role.FILL]
@@ -111,13 +118,15 @@ const SHADED_ROLES: Array[Role] = [Role.BUILDUP, Role.SELL]
 @export var hidden_offline: bool = false
 
 @export_group("Buildup")
+## Hold an ACTIVE clip at its first pose while BUILDUP shows the same moving part.
+@export var start_after_buildup: bool = false
 ## Assign a resource to fade from grainy grey to full colour. Only used for BUILDUP and,
 ## in reverse, for SELL.
 @export var buildup_shading: BuildupShading = null
 
 
 func is_body_clip() -> bool:
-    return role in BODY_ROLES
+    return role in BODY_ROLES or role == Role.TAKING_OFF
 
 
 ## Name of a body clip's animation inside the unit's model.

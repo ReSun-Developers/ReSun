@@ -1,9 +1,29 @@
-[gd_resource type="Resource" script_class="ArtData" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ArtData" load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/ArtData.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/data/AnimClipData.gd" id="2_clip"]
+
+[sub_resource type="Resource" id="waste"]
+script = ExtResource("2_clip")
+model_path = "res://games/ts/assets/models/structures/nod/nod_tiberium_waste_facility_waste.glb"
+
+[sub_resource type="Resource" id="lights"]
+script = ExtResource("2_clip")
+model_path = "res://games/ts/assets/models/structures/nod/nod_tiberium_waste_facility_lights.tscn"
+damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_tiberium_waste_facility_lights_damaged.tscn"
+
+[sub_resource type="Resource" id="buildup"]
+script = ExtResource("2_clip")
+role = 5
+model_path = "res://games/ts/assets/models/structures/nod/nod_tiberium_waste_facility_buildup.glb"
+loop = false
 
 [resource]
 script = ExtResource("1_script")
 id = "NOD_TIBERIUM_WASTE_FACILITY"
+model_path = "res://games/ts/assets/models/structures/nod/nod_tiberium_waste_facility.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_tiberium_waste_facility_cameo.webp"
+damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_tiberium_waste_facility_damaged.glb"
 is_remappable = true
 placeholder_size = Vector3(6.0, 2.0, 6.0)
+animations = Array[ExtResource("2_clip")]([SubResource("waste"), SubResource("lights"), SubResource("buildup")])

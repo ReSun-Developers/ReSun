@@ -12,6 +12,8 @@ var _ef: Node = null
 var _root: Node3D = null
 ## Muzzle position of every projectile, in the order fired.
 var _muzzles: Array[Vector3] = []
+## Models this suite put into the cache of BatchLoader.
+var _loaded: Array[String] = []
 
 
 func _setup() -> void:
@@ -27,6 +29,9 @@ func _teardown() -> void:
         BuildingManager.unregister_building_entity(entity as Node3D)
     _root.free()
     _root = null
+    for path in _loaded:
+        BatchLoader._cache.erase(path)
+    _loaded.clear()
 
 
 func _tree() -> SceneTree:
@@ -41,7 +46,38 @@ func _on_node_added(node: Node) -> void:
 func _spawn(entity_id: String, offset: Vector3, extra: Dictionary = {}) -> Node3D:
     var placement := {"world_pos": ORIGIN + offset, "player_id": 0, "parent": _root}
     placement.merge(extra, true)
+    _load_models(entity_id)
     return _ef.spawn(entity_id, placement) as Node3D
+
+
+## An entity is drawn once all its models are loaded. That happens in the background, and
+## the runner never waits for a frame.
+func _load_models(entity_id: String) -> void:
+    var data: EntityData = _ef.get_entity_data(entity_id)
+    for path in EntityModels.of_art(data.art_data, data.entity_type):
+        if not BatchLoader.is_loaded(path):
+            BatchLoader._cache[path] = load(path)
+            _loaded.append(path)
+
+
+func _socket(entity: Node3D, socket_id: String) -> SocketData:
+    for socket in (entity.get_node("TurretComponent") as TurretComponent).get_sockets():
+        if socket.id == socket_id:
+            return socket
+    return null
+
+
+## True when `muzzle` is one barrel away from the socket, level, toward the target.
+func _at_muzzle(muzzle: Vector3, entity: Node3D, socket_id: String, target: Node3D) -> bool:
+    var socket := _socket(entity, socket_id)
+    var turret := entity.get_node("TurretComponent") as TurretComponent
+    var frame := turret.get_socket_world_transform(socket_id)
+    var in_socket := frame.affine_inverse() * muzzle - socket.muzzle_offset
+    if not in_socket.is_equal_approx(Vector3.FORWARD * socket.barrel_length):
+        return false
+    var to_target := target.global_position - frame.origin
+    to_target.y = 0.0
+    return (-frame.basis.z).dot(to_target.normalized()) >= AIM_DOT
 
 
 ## One physics tick in engine order: combat, then the turret (priority 50).
@@ -99,12 +135,10 @@ func test_spawned_mammoth_fires_from_its_sockets() -> void:
         _tick(mammoth)
     TestHelper.assert_eq(_muzzles.size(), 2, "both rocket sockets fire")
     if _muzzles.size() == 2:
-        var to_body := mammoth.global_transform.affine_inverse()
         for i in 2:
-            var pivot := Vector3(-0.5 if i == 0 else 0.5, 0.6, 0.2)
             TestHelper.assert_true(
-                (to_body * _muzzles[i]).is_equal_approx(pivot),
-                "rocket %d leaves its socket, got %s" % [i, to_body * _muzzles[i]]
+                _at_muzzle(_muzzles[i], mammoth, ["rocket_l", "rocket_r"][i], target),
+                "rocket %d leaves its socket, got %s" % [i, _muzzles[i]]
             )
     TestHelper.assert_eq(
         body_aimed, {"MammothTusk": false}, "only the turrets fire before the body is aligned"
@@ -151,8 +185,8 @@ func test_spawned_structure_turret_aims_and_fires() -> void:
     _setup()
     var tank := _spawn("NOD_DEPLOYED_TICK_TANK", Vector3.ZERO)
     var target := _spawn("GDI_MAMMOTH_MK2", Vector3(10, 0, 0), {"player_id": 1})
-    var mesh := tank.find_child("Socket_main", true, false) as MeshInstance3D
-    if mesh == null:
+    var drawn := tank.find_child("Socket_main", true, false) as Node3D
+    if drawn == null:
         TestHelper.assert_true(false, "spawned structure draws its turret")
         _teardown()
         return
@@ -163,13 +197,11 @@ func test_spawned_structure_turret_aims_and_fires() -> void:
     for i in 30:
         _tick(tank)
     TestHelper.assert_eq(_muzzles.size(), 1, "one shot")
-    if _muzzles.size() == 1:
-        # The barrel of the shipped turret points to +x now.
-        var from_socket := _muzzles[0] - ORIGIN - Vector3(0, 0.7, 0)
-        TestHelper.assert_true(from_socket.x > 0.5, "from the end of the barrel: %s" % from_socket)
-        TestHelper.assert_true(absf(from_socket.y) < 0.001, "at the height of the socket")
-        TestHelper.assert_true(absf(from_socket.z) < 0.15, "straight in front of the socket")
-    TestHelper.assert_true(_faces(mesh.global_transform, target), "drawn turret faces the target")
+    TestHelper.assert_true(
+        _muzzles.size() == 1 and _at_muzzle(_muzzles[0], tank, "main", target),
+        "from the socket, got %s" % [_muzzles]
+    )
+    TestHelper.assert_true(_faces(drawn.global_transform, target), "drawn turret faces the target")
     TestHelper.assert_eq(tank.rotation, Vector3.ZERO, "the structure itself does not turn")
     _teardown()
 
@@ -231,7 +263,10 @@ func test_salvo_ends_when_a_shot_kills_the_target() -> void:
         "GDI_MAMMOTH_MK2", Vector3(0, 0, -8), {"player_id": 1, "overrides": {"strength": 100000}}
     )
     combat.set_target(tough)
-    _tick(mammoth)
+    # The sockets sit beside the axis of the body and turn in a little first.
+    for i in 10:
+        if impacts.is_empty():
+            _tick(mammoth)
     TestHelper.assert_eq(impacts.size(), 2, "both sockets hit a target that survives")
     impacts.clear()
     var weak := _spawn("GDI_MAMMOTH_MK2", Vector3(0, 0, -10), {"player_id": 1})
@@ -249,10 +284,12 @@ func test_salvo_ends_when_a_shot_kills_the_target() -> void:
 func test_structure_preview_draws_turret_at_its_socket() -> void:
     _setup()
     var preview := _spawn("NOD_DEPLOYED_TICK_TANK", Vector3.ZERO, {"detached": true})
-    var mesh := preview.find_child("Socket_main", true, false) as MeshInstance3D
-    TestHelper.assert_true(mesh != null, "preview draws its turret")
-    if mesh:
+    var drawn := preview.find_child("Socket_main", true, false) as Node3D
+    TestHelper.assert_true(drawn != null, "preview draws its turret")
+    if drawn:
         TestHelper.assert_eq(
-            mesh.global_position, ORIGIN + Vector3(0, 0.7, 0), "at the socket without a tick"
+            drawn.global_position,
+            ORIGIN + _socket(preview, "main").pivot.origin,
+            "at the socket without a tick"
         )
     _teardown()

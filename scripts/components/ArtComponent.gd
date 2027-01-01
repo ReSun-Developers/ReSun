@@ -588,7 +588,11 @@ func _connect_body_clips() -> void:
     if art_data == null or art_data.body_clips().is_empty():
         return
     var movement := _entity_root.get_node_or_null("MovementController") as MovementController
-    if movement:
+    if movement and movement.is_flying_mover() and UnitMeshRenderer.has_takeoff_clip(_entity_root):
+        if not movement.flight_progress_changed.is_connected(_on_flight_progress_changed):
+            movement.flight_progress_changed.connect(_on_flight_progress_changed)
+        _on_flight_progress_changed(movement.flight_progress)
+    elif movement:
         if not movement.motion_changed.is_connected(_on_motion_changed):
             movement.motion_changed.connect(_on_motion_changed)
         _on_motion_changed(movement.is_in_motion())
@@ -597,6 +601,10 @@ func _connect_body_clips() -> void:
         combat.weapon_fired.connect(_on_weapon_fired)
     if _health and not _health.health_zero.is_connected(_on_health_zero):
         _health.health_zero.connect(_on_health_zero)
+
+
+func _on_flight_progress_changed(share: float) -> void:
+    UnitMeshRenderer.pose_flight(_entity_root, share)
 
 
 func _on_motion_changed(in_motion: bool) -> void:
@@ -973,6 +981,14 @@ func _apply_clip_state(record: Dictionary, stops_offline: bool = false) -> void:
         _sync_damaged_clip(record)
         return
     var use_damaged := _show_variant(record, is_shown)
+    if (
+        entry.start_after_buildup
+        and not _cover.is_empty()
+        and _cover["entry"].role == AnimClipData.Role.BUILDUP
+    ):
+        _rest_at_first_frame(record.get("player"), record.get("anim_name", ""))
+        _rest_at_first_frame(record.get("damaged_player"), record.get("damaged_anim_name", ""))
+        return
     _set_player_running(
         record.get("player"), record.get("anim_name", ""), powered and not use_damaged
     )
@@ -996,7 +1012,7 @@ func _show_variant(record: Dictionary, is_shown: bool) -> bool:
     return use_damaged
 
 
-## Rests a door clip on its first frame while idle. A never-played player shows
+## Holds a clip at its first frame. A never-played player shows
 ## the bind pose, which is not necessarily keyframe 0.
 func _rest_at_first_frame(player: AnimationPlayer, anim_name: String) -> void:
     if player == null or anim_name.is_empty():

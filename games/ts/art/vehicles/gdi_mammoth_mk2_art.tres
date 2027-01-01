@@ -1,46 +1,66 @@
-[gd_resource type="Resource" script_class="ArtData" load_steps=8 format=3]
+[gd_resource type="Resource" script_class="ArtData" load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/ArtData.gd" id="1_script"]
-[ext_resource type="Script" path="res://scripts/data/SocketData.gd" id="2_socket"]
+[ext_resource type="Script" path="res://scripts/data/AnimClipData.gd" id="2_clip"]
+[ext_resource type="Script" path="res://scripts/data/SocketData.gd" id="3_socket"]
 
-[sub_resource type="Resource" id="Socket_rocket_l"]
-script = ExtResource("2_socket")
+[sub_resource type="Resource" id="idle"]
+script = ExtResource("2_clip")
+role = 11
+
+[sub_resource type="Resource" id="move"]
+script = ExtResource("2_clip")
+role = 12
+
+[sub_resource type="Resource" id="fire"]
+script = ExtResource("2_clip")
+role = 13
+
+[sub_resource type="Resource" id="socket_rocket_l"]
+script = ExtResource("3_socket")
 id = "rocket_l"
-pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 0.6, 0.2)
-yaw_free = true
-placeholder_size = Vector3(0.4, 0.3, 0.7)
+pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.915, 2.135, 1.27)
+barrel_length = 0.3
+muzzle_offset = Vector3(0, 0.18, 0)
+model_path = "res://games/ts/assets/models/vehicles/gdi/gdi_mammoth_mk2_rocket.glb"
 
-[sub_resource type="Resource" id="Socket_rocket_r"]
-script = ExtResource("2_socket")
+[sub_resource type="Resource" id="socket_rocket_r"]
+script = ExtResource("3_socket")
 id = "rocket_r"
-pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0.6, 0.2)
-yaw_free = true
-placeholder_size = Vector3(0.4, 0.3, 0.7)
+pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.915, 2.135, 1.27)
+barrel_length = 0.3
+muzzle_offset = Vector3(0, 0.18, 0)
+model_path = "res://games/ts/assets/models/vehicles/gdi/gdi_mammoth_mk2_rocket.glb"
 
-[sub_resource type="Resource" id="Socket_chaingun"]
-script = ExtResource("2_socket")
+[sub_resource type="Resource" id="socket_chaingun"]
+script = ExtResource("3_socket")
 id = "chaingun"
-pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, -0.3)
-yaw_free = true
-placeholder_size = Vector3(0.25, 0.25, 0.7)
+pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.12, -1.48)
+barrel_length = 0.52
+model_path = "res://games/ts/assets/models/vehicles/gdi/gdi_mammoth_mk2_chaingun.glb"
 
-[sub_resource type="Resource" id="Socket_rail_l"]
-script = ExtResource("2_socket")
+[sub_resource type="Resource" id="socket_rail_l"]
+script = ExtResource("3_socket")
 id = "rail_l"
-pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.7, 0.5, -0.3)
+pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.955, 1.89, 0.62)
 yaw_free = false
-placeholder_size = Vector3(0.2, 0.2, 1.0)
+barrel_length = 1.26
+model_path = "res://games/ts/assets/models/vehicles/gdi/gdi_mammoth_mk2_rail.glb"
 
-[sub_resource type="Resource" id="Socket_rail_r"]
-script = ExtResource("2_socket")
+[sub_resource type="Resource" id="socket_rail_r"]
+script = ExtResource("3_socket")
 id = "rail_r"
-pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7, 0.5, -0.3)
+pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.955, 1.89, 0.62)
 yaw_free = false
-placeholder_size = Vector3(0.2, 0.2, 1.0)
+barrel_length = 1.26
+model_path = "res://games/ts/assets/models/vehicles/gdi/gdi_mammoth_mk2_rail.glb"
 
 [resource]
 script = ExtResource("1_script")
 id = "GDI_MAMMOTH_MK2"
+model_path = "res://games/ts/assets/models/vehicles/gdi/gdi_mammoth_mk2.glb"
+cameo_path = "res://games/ts/assets/cameos/gdi_mammoth_mk2_cameo.webp"
 is_remappable = true
 placeholder_size = Vector3(1.5, 0.5, 2.0)
-sockets = [SubResource("Socket_rocket_l"), SubResource("Socket_rocket_r"), SubResource("Socket_chaingun"), SubResource("Socket_rail_l"), SubResource("Socket_rail_r")]
+animations = Array[ExtResource("2_clip")]([SubResource("idle"), SubResource("move"), SubResource("fire")])
+sockets = Array[ExtResource("3_socket")]([SubResource("socket_rocket_l"), SubResource("socket_rocket_r"), SubResource("socket_chaingun"), SubResource("socket_rail_l"), SubResource("socket_rail_r")])

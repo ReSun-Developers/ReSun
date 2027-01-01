@@ -1,10 +1,35 @@
-[gd_resource type="Resource" script_class="ArtData" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ArtData" load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/ArtData.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/data/AnimClipData.gd" id="2_clip"]
+[ext_resource type="Script" path="res://scripts/data/SocketData.gd" id="3_socket"]
+
+[sub_resource type="Resource" id="buildup"]
+script = ExtResource("2_clip")
+role = 5
+model_path = "res://games/ts/assets/models/structures/nod/nod_laser_turret_buildup.glb"
+clip_name = "buildup"
+loop = false
+
+[sub_resource type="Resource" id="socket_main"]
+script = ExtResource("3_socket")
+id = "main"
+pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.24, 0)
+barrel_length = 1.42
+pitch_free = true
+pitch_pivot = Vector3(0, -0.31, 0)
+min_pitch = -15.0
+max_pitch = 50.0
+model_path = "res://games/ts/assets/models/structures/nod/nod_laser_turret_turret.glb"
 
 [resource]
 script = ExtResource("1_script")
 id = "NOD_LASER_TURRET"
+model_path = "res://games/ts/assets/models/structures/nod/nod_laser_turret.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_laser_turret_cameo.webp"
+damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_laser_turret_damaged.glb"
 is_remappable = true
 primary_fire_offset = Vector3(0, 1.6875, 0)
 placeholder_size = Vector3(2.0, 2.0, 2.0)
+animations = Array[ExtResource("2_clip")]([SubResource("buildup")])
+sockets = Array[ExtResource("3_socket")]([SubResource("socket_main")])

@@ -1,10 +1,21 @@
-[gd_resource type="Resource" script_class="ArtData" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ArtData" load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/ArtData.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/data/AnimClipData.gd" id="2_clip"]
+
+[sub_resource type="Resource" id="beams"]
+script = ExtResource("2_clip")
+model_path = "res://games/ts/assets/models/structures/nod/nod_laser_fence_beams.glb"
+damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_laser_fence_beams_damaged.glb"
+hidden_offline = true
 
 [resource]
 script = ExtResource("1_script")
 id = "NOD_LASER_FENCE"
+model_path = "res://games/ts/assets/models/structures/nod/nod_laser_fence.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_laser_fence_cameo.webp"
+damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_laser_fence_damaged.glb"
 connects_to = PackedStringArray("NOD_LASER_FENCE", "NOD_LASER_FENCE_POST")
 is_remappable = true
 placeholder_size = Vector3(2.0, 1.0, 2.0)
+animations = Array[ExtResource("2_clip")]([SubResource("beams")])

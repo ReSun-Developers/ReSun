@@ -611,6 +611,33 @@ func test_turbines_raise_the_output_of_the_plant() -> void:
 # --- Weapon ------------------------------------------------------------------
 
 
+func test_rpg_faces_west_at_rest_and_fires_from_the_tube_after_turning() -> void:
+    _setup()
+    var tower: Node3D = _spawn("GDI_COMPONENT_TOWER", TOWER_CELL)
+    TestHelper.assert_true(_place("GDI_RPG_UPGRADE", TOWER_CELL), "installed RPG launcher")
+    var turret: TurretComponent = tower.get_node_or_null("TurretComponent")
+    TestHelper.assert_true(turret != null, "tower gained a turret")
+    if turret == null:
+        _teardown()
+        return
+    var sockets: Array[SocketData] = turret.get_sockets()
+    TestHelper.assert_eq(sockets.size(), 1, "RPG launcher has one rotating mount")
+    if sockets.size() == 1:
+        var id: String = sockets[0].id
+        var muzzle: Transform3D = WeaponMuzzle.resolve(tower, null, 0, turret, id)
+        TestHelper.assert_true(
+            (-muzzle.basis.z).is_equal_approx(Vector3.LEFT), "launcher rests toward negative X"
+        )
+        var target: Vector3 = tower.global_position + Vector3.RIGHT * 8.0
+        TestHelper.assert_true(turret.slew(id, target, 2.0), "turns to the target")
+        muzzle = WeaponMuzzle.resolve(tower, null, 0, turret, id)
+        TestHelper.assert_true((-muzzle.basis.z).is_equal_approx(Vector3.RIGHT), "aims east")
+        # After a half-turn, the left tube ends 1.16 m east and 0.23 m north.
+        var tip: Vector3 = tower.global_position + Vector3(1.16, 1.56, -0.23)
+        TestHelper.assert_true(muzzle.origin.is_equal_approx(tip), "shot starts at the left tube")
+    _teardown()
+
+
 func test_gun_arms_the_tower_and_fires_from_its_mount() -> void:
     _setup()
     var tower := _spawn(TOWER, TOWER_CELL)
@@ -1030,8 +1057,9 @@ func test_upgrade_center_accepts_any_pair_in_order_and_refuses_a_third() -> void
 func test_upgrade_center_data_and_sidebar() -> void:
     _setup()
     var center := _data("GDI_UPGRADE_CENTER")
-    TestHelper.assert_eq(center.art_data.upgrade_position(0), Vector3(1, 0.62, 1.62), "right")
-    TestHelper.assert_eq(center.art_data.upgrade_position(1), Vector3(-1, 0.62, 1.62), "left")
+    # The two lids on the PoC mesh are 14 cm left of the placeholder positions.
+    TestHelper.assert_eq(center.art_data.upgrade_position(0), Vector3(0.86, 0.62, 1.62), "right")
+    TestHelper.assert_eq(center.art_data.upgrade_position(1), Vector3(-1.14, 0.62, 1.62), "left")
     var tech := "GDI_TECH_CENTER"
     var war := "GDI_WAR_FACTORY"
     var expected := {

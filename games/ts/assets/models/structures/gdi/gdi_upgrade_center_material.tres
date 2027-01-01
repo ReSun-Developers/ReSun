@@ -1,0 +1,22 @@
+[gd_resource type="StandardMaterial3D" load_steps=5 format=3]
+
+[ext_resource type="Texture2D" path="res://games/ts/assets/models/structures/gdi/gdi_upgrade_center_base.webp" id="1_base"]
+[ext_resource type="Texture2D" path="res://games/ts/assets/models/structures/gdi/gdi_upgrade_center_orm.webp" id="2_orm"]
+[ext_resource type="Texture2D" path="res://games/ts/assets/models/structures/gdi/gdi_upgrade_center_emission.webp" id="3_emission"]
+[ext_resource type="Texture2D" path="res://games/ts/assets/models/structures/gdi/gdi_upgrade_center_normal.webp" id="4_normal"]
+
+[resource]
+resource_name = "gdi_upgrade_center"
+albedo_texture = ExtResource("1_base")
+metallic = 1.0
+metallic_texture = ExtResource("2_orm")
+metallic_texture_channel = 2
+roughness_texture = ExtResource("2_orm")
+roughness_texture_channel = 1
+emission_enabled = true
+emission_energy_multiplier = 2.0
+emission_texture = ExtResource("3_emission")
+normal_enabled = true
+normal_texture = ExtResource("4_normal")
+ao_enabled = true
+ao_texture = ExtResource("2_orm")

@@ -1,9 +1,39 @@
-[gd_resource type="Resource" script_class="ArtData" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ArtData" load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/ArtData.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/data/AnimClipData.gd" id="2_clip"]
+
+[sub_resource type="Resource" id="glass"]
+script = ExtResource("2_clip")
+model_path = "res://games/ts/assets/models/structures/nod/nod_silo_glass.glb"
+damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_silo_glass_damaged.glb"
+requires_power = false
+
+[sub_resource type="Resource" id="fill"]
+script = ExtResource("2_clip")
+role = 15
+model_path = "res://games/ts/assets/models/structures/nod/nod_silo_fill.glb"
+requires_power = false
+clip_name = "fill"
+loop = false
+
+[sub_resource type="Resource" id="lights"]
+script = ExtResource("2_clip")
+model_path = "res://games/ts/assets/models/structures/nod/nod_silo_lights.tscn"
+damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_silo_lights_damaged.tscn"
+
+[sub_resource type="Resource" id="buildup"]
+script = ExtResource("2_clip")
+role = 5
+model_path = "res://games/ts/assets/models/structures/nod/nod_silo_buildup.glb"
+loop = false
 
 [resource]
 script = ExtResource("1_script")
 id = "NOD_SILO"
+model_path = "res://games/ts/assets/models/structures/nod/nod_silo.glb"
+cameo_path = "res://games/ts/assets/cameos/nod_silo_cameo.webp"
+damaged_model_path = "res://games/ts/assets/models/structures/nod/nod_silo_damaged.glb"
 is_remappable = true
 placeholder_size = Vector3(4.0, 1.5, 4.0)
+animations = Array[ExtResource("2_clip")]([SubResource("glass"), SubResource("fill"), SubResource("lights"), SubResource("buildup")])

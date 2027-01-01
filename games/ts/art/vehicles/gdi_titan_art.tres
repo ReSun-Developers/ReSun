@@ -1,10 +1,36 @@
-[gd_resource type="Resource" script_class="ArtData" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ArtData" load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/ArtData.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/data/AnimClipData.gd" id="2_clip"]
+[ext_resource type="Script" path="res://scripts/data/SocketData.gd" id="3_socket"]
+
+[sub_resource type="Resource" id="idle"]
+script = ExtResource("2_clip")
+role = 11
+
+[sub_resource type="Resource" id="move"]
+script = ExtResource("2_clip")
+role = 12
+
+[sub_resource type="Resource" id="fire"]
+script = ExtResource("2_clip")
+role = 13
+
+[sub_resource type="Resource" id="socket_main"]
+script = ExtResource("3_socket")
+id = "main"
+pivot = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.165, 0)
+barrel_length = 1.72
+muzzle_offset = Vector3(0.655, 0.165, 0)
+model_path = "res://games/ts/assets/models/vehicles/gdi/gdi_titan_turret.glb"
 
 [resource]
 script = ExtResource("1_script")
 id = "GDI_TITAN"
+model_path = "res://games/ts/assets/models/vehicles/gdi/gdi_titan.glb"
+cameo_path = "res://games/ts/assets/cameos/gdi_titan_cameo.webp"
 placeholder_size = Vector3(1.5, 1.0, 2.0)
 primary_fire_offset = Vector3(0.3906, 0.7812, -1.8281)
 is_remappable = true
+animations = Array[ExtResource("2_clip")]([SubResource("idle"), SubResource("move"), SubResource("fire")])
+sockets = Array[ExtResource("3_socket")]([SubResource("socket_main")])
