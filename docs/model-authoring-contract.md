@@ -1,6 +1,9 @@
 # Model authoring contract
 
-How the models are made is in `tools/blender/GUIDE.md`, how they are shaped in `tools/blender/MODELLING.md`, how they are painted in `tools/blender/TEXTURING.md`.
+Use the [Blender guide](../tools/blender/GUIDE.md) for the authoring workflow,
+[Modelling](../tools/blender/MODELLING.md) for geometry decisions and
+[Texturing](../tools/blender/TEXTURING.md) for surface treatment and master maps.
+Apply the sections below for the features present on the asset.
 
 What a unit or structure GLB must look like for the engine to render it, tint it with the owner's
 colour, and instance it. Checked with Blender 5.2.1 and Redot 26.2.
@@ -134,13 +137,14 @@ section is for units only; structure clips are separate GLBs.
 | `idle` | looping, while the unit stands | |
 | `move` | looping, while it moves or turns | Units with the `Mech` locomotor also play it when only the body turns to aim. For all others that is `idle`. |
 | `fire` | once per shot | Only while standing. Keep it shorter than the weapon's reload time. |
+| `taking_off` | sampled by height above the surface | Aircraft only. The first pose matches parked `idle` and the last matches cruising `move`. Descent retraces the same poses. |
 | `die` | once | Must end on the ground. The body then lies there for 3 seconds. Aircraft that die in the air do not play it. |
 
 All clips are optional. Without `move` the unit keeps idling, and without `die` it disappears at once.
 
 In Blender:
 
-- Make one NLA track per clip and name the **track** `idle`, `move`, `fire` or `die`. If several objects
+- Make one NLA track per clip and name the **track** `idle`, `move`, `fire`, `taking_off` or `die`. If several objects
   move, give each of them a track with the same name; the exporter joins them into one clip.
 - In the exporter choose **Animation → Animation mode → NLA Tracks**.
 - Under **Animation → Rest & Ranges** tick **Set All glTF Animation Starting at 0**. Without it the frames
@@ -164,9 +168,11 @@ In Blender:
   the gun into the body.
 - Walk in place. The engine moves the unit; it does not adapt the length of a step to its speed.
 
-In the unit's `ArtData`, add one `AnimClipData` per clip to `animations`: set `role` to `IDLE`, `MOVE`,
-`FIRE` or `DIE` and leave `model_path` empty. `clip_name` is only needed if the animation has another name
-than the role, and `speed_scale` changes the speed.
+In the unit's `ArtData`, add an `AnimClipData` for each body clip. Choose `IDLE`, `MOVE`, `FIRE`,
+`TAKING_OFF` or `DIE` as appropriate and leave `model_path` empty. Set `clip_name` when the animation
+name differs from its role. Use `speed_scale` for timed clips. On `TAKING_OFF`, height determines the pose
+and `speed_scale` has no effect. Test a short climb followed by descent before cruise altitude. The moving
+parts should reverse from their current angle without a jump.
 
 Animated units always use the team-colour shader, also without a mask, so their material must be opaque and
 follow the rules below. Each clip change blends over about 0.13 seconds.
@@ -225,7 +231,14 @@ whole structure, so its model needs every part.
 | `BUILDUP` | packed to complete | Forward when placed or deployed, backward when undeployed. Also backward when sold, without a `SELL` clip. |
 | `SELL` | complete to gone | Forward when sold. An undeploy never uses it. |
 
-- The first frame of `SELL` and the last frame of `BUILDUP` must match the body.
+- Match the last frame of `BUILDUP` and the first frame of `SELL` to the **assembled** building,
+  including visible socket models and the initial pose of separate moving parts. Keep the same pivots,
+  scale, materials and team areas. An animated dish must line up with the start of its active loop.
+- Compare consecutive frames either side of the swap in Redot. Scrub the entire clip in both directions
+  with backface culling on. Check the first exposed base, the undersides of moving pieces and the roof
+  over an open door. Keep surfaces that become visible during the transition.
+- The [Nod SAM](../tools/blender/assets/nod_sam.py) includes the
+  launcher in the buildup through `SOURCES` so it rises into its resting position before the swap.
 - The sale lasts as long as its clip, divided by `speed_scale`. The refund is paid at the end.
 - One GLB can hold both animations. Point `model_path` of both entries at it and set `clip_name` to the
   name of each animation. An empty `clip_name` plays the first animation of the file, which may be the
@@ -459,15 +472,30 @@ off for as long as it plays.
 
 ## Export and import
 
-1. Export with **File → Export → glTF 2.0**, format GLB, default options. Images must be PNG: JPEG has no alpha.
-   A structure with lights also needs the two exporter settings in [`model-lights.md`](model-lights.md).
-2. Copy the GLB into the game's `assets/models/` and let Redot import it. It extracts each texture
-   next to the GLB as `<model>_<image>.png`.
-3. Set `compress/mode=2` (VRAM Compressed) and `mipmaps/generate=true` in the textures' `.import` files.
-   A headless import leaves them uncompressed. For the normal map also set `compress/normal_map=1`.
-   `compress/high_quality=true` (BC7) is worth it if BC3 blocks show on the base colour.
-4. Commit the GLB, the extracted PNGs, and all `.import` files.
-5. Set `is_remappable = true` on the entity's `ArtData`.
+Keep the editable Blender files, source PNGs and working renders outside the game repository.
+See [Masters and runtime textures](../tools/blender/TEXTURING.md#masters-and-runtime-textures)
+for source sizes and the [integration steps](../tools/blender/GUIDE.md#integration-and-review) for commands.
+
+1. For a generated model, use `make.py` and `install.py`. The installer writes GLBs and linked WebPs
+   under `games/ts/assets/models/<folder>/` and updates the art resources. Check all variants, including
+   damaged bodies and any separate moving parts. The [GDI Radar repaint](../tools/blender/GUIDE.md#repainting-the-accepted-gdi-radar)
+   uses its own texture-only procedure.
+2. For a manual export, use **File → Export → glTF 2.0** in Blender with format GLB. Keep PNGs
+   as lossless intermediate textures to preserve alpha. Follow the [light settings](model-lights.md)
+   when needed. Choose the [glb_webp.py](../tools/blender/glb_webp.py) mode that matches the export.
+   - With external PNGs, use `--image input.png output.webp` for each map and then
+     `--links input.glb output.glb` to rewrite the model's PNG references. The second command
+     only changes links. Keep matching filenames and check that each referenced WebP exists.
+   - With embedded PNGs, `glb_webp.py input.glb output.glb` converts them to embedded WebPs.
+     For the linked layout used by the roster, use the installer or an export with external images.
+3. Run `redot --headless --import` at the project root. For 3D texture imports, verify
+   `compress/mode=2`, `mipmaps/generate=true` and, for normals, `compress/normal_map=1`.
+   Inspect the base colour for block artefacts and the team mask for bleeding at game zoom.
+   [Sidebar icons](../tools/blender/GUIDE.md#sidebar-icons) use separate UI import settings.
+4. Verify `ArtData.model_path`, any damage, socket and clip paths, and `is_remappable` for models
+   with a team mask. Check two owner colours and the damaged state where applicable.
+5. Commit the recipe and changed GLBs, WebPs, associated `.import` files, materials, scenes and art
+   or entity resources together. Check that the game can load them without the external Blender directory.
 
 ## What the engine does with it
 

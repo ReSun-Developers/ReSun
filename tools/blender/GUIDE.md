@@ -1,14 +1,19 @@
 # Making a ReSun model from code
 
-One Python file per asset: `tools/blender/assets/<id>.py`. `make.py` builds it in Blender, bakes, paints and exports;
-`install.py` puts it into the game. **How textures are painted is in `TEXTURING.md`. Where this file says something else about paint, colour or wear, `TEXTURING.md` wins. The same holds for `MODELLING.md` and shapes, sizes and edges.**
+## Which instructions apply?
 
-Read first, in this order:
+Use these guides for new models and revisions. The engine contract defines what Redot can load and
+animate. The art guides describe how to make a model read at game scale.
 
-1. this file, and `docs/model-authoring-contract.md` for the background;
-2. a finished example: `assets/gdi_wolverine.py` (walker), `assets/nod_attack_buggy.py` (wheels, gun),
-   `assets/nod_laser_turret.py` (structure with damage, turret and buildup);
-3. `asset_lib.py` (class `Builder`), `paint_lib.py`, and `rig_lib.py` or `buildup_poses.py`.
+| Scope | Where to look |
+|---|---|
+| Every asset | [Modelling](MODELLING.md) for the silhouette and geometry, [Texturing](TEXTURING.md) for materials and readability. |
+| A feature the asset uses | [Model authoring contract](../../docs/model-authoring-contract.md) for pivots, masks, sockets, animation roles and imports. Skip checks for features the asset lacks. |
+| One asset | Its original references, `assets/<id>.py`, art resource and any explicit revision brief. Keep exceptions with the recipe. |
+
+The examples in the [modelling](modelling/WORKLIST.md) and [texturing](texturing/WORKLIST.md) review lists
+illustrate specific decisions. Use the same comparison method for the next asset and judge the result against
+its own references. For a texture-only request, preserve the approved geometry, UVs and animations.
 
 ## Local Blender sources
 
@@ -32,43 +37,32 @@ buildup, the active dish and the two damaged parts in Redot.
 
 ## What the models must look like
 
-- **Follow Westwood's own renders closely**, then the original sprite or voxel model for size, proportions and team
-  areas, then fan art. The silhouette must be recognisable from the game camera at a glance. Look at every reference
-  picture of the asset before you write a line, and compare your sheet with them before you call it done.
-  An own design instead of the original one is not wanted: if you cannot follow the references, stop and say so.
-- New shapes from scratch. Never copy geometry or pictures from the references; they are private.
-- **Bulky, layered shapes**: separate armour plates over dark, visible joints and gaps; bevelled or tapered blocks
-  (`loft` with cut corners) instead of plain boxes; no thin "chicken legs"; real depth at doors, intakes, windows.
+- Start with the original sprite or voxel views for scale, layout, team areas and motion. Compare several
+  Westwood renders or concept drawings for how the large shapes meet. Use fan art to clarify unseen sides.
+  If references are missing, find more and file them in the asset's external reference folder with their sources.
+- Build original geometry. Judge the large and medium shapes in clay before adding detail.
+  Model visible depth, silhouette and motion. Paint flat markings, shallow windows, seams and wear.
 - **Paint, colours, seams, wear, slabs, team colour**: `TEXTURING.md`.
 - **No crossing painted panel lines ("grid") on flat surfaces.** A seam follows a real part or is one closed outline.
-- Small detail (rivets, vents, seams, stripes, numbers) is painted; what changes the silhouette is modelled.
-- Units have lamps: headlights at the front (`glow` warm white), small red tail lights where they fit.
+- Match the reference for lamps. Use warm white headlights and small red tail lights where present.
 - Numbers are big stencils like "01"; Nod carries its emblem (`nod_emblem`), never a number.
-- GDI: ochre paint (palette in `TEXTURING.md`), grey steel, dark joints, some black-yellow warning stripes. Nod: near
-  black and dark grey steel, bare bluish metal, red only as team colour and glow, rounded and claw-like forms. Buildings
-  in both sets stand on worn concrete or metal plates, as in the sprites.
+- Use the [faction palette](TEXTURING.md#3-palette). Check the ground contact and slab outline against the original.
 - **Team colour** (`team_paint`): light neutral grey that the game tints with the owner's colour. Put it where the
   sprite has it (`10_team_colour_areas*.png`; for voxels the pure gold or red parts). Never paint red or gold yourself
   where the owner's colour belongs. GDI vehicles: the gold hull is ordinary paint; choose a few plates for the team.
-- Damaged: the same building with one or two big wounds (a hole with visible inside and torn edge, a broken part),
-  cracks, soot around the wounds, a little debris inside the footprint. Things crack and break, they do not bend like
-  rubber. Damage keeps the team colour. Moving parts that are broken in the sprite stand still or go dark.
+- For damage, compare the original damaged sprite with the healthy state. Match missing volumes,
+  exposed interiors and broken equipment. Keep surviving team areas readable and debris inside the footprint.
 
 ## What went wrong in the first round (read twice)
 
 The first models were rejected because they were made from the small sprite and imagination: too tall, too clean, too simple,
 wrong emblems. So:
 
-1. **Official pictures decide.** `renders/westwood_*`, `renders/trailer_*` and `concept_art/` in the asset's reference folder are
-   Westwood's own; `fan_art/rewire_model_*` are six views of faithful fan models, good for how parts connect and for the backs. Before
-   any code, open every picture at full size (not only the overview) and write down for yourself a list of 15 to 25 parts: what it
-   is, where, how big against the whole, which colour. Build that list. Tick it off against your sheet at the end. The sprite or voxel
-   model decides size on the ground, height and team areas; where a render and the game model differ in layout, keep the
-   game's layout and take shapes, parts and surfaces from the render.
-2. **Proportions are measured, not guessed.** First draw the wireframe on the sprite (`trace.py`, `MODELLING.md` section 16). Buildings: `$M match <id>` lays the original sprite (with its ground plate) and your model
-   side by side at the same scale. Aim for overlap above 0.90, width and height within 3 %, top within 2 px. Units: measure the ratios in
-   `03_*front_side_back_top.png` and in the renders (length : width : height, size of cabin, engines, legs against the body).
-   Wings, legs, arms and necks carry the body: when in doubt thicker, never thinner than in the picture.
+1. Open the references at full size. Identify the main volumes and their proportions. When the sprite and
+   render disagree, keep the game's layout and use the render to resolve construction and surface detail.
+2. Draw and compare the edges with `trace.py` using [the wireframe procedure](MODELLING.md#the-wireframe).
+   Check a unit from the front, side and top. Check the shape in Redot before moving on.
+
 3. **Surfaces have life, in fixed places.** Plates in close tones, dark gaps, stains at the foot: see `TEXTURING.md`, sections 5 to 7.
 4. **Emblems only from `paint_lib`**: `gdi_disc()` + `gdi_emblem()`, `nod_shield()` + `nod_emblem()` (read their docstrings; both
    are square masks, the Nod sign is wider than high inside its square). Never draw your own. Upright, not mirrored on either side,
@@ -86,48 +80,53 @@ hard on yourself: would somebody who knows the original recognise it at once and
   lower right, +Y to the upper right, -Y to the lower left. Sides facing -X and +Y are never seen on buildings: keep them
   simple (but closed). Units turn, so all their sides count.
 - Sprites: a cell is 48 x 24 px. Lengths along the screen's horizontal: 16.97 px per metre; heights: 14.7 px per metre;
-  along the ground, depth is halved. A footprint W x D has W cells along X (to the lower right) and D cells along Y (to the
+  along the ground, depth is halved. A footprint W x D has W cells along X (to the lower right) and D cells along Blender −Y (to the
   lower left). Voxel models: 1 voxel is about 0.059 m.
-- Recommended triangles: vehicle or aircraft with its turrets 2,500; 1x1 and small structures 4,000; larger structures
-  8,000. Up to 1.3 times that is fine, more is not; the damaged body counts on its own. Leave out faces nobody can see.
-- Textures (`SIZE`): the size that gives 140 texels per metre (allowed 100 to 185); the painter prints the value.
-- Everything opaque. One mesh and one material per file; `Builder` and `make.py` see to that.
+- Use the [triangle recommendations](../../docs/model-authoring-contract.md#triangle-counts). An extra
+  moving part or a clearer silhouette can justify a higher count. Remove faces hidden in every state.
+- Keep 2048 × 2048 source maps for new paint. Choose the installed resolution per variant following
+  [Masters and runtime textures](TEXTURING.md#masters-and-runtime-textures).
+- Share one opaque material where possible. Follow the contract for separate moving objects and clip materials.
 
 ## The asset file
+
+Each generated model has a Python recipe in `tools/blender/assets/<id>.py`. This abbreviated example
+uses the [Kodiak](assets/gdi_kodiak.py) variant names and installed resolutions. Choose variants to
+match the actual moving parts and damage states of your asset.
 
 ```python
 NAME = "gdi_kodiak"                       # same as the file
 FOLDER = "structures/gdi"                # under games/ts/assets/models
 ART = "structures/gdi/gdi_kodiak_art.tres"  # under games/ts/art; a tuple if several art files share the model
-SIZE = {"": 1024, "damaged": 1024, "dish": 512}   # or one number
-VARIANTS = ("", "damaged", "dish")       # "" is the body
-PARTS = ["wall", "team", ...]            # names of surfaces, for the painter
-BEVEL = 0.008                            # metres, baked rounded edges; about 0.015 for large buildings
+SIZE = {"": 2048, "damaged": 2048, "bow": 64, "bow_damaged": 64, "landing": 256, "landing_damaged": 256}
+VARIANTS = ("", "damaged", "bow", "bow_damaged", "landing", "landing_damaged")  # "" is the body
+PARTS = ["pod", "front", ...]            # names of surfaces, for the painter
+AO_IN_COLOUR = 0.0                       # store occlusion in ORM
+BEVEL = 0.012                            # baked edge radius in metres
 def shape(b, variant): ...               # inside Blender; import asset_lib only in here
 def paint(t, variant): ...               # plain Python; import paint_lib and numpy only in here
 ```
 
 `b.box, prism, loft, slab, lathe, tube, beam, ridge` take a part name last (`lathe` per band). Outlines are
 counter-clockwise from outside, else the face is inside out (it renders black or is missing: check). `with b.at(loc, rot,
-scale, mirror=True)` moves everything built inside. `t["wall team"]` selects texels; `t.p` (metres), `t.n`, `t.ao`,
-`t.edge`, and to write: `t.col, t.rough, t.metal, t.team, t.glow, t.h` (height in metres). Colours come from `rgb()`; `glow` is
-colour, the strength is fixed.
+scale, mirror=True)` moves everything built inside. `t["pod front"]` selects texels. Read `t.p` (metres),
+`t.n`, `t.ao` and `t.edge`. Write `t.col, t.rough, t.metal, t.team, t.glow, t.h` (height in metres).
+Use `rgb()` for colours. The glow colour has a fixed strength.
 
-**Paint that is off as a whole.** `GRADE = (hue, saturation, brightness[, "parts to leave out"])` in the asset file shifts
-the ochre and mustard paint after `paint()`: hue in degrees (positive: more yellow, less red), the other two are factors.
-GDI vehicles use about `(4, 0.85, 1.06)` to match the buildings. Team colour, glow, steel, glass, reds and greens stay, and
-what is yellow already moves less. Name the parts that are ochre but not paint, such as tyres, rust, cloth or earth. Compare
-in the game next to a building: the ochre of both should have a hue of about 43 to 46 degrees there. After a change
-`$M <id> paint export` is enough; do not repaint by hand what `GRADE` can do.
+**Existing paint corrections.** Some older recipes use `GRADE` to adjust an entire hue range after
+`paint()`. Start new work from the shared materials. Compare the asset against its faction before
+changing a shared colour. See [Texturing](TEXTURING.md#3-palette).
 
-**Units.** `b.bone = "hull"` before building the parts that hang on that bone, `JOINTS = {bone: (parent or None, pivot)}`,
-`CLIPS = {"idle": (seconds, pose), "move": ..., "fire": ...}` (`rig_lib.rig` explains poses). No `die`. `move` loops: it must
-end as it starts, and a stride or wheel turn must fit the unit's speed (`speed * 0.6` metres per second, from
-`games/ts/entities`). Tracks: hull rocks a little, road wheels may turn. Up to about 12 bones. The gun kicks back in `fire`.
+**Units.** Set `b.bone = "hull"` before building parts on that bone. Define the hierarchy in
+`JOINTS = {bone: (parent or None, pivot)}` and the clips in `CLIPS = {"idle": (seconds, pose), "move": ...}`.
+See `rig_lib.rig` for poses and [unit animation](../../docs/model-authoring-contract.md#unit-animation)
+for optional roles. Match both ends of a loop and fit the stride or wheel rotation to the unit's speed
+(`speed * 0.6` metres per second). Check a walker moving forward, stopping and turning in place. For tracked vehicles
+follow the [belt and UV rules](../../docs/model-authoring-contract.md#track-belts).
 A turret that turns separately is a variant with its origin on the turning ring and the barrel along +Y, and
 `SOCKETS = [("main", "turret", (x, y, z of the ring), barrel length)]`. With exactly one socket every weapon follows it.
 If the barrel does not start at the pivot, `True, (x, y, z)` follow: how far from it. Of a pair, give the left one.
-Use `REST_YAW = {"main": 90}` to face a mounted turret west at rest while keeping the local barrel along +Y.
+The GDI RPG example uses `REST_YAW = {"main": 90}` for a west-facing rest pose. Keep the barrel along local +Y.
 Sockets do not play clips. If the unit has no separate turret in the original, use no socket.
 
 **Aircraft with tilting engines.** Add a non-looping `taking_off` clip to `CLIPS` and assign
@@ -149,11 +148,12 @@ still comes from movement settings. See `assets/gdi_dropship.py` and `games/ts/a
 
 Timing of the original: one sprite frame lasts 900 / Rate ticks of 1/15 s (`[NAME_A]` in the ini, folder below).
 
-`def buildup(): return frames of the sprite, {bone: Bone(pivot, pose)}` and `b.bone = ...` for every part of the body
-(only for variants "" and "damaged"; loops and turrets appear when it is finished). It lasts 2 s. Follow the original's
-`05_buildup.gif`: which part comes when, and how. `rise`, `late`, `disc` are the usual moves; `late` for anything that
-would show through the ground or walls before its turn. Everything must be in place in the last frame. Occlusion is
-baked for the finished building: where a big part leaves a bare floor behind for a while, set `t.ao[...] = 1` there.
+For a simple buildup, return the sprite frame count and `{bone: Bone(pivot, pose)}` from `buildup()`.
+Set `b.bone` for each moving group. Follow `05_buildup.gif` for the order and timing of the motion.
+Use `rise`, `late` and `disc` as appropriate. For equipment stored in a separate loop or turret GLB,
+include its geometry in the buildup where the reference shows it unfolding. See `SOURCES` below.
+Check the [handoff to the assembled model](../../docs/model-authoring-contract.md#buildup-and-sell-clips).
+Where baked shadows would show before their source arrives, clear that part of the floor with `t.ao[...] = 1`.
 
 The game does not draw the backs of faces, and `prune` removes what the finished building hides. So a part that moves alone may
 be open towards the player and show the terrain through it. Let parts that hide each other's open sides move with the same
@@ -203,16 +203,73 @@ original data: `art.ini` and `rules.ini` of the game, also outside the repositor
 missing, a web search is fine, but do not fetch from totemarts.games, ren-x.com or other sites that refuse bots, and
 send nothing about this project or its people anywhere.
 
-Rules of the shared folder: write only your own files `tools/blender/assets/<your id>.py`. Do not change the libraries,
-other assets, `games/`, `scripts/` or references; no git; do not run Redot, `install.py` or imports. Temporary files go into
-`<work folder>/<your id>/tmp`. Something missing in the libraries: write the helper in
-your asset file and mention it in your report. Stop only programs that you started.
+## Integration and review
+
+Keep `.blend` files, source maps and working renders outside the game repository. For a generated asset,
+run the following from the repository root. Export `BLENDER` as the path to the executable and
+`REFERENCES` as the path to the external `ts` reference library. Set `id` to the asset name and `work`
+to an absolute path outside the repository. The Python steps use NumPy, SciPy and Pillow.
+For the hand-authored GDI Radar, follow the [radar procedure](#repainting-the-accepted-gdi-radar).
+
+```bash
+python3 tools/blender/make.py "$id" "$work" shape
+```
+
+The `shape` step saves `$work/$id/body/shape.blend` and the other variants. Follow the
+[wireframe procedure](MODELLING.md#the-wireframe) to compare them with the reference. For the in-game check, export the shape with a plain grey material to a
+temporary GLB in a scratch copy of the project. Point the test art resource at it, import and inspect
+with the gameplay camera. Keep these temporary files out of the final change.
+
+After correcting the silhouette, build the full asset. The installer updates an **existing** art
+resource at the recipe's `ART` path. For a new asset, create that `ArtData` resource with its `id`
+and link it from `EntityData.art_data`. If it is missing, the installer can finish with only the models.
+
+```bash
+python3 tools/blender/make.py "$id" "$work"
+python3 tools/blender/install.py "$id" "$work"
+redot --headless --import
+```
+
+Check the [exported files](../../docs/model-authoring-contract.md#export-and-import) and look at the result
+in Redot. Keep the game camera, zoom, lighting, owner colour and terrain constant for before/after comparisons.
+For each affected state, supply a still or short clip with the original reference. Ask a second reviewer to
+check the silhouette, surfaces and transitions. When splitting work, agree who owns the recipe, shared
+helpers, installation and review so one contributor's export cannot overwrite another's changes.
+An author assigned only a recipe should keep temporary files in `$work/$id/tmp` and leave shared
+libraries, imports and commits to the designated integrator.
 
 ## Sidebar icons
 
-`cameos.py` lists what stands in which icon, `cameo.py` renders one (1000 x 720), `cameo_finish.py` draws the arrow and writes the 250 x 180 WebP.
-Then set `cameo_path` in the art data. The camera is orthographic at the angle of the game; camera, light and background never change, only the
-model is scaled and moved. Four backgrounds, as in the original: ground for buildings and vehicles, low clouds for aircraft, concrete for infantry,
-a green grid for superweapons including both Hunter-Seekers. Keep the same fog at the top of each.
-Addons float above their slot with an arrow, the building behind them is darker. No text in the picture: the
-sidebar writes name and cost. A tall building loses 2 of the 90 pixels at the top and the bottom. Render the icon again when its model changes.
+Regenerate the cameo when the model, paint or visible pose changes. Compare the original 64 × 48 TS
+icon and the previous render with the revision at sidebar size. Keep each image's aspect ratio. Use the
+original to position the main mass, allowing for the name and cost drawn by the game. Keep important
+details clear of the edges. The TS composition can crop a tall stack or mast.
+
+- `cameos.py` selects the model parts, pose and background. Adjust `box` (left, right, bottom, top in
+  normalized image coordinates) for scale and placement. Increasing both vertical bounds moves the
+  model up. Match the reference using the cameo recipe without moving the gameplay origin.
+- Use ground for buildings and vehicles, clouds for aircraft, concrete for infantry and a green grid for
+  powers. Keep the fog at the top. Use the idle pose unless the icon depicts a specific action.
+- Float an upgrade over its actual mounting point on a dimmed host. Check the arrow, team rim and
+  weapon facing. Verify the model facing in game independently of the icon.
+- For a model with a separate power icon, keep the unit and power recipes distinct. In the merged TS set,
+  both Hunter-Seeker unit icons use ground. The `_hunter_seeker_special` recipes use a grid and a static
+  timer drawn by `cameo_finish.py`. The Drop Pod icon uses three closed pods in flight. Firestorm Defense
+  shows the active generator well. These are compositions for those powers only.
+
+Before rendering, copy the approved `final.blend` files to
+`$RESUN_MODELS/<GDI or Nod>/<asset>/<variant>/` with their source textures. Check the paths
+in `cameos.py` for hand-authored assets. Set `id` to the cameo key in `CAMEOS`. From the repository
+root, use a fresh render folder so arrow data from an earlier pose cannot carry over.
+
+```bash
+mkdir -p "$work/render" "$work/masters"
+"$BLENDER" -b --factory-startup --python-exit-code 1 --python tools/blender/cameo.py -- "$id" "$work/render"
+python3 tools/blender/cameo_finish.py "$work/render" "$work/masters" games/ts/assets/cameos "$id"
+redot --headless --import
+```
+
+The renderer writes a 1000 × 720 image. The finishing step saves the master and a 250 × 180 WebP.
+For an assigned icon, verify the corresponding `ArtData.cameo_path` and check the sidebar in game.
+Label unassigned artwork, model previews and shared icons explicitly on comparison sheets. A power
+image by itself does not enable a gameplay ability.

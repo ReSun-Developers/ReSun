@@ -1,25 +1,34 @@
-# Texture work list
+# Texture review list
 
-State of 2026-12-29, all 86 models judged against `TEXTURING.md`: **9 fit, 58 need small fixes, 19 need a new texture.** The models themselves stay as they are.
-"Values outside" counts how many of the 8 measured values lie outside the range of the originals. All pictures were Blender renders, not the game.
+The December 2026 audit scored an earlier set of 86 Blender renders. Use the current recipes and
+installed game assets for new decisions. A previous score does not establish how a model reads on today's terrain.
 
-Order of work:
+## Every repaint
 
-1. Library: palette, one function per material, presets for seams, vents, stripes and dirt, shadow only once.
-2. Test in the game on three assets: `gdi_firestorm_generator`, `gdi_titan`, `nod_tick_tank`. Correct the palette and the guide, not the assets.
-3. Small fixes, by group, so that a whole group changes at once.
-4. New textures. Doing these first would only add more recipes.
+- [ ] Keep the editable [source maps](../TEXTURING.md#masters-and-runtime-textures) outside the game tree.
+  Compare the installed WebPs with those sources for soft edges, mask bleeding and lost surface detail.
+- [ ] Compare the original art, previous model and revision at the same scale, camera angle and lighting.
+  Check the main colour, dark gaps, metal, glass and ground contact. Every stain should have a cause.
+- [ ] In Redot, inspect the model on the intended terrain in daylight and at night. Where the model has a
+  team mask, try light, red and dark owner colours. Check damage and powered states where present.
+- [ ] Refresh any [sidebar icon](../GUIDE.md#sidebar-icons). Have a second reviewer check both the in-game
+  view and the icon. Record the views actually checked and any outstanding questions.
 
-"Fits" also gets step 1. The reasons are those of the audit; the verdict on `gdi_radar` and `gdi_barracks` was changed from "new texture" to "small fixes", because their plate layout is right and mostly the colour is wrong.
+## Examples
 
-## GDI buildings
+| Surface | Example | What to check |
+|---|---|---|
+| GDI paint | [Barracks](../assets/gdi_barracks.py) and [Radar](../assets/gdi_radar.py) | Compare ochre, dark yellow and military brown. Keep panels readable without tracing every edge in bright metal. |
+| Sloped wall | [Nod War Factory](../assets/nod_war_factory.py) | Paint dark frameless windows on both levels. Fit three small upper side windows to the slope. Interrupt glazing at the red pillars and keep the dashed line separate. |
+| Used concrete | [Nod War Factory](../assets/nod_war_factory.py) | Align the warning field with the door. Keep the two track paths close enough for a vehicle, with faded edges. |
+| Moving vehicle | [GDI Titan](../assets/gdi_titan.py) | Check that the upper body separates from the ground as the walker turns. |
+| Aircraft | [Orca Fighter](../assets/gdi_orca_fighter.py) | Compare the cockpit glass, fuselage and turbine openings in flight and in the fog-topped sidebar view. |
+| Emblem | [GDI EMP Cannon](../assets/gdi_emp_cannon.py) | Check the eagle in direct light. A reflection should not obscure the design. |
 
-| Asset | Verdict | Values outside | What is wrong |
-|---|---|---|---|
-| `gdi_war_factory` | Fits | 1 | closest to its Westwood render, own failures only the grey share; replace its private yard and steel by shared ones |
+## Follow-up from the earlier audit
 
-## GDI vehicles
+- [ ] Verify the [GDI War Factory](../assets/gdi_war_factory.py) yard and steel against the shared materials.
+- [ ] Compare the [GDI MCV](../assets/gdi_mcv.py) hull finishes in game before deciding whether they need adjustment.
 
-| Asset | Verdict | Values outside | What is wrong |
-|---|---|---|---|
-| `gdi_mcv` | Small fixes | 3 | three finishes on one hull (speckles, stripes, clean orange) |
+Use [Texturing](../TEXTURING.md) for the general rules. Record the asset, revision, owner colour,
+lighting, scale and reference for any new finding.
