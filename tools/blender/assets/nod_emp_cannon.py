@@ -1,4 +1,4 @@
-"""EMP cannon (NAPULS), 2x2 cells; the entity data give it to Nod.
+"""EMP cannon (NAPULS), 2x2 cells. GDI uses the same design with a different badge.
 
 After Westwood's two renders and their sketch: a steel cone, open towards the front, with four separate thick leaves laid over it
 at the sides and the back, deep gaps between them; a stepped drum stands in its collar; between the two front corners a sloping
@@ -146,7 +146,7 @@ SLANT = math.atan2(0.555, PLATE - 0.61)
 SIN, COS = math.sin(SLANT), math.cos(SLANT)
 
 
-def front(b):
+def front(b, badge):
     """Plate between the front corners, with emblem and hatch."""
     b.bone = "front"
 
@@ -158,7 +158,7 @@ def front(b):
     # A dark shelf from the plate to the drum: no ground shows in the gap beside the drum.
     b.face([b.bm.verts.new(q) for q in ((-0.30, -0.585, 0.571), (0.30, -0.585, 0.571), (0.30, -0.34, 0.545), (-0.30, -0.34, 0.545))], "dark")
     b.bone = "sign"
-    low, high = [[tuple(at(SIGN_AT + (y - 50) / 100 * SIGN * k * COS, (x - 50) / 100 * SIGN * k, up)) for x, y in NOD_FRAME[::-1]] for k, up in ((1.0, -0.01), (0.97, 0.026))]
+    low, high = [[tuple(at(SIGN_AT + (y - 50) / 100 * SIGN * k * COS, (x - 50) / 100 * SIGN * k, up)) for x, y in badge[::-1]] for k, up in ((1.0, -0.01), (0.97, 0.026))]
     b.loft([low, high], "sign", floor=False)
     # Hatch: a short vault with the door set back in it.
     b.bone = "front"
@@ -221,7 +221,7 @@ def turret(b):
             b.box((0.255 * s, 0.330, -0.150), (0.090, 0.300, 0.110), "steel", floor=True, taper=0.012)
 
 
-def shape(b, variant):
+def shape(b, variant, *, badge=NOD_FRAME):
     if variant == "turret":
         with b.at(loc=(0, 0, TOP - RING[2])):
             turret(b)
@@ -232,7 +232,7 @@ def shape(b, variant):
     if damaged:
         holes(b, "cone", first)
     drum(b)
-    front(b)
+    front(b, badge)
     for name, (a0, a1, r0, r1, top, part) in LEAVES.items():
         b.bone = name
         first = len(b.bm.faces)
@@ -400,10 +400,21 @@ def olive(t, sel, around, down, base, k=1.0, hue=106, strong=12.0, seed=0, faded
     t.metal[sel], t.rough[sel] = 0.10, np.maximum(t.rough[sel], 0.60)  # flat plates of metal mirror the sun
 
 
-def paint(t, variant):
+def nod_badge(t, s, u, v):
+    from materials_nod import calm_red
+    from paint_lib import mix, nod_emblem, rgb, stamp
+
+    sign = stamp(nod_emblem(1024), u, v)
+    calm_red(t, s, 9, (), 6)
+    t.ao[s] = 1
+    t.col[s] = mix(t.col[s], rgb(20, 20, 22), 0.95 * sign)
+    t.team[s] *= 1 - sign
+
+
+def paint(t, variant, *, badge=nod_badge):
     import materials as m
     from materials_nod import calm_red, nod_black, nod_hose, nod_steel, unround
-    from paint_lib import fractures, line, mix, nod_emblem, noise, rgb, stamp, step
+    from paint_lib import fractures, line, mix, noise, rgb, step
     from scipy.spatial import cKDTree
 
     p, n = t.p, t.n
@@ -523,13 +534,8 @@ def paint(t, variant):
     m.darken(t, s, 14 * np.maximum(step(0.012, 0.005, np.abs(z[s] - 0.905)), 0.7 * step(0.03, 0.0, np.abs(z[s] - 0.76))))
     s = t["team"] & (z > TOP - 0.03)
     m.darken(t, s, 14 * np.maximum(step(0.010, 0.005, np.abs(r[s] - 0.40)), step(0.010, 0.005, np.abs(r[s] - 0.20))))
-    # Emblem as on the render: dark frame and tail on a field of the owner's colour.
     s = t["sign"]
-    sign = stamp(nod_emblem(1024), x[s] / SIGN + 0.5, (SIGN_AT + y[s] + 0.026 * SIN) / (SIGN * COS) + 0.5)
-    calm_red(t, s, 9, (), 6)
-    t.ao[s] = 1
-    t.col[s] = mix(t.col[s], rgb(20, 20, 22), 0.95 * sign)
-    t.team[s] *= 1 - sign
+    badge(t, s, x[s] / SIGN + 0.5, (SIGN_AT + y[s] + 0.026 * SIN) / (SIGN * COS) + 0.5)
     if variant != "damaged":
         return
     s = t["torn"]

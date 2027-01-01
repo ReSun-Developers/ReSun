@@ -33,7 +33,7 @@ def neighbours(cell, cells):
     return sum(bit for bit, near in ((1, (x, y + 1)), (2, (x + 1, y)), (4, (x, y - 1)), (8, (x - 1, y))) if near in cells)
 
 
-def load(part, at=(0, 0, 0), turn=0.0, mask=None, is_host=False):
+def load(part, at=(0, 0, 0), turn=0.0, scale=1.0, mask=None, is_host=False):
     """`mask`: only the pieces of a wall that show with these neighbours."""
     part, _, only = part.partition("#")
     file = part if part.endswith(".blend") else part + "/final.blend"
@@ -41,6 +41,7 @@ def load(part, at=(0, 0, 0), turn=0.0, mask=None, is_host=False):
         dst.objects = [only] if only else src.objects
     place = bpy.data.objects.new("place", None); link(place); place.parent = root
     place.location, place.rotation_euler.z = at, math.radians(turn)
+    place.scale = (scale,) * 3
     for o in dst.objects + [o.parent for o in dst.objects if only and o.parent]:
         if o.type not in ("MESH", "ARMATURE") or (mask is not None and not int(o.name.split("__")[1][:4], 16) >> mask & 1): continue
         link(o)
@@ -55,7 +56,23 @@ lift, slot = spec.get("lift", 0.0), Vector(spec.get("slot", (0, 0, 0)))
 for part, *where in spec.get("parts", ()): load(part, *where, is_host="slot" in spec)
 for part, at, turn in spec.get("addon", ()): load(part, Vector(at) + Vector((0, 0, lift)), turn)
 for part in spec.get("wall", ()):
-    for cell in spec["cells"]: load(part, (2 * cell[0], 2 * cell[1], spec.get("raise", 0)), 0, neighbours(cell, spec["cells"]), "slab" in spec)
+    for cell in spec["cells"]: load(part, (2 * cell[0], 2 * cell[1], spec.get("raise", 0)), 0, mask=neighbours(cell, spec["cells"]), is_host="slab" in spec)
+if "plasma_well" in spec:
+    # The activation icon isolates the well and its suspended cap. Remove the
+    # floor and supporting structure in the render scene only.
+    import bmesh
+    cx, ground, radius = spec["plasma_well"]
+    mesh = model[0].data
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    outside = [v for v in bm.verts if v.co.z < ground or math.hypot(v.co.x - cx, v.co.y) > radius]
+    bmesh.ops.delete(bm, geom=outside, context="VERTS")
+    bm.to_mesh(mesh)
+    bm.free()
+    lamp = bpy.data.objects.new("plasma", bpy.data.lights.new("plasma", "POINT"))
+    link(lamp)
+    lamp.parent, lamp.location = root, (cx, 0, 0.93)
+    lamp.data.energy, lamp.data.color, lamp.data.shadow_soft_size = 1150, (0.78, 0.8, 1), 0.45
 if "frame" in spec: scene.frame_set(spec["frame"])
 if "slab" in spec:  # pavement is only a skin; the original icon shows a thick plate
     x0, y0, x1, y1, thick = spec["slab"]

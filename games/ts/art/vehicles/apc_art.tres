@@ -15,6 +15,7 @@ role = 12
 script = ExtResource("1_script")
 id = "GDI_AMPHIBIOUS_APC"
 model_path = "res://games/ts/assets/models/vehicles/gdi/gdi_amphibious_apc.glb"
+cameo_path = "res://games/ts/assets/cameos/gdi_amphibious_apc_cameo.webp"
 is_remappable = true
 placeholder_size = Vector3(1.0, 0.8, 2.0)
 animations = Array[ExtResource("2_clip")]([SubResource("idle"), SubResource("move")])

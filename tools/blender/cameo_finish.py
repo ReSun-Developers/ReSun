@@ -1,7 +1,8 @@
-"""Second step of the sidebar icons: draws the arrow of the addons and writes the picture for the game.
+"""Second step of the sidebar icons: draws upgrade arrows or a detonation timer and writes the picture for the game.
 
 python3 cameo_finish.py <folder with the renders> <folder for the masters> <games/ts/assets/cameos> <names ...>"""
 import json
+import math
 import os
 import sys
 
@@ -29,6 +30,33 @@ def arrow(im, tip):
     return im
 
 
+def timer(im):
+    """The Hunter-Seeker power has a countdown dial beside the drone."""
+    w, h = im.size
+    x, y, r = 0.796 * w, 0.49 * h, 0.214 * h
+    draw = ImageDraw.Draw(im, "RGBA")
+
+    def circle(size):
+        d = size * r
+        return x - d, y - d, x + d, y + d
+
+    def hand(angle, begin, end, width, colour):
+        a = math.radians(angle)
+        points = [(x + d * r * math.cos(a), y + d * r * math.sin(a)) for d in (begin, end)]
+        draw.line(points, colour, round(width * r))
+
+    draw.ellipse(circle(1.05), fill=(0, 0, 0, 205))
+    draw.pieslice(circle(0.91), 218, 270, fill="#d11919")
+    for i in range(16):
+        major = i % 4 == 0
+        hand(i * 22.5, 0.69 if major else 0.80, 1, 0.075 if major else 0.05, "#c8c9c6" if major else "#777a7b")
+    for angle in (218, 270):
+        hand(angle, 0, 0.95, 0.055, "#eeece1")
+    for angle in (0, 90):
+        hand(angle, -0.30, 0.30, 0.075, "#eeece1")
+    draw.ellipse(circle(0.085), fill="#ffffff")
+
+
 if __name__ == "__main__":
     renders, masters, game, *names = sys.argv[1:]
     for name in names:
@@ -36,5 +64,7 @@ if __name__ == "__main__":
         place = f"{renders}/{name}.json"
         if os.path.exists(place):
             picture = arrow(picture, json.load(open(place))["tip"])
+        if name.endswith("_hunter_seeker_special"):
+            timer(picture)
         picture.save(f"{masters}/{name}.png")
         picture.resize(SIZE, Image.LANCZOS).save(f"{game}/{name}_cameo.webp", quality=92, method=6)

@@ -28,6 +28,7 @@ model_path = "res://games/ts/assets/models/vehicles/gdi/gdi_hover_mlrs_turret.gl
 script = ExtResource("1_script")
 id = "GDI_HOVER_MLRS"
 model_path = "res://games/ts/assets/models/vehicles/gdi/gdi_hover_mlrs.glb"
+cameo_path = "res://games/ts/assets/cameos/gdi_hover_mlrs_cameo.webp"
 is_remappable = true
 primary_fire_offset = Vector3(-0.25, 1, 0)
 placeholder_size = Vector3(1.5, 1.0, 2.0)

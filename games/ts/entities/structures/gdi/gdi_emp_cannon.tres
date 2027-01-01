@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="EntityData" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/EntityData.gd" id="1_script"]
+[ext_resource type="Resource" path="res://games/ts/art/structures/gdi/gdi_emp_cannon_art.tres" id="2_art"]
+
+[ext_resource type="Resource" path="res://games/ts/weapons/empulseweapon.tres" id="empulseweapon_weapon"]
+[resource]
+script = ExtResource("1_script")
+art_data = ExtResource("2_art")
+id = "GDI_EMP_CANNON"
+display_name = "EMP Cannon"
+legacy_id = "NAPULS"
+sound_die = "EXPNEW09,EXPNEW11,EXPNEW12,EXPNEW14,EXPNEW15"
+weapons = [ExtResource("empulseweapon_weapon")]
+entity_type = 2
+strength = 600
+armor = "heavy"
+cost = 2500
+tech_level = 4
+sight = 8
+foundation = Vector2i(2, 2)
+height = 2.5
+owner = PackedStringArray("GDI")
+buildable = true
+buildable_queue = "BuildingType"
+prerequisite = PackedStringArray("GDI_TECH_CENTER")
+capturable = true
+adjacent = 2
+crewed = false
+explodes = false

@@ -59,6 +59,7 @@ model_path = "res://games/ts/assets/models/vehicles/gdi/gdi_mammoth_mk2_rail.glb
 script = ExtResource("1_script")
 id = "GDI_MAMMOTH_MK2"
 model_path = "res://games/ts/assets/models/vehicles/gdi/gdi_mammoth_mk2.glb"
+cameo_path = "res://games/ts/assets/cameos/gdi_mammoth_mk2_cameo.webp"
 is_remappable = true
 placeholder_size = Vector3(1.5, 0.5, 2.0)
 animations = Array[ExtResource("2_clip")]([SubResource("idle"), SubResource("move"), SubResource("fire")])
