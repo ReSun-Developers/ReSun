@@ -83,7 +83,7 @@ CAMEOS = {
     "gdi_power_turbine": {"parts": [["gdi_power_plant/body"], [TURBINE, (1.06, 0.92, 0.4)], [TURBINE, (1.05, -1.05, 0.4)]], "addon": [[TURBINE, (-1.05, -1.05, 0.4), 0]], "slot": (-1.05, -1.05, 0.4),
                           "lift": 0.95, "scale": 1.75, "at": (0.27, 0.44), "arrow": (0, 0, 0.16), "dim": 0.6},
     "gdi_vulcan_cannon": tower_addon("gdi_vulcan_cannon", 180),
-    "gdi_rpg_upgrade": tower_addon("gdi_rpg_upgrade", 180),
+    "gdi_rpg_upgrade": tower_addon("gdi_rpg_upgrade", 90),
     "gdi_sam_upgrade": tower_addon("gdi_sam_upgrade", 180),
     "gdi_drop_pod_node": center_addon("gdi_drop_pod_node"),
     "gdi_seeker_control": center_addon("gdi_seeker_control"),

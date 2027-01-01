@@ -127,7 +127,7 @@ end as it starts, and a stride or wheel turn must fit the unit's speed (`speed *
 A turret that turns separately is a variant with its origin on the turning ring and the barrel along +Y, and
 `SOCKETS = [("main", "turret", (x, y, z of the ring), barrel length)]`. With exactly one socket every weapon follows it.
 If the barrel does not start at the pivot, `True, (x, y, z)` follow: how far from it. Of a pair, give the left one.
-Use `REST_YAW = {"main": 180}` to turn a mounted turret around at rest while keeping the local barrel along +Y.
+Use `REST_YAW = {"main": 90}` to face a mounted turret west at rest while keeping the local barrel along +Y.
 Sockets do not play clips. If the unit has no separate turret in the original, use no socket.
 
 **Aircraft with tilting engines.** Add a non-looping `taking_off` clip to `CLIPS` and assign

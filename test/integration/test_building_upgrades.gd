@@ -611,7 +611,7 @@ func test_turbines_raise_the_output_of_the_plant() -> void:
 # --- Weapon ------------------------------------------------------------------
 
 
-func test_rpg_faces_out_at_rest_and_fires_from_the_tube_after_turning() -> void:
+func test_rpg_faces_west_at_rest_and_fires_from_the_tube_after_turning() -> void:
     _setup()
     var tower: Node3D = _spawn("GDI_COMPONENT_TOWER", TOWER_CELL)
     TestHelper.assert_true(_place("GDI_RPG_UPGRADE", TOWER_CELL), "installed RPG launcher")
@@ -626,13 +626,13 @@ func test_rpg_faces_out_at_rest_and_fires_from_the_tube_after_turning() -> void:
         var id: String = sockets[0].id
         var muzzle: Transform3D = WeaponMuzzle.resolve(tower, null, 0, turret, id)
         TestHelper.assert_true(
-            (-muzzle.basis.z).is_equal_approx(Vector3.BACK), "launcher rests toward positive Z"
+            (-muzzle.basis.z).is_equal_approx(Vector3.LEFT), "launcher rests toward negative X"
         )
         var target: Vector3 = tower.global_position + Vector3.RIGHT * 8.0
         TestHelper.assert_true(turret.slew(id, target, 2.0), "turns to the target")
         muzzle = WeaponMuzzle.resolve(tower, null, 0, turret, id)
         TestHelper.assert_true((-muzzle.basis.z).is_equal_approx(Vector3.RIGHT), "aims east")
-        # At a 90 degree turn, the left tube ends 1.16 m east and 0.23 m north.
+        # After a half-turn, the left tube ends 1.16 m east and 0.23 m north.
         var tip: Vector3 = tower.global_position + Vector3(1.16, 1.56, -0.23)
         TestHelper.assert_true(muzzle.origin.is_equal_approx(tip), "shot starts at the left tube")
     _teardown()
