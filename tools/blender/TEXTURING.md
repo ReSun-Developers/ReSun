@@ -1,14 +1,15 @@
 # Texturing guideline
 
-> **Approved on 2026-12-29 with the GDI War Factory as the reference.** Values that its tests changed are marked **[G]**; values marked **[S]** come from the second
-> round, where it was set beside the original sprite, on the same ground and at the same scale. Nod, vehicles, aircraft and night are not tested yet: paint one of each
-> first and show it before a whole group is repainted.
+> The GDI War Factory was the first reference on 2026-12-29. **[G]** marks adjustments from that trial and
+> **[S]** the comparison with the sprite on matching ground. The [texture review list](texturing/WORKLIST.md)
+> gives examples from both factions, vehicles and aircraft. Repeat day and night checks for the asset under review.
 >
-> The rules are code: `materials.py` (and `materials_gdi.py`, `materials_nod.py` for each side) holds the palette, one function per material and the presets for seams, holes, stripes and wear.
-> `assets/gdi_war_factory.py` is the example to copy: it contains plate layouts and places of dirt, no colours and no noise of its own.
+> Start with the palette and material functions in `materials.py`, `materials_gdi.py` and `materials_nod.py`.
+> See `assets/gdi_war_factory.py` for the placement of seams and wear.
 
 How every ReSun model is textured, so that all of them look as if one art team had made them. It replaces the paint rules of `GUIDE.md`.
-Shapes, sizes, rigs and export stay in `GUIDE.md`; channels and file formats in `docs/model-authoring-contract.md`.
+See [Modelling](MODELLING.md) for shapes, the [pipeline guide](GUIDE.md) for rigs and export, and the
+[material contract](../../docs/model-authoring-contract.md#material) for texture channels.
 
 It rests on a study of December 2026: the original sprites and voxel models (69 assets, measured pixel by pixel), 267 renders and concept
 drawings by Westwood, the layered textures and scenes of the Rewire mod, an audit of our own 86 models, and published practice.
@@ -16,6 +17,10 @@ Marks: **[M]** measured, **[D]** our decision where the sources differ or are si
 L, C, h are lightness (0 to 100), colourfulness and hue in CIE Lab. "Lit" is a finished picture, "base" the base colour texture.
 
 ![Palette](texturing/00_palette.png)
+
+**Scope.** Use the material, mask and readability checks across the roster. Choose the palette and contrast
+targets for the relevant faction and asset class. For each surface, match the finish, markings and wear to
+its function and references. A named example applies to that design. Record deliberate exceptions in its recipe.
 
 ## 1. The idea in ten sentences
 
@@ -26,7 +31,7 @@ L, C, h are lightness (0 to 100), colourfulness and hue in CIE Lab. "Lit" is a f
 4. GDI is **blocks of ochre plates in three close tones** beside grey steel and near-black machinery.
 5. Nod is **one dark skin** whose lines and streaks follow the form, with red as separate parts and edge lines.
 6. Plates have **clearly different sizes and follow the structure**. Never a grid, never bricks, never boards.
-7. **Nothing that should be seen is smaller than 3 cm** on walls and 4 to 6 cm on roofs. Smaller things are left out.
+7. Start visible building detail at 3 cm on walls and 4 to 6 cm on roofs. Check its contrast at playing size.
 8. **Dirt has a cause and a place**: foot, corner, rim, below a vent, contact edge. Two thirds of every surface stay quiet.
 9. **No sunlight in the paint.** The game's sun moves around our units; cast shadows belong to the engine. The only shading is that of `finish()`, which has no direction except up. **[S]**
 10. An asset is finished when it **stands beside four others of its faction without standing out**, at the game camera.
@@ -34,7 +39,7 @@ L, C, h are lightness (0 to 100), colourfulness and hue in CIE Lab. "Lit" is a f
 ## The world behind the paint
 
 Every mark on a model must be explained by the world it stands in. If you cannot say what made it, leave it out. The setting is our reading of the
-original game; the consequences for the paint are proposals **[D]** and not tested yet.
+original game. Check these paint suggestions **[D]** against the reference for each asset.
 
 **The planet.** Around 2030 Tiberium has poisoned much of the Earth: dry ground, dust, ion storms, little that is new. Nothing has been washed for a long time.
 So dust lies on top of things and at their feet, metal is dull, and repairs are made with what was at hand.
@@ -72,7 +77,7 @@ where it has eaten the surface, a faint glow only in the crystals themselves. Ne
 | Where are team colour, steel, dark gaps, slab, lamps? | the **sprite** or voxel model |
 | How does the inside of such an area look? | Westwood's **renders**: barracks, war factory, Hover MLRS, Carryall, Nod radar, EMP Cannon, Tick Tank, Banshee |
 | How do we keep the set together? | **Rewire's method**: three base textures and fixed presets for the whole set |
-| How worn is it? | **more than the sprites**, which have almost no visible wear, less than our refinery and dropship have today [D] |
+| How worn is it? | **more than the sprites**, which have almost no visible wear, less than the early refinery and dropship in the December study [D] |
 
 Not models for colour or surface, although they are Westwood's: the renders of the GDI Power Plant (white brick), GDI Radar (black speckle), Orca Bomber
 (lemon yellow), the early Wolverine, and everything in coloured light. Westwood was not uniform; the 256 colours of the game hid it. We have no
@@ -106,7 +111,7 @@ Base colour, sRGB, written by `palette.py` from `materials.py`. These are the on
 | `machinery` | 52,51,49 | 21, 1, 91 | frames, joints, fans, open machinery |
 | `gap` | 25,23,22 | 8, 1, 54 | gaps, slots, openings; the darkest value there is |
 | `concrete` | 138,137,114 | 57, 13, 107 | all slabs, walls and pavement, both factions |
-| `concrete_light`, `concrete_rim` | 146,139,119 / 115,106,82 | 58 / 45 | clouds in the middle / towards the rim |
+| `concrete_light`, `concrete_rim` | 149,148,124 / 115,111,84 | 61 / 46 | clouds in the middle / towards the rim |
 | `stain` | 136,110,57 | 48, 33, 84 | ochre stains, the typical dirt of the original |
 | `mud` | 83,65,40 | 29, 19, 77 | wheels, tracks, soles, lowest part |
 | `rust` | 111,63,43 | 32, 28, 48 | next to machinery only |
@@ -143,7 +148,7 @@ Base colour, sRGB, written by `palette.py` from `materials.py`. These are the on
 | Strongest colour, C at 95 % | 44 | 62 | 50 | 61 |
 | Contrast of detail of 6-12 / 12-24 / 24-47 cm | 3.8 / 4.2 / 3.7 | 3.3 / 3.9 / 3.5 | 4.7 / 5.1 / 4.2 | 3.8 / 4.1 / 3.4 |
 
-[M], median and the usual range of the originals. Ours today: range 32 to 48, and 20 to 50 % too little contrast between 12 and 47 cm.
+[M], median and the usual range of the originals. The December audit measured a range of 32 to 48 and a contrast shortfall of 20 to 50 % between 12 and 47 cm.
 
 - **Every asset needs all three**: real dark (`gap`, `machinery`), its middle paint, and something light (trim, slab, team colour).
 - The missing contrast sits at **12 to 50 cm**: plates, hatches, trims, slots, dark gaps, bands. More fine noise does not help.
@@ -179,7 +184,7 @@ Base colour, sRGB, written by `palette.py` from `materials.py`. These are the on
 
 - An evenly soft line looks engraved in clay close up; an evenly thin one vanishes when zoomed out. The core with its shadow works for both. **[G]**
 - Never a black line inside a plate.
-- Nothing narrower than 3 cm. A 1 cm seam, our usual one today, keeps about a fifth (roofs) to a third (walls) of its contrast at medium zoom and vanishes. [calculated]
+- Use the widths in the table for each class. A 1 cm seam keeps about a fifth (roofs) to a third (walls) of its contrast at medium zoom and vanishes. [calculated]
 - Vents: 3 to 6 slots in `gap`, 5 cm slot, 4 cm bar, in a frame of the darker tone.
 - Rivets: none as a pattern. Single large bolts (6 cm or more) on hubs and flanges only.
 
@@ -201,7 +206,7 @@ Roughness and metallic are fixed per material. Mottling is a soft change of tone
 | Bare spots | bright steel, borders of dark primer | 0.34, primer 0.62 | 1, primer 0 | where paint has flaked |
 | Concrete | clouds +-6 L, speckle +-4.5 L | 0.92 | 0 | see section 8 |
 | Rubber | +-2 L | 0.85 | 0 | mud on the outer face |
-| Glass | flat | 0.07 | 0 | lighter frame; no dirt, no noise |
+| Glass | flat | 0.07 | 0 | follow the reference for framing, keep the glass clean |
 | Dirt of any kind | | 0.88 | 0 | lies on all of them |
 
 **Clean metal is glossy, dirt on it is matt.** That difference makes painted metal look like painted metal. The first test had 0.62 to 0.70 for all paint and was called dull and matt. Roughness
@@ -251,16 +256,22 @@ An asset picks one step for the whole body. **`used` is the normal case.** The n
 ## 10. Lamps, windows, numbers, stripes
 
 - Lamps: 0 to 8 per asset, 6 to 20 cm. Headlights and work lamps warm white (255,236,200), tail lamps (190,24,16). Blue-white only for energy: Firestorm, laser, EMP.
-- Windows: `glass` in a lighter frame. No lit office windows; that is the look of civilian buildings.
+- Match the reference for glass, frames and spacing. Paint shallow dark windows directly on the wall.
+  Only add a frame if visible in the reference. Keep deep openings and moving shutters in the model.
+  See the [Nod War Factory example](texturing/WORKLIST.md#examples) for frameless glazing on sloped walls.
+  Reserve lit office windows for civilian buildings.
+
 - Numbers and emblems: from `paint_lib` only, large, one per side, on a quiet plate, worn like the paint below them.
 - Warning stripes: `warning` and `gap`, equally wide; stripe 8 cm on vehicles, 25 to 30 cm on ramps. At most two places per asset.
 
 ## 11. Damaged state
 
-- **Three quarters of the building stay exactly as they were.** No soot film, no darker paint overall. [M]
-- One to three wounds of 1 to 2 m with a jagged edge: inside `gap` and dark rust, edge light bare metal, soot within 0.3 m. They must be seen at the game camera: ours today
-  darken the building but add no contrast.
-- Things crack and break; they do not bend. Cracks keep the team colour. The slab breaks into pieces at the rim.
+- Follow the damaged sprite for the position and extent of each break. Keep the surviving surfaces
+  consistent with the healthy model, including team markings. In the measured examples roughly three
+  quarters of the building retained the original paint. [M]
+- Use a dark interior, jagged exposed metal and local soot around a breach. Check at game zoom that the
+  damage is legible without darkening the whole building. Place cracks in the slab where the reference
+  shows them.
 
 ## 12. GDI, Nod; buildings, vehicles, aircraft
 
@@ -282,14 +293,34 @@ An asset picks one step for the whole body. **`used` is the normal case.** The n
 
 ## 13. Technical rules
 
-- **Texel density**: 140 per metre, allowed 100 to 185. The size of the texture follows from the surface, not from taste. Parts of one asset within 10 %.
-- Paint at double size and shrink, also for 2048 (`DOUBLE = True`).
-- **Shadow only once** (`AO_IN_COLOUR = 0.0` in the asset file; works well in the game **[G]**). In all other models it is applied up to three times: in the recipe, in `Painter.save()` and by the shader. Rule: occlusion goes into the ORM texture; the base
-  colour gets only contact dirt within 0.15 m of a crease, at most a quarter darker. Nothing in the paint depends on the direction of a face.
+### Masters and runtime textures
+
+Keep **2048 × 2048 source maps** for new or repainted model surfaces outside the game repository,
+alongside the Blender sources. Keep base colour with its team mask, normal, ORM and any emission together.
+Keep higher-resolution originals if supplied. Some earlier recipes produced only smaller maps. Repaint or
+rebake from the source when revisiting those assets. Enlarging a small export cannot recover missing detail.
+
+| Stage | What to keep or measure |
+|---|---|
+| Authoring | Keep the 2K PNGs and matching UVs before making any smaller game copies. The [radar repaint](GUIDE.md#repainting-the-accepted-gdi-radar) shows how to keep full-size dish masters. |
+| Painting | `SIZE` sets the output resolution per variant. `DOUBLE = True` supersamples the paint and shrinks it back to `SIZE`. This alone saves no separate master. Leave `FAST` unset for final output. |
+| Runtime | Choose the WebP resolution by projected detail and surface area. Start around 140 texels per metre (typical range 100–185). Compare adjacent parts for consistent sharpness. Small lamps, doors or dishes can use smaller maps. |
+
+For a recipe without a separate master step, set the relevant variants to 2048 for the source bake and
+keep the result in a separate authoring folder. Make reduced copies in the installation work folder only
+when the smaller version preserves the UV layout and reads clearly in Redot. Keep the team mask in alpha
+and the three ORM channels separate. Compare the installed model at normal zoom with nearby faction assets.
+See [Export and import](../../docs/model-authoring-contract.md#export-and-import).
+
+### Surface response
+
+- Apply occlusion once. Use `AO_IN_COLOUR = 0.0` for new recipes and store occlusion in ORM.
+  Check the recipe, `Painter.save()` and the shader for duplicate shading. Keep contact dirt within
+  0.15 m of a crease, at most a quarter darker. Leave directional light to the engine.
 - No value darker than `gap` or lighter than sRGB 240.
-- Hue and brightness are set in the palette. `GRADE` is a repair for old assets and disappears with the library.
-- In the game (checked in the code, effect to be tested [T]): `TeamColor.gdshaderinc` samples without the anisotropic filter that the ground has, so roofs are softer than they need to be; the
-  imports leave `roughness/src_normal` empty, so nothing softens glitter in the distance.
+- Set hue and brightness through the shared palette. Reserve `GRADE` for existing colour corrections.
+- Inspect oblique roofs and distant moving parts in Redot. Compare the source with the imported map
+  and check normal maps, roughness and mipmaps before compensating with heavier seams or noise.
 
 ## 14. Order of painting
 
@@ -299,7 +330,11 @@ An asset picks one step for the whole body. **`used` is the normal case.** The n
 4. Vents, hatches, windows, stripes, number or emblem; one centre of interest per side, two thirds quiet.
 5. Wear step: stains, mud, streaks, flakes, in this order, each at its cause.
 6. `finish()` over everything but slabs, lamps and torn metal. Occlusion, normal map and roughness come from the same data, not by hand.
-7. Damaged version: a copy plus wounds.
+7. Carry the original materials into the damaged version. Align soot, exposed metal and fractures with the
+   actual breaks. Compare the intact and damaged references side by side at the same zoom.
+8. Check the installed WebPs on the in-game terrain. If the hull melts into the ground, inspect its value
+   against the sprite and a nearby faction building. If glass, painted armour and bare metal look alike,
+   check roughness and metallic separately before changing the palette.
 
 ## 15. Mistakes to avoid
 
@@ -310,18 +345,20 @@ An asset picks one step for the whole body. **`used` is the normal case.** The n
 - Drawn lines on a slab.
 - Seams of 1 cm; rivet rows; noise as "texture"; a bright line along every edge.
 - Copying the nearest finished asset file and changing its numbers. Our six different styles come from exactly that.
-- Correcting one asset after a remark such as "too dark". **Change the palette or the material and repaint the whole group**, or say why this asset is an exception.
-- Fixing light with paint. If everything looks washed out, it is the light, not the texture.
+- Changing a shared palette to fix a single asset. Compare several examples under the same light. Change shared materials only when the problem recurs across the group.
+- Fixing light with paint. Check exposure, metallic and roughness, then compare the affected asset against its neighbours.
 
 ## 16. Checklist before an asset is shown
 
-Beside four finished assets of its faction, at the game camera:
+Compare the model with four finished assets of its faction using the game camera in Redot.
+
 1. Would you think another person made it? Squint, then look at it in grey.
 2. Do all colours come from the palette, with at most one named accent?
 3. Real dark, middle and light all there? Team colour in whole parts, share in range?
 4. Can you name the centre of interest and the quiet areas?
 5. Plates of different sizes, no grid, no bricks, no boards? Nothing across a seam?
 6. Does every stain, streak and chip have a cause?
-7. Still readable at 17 px per metre, and next to the original sprite?
+7. Still readable at 17 px per metre beside the original sprite or voxel view?
 8. Day and night; a red, a yellow and a dark blue owner.
-9. Measured: at most 3 of the 8 values of section 4 outside their range. More is allowed only with a reason (own character), not by accident.
+9. Where section 4 covers the asset class, check its ranges. Explain deviations in more than three measures.
+10. Check the saved masters, installed WebPs and, where applicable, the regenerated cameo after a repaint.

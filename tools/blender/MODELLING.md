@@ -4,8 +4,11 @@ How the shapes of ReSun's buildings, vehicles and aircraft are built, so that al
 `TEXTURING.md` does the same for paint, `GUIDE.md` explains the scripts, `docs/model-authoring-contract.md` the files and
 budgets. Where `GUIDE.md` says something else about shapes, this file wins.
 
-**Status: in use.** The GDI Construction Yard and the MCV were built by these rules and accepted in December 2026. How the other models
-measure up is in `modelling/WORKLIST.md`.
+**Scope.** Apply reference matching, economical geometry and in-game comparison to every model.
+Use the dimensions and ratios below as starting points for the indicated class. Apply foundation, turret,
+damage and animation checks only where the asset has those features. A named example illustrates a
+decision for that model. Keep any exception and its reference in the asset recipe.
+See the [model review list](modelling/WORKLIST.md) for worked examples.
 
 Every rule carries its source, so that you know how much to trust it:
 
@@ -27,7 +30,7 @@ Every rule carries its source, so that you know how much to trust it:
 3. If a model looks too simple, add a **medium volume** or thicken what is there. Never add small plates.
 4. One part per asset is the hero: it is bigger than it would really be, and it makes the black shape recognisable.
 5. GDI is upright, blunt and stands on a slab. Nod leans in, is pointed and grows out of the ground.
-6. Nothing free-standing is thinner than 5 cm, and legs get thicker downwards.
+6. Start free-standing details at 5 cm and check their visibility at the widest zoom. Thicken legs towards the base.
 7. Upper edges of large blocks get a modelled chamfer; a baked rounding of 1 cm cannot be seen in the game.
 8. Every part starts inside its neighbour or ends in a foot, socket or flange.
 9. Few openings, but deep and dark.
@@ -102,9 +105,10 @@ A has no leading volume. B and C read at once, also at game size. D is C with 70
 - Refinery, silo and construction yard are one design for both sides in the original. Our variants differ in paint and base. [S]
 - Vehicles: GDI is one long block with a wedge nose that fills 91 % of its rectangle from above. Nod is a narrower core between
   pods, wheels or tracks (76 %), about 20 % shorter. [S]
-- For a unit the render wins over the voxel model as soon as they differ in form; the voxel model only gives the size. The first MCV followed the
-  voxels and was rejected. [U]
-- Aircraft: GDI is a fat body with separate ducts on short thick wings. Nod is one flowing body whose wings grow out of it. [S] [R]
+- For vehicles, measure length, width, height and weapon placement on the voxel views. Use Westwood's renders to
+  resolve the shape of the cockpit, tracks and turret. Check the result against the moving unit at game scale.
+- On GDI aircraft, check the width of the fuselage against the cockpit, gaps and ducts in front and top views.
+  Keep the Orca's narrow nose and the space between the hull and turbines. Nod wings flow into the body. [S] [R]
 
 ## 6. Proportions
 
@@ -134,7 +138,7 @@ A has no leading volume. B and C read at once, also at game size. D is C with 70
 
 ## 7. Thickness
 
-| Part | Never under | Good |
+| Part | Typical minimum | Recommended |
 |---|---|---|
 | Antenna, rail, cable | 5 cm | 6 to 8 cm |
 | Free plate, fin, rib | 8 cm | 10 to 15 cm |
@@ -198,15 +202,19 @@ Three depths are enough [W]: **5 cm** a line, **8 to 17 cm** a step, **23 to 39 
 - **No extra plates laid on a wall.** In versions that were rejected such plates covered 11 to 17 % of the picture, in accepted ones 0 to 5 %. Limit: 5 %, never
   over 10 %. [U] [O] In Rewire's scenes parts under 30 cm use a third of the triangles for
   2 to 4 % of the picture. [W]
-- Emblems, bolts, brick lines, corrugation, trusses: always paint. [W] [R]
+- Paint emblems, bolt heads, brick lines, corrugation and flush truss patterns. Model a raised truss where its depth or open gaps read in the silhouette. [W] [R]
+
+For a cable, pipe or railing, check the gap to the supporting surface in front and top views.
+Use geometry where it stands clear, casts a distinct shadow or changes the outline. Paint a flush run.
+The [Nod War Factory example](modelling/WORKLIST.md#examples) shows both decisions on the same wall.
 
 ## 11. How parts meet
 
 - A part that stands on or against another one **starts inside it**. Never let two faces lie in one plane: they flicker. [W]
 - Every pipe ends in a wall, a ground socket or a flange, after one or two bends. Every strut and leg has a foot 1.5 to 4 times as wide. [R]
 - What moves has a round part on its axis and a gap of 4 to 5 cm around it. [R] [T]
-- After building, remove what is hidden: faces inside other parts and under the slab. `prune` does most of it.
-
+- Remove faces hidden in **every** pose. Check the result of `prune` from the game camera during buildup,
+  operation, damage and sale. Keep a floor or backing face wherever the player could see through the building.
 - A part that belongs to another asset (the MCV in the Construction Yard) is built and painted by that asset's own functions, so both stay the same.
   Leave out what the building hides, such as the belly between the tracks. [U]
 - Ask of every small shape in a render what it **does**. The bar at the tip of the MCV's crane was its folded hook. [U]
@@ -226,17 +234,20 @@ Shared parts have **fixed sizes** in all assets. That is what makes different bu
 | Joint drum of a walker | 0.22 to 0.38 m |
 | Track pod | 0.3 to 0.35 m wide |
 
-Sizes come from the sprites and renders; keep the sprite's size where it is clearly another one. Kit parts are small volumes only. Large and
-medium ones are designed for each building, otherwise all buildings look alike.
+Use the specific asset reference when it differs from the table. Reserve kit parts for small features.
+Design the large and medium volumes for each building.
 
-**Today every asset draws its own**: lamps in 46 assets from about 60 functions, six different wheels, floors from 2 to 19 cm high. [O] Helpers for the
+The December audit found about 60 lamp functions across 46 assets, six wheel designs and floors from 2 to 19 cm high. [O] Helpers for the
 shapes are in `assets/kit.py`; for a part it does not have, take the one from a finished model with the right size, do not draw a new one. New
 floors: top at 5 cm.
 
 ## 13. Triangles
 
-Budgets: vehicle or aircraft 2,500, small building 4,000, large 8,000, damaged 10,000 (`docs/model-authoring-contract.md`). They are upper
-limits, not aims: Rewire's buildings need only about 2,000 to 2,300 visible triangles, and our war factory 1,464.
+Use the [triangle recommendations](../../docs/model-authoring-contract.md#triangle-counts).
+Count the exported body together with its mounted weapons. Report the damaged body separately.
+Spend extra triangles where a comparison shows better silhouette, depth, articulation or coverage during motion.
+Remove hidden surfaces and paint flat detail first. If a model exceeds the recommendation, record which
+visible feature needs the extra geometry and show it at playing size.
 
 | Across | Sides of a round part |
 |---|---|
@@ -248,23 +259,28 @@ limits, not aims: Rewire's buildings need only about 2,000 to 2,300 visible tria
 | 4 m and more | 24 to 32 |
 
 - The number of parts does not decide: 230 are fine on the refinery, 280 were too many on an earlier war factory, because there most were plates. [O]
-- Our counts are fine; many triangles are too **small**. At normal zoom about two thirds of the visible ones cover less than 8 pixels, and small
+- In the original study about two thirds of visible triangles at normal zoom covered less than 8 pixels. Small
   triangles cost more to draw. Fewer small parts help twice. [T] [P]
 - The automatic LOD removes almost nothing from models of separate hard-edged parts, so the full model must be right for the widest zoom. [T]
   (Calculated outside the game.)
-- One mesh for everything that stands still, one more for each part that moves; at most ten per asset. [P]
+- Combine static geometry. Use bones or separate objects for moving parts as required by the [engine contract](../../docs/model-authoring-contract.md#geometry).
 
 ## 14. Moving parts and buildup
 
 - A moving part is a closed body of its own with its pivot on the axis, hinge or ground; no part belongs to two moving groups. [W]
 - GDI is assembled: slab, blocks, unfolding parts, equipment, ring caps and antennas last. Nod grows: the body rises out of the ground in the
   first fifth to half of the time, then the limbs swing down one by one, dirt last. [S]
-- So build ribs, fins, petals, panels and storeys as separate bodies from the start. Total time about 2 seconds. [U]
+- Trace the original buildup as well as the finished sprite. Pick the frames where the base first shows, the
+  main volumes rise and equipment unfolds. Use that sequence to decide which parts move together and when.
+  A two-second clip is a starting point. Check the actual duration in the game.
+- Compare the final buildup frame with the first assembled frame in Redot, including turrets, dishes and
+  active parts. Follow the [transition checks](../../docs/model-authoring-contract.md#buildup-and-sell-clips).
+  Scrub backwards too. Look for an uncovered floor, a transparent roof or equipment appearing in a single frame.
 
 ## 15. Damaged state
 
-- The same model, same place, same height. Damage **takes away**; nothing bends or leans. [S] [U]
-- Two or three wounds of 0.8 to 1.0 m, together about a fifth of the surface, and at least one of them in the outline. [S]
+- For a damaged structure, keep the same pivot, footprint and surviving mounting points. Follow the damaged sprite for the missing mass. [S] [U]
+- A typical building has two or three wounds of 0.8 to 1.0 m, together about a fifth of the surface. Check where the original breaks the outline. [S]
 - Where: roof, rims, mouths, ends of limbs, stacks. Feet, slab and frames stay. GDI breaks in panels and holes, Nod at the ends of its limbs
   and in vertical tears. [S]
 - In the hole: a dark back, one or two beams of 10 cm or more, a broken edge at least 8 cm thick with sharp corners, never a soft bowl. [P] [W]
@@ -279,10 +295,17 @@ limits, not aims: Rewire's buildings need only about 2,000 to 2,300 visible tria
    side. Do not go on before the shape is right.
 4. Add openings, overhangs and feet, then the small groups.
 5. Chamfer the edges that matter, thicken what is too thin, remove hidden faces, check the triangles.
-6. Separate what moves; damaged version by cutting the finished model.
-7. Only now paint (`TEXTURING.md`).
+6. Separate moving parts. Where a damaged state exists, derive its breaks from the finished model.
+7. In Redot, view the unpainted model with the game camera. Compare its facing and black silhouette with
+   the reference at matching scale. Check a building on its gameplay foundation and a unit in several
+   facings. Check straight walls, slopes and asymmetry from above and head-on too. A line that looks vertical in the game can lean in the model.
+8. Correct the large forms before painting. For a texture-only revision, keep the accepted mesh, UVs and clips.
 
 ### The wireframe
+
+Run the following from `tools/blender/` with `python3 trace.py`. Export `REFERENCES` as the external
+`ts` reference directory and `BLENDER` as the Blender executable. Use `--view front`, `--view side` or
+`--view top` for voxel panels. Check the options in [trace.py](trace.py) for custom pictures and scale.
 
 The sprite is enlarged ten times and the edges of every large and medium volume are drawn on it **in metres**, so the drawing is a measurement.
 
@@ -321,9 +344,11 @@ place only: bevels, thickness, depth of openings and materials come from the ren
 - [ ] One hero part; 1 to 3 large, 2 to 6 medium volumes; small ones in one or two groups.
 - [ ] Edges laid over the sprite with `trace.py model`: overlap, ends and volumes inside the limits of section 16.
 - [ ] Angles, base and ends fit the side (section 5).
-- [ ] Nothing free-standing under 5 cm, carrying parts and legs by the tables.
+- [ ] Thin parts stay readable at the widest zoom, with any exception to the thickness table explained.
 - [ ] Chamfers on the main upper edges, none at the ground.
-- [ ] No plates, seams or emblems as geometry; nothing under 25 cm without a reason.
+- [ ] Paint flush plates, seams and emblems. Give a reason for geometry under 25 cm.
 - [ ] Every part starts in another one or has a foot; no two faces in one plane; no step under 1 cm between two parts (it shows as a dotted line).
-- [ ] Triangles within the budget, sides of round parts by the table.
-- [ ] Damaged version: same height, sharp broken edges, wound in the outline.
+- [ ] Exported triangle counts checked against the contract. Extra geometry has a visible purpose.
+- [ ] Compare the damaged silhouette and the location of each wound with the damaged sprite.
+- [ ] Check the first exposed surfaces, final buildup pose, idle or active loop and sale in Redot.
+- [ ] Check moving parts at both limits. Verify mounted weapons face and fire in the intended direction.

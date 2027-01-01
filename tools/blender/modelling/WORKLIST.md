@@ -1,17 +1,33 @@
-# Modelling work list
+# Model review list
 
-From the audit of all 86 models on 2026-12-29, measured on the code and the exported files, not in the game. **Nothing here is scheduled**: a model is
-changed only after `MODELLING.md` is approved. Plates = thin parts laid on a larger face, share of the picture; above 10 % look again. Thinnest = thinnest free rod.
+Use this list when a model changes. The December 2026 audit measured an earlier set of 86 models in
+Blender. Its counts describe that snapshot. Check the current export in Redot before assigning a verdict.
 
-The War Factory is the reference for large, simple shapes. The GDI Radar uses the accepted
-Blender model. Follow the [texture-only workflow](../GUIDE.md#repainting-the-accepted-gdi-radar).
+## Every model
 
-## Small fixes
+- [ ] Gather the original sprite or voxel views and supporting renders. Mark the major volumes.
+- [ ] Compare the clay silhouette in Redot at matching scale. Check the footprint or unit dimensions,
+  pivot, facing and clearance. Fix the large shapes before adding surface detail.
+- [ ] Check the exported triangles against the [contract](../../../docs/model-authoring-contract.md#triangle-counts).
+  Give a reason for geometry that could otherwise be painted.
+- [ ] Ask a second reviewer to compare the reference, previous version and revision at game zoom.
 
-| Asset | Plates | Thinnest | What to do |
-|---|---|---|---|
-| `gdi_mcv` | 5.7 % | 2.0 cm | 0.74 m2 of hull, dark parts and team strips in one plane (x = +-0.6): flicker; 1,551 triangles leave room for real wheels or tracks |
+## Examples
 
-## Fits at the original audit
+These examples apply when a model has the indicated feature. Use its own reference to decide the shape.
 
-`gdi_component_tower`, `gdi_disruptor`, `gdi_drop_pod_node`, `gdi_firestorm_generator`, `gdi_gate_a`, `gdi_gate_b`, `gdi_harvester`, `gdi_harvester_docked`, `gdi_ion_cannon_uplink`, `gdi_mammoth_tank`, `gdi_orca_fighter`, `gdi_refinery`, `gdi_rpg_upgrade`, `gdi_sam_upgrade`, `gdi_sandbags`, `gdi_seeker_control`, `gdi_silo`, `gdi_tech_center`, `gdi_vulcan_cannon`, `gdi_wall`, `gdi_war_factory`, `gdi_wolverine`, `nod_attack_cycle`, `nod_banshee`, `nod_deployed_icbm`, `nod_deployed_tick_tank`, `nod_emp_cannon`, `nod_gate_a`, `nod_gate_b`, `nod_hand_of_nod`, `nod_laser_fence`, `nod_laser_fence_post`, `nod_mobile_repair_vehicle`, `nod_obelisk_of_light`, `nod_pyramid`, `nod_radar`, `nod_sam`, `nod_silo`, `nod_stealth_generator`, `nod_tiberium_waste_facility`, `nod_tick_tank`, `nod_war_factory`.
+| Feature | Example | What to check |
+|---|---|---|
+| Protruding detail | [Nod War Factory](../assets/nod_war_factory.py) | Two thin cables rise from the ground and one descends from the roof. Their bends stand off the wall. Paint the dashed marking behind them. |
+| Separate weapon | [Nod SAM](../assets/nod_sam.py) | Watch the launcher rise during buildup. Compare the final frame with the mounted turret. |
+| Active equipment | [GDI Radar](../GUIDE.md#repainting-the-accepted-gdi-radar) | The floor is closed before the housing rises. The dish is present during buildup and lines up with its active pose. Preserve the accepted mesh for repaints. |
+| Moving aircraft parts | [GDI Dropship](../assets/gdi_dropship.py) | Check parked, climbing, cruising and landing poses. Turbines follow height in both directions. |
+| Faction variants | [GDI EMP Cannon](../assets/gdi_emp_cannon.py) | Reuse the common shape and socket positions. Confirm the correct badge, damaged body, turret and buildup for each faction. |
+
+## Follow-up from the earlier audit
+
+- [ ] Recheck the [GDI MCV](../assets/gdi_mcv.py) for flicker along the hull at X = ±0.6 m.
+  The earlier audit flagged coplanar faces. Inspect the present model while turning before changing it.
+
+Record new findings with the asset, commit, reference view, failing pose or angle, and a comparison
+that shows the fix. See [Modelling](../MODELLING.md) for the full procedure.
